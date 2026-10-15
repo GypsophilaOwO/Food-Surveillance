@@ -1,0 +1,28 @@
+server:
+  port: 8088
+  servlet:
+    context-path: /api
+
+spring:
+  application:
+    name: food-surveillance-system
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    # 适配 MySQL 8.x 与 9.4
+    url: jdbc:mysql://localhost:3306/food_surveillance_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+    username: root
+    password: root # 若 MySQL root 密码不同，请在此处修改
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      id-type: auto
+
+# 食品安全机器学习预警模型配置
+food-surveillance:
+  ml:
+    model-path: models/food_hazard_model_weights.json
+    auto-inspect-on-dish-create: true
