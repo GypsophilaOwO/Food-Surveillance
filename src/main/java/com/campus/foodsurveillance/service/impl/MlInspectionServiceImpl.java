@@ -20,6 +20,7 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -29,6 +30,7 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
     private final CrossHazardDetectionService crossHazardDetectionService;
     private final FoodDishMapper dishMapper;
     private final MlInferenceEngine mlInferenceEngine;
+    private final HazardInspectionLogMapper hazardInspectionLogMapper;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override
@@ -84,5 +86,11 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
         logItem.setInspectionStatus(status);
         logItem.setRectificationRemark(remark);
         return updateById(logItem);
+    }
+
+    @Override
+    public com.campus.foodsurveillance.common.Result<List<Map<String, Object>>> listInspectionDetails(Long stallId, String status, String level, String keyword) {
+        List<Map<String, Object>> list = hazardInspectionLogMapper.listInspectionDetails(stallId, status, level, keyword);
+        return com.campus.foodsurveillance.common.Result.success(list);
     }
 }

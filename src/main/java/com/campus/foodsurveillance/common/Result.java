@@ -1,8 +1,7 @@
 package com.campus.foodsurveillance.common;
 
-import lombok.AllArgsConstructor;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
-import lombok.NoArgsConstructor;
 
 /**
  * 统一接口响应结果类
@@ -10,26 +9,16 @@ import lombok.NoArgsConstructor;
  * @param <T> 数据泛型
  */
 @Data
+@Schema(description = "统一响应结果封装")
 public class Result<T> {
 
-    /**
-     * 响应状态码
-     * 200: 成功
-     * 400: 参数错误
-     * 401: 未认证
-     * 403: 权限不足
-     * 500: 系统异常
-     */
+    @Schema(description = "响应业务状态码 (200:成功, 400:参数错误, 401:未认证, 403:权限不足, 500:系统异常)", example = "200")
     private Integer code;
 
-    /**
-     * 提示消息
-     */
+    @Schema(description = "响应提示消息", example = "操作成功")
     private String message;
 
-    /**
-     * 核心数据载荷
-     */
+    @Schema(description = "核心业务数据载荷")
     private T data;
 
     public Result() {

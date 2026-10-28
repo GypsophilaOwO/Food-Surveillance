@@ -1,27 +1,51 @@
 package com.campus.foodsurveillance.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import java.math.BigDecimal;
 import java.util.List;
 
 @Data
+@Schema(description = "创建食品菜品及配方成分请求参数")
 public class DishCreateDTO {
+
+    @Schema(description = "所属餐饮商户档口ID", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
     private Long stallId;
+
+    @Schema(description = "食品名称", example = "秘制海虾烧豆腐", requiredMode = Schema.RequiredMode.REQUIRED)
     private String dishName;
+
+    @Schema(description = "菜品分类 (热炒/凉拌菜/汤煲/面点主食/饮品等)", example = "热炒")
     private String category;
+
+    @Schema(description = "售价 (元)", example = "16.00")
     private BigDecimal price;
+
+    @Schema(description = "烹饪工艺 (爆炒/慢炖/凉拌/油炸/蒸煮等)", example = "爆炒")
     private String cookingMethod;
+
+    @Schema(description = "建议出餐存放时限 (小时)", example = "3")
     private Integer shelfLifeHours;
+
+    @Schema(description = "保存环境要求", example = "保温>60℃")
     private String storageTemp;
-    
-    // 菜品配方成分关联列表
+
+    @Schema(description = "配方成分关联列表")
     private List<IngredientItem> ingredients;
 
     @Data
+    @Schema(description = "配方原料成分项")
     public static class IngredientItem {
+        @Schema(description = "成分库原料ID", example = "3", requiredMode = Schema.RequiredMode.REQUIRED)
         private Long ingredientId;
+
+        @Schema(description = "投料配比说明", example = "主料(50%)")
         private String proportion;
+
+        @Schema(description = "投料剂量 (mg或g)", example = "120.0")
         private BigDecimal dosageMg;
-        private Integer isRaw; // 0: 熟化, 1: 生鲜冷拌
+
+        @Schema(description = "是否属于生鲜未熟原料 (0:熟化, 1:生鲜冷拌)", example = "0")
+        private Integer isRaw;
     }
 }

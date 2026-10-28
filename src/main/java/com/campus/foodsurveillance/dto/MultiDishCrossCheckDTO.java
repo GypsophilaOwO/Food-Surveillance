@@ -1,9 +1,13 @@
 package com.campus.foodsurveillance.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import java.util.List;
 
 @Data
+@Schema(description = "跨食品同餐搭配交叉相克检测请求参数")
 public class MultiDishCrossCheckDTO {
-    private List<Long> dishIds; // 跨菜品组合检测 (例如一餐中点了菜品A和菜品B，检测二者原料是否跨菜品交叉相克)
+
+    @Schema(description = "同餐组合选购的食品ID列表 (至少包含2个食品ID)", example = "[3, 4]", requiredMode = Schema.RequiredMode.REQUIRED)
+    private List<Long> dishIds;
 }

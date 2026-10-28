@@ -14,12 +14,30 @@ spring:
     password: root # 若 MySQL root 密码不同，请在此处修改
 
 mybatis-plus:
+  mapper-locations: classpath:mapper/*.xml
   configuration:
     map-underscore-to-camel-case: true
     log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
   global-config:
     db-config:
       id-type: auto
+
+# SpringDoc OpenAPI / Swagger 配置
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+    enabled: true
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+    enabled: true
+
+# JWT 身份认证令牌配置
+jwt:
+  # HMAC-SHA 算法密钥 (需至少 256 位 / 32 字符)
+  secret: food-surveillance-system-jwt-secret-key-2026-safe-security-token-architecture
+  expiration: 604800000  # 7天（毫秒）
 
 # 食品安全机器学习预警模型配置
 food-surveillance:

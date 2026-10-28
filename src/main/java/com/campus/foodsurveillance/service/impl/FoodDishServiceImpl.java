@@ -1,6 +1,7 @@
 package com.campus.foodsurveillance.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.campus.foodsurveillance.common.Result;
 import com.campus.foodsurveillance.dto.DishCreateDTO;
 import com.campus.foodsurveillance.mapper.FoodDishMapper;
 import com.campus.foodsurveillance.model.DishIngredientRelation;
@@ -12,12 +13,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
 public class FoodDishServiceImpl extends ServiceImpl<FoodDishMapper, FoodDish> implements FoodDishService {
 
     private final DishIngredientRelationService relationService;
+    private final FoodDishMapper foodDishMapper;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -48,5 +52,11 @@ public class FoodDishServiceImpl extends ServiceImpl<FoodDishMapper, FoodDish> i
             }
         }
         return dish;
+    }
+
+    @Override
+    public Result<List<Map<String, Object>>> listDishDetails(Long dishId, Long stallId, String category, Integer isRaw, String keyword) {
+        List<Map<String, Object>> list = foodDishMapper.listDishDetails(dishId, stallId, category, isRaw, keyword);
+        return Result.success(list);
     }
 }

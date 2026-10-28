@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.campus.foodsurveillance.mapper.HazardInspectionLogMapper">
+
+    <!--
+        多表联查：隐患巡检记录 + 食品菜品 + 餐饮商户三表关联查询
+        resultType="map"：结果映射为 Map<String, Object>，灵活轻量，无需创建冗余 DTO
+        注意：必须通过 AS 手动指定驼峰别名作为 Map 的 Key
+    -->
+    <select id="listInspectionDetails" resultType="map">
+        SELECT
+            h.id AS inspectionId,
+            h.dish_id AS dishId,
+            d.dish_name AS dishName,
+            d.category AS dishCategory,
+            d.price AS dishPrice,
+            d.cooking_method AS cookingMethod,
+            d.storage_temp AS storageTemp,
+            d.shelf_life_hours AS shelfLifeHours,
+            h.stall_id AS stallId,
+            s.stall_name AS stallName,
+            s.canteen_name AS canteenName,
+            s.manager_name AS managerName,
+            s.contact_phone AS contactPhone,
+            s.hygiene_score AS hygieneScore,
+            s.safety_grade AS safetyGrade,
+            h.composite_risk_score AS compositeRiskScore,
+            h.ml_predicted_level AS mlPredictedLevel,
+            h.ml_confidence AS mlConfidence,
+            h.inspection_status AS inspectionStatus,
+            h.rectification_remark AS rectificationRemark,
+            h.create_time AS createTime
+        FROM hazard_inspection_log h
+        INNER JOIN food_dish d ON h.dish_id = d.id
+        INNER JOIN canteen_stall s ON h.stall_id = s.id
+        <where>
+            <if test="stallId != null">
+                AND h.stall_id = #{stallId}
+            </if>
+            <if test="inspectionStatus != null and inspectionStatus != ''">
+                AND h.inspection_status = #{inspectionStatus}
+            </if>
+            <if test="mlPredictedLevel != null and mlPredictedLevel != ''">
+                AND h.ml_predicted_level = #{mlPredictedLevel}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (d.dish_name LIKE CONCAT('%', #{keyword}, '%') OR s.stall_name LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+        ORDER BY h.create_time DESC
+    </select>
+
+</mapper>

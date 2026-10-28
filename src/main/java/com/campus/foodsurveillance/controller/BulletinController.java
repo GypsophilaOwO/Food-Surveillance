@@ -3,6 +3,8 @@ package com.campus.foodsurveillance.controller;
 import com.campus.foodsurveillance.common.Result;
 import com.campus.foodsurveillance.model.EarlyWarningBulletin;
 import com.campus.foodsurveillance.service.EarlyWarningBulletinService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -10,8 +12,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 食品安全全局预警通报接口
+ * 食品安全全局预警通告接口
  */
+@Tag(name = "9. 食品安全风险预警通告", description = "面向全域或指定餐饮商户发布紧急预警通报及生效通报查询")
 @RestController
 @RequestMapping("/bulletin")
 @RequiredArgsConstructor
@@ -19,11 +22,13 @@ public class BulletinController {
 
     private final EarlyWarningBulletinService bulletinService;
 
+    @Operation(summary = "获取当前生效中的预警通告", description = "获取全网各级正在生效执行的食品安全通告与防控指南")
     @GetMapping("/active")
     public Result<List<EarlyWarningBulletin>> getActiveBulletins() {
         return Result.success(bulletinService.getActiveBulletins());
     }
 
+    @Operation(summary = "发布食品安全紧急通报", description = "监管部门发布针对生鲜冷链、未熟化豆类或季节性微生物高发的紧急警示通告")
     @PostMapping("/publish")
     public Result<EarlyWarningBulletin> publishBulletin(@RequestBody EarlyWarningBulletin bulletin) {
         bulletin.setCreateTime(LocalDateTime.now());

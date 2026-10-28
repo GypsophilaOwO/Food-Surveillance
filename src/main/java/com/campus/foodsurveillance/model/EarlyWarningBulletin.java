@@ -3,6 +3,7 @@ package com.campus.foodsurveillance.model;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -18,31 +19,31 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @TableName("early_warning_bulletin")
+@Schema(description = "食品安全风险预警通告信息")
 public class EarlyWarningBulletin {
 
+    @Schema(description = "通告主键ID", example = "1")
     @TableId(type = IdType.AUTO)
     private Long id;
 
+    @Schema(description = "预警通告标题", example = "【紧急警示】近期加强生鲜冷链与未充分熟化食品监管的通报")
     private String title;
 
-    /**
-     * 预警通报等级: INFO(一般提示), WARNING(安全警示), URGENT(紧急通报)
-     */
+    @Schema(description = "预警等级 (INFO:一般提示, WARNING:安全警示, URGENT:紧急通报)", example = "URGENT")
     private String level;
 
+    @Schema(description = "发布监管机构", example = "食品安全质量监管部")
     private String publisher;
 
+    @Schema(description = "通报详细内容")
     private String content;
 
-    /**
-     * 关联档口/商户ID (若为全局通报则可为null)
-     */
+    @Schema(description = "关联商户档口ID (全域通报则为null)", example = "3")
     private Long targetStallId;
 
-    /**
-     * 状态: 1-生效中, 0-已解除
-     */
+    @Schema(description = "状态 (1:生效中, 0:已撤销/已解除)", example = "1")
     private Integer status;
 
+    @Schema(description = "发布时间")
     private LocalDateTime createTime;
 }

@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.campus.foodsurveillance.mapper.FoodDishMapper">
+
+    <!--
+        多表联查：食品菜品 + 餐饮商户 + 原料关联 + 成分特征库四表关联查询
+        resultType="map"：结果映射为 Map<String, Object>，列名全部规范转换为驼峰别名
+    -->
+    <select id="listDishDetails" resultType="map">
+        SELECT
+            d.id AS dishId,
+            d.dish_name AS dishName,
+            d.category AS dishCategory,
+            d.price AS price,
+            d.cooking_method AS cookingMethod,
+            d.shelf_life_hours AS shelfLifeHours,
+            d.storage_temp AS storageTemp,
+            d.status AS dishStatus,
+            s.id AS stallId,
+            s.stall_name AS stallName,
+            s.canteen_name AS canteenName,
+            s.manager_name AS managerName,
+            s.contact_phone AS contactPhone,
+            s.hygiene_score AS hygieneScore,
+            s.safety_grade AS safetyGrade,
+            r.id AS relationId,
+            r.ingredient_id AS ingredientId,
+            i.name AS ingredientName,
+            i.category AS ingredientCategory,
+            r.proportion AS ingredientProportion,
+            r.dosage_mg AS dosageMg,
+            r.is_raw AS isRaw,
+            i.hazard_level AS hazardLevel,
+            i.purine_level AS purineLevel,
+            i.glycemic_index AS glycemicIndex,
+            i.common_allergen AS commonAllergen,
+            i.description AS ingredientDescription
+        FROM food_dish d
+        INNER JOIN canteen_stall s ON d.stall_id = s.id
+        LEFT JOIN dish_ingredient_relation r ON d.id = r.dish_id
+        LEFT JOIN food_ingredient i ON r.ingredient_id = i.id
+        <where>
+            <if test="dishId != null">
+                AND d.id = #{dishId}
+            </if>
+            <if test="stallId != null">
+                AND d.stall_id = #{stallId}
+            </if>
+            <if test="category != null and category != ''">
+                AND d.category = #{category}
+            </if>
+            <if test="isRaw != null">
+                AND r.is_raw = #{isRaw}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (d.dish_name LIKE CONCAT('%', #{keyword}, '%') OR i.name LIKE CONCAT('%', #{keyword}, '%') OR s.stall_name LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+        ORDER BY d.id ASC, r.id ASC
+    </select>
+
+</mapper>

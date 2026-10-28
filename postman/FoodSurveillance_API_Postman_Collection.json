@@ -243,6 +243,23 @@
               "path": ["dish", "create"]
             }
           }
+        },
+        {
+          "name": "4.4 多表联查 - 食品全息档案与原料溯源 (4表JOIN)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/dish/detail-list?keyword=菠菜",
+              "host": ["{{baseUrl}}"],
+              "path": ["dish", "detail-list"],
+              "query": [
+                {
+                  "key": "keyword",
+                  "value": "菠菜"
+                }
+              ]
+            }
+          }
         }
       ]
     },
@@ -447,6 +464,23 @@
               "raw": "{{baseUrl}}/ml-inspection/rectify",
               "host": ["{{baseUrl}}"],
               "path": ["ml-inspection", "rectify"]
+            }
+          }
+        },
+        {
+          "name": "7.5 多表联查 - 智能巡检排查与商户责任追溯 (3表JOIN)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/ml-inspection/detail-list?status=PENDING",
+              "host": ["{{baseUrl}}"],
+              "path": ["ml-inspection", "detail-list"],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "PENDING"
+                }
+              ]
             }
           }
         }

@@ -11,7 +11,9 @@
 - **后端框架**：Spring Boot 3.2.2 + MyBatis-Plus 3.5.5
 - **数据库系统**：MySQL 9.4（支持 MySQL 8.x/9.x，字符集 `utf8mb4`）
 - **数据库客户端**：DBeaver
-- **API 调试与测试**：Postman（提供完整一键导入 Collection JSON）
+- **安全认证技术栈**：Spring Security Crypto (BCrypt 加密) + **JJWT (io.jsonwebtoken 0.12.3 无状态令牌认证)**
+- **API 调试与测试**：Postman（提供完整一键导入 Collection JSON） + **Swagger (SpringDoc OpenAPI 2.3.0 在线交互文档)**
+- **多表关联技术**：MyBatis XML 动态 SQL 多表 JOIN + 驼峰别名映射
 - **机器学习技术栈**：
   - **Python 训练端**：Python 3.11/3.13 + Scikit-Learn + Pandas + NumPy
   - **Java 原生推理端**：内置 Random Forest 决策森林软投票集成推理引擎（微秒级响应，零外部进程依赖）
@@ -36,7 +38,18 @@
   - 🟠 **ORANGE_WARN（橙色预警）**：不利于慢性疾病代谢，建议更换备选菜品；
   - 🔴 **RED_DANGER（红色高危）**：命中致敏原、蚕豆病诱发物或剧毒交叉，严禁摄入！
 
-### 3. 机器学习智能隐患预测 (Machine Learning Engine)
+### 3. 多表关联查询与溯源检索 (Multi-Table Join Queries)
+- **4 表联查 - 食品全息档案与配方溯源 (`GET /api/dish/detail-list`)**：
+  - 联合 `food_dish` + `canteen_stall` + `dish_ingredient_relation` + `food_ingredient` 四张表；
+  - 穿透查询食品基本信息、所属商户信誉评级、所有配料成分、投料比例、生鲜标记及致敏属性；
+  - 支持 `stallId`、`category`、`isRaw`、`keyword` 动态条件组合筛选。
+- **3 表联查 - 智能巡检排查与商户责任追溯 (`GET /api/ml-inspection/detail-list`)**：
+  - 联合 `hazard_inspection_log` + `food_dish` + `canteen_stall` 三张表；
+  - 穿透查询巡检扣分详情、AI 定级结果、涉事食品烹饪/储存参数、责任商户负责人及联络电话；
+  - 支持 `stallId`、`status` (整改状态)、`level` (风险等级)、`keyword` 动态过滤。
+- **技术亮点**：采用标准 MyBatis XML 动态 SQL (`<where>`, `<if>`)，使用 `resultType="map"` 灵活接收结果集，并通过 SQL 中 `AS` 别名严格转换为小驼峰命名，无需创建冗余类，查询性能优异。
+
+### 4. 机器学习智能隐患预测 (Machine Learning Engine)
 - **13 维特征工程矩阵**：成分数量、交叉规则命中数、最高交叉严重度、添加剂叠加指数、生鲜未熟标识、温控储存风险分、档口卫生分、档口违规历史、过敏原匹配数、慢性冲突等级、嘌呤负荷、升糖负荷。
 - **性能指标**：
   - 训练样本量：12,000 条
@@ -45,6 +58,12 @@
   - 宏平均 F1 值：**82.17%**
   - 高危类别（HIGH_HAZARD）查准率：**97%**，召回率：**97%**
 - **双模态支持**：既有完整的 Python 训练与评估套件，又能在 Java Spring Boot 中零依赖原生加载执行，在 IntelliJ IDEA 中启动即可直接进行智能推理！
+
+### 5. JWT 无状态身份认证体系 (JSON Web Token Security)
+- **标准规范实现**：基于最新 `JJWT 0.12.3`（`io.jsonwebtoken`）规范构建；
+- **无状态跨域友好**：服务器无需维护 Session，通过 HTTP Header 承载 Token，7 天有效期自动验签；
+- **多维安全载荷**：Token 内嵌 `userId`、`username`、`role`，提供防篡改签名机制（HMAC-SHA256 算法，安全密钥长度超过 256 位）；
+- **全方位自动化测试**：配置专门的 `JwtUtilTest` 单元测试，覆盖 Token 生成、签名验证、过期校验、Base64 解码、载荷反解析及伪造防篡改 6 大测试用例。
 
 ---
 
@@ -69,23 +88,28 @@ FoodSurveillance/
     │   ├── java/com/campus/foodsurveillance/
     │   │   ├── FoodSurveillanceApplication.java  # 启动入口类 (端口 8088, 上下文 /api)
     │   │   ├── common/                           # Result 统一返回结果
-    │   │   ├── config/                           # MyBatis-Plus分页、CORS跨域、安全配置
-    │   │   ├── model/                            # 10 张核心业务实体类
-    │   │   ├── mapper/                           # MyBatis-Plus 数据访问接口
-    │   │   ├── dto/                              # 请求入参 DTO
-    │   │   ├── vo/                               # 响应展示 VO
+    │   │   ├── config/                           # MyBatis-Plus分页、CORS跨域、安全配置、SwaggerConfig
+    │   │   ├── model/                            # 10 张核心业务实体类 (含 @Schema 注解)
+    │   │   ├── mapper/                           # MyBatis-Plus 数据访问接口 (含多表查询方法)
+    │   │   ├── dto/                              # 请求入参 DTO (含 @Schema 注解)
+    │   │   ├── vo/                               # 响应展示 VO (含 @Schema 注解)
     │   │   ├── ml/                               # Java 原生决策森林推理引擎
-    │   │   ├── service/ & service/impl/          # 业务逻辑与成分交叉检测算法
-    │   │   └── controller/                       # 9 个 RESTful API 控制器
+    │   │   ├── util/                             # 工具类库 (JwtUtil 安全令牌工具)
+    │   │   ├── service/ & service/impl/          # 业务逻辑与多表联查算法实现
+    │   │   └── controller/                       # 9 个 RESTful API 控制器 (含 @Tag/@Operation)
     │   └── resources/
-    │       ├── application.yml                   # 系统配置 (MySQL连接、端口、模型路径)
+    │       ├── application.yml                   # 系统配置 (MySQL连接、端口、模型路径、JWT密钥)
+    │       ├── mapper/                           # MyBatis XML 多表关联动态 SQL 映射目录
+    │       │   ├── FoodDishMapper.xml            # 食品-商户-原料配方 4 表联查 XML
+    │       │   └── HazardInspectionLogMapper.xml # 巡检记录-食品-商户 3 表联查 XML
     │       ├── db/
     │       │   └── init.sql                      # MySQL 9.4 数据库建库建表与初始数据脚本
     │       └── models/
     │           └── food_hazard_model_weights.json # 导出的机器学习模型决策树结构
     └── test/
         └── java/com/campus/foodsurveillance/
-            └── MlInferenceEngineTest.java        # 机器学习内嵌推理引擎单元测试
+            ├── MlInferenceEngineTest.java        # 机器学习内嵌推理引擎单元测试
+            └── JwtUtilTest.java                  # JWT 身份认证与验签单元测试
 ```
 
 ---
@@ -100,7 +124,7 @@ FoodSurveillance/
 
 ### 步骤 2：在 IntelliJ IDEA 2026.1.3 中打开项目
 1. 打开 IntelliJ IDEA，选择 **File -> Open**，定位到项目根目录：
-   `D:\VM_BigData\IdeaProject\FoodSurveillance`
+   `D:\IntelJavaIDEA\IdeaProject\FoodSurveillance`
 2. 等待 IDEA 自动解析 `pom.xml`。
 3. 若您的本地 MySQL root 密码不是 `root`，请在 `src/main/resources/application.yml` 中修改 `spring.datasource.password`。
 4. 运行主启动类：
@@ -138,3 +162,44 @@ FoodSurveillance/
    - **8. 食品安全风险通报**：查看当前预警通告、发布紧急食品安全公告。
 
 ---
+
+## 六、 访问 Swagger OpenAPI 在线接口文档
+
+系统集成了最新的 **SpringDoc OpenAPI 2.3.0 (Swagger 3.0)**，在项目启动后，直接在浏览器中打开：
+
+👉 **Swagger UI 交互式控制台**：
+```text
+http://localhost:8088/api/swagger-ui/index.html
+```
+或者快捷地址：
+```text
+http://localhost:8088/api/swagger-ui.html
+```
+
+👉 **OpenAPI 3.0 规范 JSON 数据**：
+```text
+http://localhost:8088/api/v3/api-docs
+```
+
+### Swagger UI 核心亮点：
+1. **9 大模块清晰分组**：从用户认证、健康档案、商户成分、菜品配方、交叉相克、个性化预警到机器学习监控与风险通告全部结构化呈现；
+2. **入参出参数据模型 (@Schema)**：直观展示每个字段的含义、类型与示例值；
+3. **在线实时调试 (Try it out)**：无需打开外部客户端，直接在浏览器页面中一键填参并查看实时返回的 JSON 响应！
+
+---
+
+## 七、 机器学习模型独立训练与重新评估 (可选)
+
+若需要重新训练模型或生成新的数据集：
+```bash
+cd ml_training
+# 生成数据集
+python generate_food_dataset.py
+
+# 训练随机森林模型并自动同步权重到 Spring Boot
+python train_food_hazard_model.py
+
+# 查看评估报告与样例预测
+python evaluate_model.py
+```
+训练脚本会自动更新 `src/main/resources/models/food_hazard_model_weights.json`，Java 后端无需修改任何代码即可自动热同步最新训练权重！

@@ -3,6 +3,7 @@ package com.campus.foodsurveillance.model;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -17,43 +18,31 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 @TableName("cross_hazard_rule")
+@Schema(description = "食品成分交叉相克与毒理反应规则库")
 public class CrossHazardRule {
 
+    @Schema(description = "规则主键ID", example = "1")
     @TableId(type = IdType.AUTO)
     private Long id;
 
-    /**
-     * 规则标题: 如 "富含仲胺海鲜与过量亚硝酸盐反应生成强致癌物亚硝胺"
-     */
+    @Schema(description = "规则名称", example = "高草酸与高钙食材直接混炒结石沉淀阻碍吸收")
     private String ruleName;
 
-    /**
-     * 成分A ID
-     */
+    @Schema(description = "前体成分A ID", example = "1")
     private Long ingredientAId;
 
-    /**
-     * 成分B ID
-     */
+    @Schema(description = "前体成分B ID", example = "2")
     private Long ingredientBId;
 
-    /**
-     * 交叉危险严重度: LOW(轻微), MEDIUM(中度), HIGH(高度), CRITICAL(剧毒/严重过敏)
-     */
+    @Schema(description = "相克危险等级 (LOW, MEDIUM, HIGH, CRITICAL)", example = "MEDIUM")
     private String hazardLevel;
 
-    /**
-     * 毒理学反应机制及生化转化过程说明
-     */
+    @Schema(description = "生化毒理学反应机制及产物转化说明")
     private String toxicologyMechanism;
 
-    /**
-     * 人体可能产生的不适与临床症状
-     */
+    @Schema(description = "人体可能产生的临床症状与危害")
     private String symptoms;
 
-    /**
-     * 预防、规避及加工处置建议 (如: 充分焯水、避免混炒、控制添加剂残留)
-     */
+    @Schema(description = "预防与烹饪加工处置建议 (如焯水、控制添加量)")
     private String preventiveMeasure;
 }

@@ -3,6 +3,7 @@ package com.campus.foodsurveillance.model;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -18,46 +19,34 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @TableName("personal_warning_log")
+@Schema(description = "消费者饮食个性化食品安全预警日志")
 public class PersonalWarningLog {
 
+    @Schema(description = "预警流水记录主键ID", example = "1")
     @TableId(type = IdType.AUTO)
     private Long id;
 
+    @Schema(description = "就餐消费者用户ID", example = "2")
     private Long userId;
 
-    /**
-     * 摄入/选购菜品ID列表 (如: "1,3,5")
-     */
+    @Schema(description = "涉及食品菜品ID组 (逗号分隔)", example = "3,1")
     private String dishIds;
 
-    /**
-     * 菜品名称清单 (如: "菠菜炒鸡蛋, 海鲜紫菜汤")
-     */
+    @Schema(description = "涉及食品菜品名称组", example = "海鲜基围虾砂锅粥, 番茄炒鸡蛋")
     private String dishNames;
 
-    /**
-     * 预警等级:
-     * GREEN_SAFE(安全适宜)
-     * YELLOW_CARE(轻度注意)
-     * ORANGE_WARN(中度风险建议调整)
-     * RED_DANGER(高度危险禁止摄入)
-     */
+    @Schema(description = "预警响应级别 (GREEN_SAFE, YELLOW_CARE, ORANGE_WARN, RED_DANGER)", example = "RED_DANGER")
     private String warningLevel;
 
-    /**
-     * 命中就餐者过敏原
-     */
+    @Schema(description = "命中的就餐者致敏原", example = "基围虾")
     private String matchedAllergens;
 
-    /**
-     * 跨菜品/单菜品成分交叉冲突清单 (JSON 描述)
-     */
+    @Schema(description = "成分交叉冲突清单 (JSON描述)")
     private String matchedCrossHazards;
 
-    /**
-     * 专属个性化健康营养指导与避险建议
-     */
+    @Schema(description = "专属健康防范建议与急救指导", example = "如不慎误食请立即使用抗过敏应急药物并迅速就医")
     private String healthAdvice;
 
+    @Schema(description = "预警发生时间")
     private LocalDateTime createTime;
 }

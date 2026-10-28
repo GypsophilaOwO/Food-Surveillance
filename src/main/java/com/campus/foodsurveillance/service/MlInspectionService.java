@@ -28,4 +28,9 @@ public interface MlInspectionService extends IService<HazardInspectionLog> {
      * 档口商家/管理员提交整改记录
      */
     boolean updateRectification(Long inspectionId, String status, String remark);
+
+    /**
+     * 多表联查：查询隐患巡检排查记录、食品详情与所属餐饮商户信息
+     */
+    com.campus.foodsurveillance.common.Result<List<java.util.Map<String, Object>>> listInspectionDetails(Long stallId, String status, String level, String keyword);
 }

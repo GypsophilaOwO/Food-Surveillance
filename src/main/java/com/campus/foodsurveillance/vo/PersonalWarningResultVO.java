@@ -1,5 +1,6 @@
 package com.campus.foodsurveillance.vo;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -10,14 +11,33 @@ import java.util.List;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@Schema(description = "消费者个性化食品安全预警评估结果")
 public class PersonalWarningResultVO {
+
+    @Schema(description = "就餐消费者用户ID", example = "2")
     private Long userId;
+
+    @Schema(description = "消费者姓名", example = "张先生(海鲜/花生过敏体质)")
     private String userName;
-    private String warningLevel;        // GREEN_SAFE, YELLOW_CARE, ORANGE_WARN, RED_DANGER
-    private String warningBadge;        // 提示徽章: "【绿色安全】", "【红色高度危险】"
+
+    @Schema(description = "预警响应等级 (GREEN_SAFE, YELLOW_CARE, ORANGE_WARN, RED_DANGER)", example = "RED_DANGER")
+    private String warningLevel;
+
+    @Schema(description = "预警警报徽章标题", example = "【红色高度危险】")
+    private String warningBadge;
+
+    @Schema(description = "命中的就餐者致敏原列表", example = "[\"基围虾\"]")
     private List<String> matchedAllergens;
+
+    @Schema(description = "命中的慢性代谢疾病禁忌风险", example = "[\"痛风高尿酸人群摄入高嘌呤食材\"]")
     private List<String> matchedChronicRisks;
-    private List<CrossHazardDetailVO> crossDishHazards; // 跨菜品成分碰撞危险
-    private List<String> healthAdviceList;              // 个性化饮食防范与营养建议
-    private MlPredictionResultVO mlEvaluation;          // 机器学习给出的个性化风险预测
+
+    @Schema(description = "跨菜品原料交叉相克冲突列表")
+    private List<CrossHazardDetailVO> crossDishHazards;
+
+    @Schema(description = "个性化健康防护与就餐营养建议")
+    private List<String> healthAdviceList;
+
+    @Schema(description = "机器学习个性化综合风险评估推断")
+    private MlPredictionResultVO mlEvaluation;
 }

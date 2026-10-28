@@ -3,6 +3,7 @@ package com.campus.foodsurveillance.model;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -11,52 +12,41 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 /**
- * 用户/消费者个性化健康与代谢档案
+ * 消费者个性化健康与代谢档案
  */
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 @TableName("user_health_profile")
+@Schema(description = "消费者个性化健康档案信息")
 public class UserHealthProfile {
 
+    @Schema(description = "健康档案主键ID", example = "1")
     @TableId(type = IdType.AUTO)
     private Long id;
 
-    /**
-     * 关联系统用户ID
-     */
+    @Schema(description = "关联系统用户ID", example = "2")
     private Long userId;
 
-    /**
-     * 已知过敏原，逗号分隔，如: 花生,海鲜,牛奶,大豆,鸡蛋,芒果,坚果
-     */
+    @Schema(description = "已知致敏原列表(逗号分隔)", example = "海鲜,花生,大豆,芒果")
     private String allergens;
 
-    /**
-     * 慢性健康/代谢隐患指标: 高尿酸/痛风,糖尿病,高血压,肾功能异常,高血脂
-     */
+    @Schema(description = "慢性健康/代谢病指标", example = "高尿酸/痛风")
     private String chronicConditions;
 
-    /**
-     * 代谢遗传特质: 乳糖不耐受,蚕豆病(G6PD缺乏症),麸质敏感(乳糜泻)
-     */
+    @Schema(description = "代谢遗传特质 (乳糖不耐受, 蚕豆病G6PD缺乏症等)", example = "乳糖不耐受")
     private String metabolicTraits;
 
-    /**
-     * 饮食偏好/禁忌: 低糖,低嘌呤,低盐,清淡,素食
-     */
+    @Schema(description = "饮食偏好或禁忌要求", example = "低糖,低嘌呤,避免冷鲜")
     private String dietaryPreference;
 
-    /**
-     * 紧急联系人姓名
-     */
+    @Schema(description = "紧急联系人姓名", example = "张先生(父亲)")
     private String emergencyContact;
 
-    /**
-     * 紧急联系人电话
-     */
+    @Schema(description = "紧急联系人联络电话", example = "13811112222")
     private String emergencyPhone;
 
+    @Schema(description = "档案更新时间")
     private LocalDateTime updateTime;
 }
