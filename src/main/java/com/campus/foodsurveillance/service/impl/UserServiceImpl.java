@@ -7,6 +7,8 @@ import com.campus.foodsurveillance.dto.RegisterDTO;
 import com.campus.foodsurveillance.mapper.UserMapper;
 import com.campus.foodsurveillance.model.User;
 import com.campus.foodsurveillance.service.UserService;
+import com.campus.foodsurveillance.util.JwtUtil;
+import com.campus.foodsurveillance.vo.LoginVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -18,6 +20,7 @@ import java.time.LocalDateTime;
 public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements UserService {
 
     private final PasswordEncoder passwordEncoder;
+    private final JwtUtil jwtUtil;
 
     @Override
     public User register(RegisterDTO dto) {
@@ -41,22 +44,46 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     }
 
     @Override
-    public User login(LoginDTO dto) {
+    public LoginVO login(LoginDTO dto) {
+        if (dto == null || dto.getUsername() == null || dto.getUsername().isBlank()
+                || dto.getPassword() == null || dto.getPassword().isBlank()) {
+            throw new RuntimeException("用户名和密码不能为空");
+        }
+
         User user = getOne(new LambdaQueryWrapper<User>().eq(User::getUsername, dto.getUsername()));
         if (user == null) {
-            throw new RuntimeException("用户不存在");
+            throw new RuntimeException("用户名或密码错误");
         }
-        // 支持明文直接校验（方便开发环境测试测试账户）或 BCrypt 加密匹配
+
+        // 支持明文直接校验（方便开发环境测试账户）或 BCrypt 加密匹配
         boolean match = passwordEncoder.matches(dto.getPassword(), user.getPassword())
                 || dto.getPassword().equals(user.getPassword());
         if (!match) {
-            throw new RuntimeException("密码错误");
+            throw new RuntimeException("用户名或密码错误");
         }
-        return user;
+
+        // 生成带多维角色与账号 Claims 的高安全 JWT 令牌
+        String token = jwtUtil.generateToken(user.getId(), user.getUsername(), user.getRole());
+        user.setPassword(null); // 脱敏，杜绝安全泄漏
+        user.setToken(token);
+
+        return LoginVO.builder()
+                .token(token)
+                .user(user)
+                .build();
     }
 
     @Override
     public User getByUsername(String username) {
         return getOne(new LambdaQueryWrapper<User>().eq(User::getUsername, username));
+    }
+
+    @Override
+    public User getUserInfo(Long userId) {
+        User user = getById(userId);
+        if (user != null) {
+            user.setPassword(null);
+        }
+        return user;
     }
 }

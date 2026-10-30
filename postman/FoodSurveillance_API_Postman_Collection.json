@@ -89,6 +89,35 @@
               "path": ["auth", "user", "2"]
             }
           }
+        },
+        {
+          "name": "1.5 获取当前登录用户信息 (受保护接口 - 需带Token)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/info",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "info"]
+            }
+          }
+        },
+        {
+          "name": "1.6 获取当前登录用户信息 (无Token访问 - 拦截401)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/auth/info",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "info"]
+            }
+          }
         }
       ]
     },

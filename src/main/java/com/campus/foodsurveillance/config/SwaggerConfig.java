@@ -1,15 +1,18 @@
 package com.campus.foodsurveillance.config;
 
+import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Contact;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.info.License;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
+import io.swagger.v3.oas.models.security.SecurityScheme;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
  * Swagger (SpringDoc OpenAPI 3.0) 接口文档配置类
- * 提供可视化交互式接口调试与在线测试界面
+ * 提供可视化交互式接口调试、在线测试界面与全局 JWT Bearer 身份认证支持
  */
 @Configuration
 public class SwaggerConfig {
@@ -26,6 +29,18 @@ public class SwaggerConfig {
                                 .email("foodsec@surveillance.gov.cn")
                         )
                         .license(new License().name("Apache 2.0").url("https://springdoc.org"))
+                )
+                // 集成 JWT Bearer Token 认证支持，Swagger UI 页面右上角将呈现 Authorize 授权调试锁按钮
+                .addSecurityItem(new SecurityRequirement().addList("Bearer Token"))
+                .components(new Components()
+                        .addSecuritySchemes("Bearer Token",
+                                new SecurityScheme()
+                                        .name("Authorization")
+                                        .type(SecurityScheme.Type.HTTP)
+                                        .scheme("bearer")
+                                        .bearerFormat("JWT")
+                                        .description("请输入登录接口获取到的 JWT Token（直接粘贴即可，自动附加 Bearer 前缀）")
+                        )
                 );
     }
 }
