@@ -54,6 +54,7 @@ public class JwtInterceptor implements HandlerInterceptor {
             return false;
         }
         UserContext.setCurrentUserId(userId);
+        UserContext.setCurrentUserRole(jwtUtil.getRoleFromToken(token));
 
         return true;
     }

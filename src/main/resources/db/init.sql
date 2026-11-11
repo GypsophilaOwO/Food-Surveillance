@@ -21,6 +21,19 @@ CREATE TABLE IF NOT EXISTS sys_user (
     UNIQUE KEY uk_username (username)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='系统用户表';
 
+-- 工作岗位管理表 (新增与删除岗位仅 ADMIN 角色允许)
+CREATE TABLE IF NOT EXISTS job_position (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '岗位ID',
+    title VARCHAR(100) NOT NULL COMMENT '岗位名称',
+    department VARCHAR(100) COMMENT '所属部门',
+    description TEXT COMMENT '岗位描述',
+    requirements TEXT COMMENT '任职要求',
+    salary_range VARCHAR(100) COMMENT '薪资范围',
+    location VARCHAR(150) COMMENT '工作地点',
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='工作岗位表';
+
 -- 2. 消费者/用户个性化健康与代谢档案表
 CREATE TABLE IF NOT EXISTS user_health_profile (
     id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',

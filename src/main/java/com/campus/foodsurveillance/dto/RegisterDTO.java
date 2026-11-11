@@ -16,7 +16,7 @@ public class RegisterDTO {
     @Schema(description = "真实姓名", example = "赵先生")
     private String realName;
 
-    @Schema(description = "角色身份 (STUDENT:消费者, STALL_STAFF:商户, ADMIN:管理员)", example = "STUDENT")
+    @Schema(description = "注册接口不接受客户端指定角色，新注册账号固定为 STUDENT", example = "STUDENT")
     private String role;
 
     @Schema(description = "电子邮箱", example = "zhao@consumer.com")

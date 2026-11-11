@@ -551,6 +551,150 @@
           }
         }
       ]
+    },
+    {
+      "name": "9. 工作岗位管理与 AOP 角色权限",
+      "description": "先登录普通用户验证新增岗位返回 403，再登录管理员完成岗位查询、新增和删除。",
+      "item": [
+        {
+          "name": "9.1 普通用户登录并保存 studentToken",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('studentToken', pm.response.json().data.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"student_zhang\",\n  \"password\": \"123456\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "9.2 普通用户新增岗位应被 AOP 拒绝 (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('非 ADMIN 角色返回 403', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().code).to.eql(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{studentToken}}", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"普通用户无权新增的岗位\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/job-position",
+              "host": ["{{baseUrl}}"],
+              "path": ["job-position"]
+            }
+          }
+        },
+        {
+          "name": "9.3 管理员登录并保存 jwtToken",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('jwtToken', pm.response.json().data.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"123456\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "9.4 管理员查询岗位列表",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}", "type": "text" }],
+            "url": {
+              "raw": "{{baseUrl}}/job-position/list",
+              "host": ["{{baseUrl}}"],
+              "path": ["job-position", "list"]
+            }
+          }
+        },
+        {
+          "name": "9.5 管理员新增岗位并保存 jobId",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('jobId', pm.response.json().data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"食品安全巡检员\",\n  \"department\": \"食品安全监管部\",\n  \"description\": \"负责食堂食品安全巡查与风险记录\",\n  \"requirements\": \"具备食品安全相关知识\",\n  \"salaryRange\": \"面议\",\n  \"location\": \"第一学生食堂\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/job-position",
+              "host": ["{{baseUrl}}"],
+              "path": ["job-position"]
+            }
+          }
+        },
+        {
+          "name": "9.6 管理员删除刚新增的岗位",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}", "type": "text" }],
+            "url": {
+              "raw": "{{baseUrl}}/job-position/{{jobId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["job-position", "{{jobId}}"]
+            }
+          }
+        }
+      ]
     }
   ]
 }

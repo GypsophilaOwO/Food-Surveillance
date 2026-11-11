@@ -1,0 +1,49 @@
+package com.campus.foodsurveillance.controller;
+
+import com.campus.foodsurveillance.annotation.RequireRole;
+import com.campus.foodsurveillance.common.Result;
+import com.campus.foodsurveillance.dto.JobPositionCreateDTO;
+import com.campus.foodsurveillance.model.JobPosition;
+import com.campus.foodsurveillance.service.JobPositionService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@Tag(name = "工作岗位管理", description = "岗位列表查询、管理员新增与删除岗位")
+@RestController
+@RequestMapping("/job-position")
+@RequiredArgsConstructor
+public class JobPositionController {
+
+    private final JobPositionService jobPositionService;
+
+    @Operation(summary = "查询工作岗位列表")
+    @GetMapping("/list")
+    public Result<List<JobPosition>> list() {
+        return Result.success(jobPositionService.lambdaQuery().orderByDesc(JobPosition::getCreateTime).list());
+    }
+
+    @Operation(summary = "新增工作岗位", description = "需要先登录，且 JWT 中的角色必须为 ADMIN")
+    @RequireRole("ADMIN")
+    @PostMapping
+    public Result<JobPosition> create(@RequestBody JobPositionCreateDTO dto) {
+        try {
+            return Result.success("岗位新增成功", jobPositionService.create(dto));
+        } catch (IllegalArgumentException e) {
+            return Result.error(400, e.getMessage());
+        }
+    }
+
+    @Operation(summary = "删除工作岗位", description = "需要先登录，且 JWT 中的角色必须为 ADMIN")
+    @RequireRole("ADMIN")
+    @DeleteMapping("/{id}")
+    public Result<Void> delete(@PathVariable Long id) {
+        if (id == null || !jobPositionService.removeById(id)) {
+            return Result.error(404, "岗位不存在");
+        }
+        return Result.success("岗位删除成功", null);
+    }
+}

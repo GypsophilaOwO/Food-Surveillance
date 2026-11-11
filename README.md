@@ -11,7 +11,7 @@
 - **后端框架**：Spring Boot 3.2.2 + MyBatis-Plus 3.5.5
 - **数据库系统**：MySQL 9.4（支持 MySQL 8.x/9.x，字符集 `utf8mb4`）
 - **数据库客户端**：DBeaver
-- **安全认证技术栈**：Spring Security Crypto (BCrypt 加密) + **JJWT (io.jsonwebtoken 0.12.3 无状态令牌认证)**
+- **安全认证技术栈**：Spring Security Crypto (BCrypt 加密) + **JJWT (io.jsonwebtoken 0.12.3 无状态令牌认证)** + Spring AOP 角色权限校验
 - **API 调试与测试**：Postman（提供完整一键导入 Collection JSON） + **Swagger (SpringDoc OpenAPI 2.3.0 在线交互文档)**
 - **多表关联技术**：MyBatis XML 动态 SQL 多表 JOIN + 驼峰别名映射
 - **机器学习技术栈**：
@@ -63,6 +63,7 @@
 - **标准规范实现**：基于最新 `JJWT 0.12.3`（`io.jsonwebtoken`）规范构建；
 - **无状态跨域友好**：服务器无需维护 Session，通过 HTTP Header 承载 Token，7 天有效期自动验签；
 - **多维安全载荷**：Token 内嵌 `userId`、`username`、`role`，提供防篡改签名机制（HMAC-SHA256 算法，安全密钥长度超过 256 位）；
+- **AOP 角色权限**：`@RequireRole` 标记受限接口，由切面依据 JWT 中的角色判断是否允许访问；岗位新增和删除仅 `ADMIN` 可执行，普通用户自行注册始终获得 `STUDENT` 角色；
 - **全方位自动化测试**：配置专门的 `JwtUtilTest` 单元测试，覆盖 Token 生成、签名验证、过期校验、Base64 解码、载荷反解析及伪造防篡改 6 大测试用例。
 
 ---
@@ -186,9 +187,34 @@ http://localhost:8088/api/v3/api-docs
 2. **入参出参数据模型 (@Schema)**：直观展示每个字段的含义、类型与示例值；
 3. **在线实时调试 (Try it out)**：无需打开外部客户端，直接在浏览器页面中一键填参并查看实时返回的 JSON 响应！
 
+## 七、工作岗位接口
+
+执行 `src/main/resources/db/init.sql` 会创建工作岗位表。岗位新增和删除要求请求头携带管理员登录返回的 JWT：
+
+| 方法 | 接口 | 说明 | 权限 |
+|---|---|---|---|
+| GET | `/api/job-position/list` | 查询岗位列表 | 已登录 |
+| POST | `/api/job-position` | 新增岗位 | ADMIN |
+| DELETE | `/api/job-position/{id}` | 删除岗位 | ADMIN |
+
+新增请求示例：
+
+```json
+{
+  "title": "食品安全巡检员",
+  "department": "食品安全监管部",
+  "description": "负责食堂食品安全巡查与风险记录",
+  "requirements": "具备食品安全相关知识",
+  "salaryRange": "面议",
+  "location": "第一学生食堂"
+}
+```
+
+Postman 集合的“9. 工作岗位管理与 AOP 角色权限”目录按顺序展示普通用户被拒绝（响应业务码 403）、管理员新增、列表查询和删除流程。
+
 ---
 
-## 七、 机器学习模型独立训练与重新评估 (可选)
+## 八、 机器学习模型独立训练与重新评估 (可选)
 
 若需要重新训练模型或生成新的数据集：
 ```bash

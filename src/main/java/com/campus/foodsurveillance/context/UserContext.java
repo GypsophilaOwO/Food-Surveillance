@@ -8,6 +8,7 @@ package com.campus.foodsurveillance.context;
 public class UserContext {
 
     private static final ThreadLocal<Long> userIdHolder = new ThreadLocal<>();
+    private static final ThreadLocal<String> roleHolder = new ThreadLocal<>();
 
     /**
      * 设置当前线程绑定的用户ID
@@ -27,10 +28,19 @@ public class UserContext {
         return userIdHolder.get();
     }
 
+    public static void setCurrentUserRole(String role) {
+        roleHolder.set(role);
+    }
+
+    public static String getCurrentUserRole() {
+        return roleHolder.get();
+    }
+
     /**
      * 清理当前线程绑定的用户上下文数据，防止线程池复用造成污染
      */
     public static void clear() {
         userIdHolder.remove();
+        roleHolder.remove();
     }
 }

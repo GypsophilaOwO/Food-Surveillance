@@ -33,7 +33,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
                 .username(dto.getUsername())
                 .password(passwordEncoder.encode(dto.getPassword()))
                 .realName(dto.getRealName())
-                .role(dto.getRole() != null ? dto.getRole() : "STUDENT")
+                // Public registration must never grant privileged roles.
+                .role("STUDENT")
                 .email(dto.getEmail())
                 .phone(dto.getPhone())
                 .department(dto.getDepartment())
