@@ -695,6 +695,28 @@
           }
         }
       ]
+    },
+    {
+      "name": "10. 文件管理",
+      "item": [
+        {
+          "name": "10.1 上传图片 (JPG/JPEG/PNG/GIF，最大5MB)",
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "file", "type": "file", "src": "" }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/files/upload",
+              "host": ["{{baseUrl}}"],
+              "path": ["files", "upload"]
+            }
+          }
+        }
+      ]
     }
   ]
 }

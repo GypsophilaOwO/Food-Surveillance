@@ -6,6 +6,11 @@ server:
 spring:
   application:
     name: food-surveillance-system
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 5MB
+      max-request-size: 10MB
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     # 适配 MySQL 8.x 与 9.4
@@ -44,3 +49,6 @@ food-surveillance:
   ml:
     model-path: models/food_hazard_model_weights.json
     auto-inspect-on-dish-create: true
+
+file:
+  upload-path: "D:/IntelJavaIDEA/work FoodSurveillance/uploads/"

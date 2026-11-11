@@ -24,6 +24,9 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/auth/login",
                         "/auth/register",
                         "/auth/user/**",
+                        // 文件上传可直接通过 Swagger 调试；已上传图片通过静态资源 URL 访问
+                        "/files/upload",
+                        "/uploads/**",
                         // 2. 公共数据检索接口 (食品菜品、原料库、商户、预警通报、相克规则)
                         "/dish/**",
                         "/ingredient/**",

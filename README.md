@@ -187,7 +187,13 @@ http://localhost:8088/api/v3/api-docs
 2. **入参出参数据模型 (@Schema)**：直观展示每个字段的含义、类型与示例值；
 3. **在线实时调试 (Try it out)**：无需打开外部客户端，直接在浏览器页面中一键填参并查看实时返回的 JSON 响应！
 
-## 七、工作岗位接口
+## 七、文件上传接口
+
+Swagger UI：`http://localhost:8088/api/swagger-ui/index.html`。展开“文件管理”中的 `POST /files/upload`，点击 **Try it out**，在 `file` 字段选择 JPG/JPEG/PNG/GIF 图片后点击 **Execute**。单文件最大 5MB，服务会以 UUID 文件名保存。
+
+文件存储目录由 `file.upload-path` 配置，当前为 `D:/IntelJavaIDEA/work FoodSurveillance/uploads/`；目录会在首次上传时自动创建。响应包含 `storagePath`（本地磁盘路径）以及 `url`，可用 `http://localhost:8088` 加上返回的 `url` 查看图片。
+
+## 八、工作岗位接口
 
 执行 `src/main/resources/db/init.sql` 会创建工作岗位表。岗位新增和删除要求请求头携带管理员登录返回的 JWT：
 
@@ -214,7 +220,7 @@ Postman 集合的“9. 工作岗位管理与 AOP 角色权限”目录按顺序�
 
 ---
 
-## 八、 机器学习模型独立训练与重新评估 (可选)
+## 九、 机器学习模型独立训练与重新评估 (可选)
 
 若需要重新训练模型或生成新的数据集：
 ```bash
