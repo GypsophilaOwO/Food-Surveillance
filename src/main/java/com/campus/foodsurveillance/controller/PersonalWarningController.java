@@ -8,6 +8,7 @@ import com.campus.foodsurveillance.vo.PersonalWarningResultVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -26,7 +27,7 @@ public class PersonalWarningController {
 
     @Operation(summary = "个性化预警综合评估", description = "输入消费者ID与选购菜品，毫秒级比对致敏原、痛风高嘌呤、高GI糖负荷及化学相克，返回红黄橙绿四级预警响应")
     @PostMapping("/evaluate")
-    public Result<PersonalWarningResultVO> evaluate(@RequestBody PersonalCheckDTO dto) {
+    public Result<PersonalWarningResultVO> evaluate(@Valid @RequestBody PersonalCheckDTO dto) {
         if (dto.getUserId() == null || dto.getDishIds() == null || dto.getDishIds().isEmpty()) {
             return Result.error(400, "用户ID和选购菜品列表不能为空");
         }

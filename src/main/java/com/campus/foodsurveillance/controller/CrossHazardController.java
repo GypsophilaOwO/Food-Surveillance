@@ -10,6 +10,7 @@ import com.campus.foodsurveillance.vo.CrossHazardDetailVO;
 import com.campus.foodsurveillance.vo.DishSafetyReportVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -35,7 +36,7 @@ public class CrossHazardController {
 
     @Operation(summary = "单食品成分交叉检测与机器学习隐患分析", description = "针对单道菜品的多成分进行配对碰撞扫描，输出毒理机制与 AI 预测风险等级")
     @PostMapping("/inspect-dish")
-    public Result<DishSafetyReportVO> inspectDish(@RequestBody DishCheckDTO dto) {
+    public Result<DishSafetyReportVO> inspectDish(@Valid @RequestBody DishCheckDTO dto) {
         if (dto.getDishId() == null) {
             return Result.error(400, "菜品ID不能为空");
         }
@@ -45,7 +46,7 @@ public class CrossHazardController {
 
     @Operation(summary = "跨食品同餐搭配交叉相克检测", description = "消费者同时选购多道菜品时，汇聚全部原料进行笛卡尔积交叉扫描，拦截同餐相克反应（如海鲜+腌肉合成亚硝胺）")
     @PostMapping("/detect-multi-dish")
-    public Result<List<CrossHazardDetailVO>> detectMultiDish(@RequestBody MultiDishCrossCheckDTO dto) {
+    public Result<List<CrossHazardDetailVO>> detectMultiDish(@Valid @RequestBody MultiDishCrossCheckDTO dto) {
         if (dto.getDishIds() == null || dto.getDishIds().size() < 2) {
             return Result.error(400, "跨菜品检测至少需要选择两个菜品");
         }

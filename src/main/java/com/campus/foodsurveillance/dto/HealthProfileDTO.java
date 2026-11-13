@@ -1,6 +1,9 @@
 package com.campus.foodsurveillance.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 @Data
@@ -8,18 +11,24 @@ import lombok.Data;
 public class HealthProfileDTO {
 
     @Schema(description = "关联用户主键ID", example = "2", requiredMode = Schema.RequiredMode.REQUIRED)
+    @NotNull(message = "用户ID不能为空")
+    @Positive(message = "用户ID必须大于0")
     private Long userId;
 
     @Schema(description = "致敏原清单(逗号隔开)", example = "海鲜,花生,大豆,芒果")
+    @Size(max = 500, message = "致敏原清单不能超过500个字符")
     private String allergens;
 
     @Schema(description = "慢性健康代谢指标", example = "高尿酸/痛风")
+    @Size(max = 500, message = "慢性健康指标不能超过500个字符")
     private String chronicConditions;
 
     @Schema(description = "特异代谢特质", example = "乳糖不耐受")
+    @Size(max = 500, message = "代谢特质不能超过500个字符")
     private String metabolicTraits;
 
     @Schema(description = "饮食偏好或防范要求", example = "低糖,低嘌呤,避免冷鲜")
+    @Size(max = 255, message = "饮食偏好不能超过255个字符")
     private String dietaryPreference;
 
     @Schema(description = "紧急联系人姓名", example = "张先生(父亲)")

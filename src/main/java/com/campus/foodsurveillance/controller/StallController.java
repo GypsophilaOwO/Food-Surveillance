@@ -6,6 +6,7 @@ import com.campus.foodsurveillance.service.CanteenStallService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -37,7 +38,7 @@ public class StallController {
 
     @Operation(summary = "录入新增餐饮商户", description = "新商户入驻建档，初始化卫生综合评分与食品安全评级")
     @PostMapping("/create")
-    public Result<CanteenStall> createStall(@RequestBody CanteenStall stall) {
+    public Result<CanteenStall> createStall(@Valid @RequestBody CanteenStall stall) {
         stall.setCreateTime(LocalDateTime.now());
         if (stall.getStatus() == null) stall.setStatus(1);
         stallService.save(stall);

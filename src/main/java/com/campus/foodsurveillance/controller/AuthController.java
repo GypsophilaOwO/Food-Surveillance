@@ -10,6 +10,7 @@ import com.campus.foodsurveillance.vo.LoginVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -26,7 +27,7 @@ public class AuthController {
 
     @Operation(summary = "用户注册", description = "新消费者或商户人员注册开户，密码采用 BCrypt 强哈希加密存储")
     @PostMapping("/register")
-    public Result<User> register(@RequestBody RegisterDTO dto) {
+    public Result<User> register(@Valid @RequestBody RegisterDTO dto) {
         try {
             User user = userService.register(dto);
             user.setPassword(null); // 脱敏
@@ -38,7 +39,7 @@ public class AuthController {
 
     @Operation(summary = "用户登录认证与颁发Token", description = "基于账号与密码进行身份认证，认证成功颁发 JWT 访问令牌并返回 LoginVO(token + user)")
     @PostMapping("/login")
-    public Result<LoginVO> login(@RequestBody LoginDTO dto) {
+    public Result<LoginVO> login(@Valid @RequestBody LoginDTO dto) {
         try {
             LoginVO vo = userService.login(dto);
             return Result.success("登录成功", vo);

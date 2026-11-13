@@ -12,6 +12,7 @@ import com.campus.foodsurveillance.service.FoodIngredientService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -72,7 +73,7 @@ public class DishController {
 
     @Operation(summary = "创建新食品并关联成分配方", description = "录入新菜品并同步关联投料比例、生熟标记等配方成分")
     @PostMapping("/create")
-    public Result<FoodDish> createDish(@RequestBody DishCreateDTO dto) {
+    public Result<FoodDish> createDish(@Valid @RequestBody DishCreateDTO dto) {
         try {
             FoodDish dish = dishService.createDishWithIngredients(dto);
             return Result.success("菜品创建及成分关联成功", dish);

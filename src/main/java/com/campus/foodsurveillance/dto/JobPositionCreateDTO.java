@@ -1,6 +1,8 @@
 package com.campus.foodsurveillance.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 @Data
@@ -8,6 +10,8 @@ import lombok.Data;
 public class JobPositionCreateDTO {
 
     @Schema(description = "岗位名称", example = "食品安全巡检员", requiredMode = Schema.RequiredMode.REQUIRED)
+    @NotBlank(message = "岗位名称不能为空")
+    @Size(max = 100, message = "岗位名称不能超过100个字符")
     private String title;
 
     @Schema(description = "所属部门", example = "食品安全监管部")

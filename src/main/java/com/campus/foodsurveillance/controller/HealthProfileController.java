@@ -7,6 +7,7 @@ import com.campus.foodsurveillance.service.UserHealthProfileService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -30,7 +31,7 @@ public class HealthProfileController {
 
     @Operation(summary = "保存或更新健康档案", description = "录入或修改用户的致敏原（海鲜、花生等）、痛风慢病及紧急联络方式")
     @PostMapping("/save")
-    public Result<UserHealthProfile> saveOrUpdate(@RequestBody HealthProfileDTO dto) {
+    public Result<UserHealthProfile> saveOrUpdate(@Valid @RequestBody HealthProfileDTO dto) {
         if (dto.getUserId() == null) {
             return Result.error(400, "用户ID不能为空");
         }

@@ -7,6 +7,7 @@ import com.campus.foodsurveillance.service.FoodIngredientService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -41,7 +42,7 @@ public class IngredientController {
 
     @Operation(summary = "新增食品原料或添加剂", description = "录入新成分并登记其基础风险等级与生化指标")
     @PostMapping("/create")
-    public Result<FoodIngredient> create(@RequestBody FoodIngredient ingredient) {
+    public Result<FoodIngredient> create(@Valid @RequestBody FoodIngredient ingredient) {
         ingredientService.save(ingredient);
         return Result.success("成分添加成功", ingredient);
     }

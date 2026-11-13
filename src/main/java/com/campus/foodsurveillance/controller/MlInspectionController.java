@@ -2,6 +2,7 @@ package com.campus.foodsurveillance.controller;
 
 import com.campus.foodsurveillance.common.Result;
 import com.campus.foodsurveillance.dto.DishCheckDTO;
+import com.campus.foodsurveillance.dto.RectificationDTO;
 import com.campus.foodsurveillance.model.HazardInspectionLog;
 import com.campus.foodsurveillance.service.MlInspectionService;
 import com.campus.foodsurveillance.vo.DishSafetyReportVO;
@@ -9,6 +10,7 @@ import com.campus.foodsurveillance.vo.ModelMetricsVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -28,7 +30,7 @@ public class MlInspectionController {
 
     @Operation(summary = "智能巡检并写入监管日志", description = "模拟现场抽检或环境温控监测，由内置决策森林自动定级，若检出中高危隐患则自动下发排查工单")
     @PostMapping("/run")
-    public Result<DishSafetyReportVO> runInspection(@RequestBody DishCheckDTO dto) {
+    public Result<DishSafetyReportVO> runInspection(@Valid @RequestBody DishCheckDTO dto) {
         if (dto.getDishId() == null) {
             return Result.error(400, "菜品ID不能为空");
         }
@@ -60,11 +62,9 @@ public class MlInspectionController {
 
     @Operation(summary = "商户提交隐患整改处理反馈", description = "责任商户提交整改措施说明并将状态更新为 RECTIFIED，完成闭环归档")
     @PostMapping("/rectify")
-    public Result<Boolean> rectify(@RequestBody Map<String, Object> body) {
-        Long id = Long.valueOf(body.get("inspectionId").toString());
-        String status = body.getOrDefault("status", "RECTIFIED").toString();
-        String remark = body.getOrDefault("remark", "已完成配方整改与温控优化").toString();
-        boolean ok = mlInspectionService.updateRectification(id, status, remark);
+    public Result<Boolean> rectify(@Valid @RequestBody RectificationDTO dto) {
+        boolean ok = mlInspectionService.updateRectification(
+                dto.getInspectionId(), dto.getStatus(), dto.getRemark());
         return Result.success("整改状态更新成功", ok);
     }
 }

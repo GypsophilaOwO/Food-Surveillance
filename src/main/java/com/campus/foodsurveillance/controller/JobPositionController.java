@@ -7,8 +7,11 @@ import com.campus.foodsurveillance.model.JobPosition;
 import com.campus.foodsurveillance.service.JobPositionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.validation.annotation.Validated;
 
 import java.util.List;
 
@@ -16,6 +19,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/job-position")
 @RequiredArgsConstructor
+@Validated
 public class JobPositionController {
 
     private final JobPositionService jobPositionService;
@@ -29,7 +33,7 @@ public class JobPositionController {
     @Operation(summary = "新增工作岗位", description = "需要先登录，且 JWT 中的角色必须为 ADMIN")
     @RequireRole("ADMIN")
     @PostMapping
-    public Result<JobPosition> create(@RequestBody JobPositionCreateDTO dto) {
+    public Result<JobPosition> create(@Valid @RequestBody JobPositionCreateDTO dto) {
         try {
             return Result.success("岗位新增成功", jobPositionService.create(dto));
         } catch (IllegalArgumentException e) {
@@ -40,7 +44,7 @@ public class JobPositionController {
     @Operation(summary = "删除工作岗位", description = "需要先登录，且 JWT 中的角色必须为 ADMIN")
     @RequireRole("ADMIN")
     @DeleteMapping("/{id}")
-    public Result<Void> delete(@PathVariable Long id) {
+    public Result<Void> delete(@PathVariable @Positive(message = "岗位ID必须大于0") Long id) {
         if (id == null || !jobPositionService.removeById(id)) {
             return Result.error(404, "岗位不存在");
         }

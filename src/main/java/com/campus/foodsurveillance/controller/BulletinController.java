@@ -5,6 +5,7 @@ import com.campus.foodsurveillance.model.EarlyWarningBulletin;
 import com.campus.foodsurveillance.service.EarlyWarningBulletinService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -30,7 +31,7 @@ public class BulletinController {
 
     @Operation(summary = "发布食品安全紧急通报", description = "监管部门发布针对生鲜冷链、未熟化豆类或季节性微生物高发的紧急警示通告")
     @PostMapping("/publish")
-    public Result<EarlyWarningBulletin> publishBulletin(@RequestBody EarlyWarningBulletin bulletin) {
+    public Result<EarlyWarningBulletin> publishBulletin(@Valid @RequestBody EarlyWarningBulletin bulletin) {
         bulletin.setCreateTime(LocalDateTime.now());
         if (bulletin.getStatus() == null) bulletin.setStatus(1);
         bulletinService.save(bulletin);

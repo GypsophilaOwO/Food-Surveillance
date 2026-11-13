@@ -64,6 +64,7 @@
 - **无状态跨域友好**：服务器无需维护 Session，通过 HTTP Header 承载 Token，7 天有效期自动验签；
 - **多维安全载荷**：Token 内嵌 `userId`、`username`、`role`，提供防篡改签名机制（HMAC-SHA256 算法，安全密钥长度超过 256 位）；
 - **AOP 角色权限**：`@RequireRole` 标记受限接口，由切面依据 JWT 中的角色判断是否允许访问；岗位新增和删除仅 `ADMIN` 可执行，普通用户自行注册始终获得 `STUDENT` 角色；
+- **参数校验与统一异常**：请求 DTO 使用 Jakarta Bean Validation 注解，Controller 通过 `@Valid` 启用校验；全局异常处理器统一返回 `Result` 格式，校验失败使用业务码 `400` 并指出字段和原因；
 - **全方位自动化测试**：配置专门的 `JwtUtilTest` 单元测试，覆盖 Token 生成、签名验证、过期校验、Base64 解码、载荷反解析及伪造防篡改 6 大测试用例。
 
 ---
@@ -217,6 +218,8 @@ Swagger UI：`http://localhost:8088/api/swagger-ui/index.html`。展开“文件
 ```
 
 Postman 集合的“9. 工作岗位管理与 AOP 角色权限”目录按顺序展示普通用户被拒绝（响应业务码 403）、管理员新增、列表查询和删除流程。
+
+请求参数校验错误会返回 HTTP 状态码和业务码 `400`，`message` 中列出字段及原因，例如 `dishName: 食品名称不能为空; stallId: 商户档口ID不能为空`。无效 JSON 类型也会以统一 `Result` 格式提示请求体错误；上传超出大小限制时返回业务码 `413`。
 
 ---
 
