@@ -27,7 +27,7 @@ public class JobPositionController {
     @Operation(summary = "查询工作岗位列表")
     @GetMapping("/list")
     public Result<List<JobPosition>> list() {
-        return Result.success(jobPositionService.lambdaQuery().orderByDesc(JobPosition::getCreateTime).list());
+        return Result.success(jobPositionService.listCached());
     }
 
     @Operation(summary = "新增工作岗位", description = "需要先登录，且 JWT 中的角色必须为 ADMIN")
@@ -45,7 +45,7 @@ public class JobPositionController {
     @RequireRole("ADMIN")
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable @Positive(message = "岗位ID必须大于0") Long id) {
-        if (id == null || !jobPositionService.removeById(id)) {
+        if (id == null || !jobPositionService.deleteAndEvict(id)) {
             return Result.error(404, "岗位不存在");
         }
         return Result.success("岗位删除成功", null);

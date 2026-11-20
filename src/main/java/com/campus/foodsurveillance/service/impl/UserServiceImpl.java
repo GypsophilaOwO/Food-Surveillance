@@ -7,6 +7,7 @@ import com.campus.foodsurveillance.dto.RegisterDTO;
 import com.campus.foodsurveillance.mapper.UserMapper;
 import com.campus.foodsurveillance.model.User;
 import com.campus.foodsurveillance.service.UserService;
+import com.campus.foodsurveillance.util.RedisUtil;
 import com.campus.foodsurveillance.util.JwtUtil;
 import com.campus.foodsurveillance.vo.LoginVO;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +22,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
 
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
+    private final RedisUtil redisUtil;
+    private static final long CACHE_EXPIRE_SECONDS = 300;
 
     @Override
     public User register(RegisterDTO dto) {
@@ -81,9 +84,15 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
 
     @Override
     public User getUserInfo(Long userId) {
+        String cacheKey = "user:info:" + userId;
+        Object cached = redisUtil.get(cacheKey);
+        if (cached instanceof User cachedUser) {
+            return cachedUser;
+        }
         User user = getById(userId);
         if (user != null) {
             user.setPassword(null);
+            redisUtil.set(cacheKey, user, CACHE_EXPIRE_SECONDS);
         }
         return user;
     }

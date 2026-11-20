@@ -26,7 +26,7 @@ public class BulletinController {
     @Operation(summary = "获取当前生效中的预警通告", description = "获取全网各级正在生效执行的食品安全通告与防控指南")
     @GetMapping("/active")
     public Result<List<EarlyWarningBulletin>> getActiveBulletins() {
-        return Result.success(bulletinService.getActiveBulletins());
+        return Result.success(bulletinService.getActiveBulletinsCached());
     }
 
     @Operation(summary = "发布食品安全紧急通报", description = "监管部门发布针对生鲜冷链、未熟化豆类或季节性微生物高发的紧急警示通告")
@@ -34,7 +34,7 @@ public class BulletinController {
     public Result<EarlyWarningBulletin> publishBulletin(@Valid @RequestBody EarlyWarningBulletin bulletin) {
         bulletin.setCreateTime(LocalDateTime.now());
         if (bulletin.getStatus() == null) bulletin.setStatus(1);
-        bulletinService.save(bulletin);
+        bulletinService.publishAndEvict(bulletin);
         return Result.success("预警通报发布成功", bulletin);
     }
 }

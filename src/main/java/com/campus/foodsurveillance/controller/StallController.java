@@ -27,7 +27,7 @@ public class StallController {
     @Operation(summary = "查询所有餐饮商户列表", description = "获取全网所有合作餐饮商户/档口清单、安全等级及卫生评分")
     @GetMapping("/list")
     public Result<List<CanteenStall>> listStalls() {
-        return Result.success(stallService.list());
+        return Result.success(stallService.listCached());
     }
 
     @Operation(summary = "查询指定商户详情", description = "根据商户ID查询负责人、联系电话、卫生评分及营业状态")
@@ -41,7 +41,7 @@ public class StallController {
     public Result<CanteenStall> createStall(@Valid @RequestBody CanteenStall stall) {
         stall.setCreateTime(LocalDateTime.now());
         if (stall.getStatus() == null) stall.setStatus(1);
-        stallService.save(stall);
+        stallService.createAndEvict(stall);
         return Result.success("档口创建成功", stall);
     }
 }

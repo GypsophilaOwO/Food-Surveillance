@@ -7,4 +7,6 @@ import java.util.List;
 
 public interface EarlyWarningBulletinService extends IService<EarlyWarningBulletin> {
     List<EarlyWarningBulletin> getActiveBulletins();
+    List<EarlyWarningBulletin> getActiveBulletinsCached();
+    void publishAndEvict(EarlyWarningBulletin bulletin);
 }

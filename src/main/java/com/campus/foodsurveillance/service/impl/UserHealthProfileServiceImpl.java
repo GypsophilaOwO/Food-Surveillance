@@ -6,16 +6,32 @@ import com.campus.foodsurveillance.dto.HealthProfileDTO;
 import com.campus.foodsurveillance.mapper.UserHealthProfileMapper;
 import com.campus.foodsurveillance.model.UserHealthProfile;
 import com.campus.foodsurveillance.service.UserHealthProfileService;
+import com.campus.foodsurveillance.util.RedisUtil;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.concurrent.TimeUnit;
 
 @Service
+@RequiredArgsConstructor
 public class UserHealthProfileServiceImpl extends ServiceImpl<UserHealthProfileMapper, UserHealthProfile> implements UserHealthProfileService {
+
+    private final RedisUtil redisUtil;
+    private static final long CACHE_EXPIRE_SECONDS = 300;
 
     @Override
     public UserHealthProfile getByUserId(Long userId) {
-        return getOne(new LambdaQueryWrapper<UserHealthProfile>().eq(UserHealthProfile::getUserId, userId));
+        String cacheKey = "health-profile:user:" + userId;
+        Object cached = redisUtil.get(cacheKey);
+        if (cached instanceof UserHealthProfile profile) {
+            return profile;
+        }
+        UserHealthProfile profile = getOne(new LambdaQueryWrapper<UserHealthProfile>().eq(UserHealthProfile::getUserId, userId));
+        if (profile != null) {
+            redisUtil.set(cacheKey, profile, CACHE_EXPIRE_SECONDS);
+        }
+        return profile;
     }
 
     @Override
@@ -43,6 +59,7 @@ public class UserHealthProfileServiceImpl extends ServiceImpl<UserHealthProfileM
             profile.setUpdateTime(LocalDateTime.now());
             updateById(profile);
         }
+        redisUtil.delete("health-profile:user:" + dto.getUserId());
         return profile;
     }
 }

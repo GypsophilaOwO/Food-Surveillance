@@ -11,6 +11,20 @@ spring:
       enabled: true
       max-file-size: 5MB
       max-request-size: 10MB
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      # Set this value if your Redis instance requires a password.
+      password:
+      database: 0
+      timeout: 10s
+      lettuce:
+        pool:
+          max-active: 8
+          max-idle: 8
+          min-idle: 0
+          max-wait: -1ms
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     # 适配 MySQL 8.x 与 9.4

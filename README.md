@@ -221,9 +221,15 @@ Postman 集合的“9. 工作岗位管理与 AOP 角色权限”目录按顺序�
 
 请求参数校验错误会返回 HTTP 状态码和业务码 `400`，`message` 中列出字段及原因，例如 `dishName: 食品名称不能为空; stallId: 商户档口ID不能为空`。无效 JSON 类型也会以统一 `Result` 格式提示请求体错误；上传超出大小限制时返回业务码 `413`。
 
+## 九、Redis 缓存
+
+项目默认连接本机 Redis：`localhost:6379`、数据库 `0`，连接池最多 8 个连接；有密码时在 `application.yml` 的 `spring.data.redis.password` 中配置。缓存读写工具为 `RedisUtil`，键使用字符串、值使用带 Java 时间类型支持的 JSON 序列化。岗位列表、菜品列表/详情、用户详情、健康档案、档口列表、成分列表和生效通告使用 5 分钟缓存；对应新增或修改操作会清除相关缓存。
+
+在 RedisInsight 可查看 `job-position:list`、`dish:list:*`、`dish:detail:*`、`user:info:*`、`health-profile:user:*`、`stall:list`、`ingredient:list:*`、`bulletin:active` 等键。应用启动后即可通过现有 Swagger 接口重复查询观察缓存写入；更新数据后再查询会重新从数据库加载。
+
 ---
 
-## 九、 机器学习模型独立训练与重新评估 (可选)
+## 十、 机器学习模型独立训练与重新评估 (可选)
 
 若需要重新训练模型或生成新的数据集：
 ```bash

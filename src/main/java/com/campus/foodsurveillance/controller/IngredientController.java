@@ -1,6 +1,5 @@
 package com.campus.foodsurveillance.controller;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.campus.foodsurveillance.common.Result;
 import com.campus.foodsurveillance.model.FoodIngredient;
 import com.campus.foodsurveillance.service.FoodIngredientService;
@@ -27,11 +26,7 @@ public class IngredientController {
     @Operation(summary = "查询食品成分/添加剂库", description = "支持按成分分类（原料蔬菜、水产海鲜、食品添加剂等）筛选成分库")
     @GetMapping("/list")
     public Result<List<FoodIngredient>> list(@Parameter(description = "成分大类(可选)") @RequestParam(required = false) String category) {
-        LambdaQueryWrapper<FoodIngredient> query = new LambdaQueryWrapper<>();
-        if (category != null && !category.isBlank()) {
-            query.eq(FoodIngredient::getCategory, category);
-        }
-        return Result.success(ingredientService.list(query));
+        return Result.success(ingredientService.listCached(category));
     }
 
     @Operation(summary = "查询指定成分详情", description = "根据成分ID获取其毒理机制、嘌呤等级与致敏原属性")
@@ -43,7 +38,7 @@ public class IngredientController {
     @Operation(summary = "新增食品原料或添加剂", description = "录入新成分并登记其基础风险等级与生化指标")
     @PostMapping("/create")
     public Result<FoodIngredient> create(@Valid @RequestBody FoodIngredient ingredient) {
-        ingredientService.save(ingredient);
+        ingredientService.createAndEvict(ingredient);
         return Result.success("成分添加成功", ingredient);
     }
 }

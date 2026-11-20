@@ -35,29 +35,17 @@ public class DishController {
     @Operation(summary = "查询食品菜品基础列表", description = "支持按所属商户档口ID筛选在售食品")
     @GetMapping("/list")
     public Result<List<FoodDish>> list(@Parameter(description = "所属商户/档口ID(可选)") @RequestParam(required = false) Long stallId) {
-        LambdaQueryWrapper<FoodDish> query = new LambdaQueryWrapper<>();
-        if (stallId != null) {
-            query.eq(FoodDish::getStallId, stallId);
-        }
-        return Result.success(dishService.list(query));
+        return Result.success(dishService.listCached(stallId));
     }
 
     @Operation(summary = "查询食品详情及其配方明细", description = "获取单菜品基本信息、关联配方比例及对应成分特征库列表")
     @GetMapping("/{id}")
     public Result<Map<String, Object>> getDishDetail(@Parameter(description = "食品菜品ID", required = true) @PathVariable Long id) {
-        FoodDish dish = dishService.getById(id);
-        if (dish == null) {
+        Map<String, Object> detail = dishService.getDishDetailCached(id);
+        if (detail == null) {
             return Result.error("菜品不存在");
         }
-        List<DishIngredientRelation> rels = relationService.getByDishId(id);
-        List<Long> ingIds = rels.stream().map(DishIngredientRelation::getIngredientId).collect(Collectors.toList());
-        List<FoodIngredient> ingredients = ingIds.isEmpty() ? Collections.emptyList() : ingredientService.listByIds(ingIds);
-
-        Map<String, Object> map = new HashMap<>();
-        map.put("dish", dish);
-        map.put("relations", rels);
-        map.put("ingredients", ingredients);
-        return Result.success(map);
+        return Result.success(detail);
     }
 
     @Operation(summary = "多表联查：食品全息档案及原料溯源查询", description = "【多表JOIN】联合食品、商户、配方关联、成分特征库四张表，支持按商户、分类、生鲜及关键字动态组合查询")
