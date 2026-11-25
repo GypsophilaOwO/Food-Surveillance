@@ -37,8 +37,11 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
     @Override
     public DishSafetyReportVO inspectDish(DishCheckDTO dto) {
         Long dishId = dto.getDishId();
+        log.info("开始单菜品成分交叉检测: dishId={}, storageHours={}, envTemp={}",
+                dishId, dto.getCurrentStorageHours(), dto.getCurrentEnvTemp());
         FoodDish dish = dishMapper.selectById(dishId);
         if (dish == null) {
+            log.warn("单菜品成分交叉检测失败, 菜品不存在: dishId={}", dishId);
             throw new RuntimeException("菜品不存在: " + dishId);
         }
 
@@ -89,6 +92,8 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
             suggestion.append("【检测通过】各项成分交叉指标优良，安全指数高。");
         }
 
+        log.info("单菜品成分交叉检测完成: dishId={}, dishName={}, hitRules={}, predictedLevel={}",
+                dishId, dish.getDishName(), matchedRules.size(), mlResult.getPredictedLevel());
         return DishSafetyReportVO.builder()
                 .dishId(dishId)
                 .dishName(dish.getDishName())
@@ -105,7 +110,9 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
 
     @Override
     public List<CrossHazardDetailVO> detectMultiDishCrossHazards(MultiDishCrossCheckDTO dto) {
-        if (dto.getDishIds() == null || dto.getDishIds().isEmpty()) {
+        log.info("开始跨菜品成分交叉检测: dishIds={}", dto != null ? dto.getDishIds() : null);
+        if (dto == null || dto.getDishIds() == null || dto.getDishIds().isEmpty()) {
+            log.warn("跨菜品成分交叉检测 skipped: dishIds为空");
             return Collections.emptyList();
         }
 
@@ -137,6 +144,7 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
                     .preventiveMeasure(rule.getPreventiveMeasure())
                     .build());
         }
+        log.info("跨菜品成分交叉检测完成: 共命中{}条规则", result.size());
         return result;
     }
 
@@ -156,6 +164,7 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
                 hitRules.add(r);
             }
         }
+        log.debug("匹配成分交叉规则完成: ingredientCount={}, hitCount={}", ingredientIds.size(), hitRules.size());
         return hitRules;
     }
 

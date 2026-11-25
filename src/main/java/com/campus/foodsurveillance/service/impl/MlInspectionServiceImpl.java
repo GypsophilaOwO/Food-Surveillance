@@ -35,6 +35,7 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
 
     @Override
     public DishSafetyReportVO inspectAndLog(DishCheckDTO dto) {
+        log.info("开始机器学习智能巡检: dishId={}", dto.getDishId());
         DishSafetyReportVO report = crossHazardDetectionService.inspectDish(dto);
         FoodDish dish = dishMapper.selectById(dto.getDishId());
 
@@ -58,8 +59,9 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
                     .createTime(LocalDateTime.now())
                     .build();
             save(entity);
+            log.info("智能巡检记录已保存: dishId={}, level={}, status={}", dto.getDishId(), predictedLevel, status);
         } catch (Exception e) {
-            log.error("Failed to persist hazard inspection log: {}", e.getMessage());
+            log.error("保存智能巡检日志失败: dishId={}, error={}", dto.getDishId(), e.getMessage(), e);
         }
 
         return report;
@@ -67,11 +69,13 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
 
     @Override
     public ModelMetricsVO getModelMetrics() {
+        log.debug("获取机器学习模型指标");
         return mlInferenceEngine.getModelMetrics();
     }
 
     @Override
     public List<HazardInspectionLog> getPendingInspections() {
+        log.info("查询待整改隐患记录列表");
         return list(new LambdaQueryWrapper<HazardInspectionLog>()
                 .eq(HazardInspectionLog::getInspectionStatus, "PENDING")
                 .orderByDesc(HazardInspectionLog::getCreateTime));
@@ -79,18 +83,24 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
 
     @Override
     public boolean updateRectification(Long inspectionId, String status, String remark) {
+        log.info("更新隐患整改状态: inspectionId={}, status={}", inspectionId, status);
         HazardInspectionLog logItem = getById(inspectionId);
         if (logItem == null) {
+            log.warn("更新整改失败, 巡检记录不存在: inspectionId={}", inspectionId);
             throw new RuntimeException("巡检记录不存在: " + inspectionId);
         }
         logItem.setInspectionStatus(status);
         logItem.setRectificationRemark(remark);
-        return updateById(logItem);
+        boolean updated = updateById(logItem);
+        log.info("隐患整改状态更新完成: inspectionId={}, status={}, updated={}", inspectionId, status, updated);
+        return updated;
     }
 
     @Override
     public com.campus.foodsurveillance.common.Result<List<Map<String, Object>>> listInspectionDetails(Long stallId, String status, String level, String keyword) {
+        log.info("多表联查隐患巡检记录: stallId={}, status={}, level={}, keyword={}", stallId, status, level, keyword);
         List<Map<String, Object>> list = hazardInspectionLogMapper.listInspectionDetails(stallId, status, level, keyword);
+        log.info("多表联查隐患巡检记录完成: 共{}条记录", list.size());
         return com.campus.foodsurveillance.common.Result.success(list);
     }
 }

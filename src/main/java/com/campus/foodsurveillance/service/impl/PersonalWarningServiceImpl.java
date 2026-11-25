@@ -44,8 +44,10 @@ public class PersonalWarningServiceImpl extends ServiceImpl<PersonalWarningLogMa
     @Override
     public PersonalWarningResultVO evaluatePersonalWarning(PersonalCheckDTO dto) {
         Long userId = dto.getUserId();
+        log.info("开始个性化饮食预警评估: userId={}, dishIds={}", userId, dto.getDishIds());
         User user = userMapper.selectById(userId);
         if (user == null) {
+            log.warn("个性化预警评估失败, 用户不存在: userId={}", userId);
             throw new RuntimeException("用户不存在: " + userId);
         }
 
@@ -203,9 +205,11 @@ public class PersonalWarningServiceImpl extends ServiceImpl<PersonalWarningLogMa
                     .build();
             save(logEntity);
         } catch (Exception e) {
-            log.error("Failed to save personal warning log: {}", e.getMessage());
+            log.error("保存个性化预警日志失败: userId={}, error={}", userId, e.getMessage(), e);
         }
 
+        log.info("个性化饮食预警评估完成: userId={}, warningLevel={}, allergenMatches={}, chronicRisks={}, crossHazards={}",
+                userId, warningLevel, matchedAllergens.size(), matchedChronicRisks.size(), crossHazards.size());
         return PersonalWarningResultVO.builder()
                 .userId(userId)
                 .userName(user.getRealName() != null ? user.getRealName() : user.getUsername())
@@ -221,6 +225,7 @@ public class PersonalWarningServiceImpl extends ServiceImpl<PersonalWarningLogMa
 
     @Override
     public List<PersonalWarningLog> getUserWarningHistory(Long userId) {
+        log.info("查询用户历史预警记录: userId={}", userId);
         return list(new LambdaQueryWrapper<PersonalWarningLog>()
                 .eq(PersonalWarningLog::getUserId, userId)
                 .orderByDesc(PersonalWarningLog::getCreateTime));

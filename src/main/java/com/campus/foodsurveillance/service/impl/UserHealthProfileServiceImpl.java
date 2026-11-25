@@ -8,11 +8,12 @@ import com.campus.foodsurveillance.model.UserHealthProfile;
 import com.campus.foodsurveillance.service.UserHealthProfileService;
 import com.campus.foodsurveillance.util.RedisUtil;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
-import java.util.concurrent.TimeUnit;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class UserHealthProfileServiceImpl extends ServiceImpl<UserHealthProfileMapper, UserHealthProfile> implements UserHealthProfileService {
@@ -25,17 +26,20 @@ public class UserHealthProfileServiceImpl extends ServiceImpl<UserHealthProfileM
         String cacheKey = "health-profile:user:" + userId;
         Object cached = redisUtil.get(cacheKey);
         if (cached instanceof UserHealthProfile profile) {
+            log.debug("从缓存获取用户健康档案: key={}", cacheKey);
             return profile;
         }
         UserHealthProfile profile = getOne(new LambdaQueryWrapper<UserHealthProfile>().eq(UserHealthProfile::getUserId, userId));
         if (profile != null) {
             redisUtil.set(cacheKey, profile, CACHE_EXPIRE_SECONDS);
+            log.debug("加载用户健康档案并写入缓存: userId={}", userId);
         }
         return profile;
     }
 
     @Override
     public UserHealthProfile saveOrUpdateProfile(HealthProfileDTO dto) {
+        log.info("保存或更新用户健康档案请求: userId={}", dto.getUserId());
         UserHealthProfile profile = getByUserId(dto.getUserId());
         if (profile == null) {
             profile = UserHealthProfile.builder()
@@ -49,6 +53,7 @@ public class UserHealthProfileServiceImpl extends ServiceImpl<UserHealthProfileM
                     .updateTime(LocalDateTime.now())
                     .build();
             save(profile);
+            log.info("新建用户健康档案成功: userId={}, profileId={}", dto.getUserId(), profile.getId());
         } else {
             profile.setAllergens(dto.getAllergens());
             profile.setChronicConditions(dto.getChronicConditions());
@@ -58,6 +63,7 @@ public class UserHealthProfileServiceImpl extends ServiceImpl<UserHealthProfileM
             profile.setEmergencyPhone(dto.getEmergencyPhone());
             profile.setUpdateTime(LocalDateTime.now());
             updateById(profile);
+            log.info("更新用户健康档案成功: userId={}, profileId={}", dto.getUserId(), profile.getId());
         }
         redisUtil.delete("health-profile:user:" + dto.getUserId());
         return profile;

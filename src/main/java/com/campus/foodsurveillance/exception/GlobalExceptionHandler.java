@@ -25,6 +25,7 @@ public class GlobalExceptionHandler {
                 .map(this::formatFieldError)
                 .distinct()
                 .collect(Collectors.joining("; "));
+        log.warn("参数校验失败: {}", message);
         return ResponseEntity.badRequest().body(Result.error(400, message));
     }
 
@@ -34,23 +35,26 @@ public class GlobalExceptionHandler {
                 .map(violation -> violation.getPropertyPath() + ": " + violation.getMessage())
                 .distinct()
                 .collect(Collectors.joining("; "));
+        log.warn("参数约束校验失败: {}", message);
         return ResponseEntity.badRequest().body(Result.error(400, message));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<Result<Void>> handleUnreadableMessage(HttpMessageNotReadableException exception) {
+        log.warn("请求体解析失败: {}", exception.getMessage());
         return ResponseEntity.badRequest().body(Result.error(400, "请求体格式不正确或字段类型无效"));
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<Result<Void>> handleMaxUploadSizeExceeded(MaxUploadSizeExceededException exception) {
+        log.warn("上传文件大小超限: {}", exception.getMessage());
         return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
                 .body(Result.error(413, "上传请求过大，单个文件最大5MB、整个请求最大10MB"));
     }
 
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<Result<Void>> handleRuntimeException(RuntimeException exception) {
-        log.warn("处理请求时发生运行时异常", exception);
+        log.error("运行时异常: {}", exception.getMessage(), exception);
         String message = exception.getMessage();
         if (message == null || message.isBlank()) {
             message = "请求处理失败";
@@ -61,7 +65,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Result<Void>> handleException(Exception exception) {
-        log.error("发生未处理异常", exception);
+        log.error("系统异常: {}", exception.getMessage(), exception);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(Result.error(500, "系统异常，请稍后重试"));
     }

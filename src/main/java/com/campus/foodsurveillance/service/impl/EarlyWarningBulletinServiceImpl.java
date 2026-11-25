@@ -7,10 +7,12 @@ import com.campus.foodsurveillance.model.EarlyWarningBulletin;
 import com.campus.foodsurveillance.service.EarlyWarningBulletinService;
 import com.campus.foodsurveillance.util.RedisUtil;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class EarlyWarningBulletinServiceImpl extends ServiceImpl<EarlyWarningBulletinMapper, EarlyWarningBulletin> implements EarlyWarningBulletinService {
@@ -20,6 +22,7 @@ public class EarlyWarningBulletinServiceImpl extends ServiceImpl<EarlyWarningBul
 
     @Override
     public List<EarlyWarningBulletin> getActiveBulletins() {
+        log.debug("从数据库查询生效中的食品安全预警通告");
         return list(new LambdaQueryWrapper<EarlyWarningBulletin>()
                 .eq(EarlyWarningBulletin::getStatus, 1)
                 .orderByDesc(EarlyWarningBulletin::getCreateTime));
@@ -29,15 +32,21 @@ public class EarlyWarningBulletinServiceImpl extends ServiceImpl<EarlyWarningBul
     @SuppressWarnings("unchecked")
     public List<EarlyWarningBulletin> getActiveBulletinsCached() {
         Object cached = redisUtil.get(CACHE_KEY);
-        if (cached instanceof List<?>) return (List<EarlyWarningBulletin>) cached;
+        if (cached instanceof List<?>) {
+            log.debug("从缓存获取生效预警通告: key={}", CACHE_KEY);
+            return (List<EarlyWarningBulletin>) cached;
+        }
         List<EarlyWarningBulletin> bulletins = getActiveBulletins();
         redisUtil.set(CACHE_KEY, bulletins, 300);
+        log.info("查询生效预警通告完成: 共{}条记录", bulletins.size());
         return bulletins;
     }
 
     @Override
     public void publishAndEvict(EarlyWarningBulletin bulletin) {
+        log.info("发布食品安全预警通告: title={}, level={}", bulletin.getTitle(), bulletin.getLevel());
         save(bulletin);
         redisUtil.delete(CACHE_KEY);
+        log.info("预警通告发布成功并清除缓存: id={}, title={}", bulletin.getId(), bulletin.getTitle());
     }
 }

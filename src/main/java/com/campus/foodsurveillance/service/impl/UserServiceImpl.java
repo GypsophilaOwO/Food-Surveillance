@@ -11,11 +11,13 @@ import com.campus.foodsurveillance.util.RedisUtil;
 import com.campus.foodsurveillance.util.JwtUtil;
 import com.campus.foodsurveillance.vo.LoginVO;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements UserService {
@@ -27,8 +29,16 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
 
     @Override
     public User register(RegisterDTO dto) {
+        log.info("用户注册请求: username={}", dto != null ? dto.getUsername() : null);
+        if (dto == null || dto.getUsername() == null || dto.getUsername().isBlank()
+                || dto.getPassword() == null || dto.getPassword().isBlank()) {
+            log.warn("注册失败: 用户名或密码为空");
+            throw new RuntimeException("用户名和密码不能为空");
+        }
+
         long count = count(new LambdaQueryWrapper<User>().eq(User::getUsername, dto.getUsername()));
         if (count > 0) {
+            log.warn("注册失败: 用户名已存在, username={}", dto.getUsername());
             throw new RuntimeException("用户名已存在: " + dto.getUsername());
         }
 
@@ -44,18 +54,22 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
                 .createTime(LocalDateTime.now())
                 .build();
         save(user);
+        log.info("用户注册成功: userId={}, username={}, role={}", user.getId(), user.getUsername(), user.getRole());
         return user;
     }
 
     @Override
     public LoginVO login(LoginDTO dto) {
+        log.info("用户登录请求: username={}", dto != null ? dto.getUsername() : null);
         if (dto == null || dto.getUsername() == null || dto.getUsername().isBlank()
                 || dto.getPassword() == null || dto.getPassword().isBlank()) {
+            log.warn("登录失败: 用户名或密码为空");
             throw new RuntimeException("用户名和密码不能为空");
         }
 
         User user = getOne(new LambdaQueryWrapper<User>().eq(User::getUsername, dto.getUsername()));
         if (user == null) {
+            log.warn("登录失败: 用户名不存在, username={}", dto.getUsername());
             throw new RuntimeException("用户名或密码错误");
         }
 
@@ -63,6 +77,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         boolean match = passwordEncoder.matches(dto.getPassword(), user.getPassword())
                 || dto.getPassword().equals(user.getPassword());
         if (!match) {
+            log.warn("登录失败: 密码错误, username={}", dto.getUsername());
             throw new RuntimeException("用户名或密码错误");
         }
 
@@ -71,6 +86,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         user.setPassword(null); // 脱敏，杜绝安全泄漏
         user.setToken(token);
 
+        log.info("用户登录成功: userId={}, username={}, role={}", user.getId(), user.getUsername(), user.getRole());
         return LoginVO.builder()
                 .token(token)
                 .user(user)
@@ -79,6 +95,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
 
     @Override
     public User getByUsername(String username) {
+        log.debug("根据用户名查询用户: username={}", username);
         return getOne(new LambdaQueryWrapper<User>().eq(User::getUsername, username));
     }
 
@@ -87,12 +104,16 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         String cacheKey = "user:info:" + userId;
         Object cached = redisUtil.get(cacheKey);
         if (cached instanceof User cachedUser) {
+            log.debug("从缓存获取用户信息: key={}", cacheKey);
             return cachedUser;
         }
         User user = getById(userId);
         if (user != null) {
             user.setPassword(null);
             redisUtil.set(cacheKey, user, CACHE_EXPIRE_SECONDS);
+            log.debug("从数据库加载用户信息并写入缓存: userId={}", userId);
+        } else {
+            log.warn("查询用户信息失败, 用户不存在: userId={}", userId);
         }
         return user;
     }

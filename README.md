@@ -192,7 +192,7 @@ http://localhost:8088/api/v3/api-docs
 
 Swagger UI：`http://localhost:8088/api/swagger-ui/index.html`。展开“文件管理”中的 `POST /files/upload`，点击 **Try it out**，在 `file` 字段选择 JPG/JPEG/PNG/GIF 图片后点击 **Execute**。单文件最大 5MB，服务会以 UUID 文件名保存。
 
-文件存储目录由 `file.upload-path` 配置，当前为 `D:/IntelJavaIDEA/work FoodSurveillance/uploads/`；目录会在首次上传时自动创建。响应包含 `storagePath`（本地磁盘路径）以及 `url`，可用 `http://localhost:8088` 加上返回的 `url` 查看图片。
+文件存储目录由 `file.upload-path` 配置，当前为 `D:/IntelJavaIDEA/IdeaProject/FoodSurveillance/uploads/`；目录会在首次上传时自动创建。响应包含 `storagePath`（本地磁盘路径）以及 `url`，可用 `http://localhost:8088` 加上返回的 `url` 查看图片。
 
 ## 八、工作岗位接口
 
@@ -229,7 +229,23 @@ Postman 集合的“9. 工作岗位管理与 AOP 角色权限”目录按顺序�
 
 ---
 
-## 十、 机器学习模型独立训练与重新评估 (可选)
+## 十、 日志系统 (Logback)
+
+项目已集成 **Logback** 分级日志框架与全量 HTTP 请求日志拦截：
+
+- **配置文件**：`src/main/resources/logback-spring.xml`，设置项目包 `com.campus.foodsurveillance` 日志级别为 `DEBUG`，按天滚动并保留 30 天历史。
+- **分级日志文件**（运行后生成于 `logs/` 目录）：
+  - `logs/food-surveillance.log`：全部日志汇总
+  - `logs/food-surveillance-info.log`：仅 `INFO` 级别日志
+  - `logs/food-surveillance-warn.log`：仅 `WARN` 级别日志（如参数校验失败、业务校验告警）
+  - `logs/food-surveillance-error.log`：仅 `ERROR` 级别日志（如角色权限校验失败、运行时/系统异常）
+  - `logs/food-surveillance-debug.log`：仅 `DEBUG` 级别日志（如缓存命中、权限通过明细）
+  - `logs/food-surveillance-trace.log`：仅 `TRACE` 级别日志
+- **请求日志拦截器**：`LoggingInterceptor` 在 `WebMvcConfig` 中注册于 `JwtInterceptor` 之前，记录所有 HTTP 请求的方法、路径、客户端 IP、响应状态码和耗时（包括被 JWT 拦截的请求）。
+
+---
+
+## 十一、 机器学习模型独立训练与重新评估 (可选)
 
 若需要重新训练模型或生成新的数据集：
 ```bash

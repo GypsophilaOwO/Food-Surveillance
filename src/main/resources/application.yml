@@ -65,4 +65,4 @@ food-surveillance:
     auto-inspect-on-dish-create: true
 
 file:
-  upload-path: "D:/IntelJavaIDEA/work FoodSurveillance/uploads/"
+  upload-path: "D:/IntelJavaIDEA/IdeaProject/FoodSurveillance/uploads/"

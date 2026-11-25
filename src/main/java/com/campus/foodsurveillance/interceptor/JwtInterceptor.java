@@ -36,6 +36,7 @@ public class JwtInterceptor implements HandlerInterceptor {
 
         // 2. 检查 Header 格式规范
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            log.warn("JWT认证失败: 缺少或格式错误的Authorization请求头, URI={}", request.getRequestURI());
             returnUnauthorized(response, "请先登录获取访问凭证");
             return false;
         }
@@ -43,6 +44,7 @@ public class JwtInterceptor implements HandlerInterceptor {
         // 3. 截取 Token 并验证签名与有效期
         String token = authHeader.substring(7).trim();
         if (!jwtUtil.validateToken(token)) {
+            log.warn("JWT认证失败: Token无效或已过期, URI={}", request.getRequestURI());
             returnUnauthorized(response, "登录已过期或凭证非法，请重新登录");
             return false;
         }
@@ -50,11 +52,14 @@ public class JwtInterceptor implements HandlerInterceptor {
         // 4. 解析用户ID并存入 ThreadLocal 上下文供业务使用
         Long userId = jwtUtil.getUserIdFromToken(token);
         if (userId == null) {
+            log.warn("JWT认证失败: Token载荷缺少有效userId, URI={}", request.getRequestURI());
             returnUnauthorized(response, "用户凭证解析异常，请重新登录");
             return false;
         }
+        String role = jwtUtil.getRoleFromToken(token);
         UserContext.setCurrentUserId(userId);
-        UserContext.setCurrentUserRole(jwtUtil.getRoleFromToken(token));
+        UserContext.setCurrentUserRole(role);
+        log.debug("JWT认证通过: userId={}, role={}, URI={}", userId, role, request.getRequestURI());
 
         return true;
     }
