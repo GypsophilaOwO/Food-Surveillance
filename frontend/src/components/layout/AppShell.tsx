@@ -1,0 +1,391 @@
+import { useEffect, useState } from 'react'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import {
+  Activity,
+  BellRing,
+  BrainCircuit,
+  ClipboardCheck,
+  Database,
+  FlaskConical,
+  HeartPulse,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  ShieldCheck,
+  Sun,
+  UtensilsCrossed,
+  X,
+} from 'lucide-react'
+import { mlInspectionApi } from '@/api'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { useAuth } from '@/context/AuthContext'
+import { useTheme } from '@/context/ThemeContext'
+import { cn } from '@/lib/utils'
+import type { DlHealthStatus } from '@/types'
+
+interface NavItem {
+  to: string
+  label: string
+  icon: typeof LayoutDashboard
+  badge?: string
+  staffOnly?: boolean
+}
+
+const NAV_ITEMS: NavItem[] = [
+  { to: '/', label: '食安总览工作台', icon: LayoutDashboard },
+  { to: '/personal-warning', label: '个人健康与点餐预警', icon: HeartPulse },
+  { to: '/dishes', label: '菜品成分溯源档案', icon: UtensilsCrossed },
+  { to: '/cross-hazard', label: '智能食安检测', icon: FlaskConical, badge: 'AI' },
+  { to: '/inspections', label: '档口巡检与隐患台账', icon: ClipboardCheck },
+  { to: '/model-lab', label: 'AI 模型评估实验室', icon: BrainCircuit, badge: '科研' },
+  { to: '/management', label: '基础档案与预警通告', icon: Database },
+]
+
+const ROLE_LABELS: Record<string, string> = {
+  ADMIN: '监管管理员',
+  STALL_STAFF: '档口负责人',
+  STUDENT: '学生消费者',
+  TEACHER: '教职工用户',
+}
+
+export function AppShell() {
+  const { user, logout } = useAuth()
+  const { theme, toggleTheme } = useTheme()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [collapsed, setCollapsed] = useState(false)
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const [dlHealth, setDlHealth] = useState<DlHealthStatus | null>(null)
+
+  useEffect(() => {
+    mlInspectionApi
+      .getDlHealth()
+      .then(setDlHealth)
+      .catch(() => setDlHealth({ status: 'OFFLINE' }))
+  }, [])
+
+  const currentNav = NAV_ITEMS.find((item) =>
+    item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to),
+  )
+
+  const handleLogout = () => {
+    logout()
+    navigate('/login')
+  }
+
+  const dlOnline = dlHealth?.status === 'UP'
+
+  const SidebarInner = (
+    <div className="flex h-full flex-col justify-between bg-card px-3 py-4">
+      <div className="space-y-5">
+        {/* Brand Header */}
+        <div className="flex items-center justify-between px-2">
+          <div className="flex items-center gap-2.5 overflow-hidden">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-white shadow-soft">
+              <ShieldCheck className="h-5 w-5" />
+            </div>
+            {!collapsed && (
+              <div className="min-w-0">
+                <div className="truncate text-sm font-bold tracking-tight text-foreground">
+                  FoodSurveillance
+                </div>
+                <div className="truncate text-[11px] text-muted-foreground">
+                  食安智能溯源与 AI 预警
+                </div>
+              </div>
+            )}
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="hidden lg:inline-flex h-8 w-8"
+            onClick={() => setCollapsed((c) => !c)}
+            title={collapsed ? '展开侧边栏' : '收起侧边栏'}
+          >
+            {collapsed ? (
+              <PanelLeftOpen className="h-4 w-4 text-muted-foreground" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4 text-muted-foreground" />
+            )}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="lg:hidden h-8 w-8"
+            onClick={() => setMobileOpen(false)}
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+
+        {/* Navigation Links (Nutrigo mint/lime active pill) */}
+        <nav className="space-y-1">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.to === '/'}
+                onClick={() => setMobileOpen(false)}
+                className={({ isActive }) =>
+                  cn(
+                    'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all',
+                    isActive
+                      ? 'bg-[#DCFCE7] text-[#14532D] shadow-sm dark:bg-emerald-950/80 dark:text-emerald-200'
+                      : 'text-muted-foreground hover:bg-muted/80 hover:text-foreground',
+                    collapsed && 'justify-center px-2',
+                  )
+                }
+                title={collapsed ? item.label : undefined}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                {!collapsed && (
+                  <>
+                    <span className="flex-1 truncate">{item.label}</span>
+                    {item.badge && (
+                      <Badge variant="ai" className="px-1.5 py-0 text-[10px]">
+                        {item.badge}
+                      </Badge>
+                    )}
+                  </>
+                )}
+              </NavLink>
+            )
+          })}
+        </nav>
+      </div>
+
+      {/* Bottom Engine Card */}
+      <div className="space-y-2 border-t border-border pt-3">
+        {!collapsed ? (
+          <div className="rounded-xl bg-[#F8F8F5] p-3 text-xs dark:bg-muted/50">
+            <div className="flex items-center justify-between font-medium">
+              <span className="flex items-center gap-1.5 text-foreground">
+                <Activity
+                  className={cn(
+                    'h-3.5 w-3.5',
+                    dlOnline ? 'text-[#10B981]' : 'text-[#F59E0B]',
+                  )}
+                />
+                智能风控引擎
+              </span>
+              <span
+                className={cn(
+                  'rounded-full px-1.5 py-0.5 text-[10px] font-semibold',
+                  dlOnline
+                    ? 'bg-[#DCFCE7] text-[#14532D]'
+                    : 'bg-[#FEF3C7] text-[#92400E]',
+                )}
+              >
+                {dlOnline ? '实时在线' : '规则兜底'}
+              </span>
+            </div>
+            <div
+              className="mt-1 truncate text-[11px] text-muted-foreground"
+              title={
+                dlOnline
+                  ? `硬件算力：${dlHealth?.gpuName || dlHealth?.device || 'CUDA GPU'} 实时推理加速`
+                  : '深度学习服务离线时自动启用本地食安规则兜底'
+              }
+            >
+              {dlOnline
+                ? '全天实时风险研判与保底守护'
+                : '本地规则引擎无缝护航中'}
+            </div>
+          </div>
+        ) : (
+          <div
+            className="flex justify-center"
+            title={
+              dlOnline
+                ? `AI 智能引擎在线 (${dlHealth?.gpuName || dlHealth?.device || 'GPU'})`
+                : '本地食安规则兜底模式'
+            }
+          >
+            <span className="relative flex h-2.5 w-2.5">
+              {dlOnline && (
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+              )}
+              <span
+                className={cn(
+                  'relative inline-flex h-2.5 w-2.5 rounded-full',
+                  dlOnline ? 'bg-emerald-500' : 'bg-amber-500',
+                )}
+              />
+            </span>
+          </div>
+        )}
+
+        <Button
+          type="button"
+          variant="ghost"
+          className={cn(
+            'w-full justify-start text-muted-foreground hover:text-destructive',
+            collapsed && 'justify-center px-0',
+          )}
+          onClick={handleLogout}
+          title="退出登录"
+        >
+          <LogOut className="h-4 w-4 shrink-0" />
+          {!collapsed && <span>退出登录</span>}
+        </Button>
+      </div>
+    </div>
+  )
+
+  return (
+    <div className="flex min-h-screen bg-background text-foreground">
+      {/* Desktop Sidebar */}
+      <aside
+        className={cn(
+          'hidden lg:block shrink-0 border-r border-border bg-card transition-all duration-200',
+          collapsed ? 'w-[72px]' : 'w-[264px]',
+        )}
+      >
+        <div className="sticky top-0 h-screen">{SidebarInner}</div>
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div
+            className="fixed inset-0 bg-black/40"
+            onClick={() => setMobileOpen(false)}
+          />
+          <div className="relative z-10 w-64 border-r border-border bg-card">
+            {SidebarInner}
+          </div>
+        </div>
+      )}
+
+      {/* Main Column */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-card/85 px-4 backdrop-blur-md lg:px-6">
+          <div className="flex items-center gap-3">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="lg:hidden"
+              onClick={() => setMobileOpen(true)}
+            >
+              <Menu className="h-5 w-5" />
+            </Button>
+            <div>
+              <h1 className="text-sm font-semibold text-foreground sm:text-base">
+                {currentNav?.label ?? '食安智能监控台'}
+              </h1>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 sm:gap-3">
+            <div className="group relative hidden sm:inline-flex">
+              <div
+                className={cn(
+                  'inline-flex cursor-default items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium transition',
+                  dlOnline
+                    ? 'border-emerald-200 bg-emerald-50/90 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200'
+                    : 'border-amber-200 bg-amber-50/90 text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200',
+                )}
+                title={
+                  dlOnline
+                    ? `算力底座：${dlHealth?.gpuName || dlHealth?.device || 'PyTorch GPU'} · 实时推理加速中`
+                    : 'AI 微服务暂不可用，已自动切换至本地食安规则库'
+                }
+              >
+                <span className="relative flex h-2 w-2">
+                  {dlOnline && (
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                  )}
+                  <span
+                    className={cn(
+                      'relative inline-flex h-2 w-2 rounded-full',
+                      dlOnline ? 'bg-emerald-500' : 'bg-amber-500',
+                    )}
+                  />
+                </span>
+                <span>{dlOnline ? 'AI 智能引擎在线' : '规则引擎备援中'}</span>
+              </div>
+
+              <div className="pointer-events-none invisible absolute right-0 top-full z-40 mt-2 w-64 translate-y-1 rounded-xl border border-border bg-card p-3 text-[11px] opacity-0 shadow-lg transition-all group-hover:visible group-hover:translate-y-0 group-hover:opacity-100">
+                <div className="font-semibold text-foreground">实时计算引擎详情</div>
+                <div className="mt-1 space-y-1 text-muted-foreground">
+                  <div>
+                    运行状态：
+                    <span className={dlOnline ? 'font-medium text-emerald-600' : 'font-medium text-amber-600'}>
+                      {dlOnline ? 'GPU 加速实时推理' : dlHealth?.status || '离线降级'}
+                    </span>
+                  </div>
+                  {dlOnline && (
+                    <div>
+                      加速硬件：
+                      <span className="font-mono text-foreground">
+                        {dlHealth?.gpuName || dlHealth?.device || 'CUDA Device'}
+                      </span>
+                    </div>
+                  )}
+                  <div>服务能力：现烹中餐 &amp; 进口食品双域评估</div>
+                </div>
+              </div>
+            </div>
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => navigate('/management?tab=bulletins')}
+              title="查看预警通告"
+            >
+              <BellRing className="h-4 w-4 text-muted-foreground" />
+            </Button>
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={toggleTheme}
+              title={theme === 'dark' ? '切换暖象牙亮色主题' : '切换深色护眼主题'}
+            >
+              {theme === 'dark' ? (
+                <Sun className="h-4 w-4 text-amber-400" />
+              ) : (
+                <Moon className="h-4 w-4 text-muted-foreground" />
+              )}
+            </Button>
+
+            {user ? (
+              <div className="flex items-center gap-2 rounded-full border border-border bg-background px-2.5 py-1">
+                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-secondary text-xs font-bold text-secondary-foreground">
+                  {(user.realName || user.username || 'U').slice(0, 1).toUpperCase()}
+                </div>
+                <div className="hidden md:block leading-tight">
+                  <div className="text-xs font-semibold">
+                    {user.realName || user.username}
+                  </div>
+                  <div className="text-[10px] text-muted-foreground">
+                    {ROLE_LABELS[user.role] || user.role}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <Button size="sm" onClick={() => navigate('/login')}>
+                登录账号
+              </Button>
+            )}
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">
+          <Outlet />
+        </main>
+      </div>
+    </div>
+  )
+}

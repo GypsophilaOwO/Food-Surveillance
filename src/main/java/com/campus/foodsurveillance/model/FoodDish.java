@@ -51,6 +51,9 @@ public class FoodDish {
     @Schema(description = "状态 (1:在售, 0:下架整顿)", example = "1")
     private Integer status;
 
+    @Schema(description = "数据域分区 (CN:中方餐饮, US:美方OFF原生食品)", example = "CN")
+    private String dataDomain;
+
     @Schema(description = "创建建档时间")
     private LocalDateTime createTime;
 }

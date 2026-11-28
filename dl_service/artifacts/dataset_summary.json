@@ -1,0 +1,83 @@
+{
+  "open_food_facts": {
+    "file": "D:\\IntelJavaIDEA\\IdeaProject\\FoodSurveillance\\dl_service\\data\\off_food_clean.csv",
+    "total_rows": 120000,
+    "risk_level_dist": {
+      "0": 54000,
+      "1": 32400,
+      "2": 20400,
+      "3": 13200
+    },
+    "nova_dist": {
+      "0": 16091,
+      "1": 1835,
+      "2": 37243,
+      "3": 64831
+    },
+    "allergen_positives": {
+      "allergen_milk": 31980,
+      "allergen_gluten": 28490,
+      "allergen_soybeans": 25057,
+      "allergen_nuts": 12672,
+      "allergen_peanuts": 5513,
+      "allergen_eggs": 8935,
+      "allergen_seafood": 3475,
+      "allergen_sesame": 4253
+    },
+    "split_dist": {
+      "train": 96000,
+      "test": 12000,
+      "val": 12000
+    }
+  },
+  "inspections_unified": {
+    "file": "D:\\IntelJavaIDEA\\IdeaProject\\FoodSurveillance\\dl_service\\data\\inspection_unified_clean.csv",
+    "total_rows": 139998,
+    "city_dist": {
+      "NYC": 70076,
+      "CHICAGO": 69922
+    },
+    "risk_level_dist": {
+      "0": 19345,
+      "1": 71771,
+      "2": 20579,
+      "3": 28303
+    },
+    "split_dist": {
+      "train": 112009,
+      "test": 14247,
+      "val": 13742
+    }
+  },
+  "chinese_cuisine": {
+    "file": "D:\\IntelJavaIDEA\\IdeaProject\\FoodSurveillance\\dl_service\\data\\chinese_food_clean.csv",
+    "total_rows": 120101,
+    "risk_level_dist": {
+      "0": 90326,
+      "1": 17547,
+      "2": 8746,
+      "3": 3482
+    },
+    "nova_dist": {
+      "0": 78414,
+      "1": 29451,
+      "2": 2508,
+      "3": 9728
+    },
+    "allergen_positives": {
+      "allergen_milk": 25440,
+      "allergen_gluten": 55782,
+      "allergen_soybeans": 38570,
+      "allergen_nuts": 3862,
+      "allergen_peanuts": 5243,
+      "allergen_eggs": 28500,
+      "allergen_seafood": 27843,
+      "allergen_sesame": 12045
+    },
+    "split_dist": {
+      "train": 96080,
+      "test": 12011,
+      "val": 12010
+    }
+  }
+}

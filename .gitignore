@@ -37,3 +37,15 @@ __pycache__/
 
 ### Logs ###
 logs/
+
+### Deep Learning datasets & large weights
+dl_service/data/*.csv
+dl_service/data/*.csv.gz
+dl_service/data/*.tsv
+dl_service/data/*.zip
+dl_service/data/*.parquet
+dl_service/artifacts/*.pt
+uploads/*
+!uploads/.gitkeep
+frontend/dist/
+frontend/node_modules/

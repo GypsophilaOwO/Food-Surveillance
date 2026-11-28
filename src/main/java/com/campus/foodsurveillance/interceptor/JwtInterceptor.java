@@ -4,25 +4,36 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.campus.foodsurveillance.common.Result;
 import com.campus.foodsurveillance.context.UserContext;
 import com.campus.foodsurveillance.util.JwtUtil;
+import com.campus.foodsurveillance.util.RedisUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
- * JWT 身份认证拦截器
- * 拦截发往受保护资源的 HTTP 请求，从 Authorization 请求头提取 Bearer Token，
- * 严格验签其合法性与有效期，并在验证通过后将用户ID写入 UserContext 线程上下文。
+ * JWT 身份认证拦截器（含 Redis 登出黑名单校验）
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class JwtInterceptor implements HandlerInterceptor {
 
+    public static final String BLACKLIST_KEY_PREFIX = "jwt:blacklist:";
+
     private final JwtUtil jwtUtil;
+    private final RedisUtil redisUtil;
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    public JwtInterceptor(JwtUtil jwtUtil) {
+        this(jwtUtil, null);
+    }
+
+    @Autowired
+    public JwtInterceptor(JwtUtil jwtUtil, RedisUtil redisUtil) {
+        this.jwtUtil = jwtUtil;
+        this.redisUtil = redisUtil;
+    }
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
@@ -41,11 +52,16 @@ public class JwtInterceptor implements HandlerInterceptor {
             return false;
         }
 
-        // 3. 截取 Token 并验证签名与有效期
+        // 3. 截取 Token 并验证签名、有效期及 Redis 登出黑名单
         String token = authHeader.substring(7).trim();
         if (!jwtUtil.validateToken(token)) {
             log.warn("JWT认证失败: Token无效或已过期, URI={}", request.getRequestURI());
             returnUnauthorized(response, "登录已过期或凭证非法，请重新登录");
+            return false;
+        }
+        if (redisUtil != null && Boolean.TRUE.equals(redisUtil.hasKey(BLACKLIST_KEY_PREFIX + JwtUtil.sha256Hex(token)))) {
+            log.warn("JWT认证失败: Token已主动注销进入黑名单, URI={}", request.getRequestURI());
+            returnUnauthorized(response, "当前登录凭证已注销，请重新登录");
             return false;
         }
 

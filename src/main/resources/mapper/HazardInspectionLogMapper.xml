@@ -19,8 +19,10 @@
             d.cooking_method AS cookingMethod,
             d.storage_temp AS storageTemp,
             d.shelf_life_hours AS shelfLifeHours,
+            d.data_domain AS dataDomain,
             h.stall_id AS stallId,
             s.stall_name AS stallName,
+            s.data_domain AS stallDomain,
             s.canteen_name AS canteenName,
             s.manager_name AS managerName,
             s.contact_phone AS contactPhone,
@@ -48,8 +50,142 @@
             <if test="keyword != null and keyword != ''">
                 AND (d.dish_name LIKE CONCAT('%', #{keyword}, '%') OR s.stall_name LIKE CONCAT('%', #{keyword}, '%'))
             </if>
+            <if test="dataDomain != null and dataDomain != ''">
+                AND d.data_domain = #{dataDomain}
+            </if>
         </where>
         ORDER BY h.create_time DESC
+    </select>
+
+    <select id="listInspectionDetailsPage" resultType="map">
+        SELECT
+            h.id AS inspectionId,
+            h.dish_id AS dishId,
+            d.dish_name AS dishName,
+            d.category AS dishCategory,
+            d.price AS dishPrice,
+            d.cooking_method AS cookingMethod,
+            d.storage_temp AS storageTemp,
+            d.shelf_life_hours AS shelfLifeHours,
+            d.data_domain AS dataDomain,
+            h.stall_id AS stallId,
+            s.stall_name AS stallName,
+            s.data_domain AS stallDomain,
+            s.canteen_name AS canteenName,
+            s.manager_name AS managerName,
+            s.contact_phone AS contactPhone,
+            s.hygiene_score AS hygieneScore,
+            s.safety_grade AS safetyGrade,
+            h.composite_risk_score AS compositeRiskScore,
+            h.ml_predicted_level AS mlPredictedLevel,
+            h.ml_confidence AS mlConfidence,
+            h.inspection_status AS inspectionStatus,
+            h.rectification_remark AS rectificationRemark,
+            h.create_time AS createTime
+        FROM hazard_inspection_log h
+        INNER JOIN food_dish d ON h.dish_id = d.id
+        INNER JOIN canteen_stall s ON h.stall_id = s.id
+        <where>
+            <if test="stallId != null">
+                AND h.stall_id = #{stallId}
+            </if>
+            <if test="inspectionStatus != null and inspectionStatus != ''">
+                AND h.inspection_status = #{inspectionStatus}
+            </if>
+            <if test="mlPredictedLevel != null and mlPredictedLevel != ''">
+                AND h.ml_predicted_level = #{mlPredictedLevel}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (d.dish_name LIKE CONCAT('%', #{keyword}, '%') OR s.stall_name LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+            <if test="dataDomain != null and dataDomain != ''">
+                AND d.data_domain = #{dataDomain}
+            </if>
+        </where>
+        ORDER BY h.create_time DESC
+    </select>
+
+    <select id="selectOverviewCounts" resultType="map">
+        SELECT
+            COUNT(*) AS totalInspections,
+            COALESCE(SUM(CASE WHEN inspection_status = 'PENDING' THEN 1 ELSE 0 END), 0) AS pendingInspections,
+            COALESCE(SUM(CASE WHEN inspection_status = 'RECTIFIED' THEN 1 ELSE 0 END), 0) AS rectifiedCount,
+            COALESCE(SUM(CASE WHEN inspection_status = 'DISMISSED' THEN 1 ELSE 0 END), 0) AS dismissedCount,
+            COALESCE(SUM(CASE WHEN ml_predicted_level = 'SAFE' THEN 1 ELSE 0 END), 0) AS safeCount,
+            COALESCE(SUM(CASE WHEN ml_predicted_level = 'LOW_RISK' THEN 1 ELSE 0 END), 0) AS lowRiskCount,
+            COALESCE(SUM(CASE WHEN ml_predicted_level = 'MEDIUM_RISK' THEN 1 ELSE 0 END), 0) AS mediumRiskCount,
+            COALESCE(SUM(CASE WHEN ml_predicted_level = 'HIGH_HAZARD' THEN 1 ELSE 0 END), 0) AS highHazardCount
+        FROM hazard_inspection_log
+    </select>
+
+    <select id="selectRecentPendingSummary" resultType="map">
+        SELECT
+            h.id AS inspectionId,
+            h.dish_id AS dishId,
+            d.dish_name AS dishName,
+            d.data_domain AS dataDomain,
+            h.stall_id AS stallId,
+            s.stall_name AS stallName,
+            s.canteen_name AS canteenName,
+            h.composite_risk_score AS compositeRiskScore,
+            h.ml_predicted_level AS mlPredictedLevel,
+            h.inspection_status AS inspectionStatus,
+            h.rectification_remark AS rectificationRemark,
+            h.create_time AS createTime
+        FROM hazard_inspection_log h
+        INNER JOIN food_dish d ON h.dish_id = d.id
+        INNER JOIN canteen_stall s ON h.stall_id = s.id
+        WHERE h.inspection_status = 'PENDING'
+        ORDER BY h.create_time DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectRecentPendingSummaryByDomain" resultType="map">
+        SELECT
+            h.id AS inspectionId,
+            h.dish_id AS dishId,
+            d.dish_name AS dishName,
+            d.data_domain AS dataDomain,
+            h.stall_id AS stallId,
+            s.stall_name AS stallName,
+            s.canteen_name AS canteenName,
+            h.composite_risk_score AS compositeRiskScore,
+            h.ml_predicted_level AS mlPredictedLevel,
+            h.inspection_status AS inspectionStatus,
+            h.rectification_remark AS rectificationRemark,
+            h.create_time AS createTime
+        FROM hazard_inspection_log h
+        INNER JOIN food_dish d ON h.dish_id = d.id
+        INNER JOIN canteen_stall s ON h.stall_id = s.id
+        WHERE h.inspection_status = 'PENDING'
+          AND d.data_domain = #{dataDomain}
+        ORDER BY h.create_time DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectOverviewCountsByDomain" resultType="map">
+        SELECT
+            COUNT(*) AS totalInspections,
+            COALESCE(SUM(CASE WHEN h.inspection_status = 'PENDING' THEN 1 ELSE 0 END), 0) AS pendingInspections,
+            COALESCE(SUM(CASE WHEN h.inspection_status = 'RECTIFIED' THEN 1 ELSE 0 END), 0) AS rectifiedCount,
+            COALESCE(SUM(CASE WHEN h.inspection_status = 'DISMISSED' THEN 1 ELSE 0 END), 0) AS dismissedCount,
+            COALESCE(SUM(CASE WHEN h.ml_predicted_level = 'SAFE' THEN 1 ELSE 0 END), 0) AS safeCount,
+            COALESCE(SUM(CASE WHEN h.ml_predicted_level = 'LOW_RISK' THEN 1 ELSE 0 END), 0) AS lowRiskCount,
+            COALESCE(SUM(CASE WHEN h.ml_predicted_level = 'MEDIUM_RISK' THEN 1 ELSE 0 END), 0) AS mediumRiskCount,
+            COALESCE(SUM(CASE WHEN h.ml_predicted_level = 'HIGH_HAZARD' THEN 1 ELSE 0 END), 0) AS highHazardCount
+        FROM hazard_inspection_log h
+        INNER JOIN food_dish d ON h.dish_id = d.id
+        WHERE d.data_domain = #{dataDomain}
+    </select>
+
+    <select id="selectDomainBreakdownCounts" resultType="map">
+        SELECT
+            (SELECT COUNT(*) FROM canteen_stall WHERE data_domain = 'CN') AS cnStalls,
+            (SELECT COUNT(*) FROM canteen_stall WHERE data_domain = 'US') AS usStalls,
+            (SELECT COUNT(*) FROM food_dish WHERE data_domain = 'CN') AS cnDishes,
+            (SELECT COUNT(*) FROM food_dish WHERE data_domain = 'US') AS usDishes,
+            (SELECT COUNT(*) FROM hazard_inspection_log h JOIN food_dish d ON h.dish_id = d.id WHERE d.data_domain = 'CN') AS cnInspections,
+            (SELECT COUNT(*) FROM hazard_inspection_log h JOIN food_dish d ON h.dish_id = d.id WHERE d.data_domain = 'US') AS usInspections
     </select>
 
 </mapper>

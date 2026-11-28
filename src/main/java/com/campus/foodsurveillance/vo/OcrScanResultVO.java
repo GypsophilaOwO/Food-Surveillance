@@ -1,0 +1,50 @@
+package com.campus.foodsurveillance.vo;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.util.List;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@Schema(description = "包装配料表拍照 OCR 与 PyTorch 多模态食安扫雷结果")
+public class OcrScanResultVO {
+
+    @Schema(description = "本地图片静态访问路径")
+    private String imageUrl;
+
+    @Schema(description = "RapidOCR 提取出的原始文本行")
+    private List<String> ocrLines;
+
+    @Schema(description = "拼接标准化后的完整配料文本")
+    private String extractedText;
+
+    @Schema(description = "结构化提取出的食材/配料/添加剂关键词")
+    private List<String> detectedIngredients;
+
+    @Schema(description = "命中的高关注添加剂列表")
+    private List<String> highConcernAdditives;
+
+    @Schema(description = "匹配到的常见致敏原提示词")
+    private List<String> matchedAllergenHints;
+
+    @Schema(description = "PyTorch 多模态深度学习评估结果")
+    private MlPredictionResultVO mlPrediction;
+
+    @Schema(description = "ConText 状态机识别并豁免的否定声明原文 (如 不含花生)")
+    private List<String> negatedClaims;
+
+    @Schema(description = "被 ConText 排除的否定过敏原")
+    private List<String> negatedAllergens;
+
+    @Schema(description = "被 ConText 排除的否定添加剂")
+    private List<String> negatedAdditives;
+
+    @Schema(description = "仅存在产线共用/微量风险提示的过敏原")
+    private List<String> mayContainAllergens;
+}

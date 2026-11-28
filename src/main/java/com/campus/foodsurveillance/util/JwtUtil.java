@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Date;
 
 /**
@@ -155,6 +156,35 @@ public class JwtUtil {
                     .getPayload();
         } catch (Exception e) {
             return null;
+        }
+    }
+
+    /**
+     * 计算 Token 剩余有效期（秒），用于注销黑名单 TTL 对齐
+     */
+    public long getRemainingTtlSeconds(String token) {
+        Claims claims = getClaimsFromToken(token);
+        if (claims == null || claims.getExpiration() == null) {
+            return 0L;
+        }
+        long diffMs = claims.getExpiration().getTime() - System.currentTimeMillis();
+        return Math.max(0L, (diffMs + 999L) / 1000L);
+    }
+
+    /**
+     * 对 JWT 做 SHA-256 摘要作为 Redis 黑名单 Key，避免存储完整明文凭证
+     */
+    public static String sha256Hex(String token) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(token.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(digest.length * 2);
+            for (byte b : digest) {
+                sb.append(String.format("%02x", b));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return Integer.toHexString(token.hashCode());
         }
     }
 }

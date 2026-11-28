@@ -7,7 +7,6 @@ import com.campus.foodsurveillance.vo.ModelMetricsVO;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
 
 public class MlInferenceEngineTest {
 
@@ -16,7 +15,6 @@ public class MlInferenceEngineTest {
     @BeforeEach
     public void setup() {
         mlInferenceEngine = new MlInferenceEngine();
-        ReflectionTestUtils.setField(mlInferenceEngine, "modelPath", "models/food_hazard_model_weights.json");
         mlInferenceEngine.init();
     }
 
@@ -24,12 +22,11 @@ public class MlInferenceEngineTest {
     public void testModelMetrics() {
         ModelMetricsVO metrics = mlInferenceEngine.getModelMetrics();
         Assertions.assertNotNull(metrics, "模型指标不应为空");
-        System.out.println("=== 机器学习模型加载成功 ===");
+        System.out.println("=== 深度学习模型指标加载成功 ===");
         System.out.println("模型名称: " + metrics.getModelName());
-        System.out.println("准确率(Accuracy): " + (metrics.getAccuracy() * 100) + "%");
-        System.out.println("宏F1值(Macro F1): " + (metrics.getMacroF1() * 100) + "%");
-        System.out.println("决策树数量: " + metrics.getNEstimators());
-        System.out.println("特征重要性Top3: " + metrics.getFeatureImportances());
+        System.out.println("准确率(Accuracy): " + (metrics.getAccuracy() != null ? metrics.getAccuracy() * 100 + "%" : "N/A"));
+        System.out.println("宏F1值(Macro F1): " + (metrics.getMacroF1() != null ? metrics.getMacroF1() * 100 + "%" : "N/A"));
+        System.out.println("特征全局注意力: " + metrics.getFeatureImportances());
     }
 
     @Test

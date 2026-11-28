@@ -62,9 +62,21 @@ public class AuthController {
         return Result.success(user);
     }
 
-    @Operation(summary = "根据ID查询用户详情", description = "根据用户ID获取用户基本信息、联系电话与所属单位")
+    @Operation(summary = "主动退出登录并注销 Token", description = "【需JWT认证】将当前 Bearer Token 纳入 Redis 短期黑名单，立即失效")
+    @PostMapping("/logout")
+    public Result<Void> logout(@RequestHeader(value = "Authorization", required = false) String authHeader) {
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            userService.logout(authHeader.substring(7).trim());
+        }
+        return Result.success("已安全退出登录", null);
+    }
+
+    @Operation(summary = "根据ID查询用户详情", description = "仅限本人或 ADMIN 管理员查询用户资料")
     @GetMapping("/user/{id}")
     public Result<User> getUserInfo(@Parameter(description = "用户主键ID", required = true) @PathVariable Long id) {
+        if (!UserContext.isSelfOrAdmin(id)) {
+            return Result.error(403, "仅限查询本人账号资料或管理员权限访问");
+        }
         User user = userService.getById(id);
         if (user == null) {
             return Result.error("用户不存在");

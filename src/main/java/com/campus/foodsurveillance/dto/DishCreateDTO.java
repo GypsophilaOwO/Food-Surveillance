@@ -44,6 +44,9 @@ public class DishCreateDTO {
     @Schema(description = "保存环境要求", example = "保温>60℃")
     private String storageTemp;
 
+    @Schema(description = "所属数据域分区 (CN:中方餐饮, US:美方OFF原生)", example = "CN")
+    private String dataDomain;
+
     @Schema(description = "配方成分关联列表")
     @NotEmpty(message = "配方成分列表不能为空")
     @Valid

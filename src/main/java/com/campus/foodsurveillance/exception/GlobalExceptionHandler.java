@@ -52,6 +52,13 @@ public class GlobalExceptionHandler {
                 .body(Result.error(413, "上传请求过大，单个文件最大5MB、整个请求最大10MB"));
     }
 
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<Result<Void>> handleNotFound(ResourceNotFoundException exception) {
+        log.warn("资源不存在: {}", exception.getMessage());
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Result.error(404, exception.getMessage()));
+    }
+
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<Result<Void>> handleRuntimeException(RuntimeException exception) {
         log.error("运行时异常: {}", exception.getMessage(), exception);

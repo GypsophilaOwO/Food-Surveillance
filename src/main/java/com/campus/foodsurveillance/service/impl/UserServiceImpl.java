@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.campus.foodsurveillance.dto.LoginDTO;
 import com.campus.foodsurveillance.dto.RegisterDTO;
+import com.campus.foodsurveillance.interceptor.JwtInterceptor;
 import com.campus.foodsurveillance.mapper.UserMapper;
 import com.campus.foodsurveillance.model.User;
 import com.campus.foodsurveillance.service.UserService;
@@ -73,9 +74,13 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
             throw new RuntimeException("用户名或密码错误");
         }
 
-        // 支持明文直接校验（方便开发环境测试账户）或 BCrypt 加密匹配
-        boolean match = passwordEncoder.matches(dto.getPassword(), user.getPassword())
-                || dto.getPassword().equals(user.getPassword());
+        // 支持明文直接校验（方便开发环境测试账户）或 BCrypt 加密匹配，避免对明文测试口令调用 matches 产生警告日志
+        String storedPassword = user.getPassword();
+        boolean isBcryptHash = storedPassword != null
+                && (storedPassword.startsWith("$2a$") || storedPassword.startsWith("$2b$") || storedPassword.startsWith("$2y$"));
+        boolean match = isBcryptHash
+                ? passwordEncoder.matches(dto.getPassword(), storedPassword)
+                : dto.getPassword().equals(storedPassword);
         if (!match) {
             log.warn("登录失败: 密码错误, username={}", dto.getUsername());
             throw new RuntimeException("用户名或密码错误");
@@ -91,6 +96,19 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
                 .token(token)
                 .user(user)
                 .build();
+    }
+
+    @Override
+    public void logout(String token) {
+        if (token == null || token.isBlank()) {
+            return;
+        }
+        long ttl = jwtUtil.getRemainingTtlSeconds(token);
+        if (ttl > 0) {
+            String key = JwtInterceptor.BLACKLIST_KEY_PREFIX + JwtUtil.sha256Hex(token);
+            redisUtil.set(key, "1", ttl);
+            log.info("用户主动登出，JWT 已加入 Redis 黑名单: ttl={}s", ttl);
+        }
     }
 
     @Override

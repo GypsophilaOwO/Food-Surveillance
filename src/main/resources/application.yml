@@ -2,6 +2,11 @@ server:
   port: 8088
   servlet:
     context-path: /api
+  tomcat:
+    threads:
+      max: 200
+      min-spare: 20
+    accept-count: 100
 
 spring:
   application:
@@ -13,24 +18,28 @@ spring:
       max-request-size: 10MB
   data:
     redis:
-      host: localhost
-      port: 6379
+      host: ${SPRING_REDIS_HOST:localhost}
+      port: ${SPRING_REDIS_PORT:6379}
       # Set this value if your Redis instance requires a password.
-      password:
+      password: ${SPRING_REDIS_PASSWORD:}
       database: 0
       timeout: 10s
       lettuce:
         pool:
-          max-active: 8
-          max-idle: 8
-          min-idle: 0
-          max-wait: -1ms
+          max-active: 24
+          max-idle: 12
+          min-idle: 4
+          max-wait: 2000ms
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     # 适配 MySQL 8.x 与 9.4
-    url: jdbc:mysql://localhost:3306/food_surveillance_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
-    username: root
-    password: root # 若 MySQL root 密码不同，请在此处修改
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3306/food_surveillance_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false}
+    username: ${SPRING_DATASOURCE_USERNAME:root}
+    password: ${SPRING_DATASOURCE_PASSWORD:root} # 若 MySQL root 密码不同，请在此处修改
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 5
+      connection-timeout: 5000
 
 mybatis-plus:
   mapper-locations: classpath:mapper/*.xml
@@ -58,11 +67,14 @@ jwt:
   secret: food-surveillance-system-jwt-secret-key-2026-safe-security-token-architecture
   expiration: 604800000  # 7天（毫秒）
 
-# 食品安全机器学习预警模型配置
+# 食品安全机器学习与 PyTorch 深度学习模型配置
 food-surveillance:
   ml:
-    model-path: models/food_hazard_model_weights.json
     auto-inspect-on-dish-create: true
+  dl:
+    enabled: ${DL_ENABLED:true}
+    base-url: ${DL_BASE_URL:http://localhost:8000}
+    timeout-ms: 2500
 
 file:
-  upload-path: "D:/IntelJavaIDEA/IdeaProject/FoodSurveillance/uploads/"
+  upload-path: ${FILE_UPLOAD_PATH:D:/IntelJavaIDEA/IdeaProject/FoodSurveillance/uploads/}

@@ -1,0 +1,2566 @@
+{
+  "domain_code": "US",
+  "dataset_source": "Open Food Facts 纯美方原生域 (United States · 120,000 条) | 中国食物成分表第6版 + 下厨房大规模中餐食谱独立域 (120,101 条)（双域隔离独立训练 + 自动路由器）",
+  "train_samples": 96000,
+  "val_temp_samples": 6000,
+  "cal_conformal_samples": 6000,
+  "val_samples": 12000,
+  "test_samples": 12000,
+  "flagship_model": {
+    "accuracy": 0.975,
+    "macro_f1": 0.9712,
+    "roc_auc": 0.9987,
+    "confusion_matrix": [
+      [
+        5318,
+        78,
+        4,
+        0
+      ],
+      [
+        53,
+        3131,
+        56,
+        0
+      ],
+      [
+        0,
+        39,
+        1964,
+        37
+      ],
+      [
+        0,
+        0,
+        33,
+        1287
+      ]
+    ],
+    "model_name": "MultimodalFTTransformer-US (PyTorch)",
+    "latency_ms": 0.0679
+  },
+  "aux_tasks": {
+    "nova_processing_accuracy": 0.9771,
+    "allergen_multilabel_macro_f1": 0.9347,
+    "allergen_multilabel_macro_auc": 0.996,
+    "allergen_crc_recall_at_10pct_fnr": 0.9331,
+    "allergen_crc_prob_cutoff": 0.95
+  },
+  "calibration": {
+    "optimalTemperature": 0.5628,
+    "testBenchmark": [
+      {
+        "method": "Uncalibrated (Raw Softmax)",
+        "accuracy": 0.975,
+        "ece": 0.03016,
+        "mce": 0.65279,
+        "nll": 0.08766,
+        "brier": 0.0436
+      },
+      {
+        "method": "Histogram Binning (15-bin)",
+        "accuracy": 0.9743,
+        "ece": 0.00457,
+        "mce": 0.59043,
+        "nll": 0.0795,
+        "brier": 0.03866
+      },
+      {
+        "method": "Isotonic Regression",
+        "accuracy": 0.9749,
+        "ece": 0.0058,
+        "mce": 0.37435,
+        "nll": 0.0794,
+        "brier": 0.03826
+      },
+      {
+        "method": "Temperature Scaling (T*=0.563)",
+        "accuracy": 0.975,
+        "ece": 0.00453,
+        "mce": 0.63606,
+        "nll": 0.07267,
+        "brier": 0.0383
+      }
+    ],
+    "reliabilityDiagram": {
+      "beforeBins": [
+        {
+          "binIndex": 1,
+          "binLower": 0.0,
+          "binUpper": 0.067,
+          "count": 0,
+          "avgConfidence": 0.0333,
+          "avgAccuracy": null,
+          "gap": 0.0
+        },
+        {
+          "binIndex": 2,
+          "binLower": 0.067,
+          "binUpper": 0.133,
+          "count": 0,
+          "avgConfidence": 0.1,
+          "avgAccuracy": null,
+          "gap": 0.0
+        },
+        {
+          "binIndex": 3,
+          "binLower": 0.133,
+          "binUpper": 0.2,
+          "count": 0,
+          "avgConfidence": 0.1667,
+          "avgAccuracy": null,
+          "gap": 0.0
+        },
+        {
+          "binIndex": 4,
+          "binLower": 0.2,
+          "binUpper": 0.267,
+          "count": 0,
+          "avgConfidence": 0.2333,
+          "avgAccuracy": null,
+          "gap": 0.0
+        },
+        {
+          "binIndex": 5,
+          "binLower": 0.267,
+          "binUpper": 0.333,
+          "count": 0,
+          "avgConfidence": 0.3,
+          "avgAccuracy": null,
+          "gap": 0.0
+        },
+        {
+          "binIndex": 6,
+          "binLower": 0.333,
+          "binUpper": 0.4,
+          "count": 1,
+          "avgConfidence": 0.3472,
+          "avgAccuracy": 1.0,
+          "gap": 0.6528
+        },
+        {
+          "binIndex": 7,
+          "binLower": 0.4,
+          "binUpper": 0.467,
+          "count": 2,
+          "avgConfidence": 0.4351,
+          "avgAccuracy": 0.0,
+          "gap": 0.4351
+        },
+        {
+          "binIndex": 8,
+          "binLower": 0.467,
+          "binUpper": 0.533,
+          "count": 111,
+          "avgConfidence": 0.5143,
+          "avgAccuracy": 0.5315,
+          "gap": 0.0172
+        },
+        {
+          "binIndex": 9,
+          "binLower": 0.533,
+          "binUpper": 0.6,
+          "count": 205,
+          "avgConfidence": 0.5657,
+          "avgAccuracy": 0.6439,
+          "gap": 0.0782
+        },
+        {
+          "binIndex": 10,
+          "binLower": 0.6,
+          "binUpper": 0.667,
+          "count": 226,
+          "avgConfidence": 0.6326,
+          "avgAccuracy": 0.7832,
+          "gap": 0.1506
+        },
+        {
+          "binIndex": 11,
+          "binLower": 0.667,
+          "binUpper": 0.733,
+          "count": 265,
+          "avgConfidence": 0.7037,
+          "avgAccuracy": 0.8415,
+          "gap": 0.1378
+        },
+        {
+          "binIndex": 12,
+          "binLower": 0.733,
+          "binUpper": 0.8,
+          "count": 366,
+          "avgConfidence": 0.7679,
+          "avgAccuracy": 0.918,
+          "gap": 0.1502
+        },
+        {
+          "binIndex": 13,
+          "binLower": 0.8,
+          "binUpper": 0.867,
+          "count": 421,
+          "avgConfidence": 0.8363,
+          "avgAccuracy": 0.9715,
+          "gap": 0.1352
+        },
+        {
+          "binIndex": 14,
+          "binLower": 0.867,
+          "binUpper": 0.933,
+          "count": 917,
+          "avgConfidence": 0.9048,
+          "avgAccuracy": 0.9782,
+          "gap": 0.0734
+        },
+        {
+          "binIndex": 15,
+          "binLower": 0.933,
+          "binUpper": 1.0,
+          "count": 9486,
+          "avgConfidence": 0.9881,
+          "avgAccuracy": 0.9979,
+          "gap": 0.0098
+        }
+      ],
+      "afterBins": [
+        {
+          "binIndex": 1,
+          "binLower": 0.0,
+          "binUpper": 0.067,
+          "count": 0,
+          "avgConfidence": 0.0333,
+          "avgAccuracy": null,
+          "gap": 0.0
+        },
+        {
+          "binIndex": 2,
+          "binLower": 0.067,
+          "binUpper": 0.133,
+          "count": 0,
+          "avgConfidence": 0.1,
+          "avgAccuracy": null,
+          "gap": 0.0
+        },
+        {
+          "binIndex": 3,
+          "binLower": 0.133,
+          "binUpper": 0.2,
+          "count": 0,
+          "avgConfidence": 0.1667,
+          "avgAccuracy": null,
+          "gap": 0.0
+        },
+        {
+          "binIndex": 4,
+          "binLower": 0.2,
+          "binUpper": 0.267,
+          "count": 0,
+          "avgConfidence": 0.2333,
+          "avgAccuracy": null,
+          "gap": 0.0
+        },
+        {
+          "binIndex": 5,
+          "binLower": 0.267,
+          "binUpper": 0.333,
+          "count": 0,
+          "avgConfidence": 0.3,
+          "avgAccuracy": null,
+          "gap": 0.0
+        },
+        {
+          "binIndex": 6,
+          "binLower": 0.333,
+          "binUpper": 0.4,
+          "count": 1,
+          "avgConfidence": 0.3639,
+          "avgAccuracy": 1.0,
+          "gap": 0.6361
+        },
+        {
+          "binIndex": 7,
+          "binLower": 0.4,
+          "binUpper": 0.467,
+          "count": 0,
+          "avgConfidence": 0.4333,
+          "avgAccuracy": null,
+          "gap": 0.0
+        },
+        {
+          "binIndex": 8,
+          "binLower": 0.467,
+          "binUpper": 0.533,
+          "count": 51,
+          "avgConfidence": 0.5183,
+          "avgAccuracy": 0.451,
+          "gap": 0.0673
+        },
+        {
+          "binIndex": 9,
+          "binLower": 0.533,
+          "binUpper": 0.6,
+          "count": 117,
+          "avgConfidence": 0.5672,
+          "avgAccuracy": 0.5214,
+          "gap": 0.0458
+        },
+        {
+          "binIndex": 10,
+          "binLower": 0.6,
+          "binUpper": 0.667,
+          "count": 118,
+          "avgConfidence": 0.6318,
+          "avgAccuracy": 0.7203,
+          "gap": 0.0885
+        },
+        {
+          "binIndex": 11,
+          "binLower": 0.667,
+          "binUpper": 0.733,
+          "count": 150,
+          "avgConfidence": 0.703,
+          "avgAccuracy": 0.7467,
+          "gap": 0.0437
+        },
+        {
+          "binIndex": 12,
+          "binLower": 0.733,
+          "binUpper": 0.8,
+          "count": 144,
+          "avgConfidence": 0.7665,
+          "avgAccuracy": 0.8056,
+          "gap": 0.0391
+        },
+        {
+          "binIndex": 13,
+          "binLower": 0.8,
+          "binUpper": 0.867,
+          "count": 238,
+          "avgConfidence": 0.8373,
+          "avgAccuracy": 0.8487,
+          "gap": 0.0115
+        },
+        {
+          "binIndex": 14,
+          "binLower": 0.867,
+          "binUpper": 0.933,
+          "count": 402,
+          "avgConfidence": 0.9026,
+          "avgAccuracy": 0.9229,
+          "gap": 0.0203
+        },
+        {
+          "binIndex": 15,
+          "binLower": 0.933,
+          "binUpper": 1.0,
+          "count": 10779,
+          "avgConfidence": 0.9964,
+          "avgAccuracy": 0.9954,
+          "gap": 0.0011
+        }
+      ],
+      "eceBefore": 0.03016,
+      "eceAfter": 0.00453,
+      "mceBefore": 0.65279,
+      "mceAfter": 0.63606,
+      "nllBefore": 0.08766,
+      "nllAfter": 0.07267,
+      "brierBefore": 0.0436,
+      "brierAfter": 0.0383
+    }
+  },
+  "conformal": {
+    "targetCoverage": 0.975,
+    "alpha": 0.025,
+    "scoreMethod": "Class-Conditional LAC (Primary, Sec. 1 & 4.2) + Randomized APS Benchmark (Sec. 2.1)",
+    "qHatMarginal": 0.485308,
+    "qHatPerClass": [
+      0.241523,
+      0.740979,
+      0.552158,
+      0.581148
+    ],
+    "qHatApsMarginal": 0.977574,
+    "qHatApsPerClass": [
+      0.981077,
+      0.984863,
+      0.956194,
+      0.980751
+    ],
+    "marginalEmpiricalCoverage": 0.975,
+    "classConditionalEmpiricalCoverage": 0.981,
+    "apsClassConditionalCoverage": 0.994,
+    "highHazardCoverage": 0.9788,
+    "avgSetSize": 1.015,
+    "apsAvgSetSize": 1.109,
+    "deferralRate": 0.0153,
+    "setSizeHistogram": {
+      "1": 11816,
+      "2": 184,
+      "3": 0,
+      "4": 0
+    },
+    "perClassCoverage": {
+      "SAFE": {
+        "marginalCov": 0.9848,
+        "classConditionalCov": 0.9848,
+        "apsClassConditionalCov": 0.9963,
+        "avgSetSize": 1.008,
+        "support": 5400
+      },
+      "LOW_RISK": {
+        "marginalCov": 0.9664,
+        "classConditionalCov": 0.9824,
+        "apsClassConditionalCov": 0.9923,
+        "avgSetSize": 1.02,
+        "support": 3240
+      },
+      "MEDIUM_RISK": {
+        "marginalCov": 0.9627,
+        "classConditionalCov": 0.9701,
+        "apsClassConditionalCov": 0.9882,
+        "avgSetSize": 1.034,
+        "support": 2040
+      },
+      "HIGH_HAZARD": {
+        "marginalCov": 0.975,
+        "classConditionalCov": 0.9788,
+        "apsClassConditionalCov": 0.9977,
+        "avgSetSize": 1.005,
+        "support": 1320
+      }
+    },
+    "alphaSweep": [
+      {
+        "alpha": 0.1,
+        "targetCoverage": 0.9,
+        "empiricalCoverage": 0.975,
+        "avgSetSize": 1.0,
+        "deferralRate": 0.0
+      },
+      {
+        "alpha": 0.05,
+        "targetCoverage": 0.95,
+        "empiricalCoverage": 0.975,
+        "avgSetSize": 1.0,
+        "deferralRate": 0.0
+      },
+      {
+        "alpha": 0.02,
+        "targetCoverage": 0.98,
+        "empiricalCoverage": 0.9832,
+        "avgSetSize": 1.022,
+        "deferralRate": 0.022
+      },
+      {
+        "alpha": 0.01,
+        "targetCoverage": 0.99,
+        "empiricalCoverage": 0.9912,
+        "avgSetSize": 1.078,
+        "deferralRate": 0.0783
+      }
+    ]
+  },
+  "allergen_crc": {
+    "targetFnr": 0.1,
+    "lambdaHat": 0.05,
+    "probCutoff": 0.95,
+    "calEmpiricalFnr": 0.0715,
+    "testEmpiricalFnr": 0.0669,
+    "testAllergenRecall": 0.9331,
+    "testAvgPredictedAllergens": 1.669
+  },
+  "explainability_validation": {
+    "method": "Gorishniy (2021) Sec. 5.3 Centered Path-IG (NLL) vs Permutation Test",
+    "sampleCount": 2000,
+    "spearmanRho": 0.9451,
+    "spearmanPValue": 1e-06,
+    "pearsonR": 0.9605,
+    "attentionHybridSpearmanRho": 0.1758,
+    "permutationImportances": {
+      "cross_rule_hits": 0.323,
+      "sugars_100g": 0.2089,
+      "high_concern_additives": 0.1697,
+      "sodium_100g": 0.1236,
+      "additive_stack_index": 0.0849,
+      "additives_n": 0.0654,
+      "saturated_fat_100g": 0.0185,
+      "category_group": 0.0027,
+      "has_traces": 0.0012,
+      "energy_kcal_100g": 0.0011,
+      "ingredient_count": 0.0006,
+      "proteins_100g": 0.0005,
+      "fat_100g": 0.0
+    }
+  },
+  "semeval_hierarchical": {
+    "metricCitation": "SemEval-2025 Task 9 Hierarchical Conditional Score S(Y, Y_hat)",
+    "severityMacroF1": 0.9712,
+    "conditionalAttributionMacroF1": 0.9739,
+    "hierarchicalScore": 0.9726
+  },
+  "negation_stress_test": {
+    "domainCode": "US",
+    "suiteSize": 12,
+    "naiveKeywordBaseline": {
+      "exactMatchAccuracy": 0.25,
+      "falsePositivesCount": 13
+    },
+    "contextEngineUpgraded": {
+      "exactMatchAccuracy": 1.0,
+      "falsePositivesCount": 0,
+      "falsePositiveReductionPct": 100.0
+    }
+  },
+  "ablation_studies": {
+    "preprocessingComparison": [
+      {
+        "variant": "StandardScaler (Z-Score)",
+        "valAccuracy": 0.9338,
+        "valMacroF1": 0.9264,
+        "valEce": 0.05504,
+        "valNll": 0.19567
+      },
+      {
+        "variant": "QuantileTransformer (Gaussian, Gorishniy Sec. 4.3)",
+        "valAccuracy": 0.9208,
+        "valMacroF1": 0.9096,
+        "valEce": 0.07409,
+        "valNll": 0.24618
+      }
+    ],
+    "multitaskComparison": [
+      {
+        "variant": "Single-Task (Risk Head Only)",
+        "valAccuracy": 0.9205,
+        "valMacroF1": 0.9178,
+        "valEce": 0.07567,
+        "valNll": 0.24697
+      },
+      {
+        "variant": "Coupled Multi-Task (Shared GRN)",
+        "valAccuracy": 0.9317,
+        "valMacroF1": 0.9276,
+        "valEce": 0.05604,
+        "valNll": 0.20959
+      },
+      {
+        "variant": "Decoupled Multi-Task (Independent Aux GRN, SemEval-2025 Insight)",
+        "valAccuracy": 0.9338,
+        "valMacroF1": 0.9264,
+        "valEce": 0.05504,
+        "valNll": 0.19567
+      }
+    ]
+  },
+  "global_feature_attentions": {
+    "proteins_100g": 0.1237,
+    "sodium_100g": 0.1043,
+    "energy_kcal_100g": 0.0985,
+    "high_concern_additives": 0.082,
+    "category_group": 0.075,
+    "additives_n": 0.0724,
+    "fat_100g": 0.0646,
+    "saturated_fat_100g": 0.0637,
+    "sugars_100g": 0.0629,
+    "additive_stack_index": 0.0621,
+    "has_traces": 0.0576,
+    "ingredient_count": 0.0553,
+    "cross_rule_hits": 0.0552
+  },
+  "training_history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.6852,
+      "val_loss": 0.082,
+      "val_accuracy": 0.9342,
+      "val_f1": 0.9276
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.3481,
+      "val_loss": 0.0692,
+      "val_accuracy": 0.9453,
+      "val_f1": 0.9367
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.293,
+      "val_loss": 0.0575,
+      "val_accuracy": 0.95,
+      "val_f1": 0.9382
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.2599,
+      "val_loss": 0.0646,
+      "val_accuracy": 0.9542,
+      "val_f1": 0.945
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.2403,
+      "val_loss": 0.047,
+      "val_accuracy": 0.9652,
+      "val_f1": 0.9586
+    },
+    {
+      "epoch": 6,
+      "train_loss": 0.2222,
+      "val_loss": 0.0457,
+      "val_accuracy": 0.9623,
+      "val_f1": 0.9563
+    },
+    {
+      "epoch": 7,
+      "train_loss": 0.2104,
+      "val_loss": 0.0452,
+      "val_accuracy": 0.9628,
+      "val_f1": 0.9542
+    },
+    {
+      "epoch": 8,
+      "train_loss": 0.1988,
+      "val_loss": 0.0442,
+      "val_accuracy": 0.9637,
+      "val_f1": 0.9552
+    },
+    {
+      "epoch": 9,
+      "train_loss": 0.1892,
+      "val_loss": 0.034,
+      "val_accuracy": 0.9738,
+      "val_f1": 0.9693
+    },
+    {
+      "epoch": 10,
+      "train_loss": 0.1806,
+      "val_loss": 0.0336,
+      "val_accuracy": 0.9752,
+      "val_f1": 0.9699
+    },
+    {
+      "epoch": 11,
+      "train_loss": 0.1743,
+      "val_loss": 0.0312,
+      "val_accuracy": 0.9772,
+      "val_f1": 0.9723
+    },
+    {
+      "epoch": 12,
+      "train_loss": 0.1696,
+      "val_loss": 0.0309,
+      "val_accuracy": 0.9798,
+      "val_f1": 0.976
+    },
+    {
+      "epoch": 13,
+      "train_loss": 0.1636,
+      "val_loss": 0.0307,
+      "val_accuracy": 0.9788,
+      "val_f1": 0.9745
+    },
+    {
+      "epoch": 14,
+      "train_loss": 0.1601,
+      "val_loss": 0.0333,
+      "val_accuracy": 0.9775,
+      "val_f1": 0.973
+    },
+    {
+      "epoch": 15,
+      "train_loss": 0.1568,
+      "val_loss": 0.0307,
+      "val_accuracy": 0.9798,
+      "val_f1": 0.9759
+    },
+    {
+      "epoch": 16,
+      "train_loss": 0.1552,
+      "val_loss": 0.0319,
+      "val_accuracy": 0.9785,
+      "val_f1": 0.9739
+    }
+  ],
+  "benchmarks": [
+    {
+      "accuracy": 0.9054,
+      "macro_f1": 0.8981,
+      "roc_auc": 0.9871,
+      "confusion_matrix": [
+        [
+          5177,
+          223,
+          0,
+          0
+        ],
+        [
+          363,
+          2823,
+          54,
+          0
+        ],
+        [
+          52,
+          257,
+          1717,
+          14
+        ],
+        [
+          1,
+          2,
+          169,
+          1148
+        ]
+      ],
+      "model_name": "RandomForest (US)",
+      "latency_ms": 0.0047
+    },
+    {
+      "accuracy": 0.945,
+      "macro_f1": 0.9398,
+      "roc_auc": 0.9954,
+      "confusion_matrix": [
+        [
+          5338,
+          60,
+          2,
+          0
+        ],
+        [
+          299,
+          2873,
+          68,
+          0
+        ],
+        [
+          6,
+          92,
+          1932,
+          10
+        ],
+        [
+          0,
+          1,
+          122,
+          1197
+        ]
+      ],
+      "model_name": "XGBoost (US)",
+      "latency_ms": 0.0054
+    },
+    {
+      "accuracy": 0.9507,
+      "macro_f1": 0.9443,
+      "roc_auc": 0.9955,
+      "confusion_matrix": [
+        [
+          5264,
+          133,
+          3,
+          0
+        ],
+        [
+          116,
+          2994,
+          130,
+          0
+        ],
+        [
+          2,
+          95,
+          1919,
+          24
+        ],
+        [
+          0,
+          0,
+          89,
+          1231
+        ]
+      ],
+      "model_name": "PyTorch TabularTextMLP (US)",
+      "latency_ms": 0.0444
+    },
+    {
+      "accuracy": 0.9513,
+      "macro_f1": 0.9446,
+      "roc_auc": 0.9957,
+      "confusion_matrix": [
+        [
+          5267,
+          132,
+          1,
+          0
+        ],
+        [
+          108,
+          3064,
+          68,
+          0
+        ],
+        [
+          3,
+          163,
+          1833,
+          41
+        ],
+        [
+          0,
+          0,
+          68,
+          1252
+        ]
+      ],
+      "model_name": "PyTorch TabularResNet (US)",
+      "latency_ms": 0.0356
+    },
+    {
+      "accuracy": 0.975,
+      "macro_f1": 0.9712,
+      "roc_auc": 0.9987,
+      "confusion_matrix": [
+        [
+          5318,
+          78,
+          4,
+          0
+        ],
+        [
+          53,
+          3131,
+          56,
+          0
+        ],
+        [
+          0,
+          39,
+          1964,
+          37
+        ],
+        [
+          0,
+          0,
+          33,
+          1287
+        ]
+      ],
+      "model_name": "MultimodalFTTransformer-US (PyTorch)",
+      "latency_ms": 0.0679
+    }
+  ],
+  "domain_breakdown": {
+    "OFF_US_independent": {
+      "samples": 12000,
+      "accuracy": 0.975,
+      "macroF1": 0.9712,
+      "rocAuc": 0.9987
+    },
+    "CN_Cuisine_independent": {
+      "samples": 12011,
+      "accuracy": 0.9934,
+      "macroF1": 0.9883,
+      "rocAuc": 0.999
+    }
+  },
+  "domain_models": {
+    "US": {
+      "domain_code": "US",
+      "dataset_source": "Open Food Facts 纯美方原生域 (United States · 120,000 条)",
+      "train_samples": 96000,
+      "val_temp_samples": 6000,
+      "cal_conformal_samples": 6000,
+      "val_samples": 12000,
+      "test_samples": 12000,
+      "flagship_model": {
+        "accuracy": 0.975,
+        "macro_f1": 0.9712,
+        "roc_auc": 0.9987,
+        "confusion_matrix": [
+          [
+            5318,
+            78,
+            4,
+            0
+          ],
+          [
+            53,
+            3131,
+            56,
+            0
+          ],
+          [
+            0,
+            39,
+            1964,
+            37
+          ],
+          [
+            0,
+            0,
+            33,
+            1287
+          ]
+        ],
+        "model_name": "MultimodalFTTransformer-US (PyTorch)",
+        "latency_ms": 0.0679
+      },
+      "aux_tasks": {
+        "nova_processing_accuracy": 0.9771,
+        "allergen_multilabel_macro_f1": 0.9347,
+        "allergen_multilabel_macro_auc": 0.996,
+        "allergen_crc_recall_at_10pct_fnr": 0.9331,
+        "allergen_crc_prob_cutoff": 0.95
+      },
+      "calibration": {
+        "optimalTemperature": 0.5628,
+        "testBenchmark": [
+          {
+            "method": "Uncalibrated (Raw Softmax)",
+            "accuracy": 0.975,
+            "ece": 0.03016,
+            "mce": 0.65279,
+            "nll": 0.08766,
+            "brier": 0.0436
+          },
+          {
+            "method": "Histogram Binning (15-bin)",
+            "accuracy": 0.9743,
+            "ece": 0.00457,
+            "mce": 0.59043,
+            "nll": 0.0795,
+            "brier": 0.03866
+          },
+          {
+            "method": "Isotonic Regression",
+            "accuracy": 0.9749,
+            "ece": 0.0058,
+            "mce": 0.37435,
+            "nll": 0.0794,
+            "brier": 0.03826
+          },
+          {
+            "method": "Temperature Scaling (T*=0.563)",
+            "accuracy": 0.975,
+            "ece": 0.00453,
+            "mce": 0.63606,
+            "nll": 0.07267,
+            "brier": 0.0383
+          }
+        ],
+        "reliabilityDiagram": {
+          "beforeBins": [
+            {
+              "binIndex": 1,
+              "binLower": 0.0,
+              "binUpper": 0.067,
+              "count": 0,
+              "avgConfidence": 0.0333,
+              "avgAccuracy": null,
+              "gap": 0.0
+            },
+            {
+              "binIndex": 2,
+              "binLower": 0.067,
+              "binUpper": 0.133,
+              "count": 0,
+              "avgConfidence": 0.1,
+              "avgAccuracy": null,
+              "gap": 0.0
+            },
+            {
+              "binIndex": 3,
+              "binLower": 0.133,
+              "binUpper": 0.2,
+              "count": 0,
+              "avgConfidence": 0.1667,
+              "avgAccuracy": null,
+              "gap": 0.0
+            },
+            {
+              "binIndex": 4,
+              "binLower": 0.2,
+              "binUpper": 0.267,
+              "count": 0,
+              "avgConfidence": 0.2333,
+              "avgAccuracy": null,
+              "gap": 0.0
+            },
+            {
+              "binIndex": 5,
+              "binLower": 0.267,
+              "binUpper": 0.333,
+              "count": 0,
+              "avgConfidence": 0.3,
+              "avgAccuracy": null,
+              "gap": 0.0
+            },
+            {
+              "binIndex": 6,
+              "binLower": 0.333,
+              "binUpper": 0.4,
+              "count": 1,
+              "avgConfidence": 0.3472,
+              "avgAccuracy": 1.0,
+              "gap": 0.6528
+            },
+            {
+              "binIndex": 7,
+              "binLower": 0.4,
+              "binUpper": 0.467,
+              "count": 2,
+              "avgConfidence": 0.4351,
+              "avgAccuracy": 0.0,
+              "gap": 0.4351
+            },
+            {
+              "binIndex": 8,
+              "binLower": 0.467,
+              "binUpper": 0.533,
+              "count": 111,
+              "avgConfidence": 0.5143,
+              "avgAccuracy": 0.5315,
+              "gap": 0.0172
+            },
+            {
+              "binIndex": 9,
+              "binLower": 0.533,
+              "binUpper": 0.6,
+              "count": 205,
+              "avgConfidence": 0.5657,
+              "avgAccuracy": 0.6439,
+              "gap": 0.0782
+            },
+            {
+              "binIndex": 10,
+              "binLower": 0.6,
+              "binUpper": 0.667,
+              "count": 226,
+              "avgConfidence": 0.6326,
+              "avgAccuracy": 0.7832,
+              "gap": 0.1506
+            },
+            {
+              "binIndex": 11,
+              "binLower": 0.667,
+              "binUpper": 0.733,
+              "count": 265,
+              "avgConfidence": 0.7037,
+              "avgAccuracy": 0.8415,
+              "gap": 0.1378
+            },
+            {
+              "binIndex": 12,
+              "binLower": 0.733,
+              "binUpper": 0.8,
+              "count": 366,
+              "avgConfidence": 0.7679,
+              "avgAccuracy": 0.918,
+              "gap": 0.1502
+            },
+            {
+              "binIndex": 13,
+              "binLower": 0.8,
+              "binUpper": 0.867,
+              "count": 421,
+              "avgConfidence": 0.8363,
+              "avgAccuracy": 0.9715,
+              "gap": 0.1352
+            },
+            {
+              "binIndex": 14,
+              "binLower": 0.867,
+              "binUpper": 0.933,
+              "count": 917,
+              "avgConfidence": 0.9048,
+              "avgAccuracy": 0.9782,
+              "gap": 0.0734
+            },
+            {
+              "binIndex": 15,
+              "binLower": 0.933,
+              "binUpper": 1.0,
+              "count": 9486,
+              "avgConfidence": 0.9881,
+              "avgAccuracy": 0.9979,
+              "gap": 0.0098
+            }
+          ],
+          "afterBins": [
+            {
+              "binIndex": 1,
+              "binLower": 0.0,
+              "binUpper": 0.067,
+              "count": 0,
+              "avgConfidence": 0.0333,
+              "avgAccuracy": null,
+              "gap": 0.0
+            },
+            {
+              "binIndex": 2,
+              "binLower": 0.067,
+              "binUpper": 0.133,
+              "count": 0,
+              "avgConfidence": 0.1,
+              "avgAccuracy": null,
+              "gap": 0.0
+            },
+            {
+              "binIndex": 3,
+              "binLower": 0.133,
+              "binUpper": 0.2,
+              "count": 0,
+              "avgConfidence": 0.1667,
+              "avgAccuracy": null,
+              "gap": 0.0
+            },
+            {
+              "binIndex": 4,
+              "binLower": 0.2,
+              "binUpper": 0.267,
+              "count": 0,
+              "avgConfidence": 0.2333,
+              "avgAccuracy": null,
+              "gap": 0.0
+            },
+            {
+              "binIndex": 5,
+              "binLower": 0.267,
+              "binUpper": 0.333,
+              "count": 0,
+              "avgConfidence": 0.3,
+              "avgAccuracy": null,
+              "gap": 0.0
+            },
+            {
+              "binIndex": 6,
+              "binLower": 0.333,
+              "binUpper": 0.4,
+              "count": 1,
+              "avgConfidence": 0.3639,
+              "avgAccuracy": 1.0,
+              "gap": 0.6361
+            },
+            {
+              "binIndex": 7,
+              "binLower": 0.4,
+              "binUpper": 0.467,
+              "count": 0,
+              "avgConfidence": 0.4333,
+              "avgAccuracy": null,
+              "gap": 0.0
+            },
+            {
+              "binIndex": 8,
+              "binLower": 0.467,
+              "binUpper": 0.533,
+              "count": 51,
+              "avgConfidence": 0.5183,
+              "avgAccuracy": 0.451,
+              "gap": 0.0673
+            },
+            {
+              "binIndex": 9,
+              "binLower": 0.533,
+              "binUpper": 0.6,
+              "count": 117,
+              "avgConfidence": 0.5672,
+              "avgAccuracy": 0.5214,
+              "gap": 0.0458
+            },
+            {
+              "binIndex": 10,
+              "binLower": 0.6,
+              "binUpper": 0.667,
+              "count": 118,
+              "avgConfidence": 0.6318,
+              "avgAccuracy": 0.7203,
+              "gap": 0.0885
+            },
+            {
+              "binIndex": 11,
+              "binLower": 0.667,
+              "binUpper": 0.733,
+              "count": 150,
+              "avgConfidence": 0.703,
+              "avgAccuracy": 0.7467,
+              "gap": 0.0437
+            },
+            {
+              "binIndex": 12,
+              "binLower": 0.733,
+              "binUpper": 0.8,
+              "count": 144,
+              "avgConfidence": 0.7665,
+              "avgAccuracy": 0.8056,
+              "gap": 0.0391
+            },
+            {
+              "binIndex": 13,
+              "binLower": 0.8,
+              "binUpper": 0.867,
+              "count": 238,
+              "avgConfidence": 0.8373,
+              "avgAccuracy": 0.8487,
+              "gap": 0.0115
+            },
+            {
+              "binIndex": 14,
+              "binLower": 0.867,
+              "binUpper": 0.933,
+              "count": 402,
+              "avgConfidence": 0.9026,
+              "avgAccuracy": 0.9229,
+              "gap": 0.0203
+            },
+            {
+              "binIndex": 15,
+              "binLower": 0.933,
+              "binUpper": 1.0,
+              "count": 10779,
+              "avgConfidence": 0.9964,
+              "avgAccuracy": 0.9954,
+              "gap": 0.0011
+            }
+          ],
+          "eceBefore": 0.03016,
+          "eceAfter": 0.00453,
+          "mceBefore": 0.65279,
+          "mceAfter": 0.63606,
+          "nllBefore": 0.08766,
+          "nllAfter": 0.07267,
+          "brierBefore": 0.0436,
+          "brierAfter": 0.0383
+        }
+      },
+      "conformal": {
+        "targetCoverage": 0.975,
+        "alpha": 0.025,
+        "scoreMethod": "Class-Conditional LAC (Primary, Sec. 1 & 4.2) + Randomized APS Benchmark (Sec. 2.1)",
+        "qHatMarginal": 0.485308,
+        "qHatPerClass": [
+          0.241523,
+          0.740979,
+          0.552158,
+          0.581148
+        ],
+        "qHatApsMarginal": 0.977574,
+        "qHatApsPerClass": [
+          0.981077,
+          0.984863,
+          0.956194,
+          0.980751
+        ],
+        "marginalEmpiricalCoverage": 0.975,
+        "classConditionalEmpiricalCoverage": 0.981,
+        "apsClassConditionalCoverage": 0.994,
+        "highHazardCoverage": 0.9788,
+        "avgSetSize": 1.015,
+        "apsAvgSetSize": 1.109,
+        "deferralRate": 0.0153,
+        "setSizeHistogram": {
+          "1": 11816,
+          "2": 184,
+          "3": 0,
+          "4": 0
+        },
+        "perClassCoverage": {
+          "SAFE": {
+            "marginalCov": 0.9848,
+            "classConditionalCov": 0.9848,
+            "apsClassConditionalCov": 0.9963,
+            "avgSetSize": 1.008,
+            "support": 5400
+          },
+          "LOW_RISK": {
+            "marginalCov": 0.9664,
+            "classConditionalCov": 0.9824,
+            "apsClassConditionalCov": 0.9923,
+            "avgSetSize": 1.02,
+            "support": 3240
+          },
+          "MEDIUM_RISK": {
+            "marginalCov": 0.9627,
+            "classConditionalCov": 0.9701,
+            "apsClassConditionalCov": 0.9882,
+            "avgSetSize": 1.034,
+            "support": 2040
+          },
+          "HIGH_HAZARD": {
+            "marginalCov": 0.975,
+            "classConditionalCov": 0.9788,
+            "apsClassConditionalCov": 0.9977,
+            "avgSetSize": 1.005,
+            "support": 1320
+          }
+        },
+        "alphaSweep": [
+          {
+            "alpha": 0.1,
+            "targetCoverage": 0.9,
+            "empiricalCoverage": 0.975,
+            "avgSetSize": 1.0,
+            "deferralRate": 0.0
+          },
+          {
+            "alpha": 0.05,
+            "targetCoverage": 0.95,
+            "empiricalCoverage": 0.975,
+            "avgSetSize": 1.0,
+            "deferralRate": 0.0
+          },
+          {
+            "alpha": 0.02,
+            "targetCoverage": 0.98,
+            "empiricalCoverage": 0.9832,
+            "avgSetSize": 1.022,
+            "deferralRate": 0.022
+          },
+          {
+            "alpha": 0.01,
+            "targetCoverage": 0.99,
+            "empiricalCoverage": 0.9912,
+            "avgSetSize": 1.078,
+            "deferralRate": 0.0783
+          }
+        ]
+      },
+      "allergen_crc": {
+        "targetFnr": 0.1,
+        "lambdaHat": 0.05,
+        "probCutoff": 0.95,
+        "calEmpiricalFnr": 0.0715,
+        "testEmpiricalFnr": 0.0669,
+        "testAllergenRecall": 0.9331,
+        "testAvgPredictedAllergens": 1.669
+      },
+      "explainability_validation": {
+        "method": "Gorishniy (2021) Sec. 5.3 Centered Path-IG (NLL) vs Permutation Test",
+        "sampleCount": 2000,
+        "spearmanRho": 0.9451,
+        "spearmanPValue": 1e-06,
+        "pearsonR": 0.9605,
+        "attentionHybridSpearmanRho": 0.1758,
+        "permutationImportances": {
+          "cross_rule_hits": 0.323,
+          "sugars_100g": 0.2089,
+          "high_concern_additives": 0.1697,
+          "sodium_100g": 0.1236,
+          "additive_stack_index": 0.0849,
+          "additives_n": 0.0654,
+          "saturated_fat_100g": 0.0185,
+          "category_group": 0.0027,
+          "has_traces": 0.0012,
+          "energy_kcal_100g": 0.0011,
+          "ingredient_count": 0.0006,
+          "proteins_100g": 0.0005,
+          "fat_100g": 0.0
+        }
+      },
+      "semeval_hierarchical": {
+        "metricCitation": "SemEval-2025 Task 9 Hierarchical Conditional Score S(Y, Y_hat)",
+        "severityMacroF1": 0.9712,
+        "conditionalAttributionMacroF1": 0.9739,
+        "hierarchicalScore": 0.9726
+      },
+      "negation_stress_test": {
+        "domainCode": "US",
+        "suiteSize": 12,
+        "naiveKeywordBaseline": {
+          "exactMatchAccuracy": 0.25,
+          "falsePositivesCount": 13
+        },
+        "contextEngineUpgraded": {
+          "exactMatchAccuracy": 1.0,
+          "falsePositivesCount": 0,
+          "falsePositiveReductionPct": 100.0
+        }
+      },
+      "ablation_studies": {
+        "preprocessingComparison": [
+          {
+            "variant": "StandardScaler (Z-Score)",
+            "valAccuracy": 0.9338,
+            "valMacroF1": 0.9264,
+            "valEce": 0.05504,
+            "valNll": 0.19567
+          },
+          {
+            "variant": "QuantileTransformer (Gaussian, Gorishniy Sec. 4.3)",
+            "valAccuracy": 0.9208,
+            "valMacroF1": 0.9096,
+            "valEce": 0.07409,
+            "valNll": 0.24618
+          }
+        ],
+        "multitaskComparison": [
+          {
+            "variant": "Single-Task (Risk Head Only)",
+            "valAccuracy": 0.9205,
+            "valMacroF1": 0.9178,
+            "valEce": 0.07567,
+            "valNll": 0.24697
+          },
+          {
+            "variant": "Coupled Multi-Task (Shared GRN)",
+            "valAccuracy": 0.9317,
+            "valMacroF1": 0.9276,
+            "valEce": 0.05604,
+            "valNll": 0.20959
+          },
+          {
+            "variant": "Decoupled Multi-Task (Independent Aux GRN, SemEval-2025 Insight)",
+            "valAccuracy": 0.9338,
+            "valMacroF1": 0.9264,
+            "valEce": 0.05504,
+            "valNll": 0.19567
+          }
+        ]
+      },
+      "global_feature_attentions": {
+        "proteins_100g": 0.1237,
+        "sodium_100g": 0.1043,
+        "energy_kcal_100g": 0.0985,
+        "high_concern_additives": 0.082,
+        "category_group": 0.075,
+        "additives_n": 0.0724,
+        "fat_100g": 0.0646,
+        "saturated_fat_100g": 0.0637,
+        "sugars_100g": 0.0629,
+        "additive_stack_index": 0.0621,
+        "has_traces": 0.0576,
+        "ingredient_count": 0.0553,
+        "cross_rule_hits": 0.0552
+      },
+      "training_history": [
+        {
+          "epoch": 1,
+          "train_loss": 0.6852,
+          "val_loss": 0.082,
+          "val_accuracy": 0.9342,
+          "val_f1": 0.9276
+        },
+        {
+          "epoch": 2,
+          "train_loss": 0.3481,
+          "val_loss": 0.0692,
+          "val_accuracy": 0.9453,
+          "val_f1": 0.9367
+        },
+        {
+          "epoch": 3,
+          "train_loss": 0.293,
+          "val_loss": 0.0575,
+          "val_accuracy": 0.95,
+          "val_f1": 0.9382
+        },
+        {
+          "epoch": 4,
+          "train_loss": 0.2599,
+          "val_loss": 0.0646,
+          "val_accuracy": 0.9542,
+          "val_f1": 0.945
+        },
+        {
+          "epoch": 5,
+          "train_loss": 0.2403,
+          "val_loss": 0.047,
+          "val_accuracy": 0.9652,
+          "val_f1": 0.9586
+        },
+        {
+          "epoch": 6,
+          "train_loss": 0.2222,
+          "val_loss": 0.0457,
+          "val_accuracy": 0.9623,
+          "val_f1": 0.9563
+        },
+        {
+          "epoch": 7,
+          "train_loss": 0.2104,
+          "val_loss": 0.0452,
+          "val_accuracy": 0.9628,
+          "val_f1": 0.9542
+        },
+        {
+          "epoch": 8,
+          "train_loss": 0.1988,
+          "val_loss": 0.0442,
+          "val_accuracy": 0.9637,
+          "val_f1": 0.9552
+        },
+        {
+          "epoch": 9,
+          "train_loss": 0.1892,
+          "val_loss": 0.034,
+          "val_accuracy": 0.9738,
+          "val_f1": 0.9693
+        },
+        {
+          "epoch": 10,
+          "train_loss": 0.1806,
+          "val_loss": 0.0336,
+          "val_accuracy": 0.9752,
+          "val_f1": 0.9699
+        },
+        {
+          "epoch": 11,
+          "train_loss": 0.1743,
+          "val_loss": 0.0312,
+          "val_accuracy": 0.9772,
+          "val_f1": 0.9723
+        },
+        {
+          "epoch": 12,
+          "train_loss": 0.1696,
+          "val_loss": 0.0309,
+          "val_accuracy": 0.9798,
+          "val_f1": 0.976
+        },
+        {
+          "epoch": 13,
+          "train_loss": 0.1636,
+          "val_loss": 0.0307,
+          "val_accuracy": 0.9788,
+          "val_f1": 0.9745
+        },
+        {
+          "epoch": 14,
+          "train_loss": 0.1601,
+          "val_loss": 0.0333,
+          "val_accuracy": 0.9775,
+          "val_f1": 0.973
+        },
+        {
+          "epoch": 15,
+          "train_loss": 0.1568,
+          "val_loss": 0.0307,
+          "val_accuracy": 0.9798,
+          "val_f1": 0.9759
+        },
+        {
+          "epoch": 16,
+          "train_loss": 0.1552,
+          "val_loss": 0.0319,
+          "val_accuracy": 0.9785,
+          "val_f1": 0.9739
+        }
+      ],
+      "benchmarks": [
+        {
+          "accuracy": 0.9054,
+          "macro_f1": 0.8981,
+          "roc_auc": 0.9871,
+          "confusion_matrix": [
+            [
+              5177,
+              223,
+              0,
+              0
+            ],
+            [
+              363,
+              2823,
+              54,
+              0
+            ],
+            [
+              52,
+              257,
+              1717,
+              14
+            ],
+            [
+              1,
+              2,
+              169,
+              1148
+            ]
+          ],
+          "model_name": "RandomForest (US)",
+          "latency_ms": 0.0047
+        },
+        {
+          "accuracy": 0.945,
+          "macro_f1": 0.9398,
+          "roc_auc": 0.9954,
+          "confusion_matrix": [
+            [
+              5338,
+              60,
+              2,
+              0
+            ],
+            [
+              299,
+              2873,
+              68,
+              0
+            ],
+            [
+              6,
+              92,
+              1932,
+              10
+            ],
+            [
+              0,
+              1,
+              122,
+              1197
+            ]
+          ],
+          "model_name": "XGBoost (US)",
+          "latency_ms": 0.0054
+        },
+        {
+          "accuracy": 0.9507,
+          "macro_f1": 0.9443,
+          "roc_auc": 0.9955,
+          "confusion_matrix": [
+            [
+              5264,
+              133,
+              3,
+              0
+            ],
+            [
+              116,
+              2994,
+              130,
+              0
+            ],
+            [
+              2,
+              95,
+              1919,
+              24
+            ],
+            [
+              0,
+              0,
+              89,
+              1231
+            ]
+          ],
+          "model_name": "PyTorch TabularTextMLP (US)",
+          "latency_ms": 0.0444
+        },
+        {
+          "accuracy": 0.9513,
+          "macro_f1": 0.9446,
+          "roc_auc": 0.9957,
+          "confusion_matrix": [
+            [
+              5267,
+              132,
+              1,
+              0
+            ],
+            [
+              108,
+              3064,
+              68,
+              0
+            ],
+            [
+              3,
+              163,
+              1833,
+              41
+            ],
+            [
+              0,
+              0,
+              68,
+              1252
+            ]
+          ],
+          "model_name": "PyTorch TabularResNet (US)",
+          "latency_ms": 0.0356
+        },
+        {
+          "accuracy": 0.975,
+          "macro_f1": 0.9712,
+          "roc_auc": 0.9987,
+          "confusion_matrix": [
+            [
+              5318,
+              78,
+              4,
+              0
+            ],
+            [
+              53,
+              3131,
+              56,
+              0
+            ],
+            [
+              0,
+              39,
+              1964,
+              37
+            ],
+            [
+              0,
+              0,
+              33,
+              1287
+            ]
+          ],
+          "model_name": "MultimodalFTTransformer-US (PyTorch)",
+          "latency_ms": 0.0679
+        }
+      ]
+    },
+    "CN": {
+      "domain_code": "CN",
+      "dataset_source": "中国食物成分表第6版 + 下厨房大规模中餐食谱独立域 (120,101 条)",
+      "train_samples": 96080,
+      "val_temp_samples": 6005,
+      "cal_conformal_samples": 6005,
+      "val_samples": 12010,
+      "test_samples": 12011,
+      "flagship_model": {
+        "accuracy": 0.9934,
+        "macro_f1": 0.9883,
+        "roc_auc": 0.999,
+        "confusion_matrix": [
+          [
+            9004,
+            29,
+            0,
+            0
+          ],
+          [
+            21,
+            1722,
+            12,
+            0
+          ],
+          [
+            4,
+            8,
+            860,
+            3
+          ],
+          [
+            0,
+            0,
+            2,
+            346
+          ]
+        ],
+        "model_name": "MultimodalFTTransformer-CN (PyTorch)",
+        "latency_ms": 0.0744
+      },
+      "aux_tasks": {
+        "nova_processing_accuracy": 0.9778,
+        "allergen_multilabel_macro_f1": 0.9812,
+        "allergen_multilabel_macro_auc": 0.9993,
+        "allergen_crc_recall_at_10pct_fnr": 0.983,
+        "allergen_crc_prob_cutoff": 0.95
+      },
+      "calibration": {
+        "optimalTemperature": 0.8029,
+        "testBenchmark": [
+          {
+            "method": "Uncalibrated (Raw Softmax)",
+            "accuracy": 0.9934,
+            "ece": 0.00447,
+            "mce": 0.43643,
+            "nll": 0.02846,
+            "brier": 0.01161
+          },
+          {
+            "method": "Histogram Binning (15-bin)",
+            "accuracy": 0.9941,
+            "ece": 0.00428,
+            "mce": 0.39679,
+            "nll": 0.03829,
+            "brier": 0.01118
+          },
+          {
+            "method": "Isotonic Regression",
+            "accuracy": 0.9938,
+            "ece": 0.0025,
+            "mce": 0.41727,
+            "nll": 0.03055,
+            "brier": 0.01047
+          },
+          {
+            "method": "Temperature Scaling (T*=0.803)",
+            "accuracy": 0.9934,
+            "ece": 0.00381,
+            "mce": 0.46489,
+            "nll": 0.02905,
+            "brier": 0.01112
+          }
+        ],
+        "reliabilityDiagram": {
+          "beforeBins": [
+            {
+              "binIndex": 1,
+              "binLower": 0.0,
+              "binUpper": 0.067,
+              "count": 0,
+              "avgConfidence": 0.0333,
+              "avgAccuracy": null,
+              "gap": 0.0
+            },
+            {
+              "binIndex": 2,
+              "binLower": 0.067,
+              "binUpper": 0.133,
+              "count": 0,
+              "avgConfidence": 0.1,
+              "avgAccuracy": null,
+              "gap": 0.0
+            },
+            {
+              "binIndex": 3,
+              "binLower": 0.133,
+              "binUpper": 0.2,
+              "count": 0,
+              "avgConfidence": 0.1667,
+              "avgAccuracy": null,
+              "gap": 0.0
+            },
+            {
+              "binIndex": 4,
+              "binLower": 0.2,
+              "binUpper": 0.267,
+              "count": 0,
+              "avgConfidence": 0.2333,
+              "avgAccuracy": null,
+              "gap": 0.0
+            },
+            {
+              "binIndex": 5,
+              "binLower": 0.267,
+              "binUpper": 0.333,
+              "count": 0,
+              "avgConfidence": 0.3,
+              "avgAccuracy": null,
+              "gap": 0.0
+            },
+            {
+              "binIndex": 6,
+              "binLower": 0.333,
+              "binUpper": 0.4,
+              "count": 0,
+              "avgConfidence": 0.3667,
+              "avgAccuracy": null,
+              "gap": 0.0
+            },
+            {
+              "binIndex": 7,
+              "binLower": 0.4,
+              "binUpper": 0.467,
+              "count": 1,
+              "avgConfidence": 0.4364,
+              "avgAccuracy": 0.0,
+              "gap": 0.4364
+            },
+            {
+              "binIndex": 8,
+              "binLower": 0.467,
+              "binUpper": 0.533,
+              "count": 26,
+              "avgConfidence": 0.5114,
+              "avgAccuracy": 0.3846,
+              "gap": 0.1268
+            },
+            {
+              "binIndex": 9,
+              "binLower": 0.533,
+              "binUpper": 0.6,
+              "count": 41,
+              "avgConfidence": 0.569,
+              "avgAccuracy": 0.7073,
+              "gap": 0.1383
+            },
+            {
+              "binIndex": 10,
+              "binLower": 0.6,
+              "binUpper": 0.667,
+              "count": 49,
+              "avgConfidence": 0.6347,
+              "avgAccuracy": 0.8776,
+              "gap": 0.2428
+            },
+            {
+              "binIndex": 11,
+              "binLower": 0.667,
+              "binUpper": 0.733,
+              "count": 54,
+              "avgConfidence": 0.7037,
+              "avgAccuracy": 0.9259,
+              "gap": 0.2222
+            },
+            {
+              "binIndex": 12,
+              "binLower": 0.733,
+              "binUpper": 0.8,
+              "count": 48,
+              "avgConfidence": 0.7671,
+              "avgAccuracy": 0.875,
+              "gap": 0.1079
+            },
+            {
+              "binIndex": 13,
+              "binLower": 0.8,
+              "binUpper": 0.867,
+              "count": 71,
+              "avgConfidence": 0.8342,
+              "avgAccuracy": 0.8732,
+              "gap": 0.039
+            },
+            {
+              "binIndex": 14,
+              "binLower": 0.867,
+              "binUpper": 0.933,
+              "count": 122,
+              "avgConfidence": 0.9053,
+              "avgAccuracy": 0.9754,
+              "gap": 0.0701
+            },
+            {
+              "binIndex": 15,
+              "binLower": 0.933,
+              "binUpper": 1.0,
+              "count": 11599,
+              "avgConfidence": 0.9978,
+              "avgAccuracy": 0.9981,
+              "gap": 0.0003
+            }
+          ],
+          "afterBins": [
+            {
+              "binIndex": 1,
+              "binLower": 0.0,
+              "binUpper": 0.067,
+              "count": 0,
+              "avgConfidence": 0.0333,
+              "avgAccuracy": null,
+              "gap": 0.0
+            },
+            {
+              "binIndex": 2,
+              "binLower": 0.067,
+              "binUpper": 0.133,
+              "count": 0,
+              "avgConfidence": 0.1,
+              "avgAccuracy": null,
+              "gap": 0.0
+            },
+            {
+              "binIndex": 3,
+              "binLower": 0.133,
+              "binUpper": 0.2,
+              "count": 0,
+              "avgConfidence": 0.1667,
+              "avgAccuracy": null,
+              "gap": 0.0
+            },
+            {
+              "binIndex": 4,
+              "binLower": 0.2,
+              "binUpper": 0.267,
+              "count": 0,
+              "avgConfidence": 0.2333,
+              "avgAccuracy": null,
+              "gap": 0.0
+            },
+            {
+              "binIndex": 5,
+              "binLower": 0.267,
+              "binUpper": 0.333,
+              "count": 0,
+              "avgConfidence": 0.3,
+              "avgAccuracy": null,
+              "gap": 0.0
+            },
+            {
+              "binIndex": 6,
+              "binLower": 0.333,
+              "binUpper": 0.4,
+              "count": 0,
+              "avgConfidence": 0.3667,
+              "avgAccuracy": null,
+              "gap": 0.0
+            },
+            {
+              "binIndex": 7,
+              "binLower": 0.4,
+              "binUpper": 0.467,
+              "count": 1,
+              "avgConfidence": 0.4649,
+              "avgAccuracy": 0.0,
+              "gap": 0.4649
+            },
+            {
+              "binIndex": 8,
+              "binLower": 0.467,
+              "binUpper": 0.533,
+              "count": 17,
+              "avgConfidence": 0.5113,
+              "avgAccuracy": 0.2941,
+              "gap": 0.2172
+            },
+            {
+              "binIndex": 9,
+              "binLower": 0.533,
+              "binUpper": 0.6,
+              "count": 32,
+              "avgConfidence": 0.5681,
+              "avgAccuracy": 0.6875,
+              "gap": 0.1194
+            },
+            {
+              "binIndex": 10,
+              "binLower": 0.6,
+              "binUpper": 0.667,
+              "count": 37,
+              "avgConfidence": 0.6336,
+              "avgAccuracy": 0.7838,
+              "gap": 0.1502
+            },
+            {
+              "binIndex": 11,
+              "binLower": 0.667,
+              "binUpper": 0.733,
+              "count": 40,
+              "avgConfidence": 0.6955,
+              "avgAccuracy": 0.85,
+              "gap": 0.1545
+            },
+            {
+              "binIndex": 12,
+              "binLower": 0.733,
+              "binUpper": 0.8,
+              "count": 51,
+              "avgConfidence": 0.7674,
+              "avgAccuracy": 0.9216,
+              "gap": 0.1541
+            },
+            {
+              "binIndex": 13,
+              "binLower": 0.8,
+              "binUpper": 0.867,
+              "count": 53,
+              "avgConfidence": 0.8353,
+              "avgAccuracy": 0.9245,
+              "gap": 0.0892
+            },
+            {
+              "binIndex": 14,
+              "binLower": 0.867,
+              "binUpper": 0.933,
+              "count": 82,
+              "avgConfidence": 0.9029,
+              "avgAccuracy": 0.878,
+              "gap": 0.0249
+            },
+            {
+              "binIndex": 15,
+              "binLower": 0.933,
+              "binUpper": 1.0,
+              "count": 11698,
+              "avgConfidence": 0.9989,
+              "avgAccuracy": 0.9979,
+              "gap": 0.001
+            }
+          ],
+          "eceBefore": 0.00447,
+          "eceAfter": 0.00381,
+          "mceBefore": 0.43643,
+          "mceAfter": 0.46489,
+          "nllBefore": 0.02846,
+          "nllAfter": 0.02905,
+          "brierBefore": 0.01161,
+          "brierAfter": 0.01112
+        }
+      },
+      "conformal": {
+        "targetCoverage": 0.985,
+        "alpha": 0.015,
+        "scoreMethod": "Class-Conditional LAC (Primary, Sec. 1 & 4.2) + Randomized APS Benchmark (Sec. 2.1)",
+        "qHatMarginal": 0.240841,
+        "qHatPerClass": [
+          0.062005,
+          0.659267,
+          0.735205,
+          0.848952
+        ],
+        "qHatApsMarginal": 0.987903,
+        "qHatApsPerClass": [
+          0.988412,
+          0.989986,
+          0.991662,
+          0.972888
+        ],
+        "marginalEmpiricalCoverage": 0.9934,
+        "classConditionalEmpiricalCoverage": 0.9948,
+        "apsClassConditionalCoverage": 0.998,
+        "highHazardCoverage": 0.9943,
+        "avgSetSize": 1.006,
+        "apsAvgSetSize": 1.039,
+        "deferralRate": 0.0056,
+        "setSizeHistogram": {
+          "1": 11944,
+          "2": 67,
+          "3": 0,
+          "4": 0
+        },
+        "perClassCoverage": {
+          "SAFE": {
+            "marginalCov": 0.9968,
+            "classConditionalCov": 0.9968,
+            "apsClassConditionalCov": 0.9999,
+            "avgSetSize": 1.003,
+            "support": 9033
+          },
+          "LOW_RISK": {
+            "marginalCov": 0.9812,
+            "classConditionalCov": 0.9892,
+            "apsClassConditionalCov": 0.9926,
+            "avgSetSize": 1.013,
+            "support": 1755
+          },
+          "MEDIUM_RISK": {
+            "marginalCov": 0.9829,
+            "classConditionalCov": 0.9851,
+            "apsClassConditionalCov": 0.9897,
+            "avgSetSize": 1.019,
+            "support": 875
+          },
+          "HIGH_HAZARD": {
+            "marginalCov": 0.9943,
+            "classConditionalCov": 0.9943,
+            "apsClassConditionalCov": 0.9971,
+            "avgSetSize": 1.006,
+            "support": 348
+          }
+        },
+        "alphaSweep": [
+          {
+            "alpha": 0.1,
+            "targetCoverage": 0.9,
+            "empiricalCoverage": 0.9934,
+            "avgSetSize": 1.0,
+            "deferralRate": 0.0
+          },
+          {
+            "alpha": 0.05,
+            "targetCoverage": 0.95,
+            "empiricalCoverage": 0.9934,
+            "avgSetSize": 1.0,
+            "deferralRate": 0.0
+          },
+          {
+            "alpha": 0.02,
+            "targetCoverage": 0.98,
+            "empiricalCoverage": 0.9934,
+            "avgSetSize": 1.001,
+            "deferralRate": 0.001
+          },
+          {
+            "alpha": 0.01,
+            "targetCoverage": 0.99,
+            "empiricalCoverage": 0.9955,
+            "avgSetSize": 1.015,
+            "deferralRate": 0.0152
+          }
+        ]
+      },
+      "allergen_crc": {
+        "targetFnr": 0.1,
+        "lambdaHat": 0.05,
+        "probCutoff": 0.95,
+        "calEmpiricalFnr": 0.0188,
+        "testEmpiricalFnr": 0.017,
+        "testAllergenRecall": 0.983,
+        "testAvgPredictedAllergens": 2.092
+      },
+      "explainability_validation": {
+        "method": "Gorishniy (2021) Sec. 5.3 Centered Path-IG (NLL) vs Permutation Test",
+        "sampleCount": 2000,
+        "spearmanRho": 0.9615,
+        "spearmanPValue": 0.0,
+        "pearsonR": 0.8918,
+        "attentionHybridSpearmanRho": 0.4231,
+        "permutationImportances": {
+          "sodium_100g": 0.5315,
+          "high_concern_additives": 0.238,
+          "sugars_100g": 0.0563,
+          "additives_n": 0.0528,
+          "cross_rule_hits": 0.0374,
+          "fat_100g": 0.0353,
+          "additive_stack_index": 0.0296,
+          "saturated_fat_100g": 0.0177,
+          "energy_kcal_100g": 0.001,
+          "ingredient_count": 0.0002,
+          "proteins_100g": 0.0002,
+          "category_group": 0.0002,
+          "has_traces": 0.0
+        }
+      },
+      "semeval_hierarchical": {
+        "metricCitation": "SemEval-2025 Task 9 Hierarchical Conditional Score S(Y, Y_hat)",
+        "severityMacroF1": 0.9883,
+        "conditionalAttributionMacroF1": 0.9807,
+        "hierarchicalScore": 0.9845
+      },
+      "negation_stress_test": {
+        "domainCode": "CN",
+        "suiteSize": 12,
+        "naiveKeywordBaseline": {
+          "exactMatchAccuracy": 0.25,
+          "falsePositivesCount": 13
+        },
+        "contextEngineUpgraded": {
+          "exactMatchAccuracy": 1.0,
+          "falsePositivesCount": 0,
+          "falsePositiveReductionPct": 100.0
+        }
+      },
+      "ablation_studies": {
+        "preprocessingComparison": [
+          {
+            "variant": "StandardScaler (Z-Score)",
+            "valAccuracy": 0.9772,
+            "valMacroF1": 0.9539,
+            "valEce": 0.04779,
+            "valNll": 0.10231
+          },
+          {
+            "variant": "QuantileTransformer (Gaussian, Gorishniy Sec. 4.3)",
+            "valAccuracy": 0.9818,
+            "valMacroF1": 0.9657,
+            "valEce": 0.04988,
+            "valNll": 0.09433
+          }
+        ],
+        "multitaskComparison": [
+          {
+            "variant": "Single-Task (Risk Head Only)",
+            "valAccuracy": 0.9749,
+            "valMacroF1": 0.9513,
+            "valEce": 0.03852,
+            "valNll": 0.09536
+          },
+          {
+            "variant": "Coupled Multi-Task (Shared GRN)",
+            "valAccuracy": 0.9789,
+            "valMacroF1": 0.951,
+            "valEce": 0.0606,
+            "valNll": 0.10926
+          },
+          {
+            "variant": "Decoupled Multi-Task (Independent Aux GRN, SemEval-2025 Insight)",
+            "valAccuracy": 0.9818,
+            "valMacroF1": 0.9657,
+            "valEce": 0.04988,
+            "valNll": 0.09433
+          }
+        ]
+      },
+      "global_feature_attentions": {
+        "ingredient_count": 0.175,
+        "high_concern_additives": 0.0885,
+        "proteins_100g": 0.0852,
+        "cross_rule_hits": 0.0809,
+        "category_group": 0.077,
+        "sodium_100g": 0.0671,
+        "additive_stack_index": 0.0621,
+        "additives_n": 0.0589,
+        "has_traces": 0.0561,
+        "sugars_100g": 0.0531,
+        "fat_100g": 0.0503,
+        "saturated_fat_100g": 0.0455,
+        "energy_kcal_100g": 0.0433
+      },
+      "training_history": [
+        {
+          "epoch": 1,
+          "train_loss": 0.6498,
+          "val_loss": 0.042,
+          "val_accuracy": 0.9777,
+          "val_f1": 0.9593
+        },
+        {
+          "epoch": 2,
+          "train_loss": 0.2779,
+          "val_loss": 0.0403,
+          "val_accuracy": 0.981,
+          "val_f1": 0.963
+        },
+        {
+          "epoch": 3,
+          "train_loss": 0.2266,
+          "val_loss": 0.0296,
+          "val_accuracy": 0.9867,
+          "val_f1": 0.9747
+        },
+        {
+          "epoch": 4,
+          "train_loss": 0.1958,
+          "val_loss": 0.0269,
+          "val_accuracy": 0.9845,
+          "val_f1": 0.9635
+        },
+        {
+          "epoch": 5,
+          "train_loss": 0.1784,
+          "val_loss": 0.0245,
+          "val_accuracy": 0.9843,
+          "val_f1": 0.9682
+        },
+        {
+          "epoch": 6,
+          "train_loss": 0.1645,
+          "val_loss": 0.0224,
+          "val_accuracy": 0.9877,
+          "val_f1": 0.977
+        },
+        {
+          "epoch": 7,
+          "train_loss": 0.1543,
+          "val_loss": 0.0178,
+          "val_accuracy": 0.99,
+          "val_f1": 0.9792
+        },
+        {
+          "epoch": 8,
+          "train_loss": 0.1435,
+          "val_loss": 0.0179,
+          "val_accuracy": 0.9892,
+          "val_f1": 0.9767
+        },
+        {
+          "epoch": 9,
+          "train_loss": 0.1373,
+          "val_loss": 0.0171,
+          "val_accuracy": 0.991,
+          "val_f1": 0.9825
+        },
+        {
+          "epoch": 10,
+          "train_loss": 0.1315,
+          "val_loss": 0.016,
+          "val_accuracy": 0.9898,
+          "val_f1": 0.9816
+        },
+        {
+          "epoch": 11,
+          "train_loss": 0.1257,
+          "val_loss": 0.0153,
+          "val_accuracy": 0.9927,
+          "val_f1": 0.9843
+        },
+        {
+          "epoch": 12,
+          "train_loss": 0.1207,
+          "val_loss": 0.0167,
+          "val_accuracy": 0.99,
+          "val_f1": 0.9832
+        },
+        {
+          "epoch": 13,
+          "train_loss": 0.1163,
+          "val_loss": 0.0157,
+          "val_accuracy": 0.9933,
+          "val_f1": 0.9848
+        },
+        {
+          "epoch": 14,
+          "train_loss": 0.1141,
+          "val_loss": 0.0173,
+          "val_accuracy": 0.9923,
+          "val_f1": 0.9862
+        },
+        {
+          "epoch": 15,
+          "train_loss": 0.112,
+          "val_loss": 0.014,
+          "val_accuracy": 0.9948,
+          "val_f1": 0.9901
+        },
+        {
+          "epoch": 16,
+          "train_loss": 0.1111,
+          "val_loss": 0.0138,
+          "val_accuracy": 0.9932,
+          "val_f1": 0.9876
+        }
+      ],
+      "benchmarks": [
+        {
+          "accuracy": 0.9787,
+          "macro_f1": 0.961,
+          "roc_auc": 0.9972,
+          "confusion_matrix": [
+            [
+              9032,
+              1,
+              0,
+              0
+            ],
+            [
+              162,
+              1577,
+              16,
+              0
+            ],
+            [
+              17,
+              42,
+              816,
+              0
+            ],
+            [
+              0,
+              0,
+              18,
+              330
+            ]
+          ],
+          "model_name": "RandomForest (CN)",
+          "latency_ms": 0.0057
+        },
+        {
+          "accuracy": 0.9948,
+          "macro_f1": 0.9916,
+          "roc_auc": 0.9993,
+          "confusion_matrix": [
+            [
+              9019,
+              14,
+              0,
+              0
+            ],
+            [
+              26,
+              1722,
+              7,
+              0
+            ],
+            [
+              4,
+              11,
+              860,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              347
+            ]
+          ],
+          "model_name": "XGBoost (CN)",
+          "latency_ms": 0.0036
+        },
+        {
+          "accuracy": 0.9699,
+          "macro_f1": 0.9543,
+          "roc_auc": 0.9963,
+          "confusion_matrix": [
+            [
+              8931,
+              102,
+              0,
+              0
+            ],
+            [
+              183,
+              1549,
+              23,
+              0
+            ],
+            [
+              4,
+              34,
+              835,
+              2
+            ],
+            [
+              0,
+              0,
+              14,
+              334
+            ]
+          ],
+          "model_name": "PyTorch TabularTextMLP (CN)",
+          "latency_ms": 0.0312
+        },
+        {
+          "accuracy": 0.9653,
+          "macro_f1": 0.9502,
+          "roc_auc": 0.9967,
+          "confusion_matrix": [
+            [
+              8794,
+              237,
+              2,
+              0
+            ],
+            [
+              91,
+              1630,
+              34,
+              0
+            ],
+            [
+              5,
+              33,
+              833,
+              4
+            ],
+            [
+              0,
+              0,
+              11,
+              337
+            ]
+          ],
+          "model_name": "PyTorch TabularResNet (CN)",
+          "latency_ms": 0.0438
+        },
+        {
+          "accuracy": 0.9934,
+          "macro_f1": 0.9883,
+          "roc_auc": 0.999,
+          "confusion_matrix": [
+            [
+              9004,
+              29,
+              0,
+              0
+            ],
+            [
+              21,
+              1722,
+              12,
+              0
+            ],
+            [
+              4,
+              8,
+              860,
+              3
+            ],
+            [
+              0,
+              0,
+              2,
+              346
+            ]
+          ],
+          "model_name": "MultimodalFTTransformer-CN (PyTorch)",
+          "latency_ms": 0.0744
+        }
+      ]
+    }
+  }
+}

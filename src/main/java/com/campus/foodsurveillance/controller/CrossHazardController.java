@@ -8,11 +8,14 @@ import com.campus.foodsurveillance.service.CrossHazardDetectionService;
 import com.campus.foodsurveillance.mapper.CrossHazardRuleMapper;
 import com.campus.foodsurveillance.vo.CrossHazardDetailVO;
 import com.campus.foodsurveillance.vo.DishSafetyReportVO;
+import com.campus.foodsurveillance.vo.OcrScanResultVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -52,5 +55,19 @@ public class CrossHazardController {
         }
         List<CrossHazardDetailVO> details = crossHazardDetectionService.detectMultiDishCrossHazards(dto);
         return Result.success("跨菜品成分碰撞检测完成", details);
+    }
+
+    @Operation(summary = "配料表/食品包装拍照 OCR 一键扫雷", description = "上传配料表图片后离线 OCR 提取配料并送入 PyTorch 评估风险、致敏原与 NOVA 分级")
+    @PostMapping(value = "/scan-label-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Result<OcrScanResultVO> scanLabelImage(@RequestPart("file") MultipartFile file) {
+        try {
+            return Result.success("配料表 OCR 识图风险研判完成", crossHazardDetectionService.scanLabelImage(file));
+        } catch (IllegalStateException e) {
+            return Result.error(413, e.getMessage());
+        } catch (IllegalArgumentException e) {
+            return Result.error(400, e.getMessage());
+        } catch (Exception e) {
+            return Result.error(e.getMessage());
+        }
     }
 }

@@ -9,4 +9,5 @@ public interface EarlyWarningBulletinService extends IService<EarlyWarningBullet
     List<EarlyWarningBulletin> getActiveBulletins();
     List<EarlyWarningBulletin> getActiveBulletinsCached();
     void publishAndEvict(EarlyWarningBulletin bulletin);
+    boolean revokeAndEvict(Long id);
 }

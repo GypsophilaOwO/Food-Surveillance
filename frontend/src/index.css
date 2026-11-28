@@ -1,0 +1,95 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 60 20% 97%;         /* #F8F8F5 warm ivory canvas */
+    --foreground: 145 32% 13%;        /* deep botanical slate #162B1E */
+    --card: 0 0% 100%;                /* #FFFFFF pure white card */
+    --card-foreground: 145 32% 13%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 145 32% 13%;
+    --primary: 161 94% 30%;           /* #059669 Emerald 600 */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 138 76% 93%;         /* #DCFCE7 soft mint highlight */
+    --secondary-foreground: 144 61% 20%; /* #14532D */
+    --muted: 60 12% 94%;              /* soft ivory neutral */
+    --muted-foreground: 145 10% 42%;
+    --accent: 83 78% 91%;             /* #ECFCCB Nutrigo lime tint */
+    --accent-foreground: 144 61% 20%;
+    --destructive: 0 84% 60%;         /* #EF4444 */
+    --destructive-foreground: 0 0% 100%;
+    --border: 60 10% 90%;             /* #E7E7E2 warm hairline border */
+    --input: 60 10% 88%;
+    --ring: 161 94% 30%;
+    --radius: 0.875rem;
+  }
+
+  .dark {
+    --background: 150 18% 9%;
+    --foreground: 60 20% 95%;
+    --card: 150 16% 12%;
+    --card-foreground: 60 20% 95%;
+    --popover: 150 16% 12%;
+    --popover-foreground: 60 20% 95%;
+    --primary: 160 84% 39%;
+    --primary-foreground: 150 30% 8%;
+    --secondary: 152 30% 18%;
+    --secondary-foreground: 142 72% 84%;
+    --muted: 150 14% 17%;
+    --muted-foreground: 150 10% 65%;
+    --accent: 150 28% 19%;
+    --accent-foreground: 142 72% 86%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 150 14% 20%;
+    --input: 150 14% 22%;
+    --ring: 160 84% 39%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased font-sans;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 10mm;
+  }
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+  main {
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  .print-only-block {
+    display: block !important;
+  }
+  .print-card {
+    box-shadow: none !important;
+    border-color: #d1d5db !important;
+  }
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

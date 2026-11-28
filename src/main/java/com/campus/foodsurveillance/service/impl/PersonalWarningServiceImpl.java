@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.campus.foodsurveillance.dto.MultiDishCrossCheckDTO;
 import com.campus.foodsurveillance.dto.PersonalCheckDTO;
+import com.campus.foodsurveillance.exception.ResourceNotFoundException;
 import com.campus.foodsurveillance.mapper.FoodDishMapper;
 import com.campus.foodsurveillance.mapper.FoodIngredientMapper;
 import com.campus.foodsurveillance.mapper.PersonalWarningLogMapper;
@@ -48,36 +49,48 @@ public class PersonalWarningServiceImpl extends ServiceImpl<PersonalWarningLogMa
         User user = userMapper.selectById(userId);
         if (user == null) {
             log.warn("个性化预警评估失败, 用户不存在: userId={}", userId);
-            throw new RuntimeException("用户不存在: " + userId);
+            throw new ResourceNotFoundException("用户不存在: " + userId);
         }
 
         UserHealthProfile profile = healthProfileService.getByUserId(userId);
         List<FoodDish> dishes = dto.getDishIds().isEmpty() ? Collections.emptyList() : dishMapper.selectBatchIds(dto.getDishIds());
 
-        // 收集这一餐中的全部成分
+        // 收集这一餐中的全部成分与生鲜状态
         Set<Long> ingredientIds = new HashSet<>();
+        boolean containsRawIngredient = false;
         for (Long dishId : dto.getDishIds()) {
             List<DishIngredientRelation> rels = relationService.getByDishId(dishId);
             for (DishIngredientRelation r : rels) {
                 ingredientIds.add(r.getIngredientId());
+                if (r.getIsRaw() != null && r.getIsRaw() == 1) {
+                    containsRawIngredient = true;
+                }
             }
         }
         List<FoodIngredient> ingredients = ingredientIds.isEmpty() ? Collections.emptyList() : ingredientMapper.selectBatchIds(new ArrayList<>(ingredientIds));
 
-        // 1. 过敏原碰撞检测
-        List<String> matchedAllergens = new ArrayList<>();
+        // 1. 过敏原碰撞检测 (支持食材名称、成分大类及常见致敏原同义词簇联合判定)
+        Set<String> matchedAllergenSet = new LinkedHashSet<>();
         if (profile != null && profile.getAllergens() != null && !profile.getAllergens().isBlank()) {
-            List<String> userAllergenList = Arrays.stream(profile.getAllergens().split("[,，、 ]"))
+            List<String> userAllergenList = Arrays.stream(profile.getAllergens().split("[,，、;；\\s]+"))
                     .map(String::trim).filter(s -> !s.isEmpty()).collect(Collectors.toList());
 
-            for (FoodIngredient ing : ingredients) {
-                for (String allergen : userAllergenList) {
-                    if (ing.getName().contains(allergen) || allergen.contains(ing.getName())) {
-                        matchedAllergens.add("成分【" + ing.getName() + "】与您的过敏原【" + allergen + "】高度冲突！");
+            for (String allergen : userAllergenList) {
+                List<String> keywords = resolveAllergenKeywords(allergen);
+                for (FoodIngredient ing : ingredients) {
+                    if (matchesAnyKeyword(ing.getName(), keywords)
+                            || matchesAnyKeyword(ing.getCategory(), keywords)) {
+                        matchedAllergenSet.add("成分【" + ing.getName() + "】(" + ing.getCategory() + ")与您的过敏原【" + allergen + "】高度冲突！");
+                    }
+                }
+                for (FoodDish dish : dishes) {
+                    if (matchesAnyKeyword(dish.getDishName(), keywords)) {
+                        matchedAllergenSet.add("菜品【" + dish.getDishName() + "】名称特征命中您的过敏原【" + allergen + "】！");
                     }
                 }
             }
         }
+        List<String> matchedAllergens = new ArrayList<>(matchedAllergenSet);
 
         // 2. 慢性代谢与健康冲突检测
         List<String> matchedChronicRisks = new ArrayList<>();
@@ -150,7 +163,7 @@ public class PersonalWarningServiceImpl extends ServiceImpl<PersonalWarningLogMa
                 .maxCrossSeverity((double) maxSeverity)
                 .additiveCount((double) ingredients.stream().filter(i -> "食品添加剂".equals(i.getCategory())).count())
                 .additiveStackIndex(ingredients.stream().filter(i -> "食品添加剂".equals(i.getCategory())).count() * 0.9)
-                .rawIngredientFlag(0.0)
+                .rawIngredientFlag(containsRawIngredient ? 1.0 : 0.0)
                 .storageTempRisk(2.0)
                 .stallHygieneScore(95.0)
                 .stallViolationCount(0.0)
@@ -160,7 +173,26 @@ public class PersonalWarningServiceImpl extends ServiceImpl<PersonalWarningLogMa
                 .glycemicLoad(Math.min(100.0, totalGlycemic))
                 .build();
 
-        MlPredictionResultVO mlResult = mlInferenceEngine.predict(featureVector);
+        String mealDishNames = dishes.stream().map(FoodDish::getDishName).collect(Collectors.joining(" + "));
+        List<String> mealIngredientNames = ingredients.stream().map(FoodIngredient::getName).collect(Collectors.toList());
+        Set<String> domainSet = dishes.stream()
+                .map(FoodDish::getDataDomain)
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .collect(Collectors.toSet());
+        String inferredDomain = domainSet.size() == 1 ? domainSet.iterator().next() : null;
+        MlPredictionResultVO mlResult = mlInferenceEngine.predictDish(
+                mealDishNames,
+                "套餐组合",
+                mealIngredientNames,
+                featureVector,
+                containsRawIngredient,
+                1.5,
+                25.0,
+                "",
+                inferredDomain
+        );
 
         // 5. 判定最终综合预警等级
         String warningLevel;
@@ -184,6 +216,16 @@ public class PersonalWarningServiceImpl extends ServiceImpl<PersonalWarningLogMa
             warningLevel = "GREEN_SAFE";
             warningBadge = "【绿色安全适宜】营养均衡";
             adviceList.add("未检出成分交叉隐患与个人敏感原，菜品安全指数良好，可放心享用。");
+        }
+
+        if (mlResult.getPredictedAllergens() != null && !mlResult.getPredictedAllergens().isEmpty()) {
+            List<String> highProbAllergens = mlResult.getPredictedAllergens().entrySet().stream()
+                    .filter(entry -> entry.getValue() != null && entry.getValue() >= 0.70)
+                    .map(entry -> entry.getKey() + "(" + Math.round(entry.getValue() * 100) + "%)")
+                    .collect(Collectors.toList());
+            if (!highProbAllergens.isEmpty()) {
+                adviceList.add("【PyTorch 深度学习识别】基于配料语义检出潜在常见致敏成分：" + String.join("、", highProbAllergens));
+            }
         }
 
         // 6. 持久化记录到数据库日志表
@@ -229,5 +271,48 @@ public class PersonalWarningServiceImpl extends ServiceImpl<PersonalWarningLogMa
         return list(new LambdaQueryWrapper<PersonalWarningLog>()
                 .eq(PersonalWarningLog::getUserId, userId)
                 .orderByDesc(PersonalWarningLog::getCreateTime));
+    }
+
+    private static final Map<String, List<String>> ALLERGEN_SYNONYMS = Map.ofEntries(
+            Map.entry("海鲜", List.of("海鲜", "水产", "海虾", "基围虾", "虾", "蟹", "贝", "鱼", "三文鱼", "刺身", "牡蛎", "蛤")),
+            Map.entry("水产", List.of("水产", "海鲜", "海虾", "基围虾", "虾", "蟹", "贝", "鱼", "三文鱼", "刺身")),
+            Map.entry("虾", List.of("虾", "海虾", "基围虾", "海鲜")),
+            Map.entry("花生", List.of("花生", "花生碎", "花生酱", "花生油")),
+            Map.entry("坚果", List.of("坚果", "核桃", "杏仁", "腰果", "松子", "榛子", "开心果")),
+            Map.entry("大豆", List.of("大豆", "黄豆", "豆腐", "豆干", "豆浆", "豆制品", "酱油", "毛豆")),
+            Map.entry("豆制品", List.of("豆制品", "大豆", "豆腐", "豆干", "豆浆")),
+            Map.entry("牛奶", List.of("牛奶", "鲜牛奶", "乳制品", "奶油", "黄油", "奶酪", "酸奶")),
+            Map.entry("乳制品", List.of("乳制品", "牛奶", "鲜牛奶", "奶油", "黄油", "奶酪", "酸奶")),
+            Map.entry("奶", List.of("牛奶", "鲜牛奶", "乳制品", "奶茶", "奶酪")),
+            Map.entry("鸡蛋", List.of("鸡蛋", "蛋", "蛋类", "鸭蛋", "蛋黄")),
+            Map.entry("蛋", List.of("蛋", "鸡蛋", "蛋类", "鸭蛋")),
+            Map.entry("小麦", List.of("小麦", "麸质", "面粉", "面条", "面包", "面食")),
+            Map.entry("麸质", List.of("麸质", "小麦", "面粉", "面条", "面包")),
+            Map.entry("芝麻", List.of("芝麻", "麻油", "芝麻酱"))
+    );
+
+    private List<String> resolveAllergenKeywords(String allergen) {
+        String normalized = allergen.trim().toLowerCase(Locale.ROOT);
+        Set<String> result = new LinkedHashSet<>();
+        result.add(normalized);
+        for (Map.Entry<String, List<String>> entry : ALLERGEN_SYNONYMS.entrySet()) {
+            if (normalized.contains(entry.getKey()) || entry.getKey().contains(normalized)) {
+                entry.getValue().forEach(v -> result.add(v.toLowerCase(Locale.ROOT)));
+            }
+        }
+        return new ArrayList<>(result);
+    }
+
+    private boolean matchesAnyKeyword(String text, List<String> keywords) {
+        if (text == null || text.isBlank()) {
+            return false;
+        }
+        String lower = text.toLowerCase(Locale.ROOT);
+        for (String kw : keywords) {
+            if (lower.contains(kw)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

@@ -64,6 +64,9 @@ public class CanteenStall {
     @jakarta.validation.constraints.Max(value = 1, message = "营业状态只能是0或1")
     private Integer status;
 
+    @Schema(description = "数据域分区 (CN:中方餐饮, US:美方OFF原生食品)", example = "CN")
+    private String dataDomain;
+
     @Schema(description = "入驻建档时间")
     private LocalDateTime createTime;
 }

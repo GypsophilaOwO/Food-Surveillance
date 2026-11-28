@@ -6,6 +6,8 @@ import com.campus.foodsurveillance.ml.MlFeatureVector;
 import com.campus.foodsurveillance.model.CrossHazardRule;
 import com.campus.foodsurveillance.vo.CrossHazardDetailVO;
 import com.campus.foodsurveillance.vo.DishSafetyReportVO;
+import com.campus.foodsurveillance.vo.OcrScanResultVO;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -29,4 +31,6 @@ public interface CrossHazardDetectionService {
      * 构建标准特征向量
      */
     MlFeatureVector extractFeatures(Long dishId, Double currentStorageHours, Double currentEnvTemp);
+
+    OcrScanResultVO scanLabelImage(MultipartFile file);
 }

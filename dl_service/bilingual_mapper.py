@@ -1,0 +1,530 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+中英双语食安词典映射器：
+将中文菜品名称、地方美食、配料表、GB 2760 食品添加剂与现场巡检违规描述，
+对齐到多模态深度学习模型英文词表空间，同时为 Token Attention 提供精准可读的中文解释标签。
+"""
+
+import json
+import os
+from typing import Dict, List
+
+_AUTO_DICT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "cn_en_auto_dict.json")
+try:
+    if os.path.exists(_AUTO_DICT_PATH):
+        with open(_AUTO_DICT_PATH, "r", encoding="utf-8") as _f:
+            _RAW_AUTO_DICT: Dict[str, str] = json.load(_f)
+        # 按词长降序保留 >=2 字的官方食物成分中英映射
+        AUTO_CN_EN_ITEMS = sorted(
+            [(k, v) for k, v in _RAW_AUTO_DICT.items() if len(k) >= 2 and v],
+            key=lambda x: len(x[0]),
+            reverse=True,
+        )
+    else:
+        AUTO_CN_EN_ITEMS = []
+except Exception:
+    AUTO_CN_EN_ITEMS = []
+
+ZH_TO_EN_FOOD_DICT: Dict[str, str] = {
+    # 基础食材、蔬菜、豆类、水果
+    "菠菜": "spinach high oxalate",
+    "豆腐": "tofu soybeans soy calcium",
+    "豆干": "dried tofu soybeans soy calcium",
+    "千张": "tofu sheet soybeans soy",
+    "腐竹": "yuba bean curd soybeans",
+    "大豆": "soybeans soy",
+    "黄豆": "soybeans soy",
+    "黑豆": "black soybeans soy",
+    "毛豆": "edamame soybeans soy",
+    "豆浆": "soy milk soybeans",
+    "酱油": "soy sauce soybeans wheat",
+    "生抽": "light soy sauce soybeans wheat",
+    "老抽": "dark soy sauce soybeans wheat",
+    "四季豆": "green beans string beans",
+    "扁豆": "flat beans green beans",
+    "油豆角": "green beans string beans",
+    "蚕豆": "fava broad beans",
+    "西红柿": "tomato",
+    "番茄": "tomato",
+    "土豆": "potato starch",
+    "马铃薯": "potato starch",
+    "木耳": "wood ear fungus mushroom",
+    "香菇": "shiitake mushroom",
+    "金针菇": "enoki mushroom",
+    "莲藕": "lotus root",
+    "白菜": "chinese cabbage",
+    "生菜": "lettuce green salad fresh",
+    "黄瓜": "cucumber fresh salad",
+    "萝卜": "radish vegetable",
+    "胡萝卜": "carrot vegetable",
+    "茄子": "eggplant",
+    "西蓝花": "broccoli vegetable",
+    "花菜": "cauliflower vegetable",
+    "紫菜": "seaweed laver",
+    "海带": "kelp seaweed",
+    "草莓": "strawberry fruit",
+    "芒果": "mango fruit",
+    "柠檬": "lemon citrus",
+    "苹果": "apple fruit",
+
+    # 水产海鲜与高致敏海产
+    "海虾": "shrimp prawns crustaceans seafood",
+    "基围虾": "shrimp prawns crustaceans seafood",
+    "小龙虾": "crayfish crustaceans seafood",
+    "虾仁": "shrimp prawns crustaceans seafood",
+    "虾皮": "dried shrimp crustaceans seafood",
+    "虾": "shrimp crustaceans seafood",
+    "螃蟹": "crab crustaceans seafood",
+    "蟹黄": "crab roe crustaceans seafood",
+    "蟹": "crab crustaceans seafood",
+    "三文鱼": "salmon raw fish seafood",
+    "刺身": "sashimi raw seafood fish",
+    "生蚝": "oyster molluscs shellfish seafood raw",
+    "牡蛎": "oyster molluscs shellfish seafood",
+    "扇贝": "scallop molluscs shellfish seafood",
+    "蛤蜊": "clam molluscs shellfish seafood",
+    "鱿鱼": "squid molluscs seafood",
+    "八爪鱼": "octopus molluscs seafood",
+    "贝": "molluscs shellfish seafood",
+    "带鱼": "hairtail fish seafood",
+    "鳕鱼": "cod fish seafood",
+    "鲈鱼": "sea bass fish seafood",
+    "草鱼": "fish freshwater seafood",
+    "酸菜鱼": "fish pickled vegetable spicy",
+    "烤鱼": "grilled fish spicy",
+    "水煮鱼": "boiled fish chili oil",
+    "鱼": "fish seafood",
+    "生鲜": "raw fresh seafood",
+
+    # 蛋奶、坚果、谷物致敏原
+    "鲜牛奶": "fresh milk dairy",
+    "纯牛奶": "whole milk dairy",
+    "牛奶": "milk dairy",
+    "全脂奶粉": "whole milk powder dairy",
+    "脱脂奶粉": "skim milk powder dairy",
+    "奶粉": "milk powder dairy",
+    "稀奶油": "cream milk dairy",
+    "植物奶油": "hydrogenated vegetable oil cream",
+    "植脂末": "non dairy creamer hydrogenated vegetable oil",
+    "奶油": "cream milk dairy",
+    "黄油": "butter milk dairy",
+    "奶酪": "cheese milk dairy",
+    "芝士": "cheese milk dairy",
+    "乳清蛋白": "whey protein milk dairy",
+    "酪蛋白": "casein milk dairy",
+    "酸奶": "yogurt milk dairy",
+    "炼乳": "condensed milk sugar dairy",
+    "鸡蛋": "eggs egg",
+    "咸蛋": "salted egg eggs sodium",
+    "蛋清": "egg white eggs",
+    "蛋黄": "egg yolk eggs",
+    "花生碎": "peanuts peanut crushed nuts",
+    "花生酱": "peanut butter peanuts",
+    "花生油": "peanut oil peanuts",
+    "花生": "peanuts peanut",
+    "核桃": "walnuts tree nuts",
+    "杏仁": "almonds tree nuts",
+    "扁桃仁": "almonds tree nuts",
+    "腰果": "cashews tree nuts",
+    "榛子": "hazelnuts tree nuts",
+    "开心果": "pistachio tree nuts",
+    "松子": "pine nuts tree nuts",
+    "夏威夷果": "macadamia tree nuts",
+    "坚果": "tree nuts nuts",
+    "白芝麻": "white sesame seeds sesame",
+    "黑芝麻": "black sesame seeds sesame",
+    "芝麻酱": "sesame paste sesame",
+    "芝麻": "sesame seeds sesame",
+    "小麦粉": "wheat flour gluten",
+    "高筋面粉": "wheat flour gluten",
+    "全麦粉": "whole wheat flour gluten",
+    "小麦": "wheat flour gluten",
+    "面粉": "wheat flour gluten",
+    "大麦": "barley gluten",
+    "燕麦": "oats gluten",
+    "面条": "wheat noodles gluten",
+    "面包": "wheat bread gluten",
+    "麦芽": "barley malt gluten",
+    "大米": "rice grain",
+    "糯米": "glutinous rice grain",
+    "玉米淀粉": "corn starch",
+    "淀粉": "starch",
+
+    # 肉禽蛋及腌腊加工肉制品
+    "猪肝": "pork liver organ meat",
+    "鸭肝": "duck liver organ meat",
+    "动物内脏": "animal offal liver meat",
+    "腌肉": "cured meat bacon sodium nitrite",
+    "腊肉": "cured pork bacon sodium nitrite",
+    "腊肠": "cured sausage pork sodium nitrite",
+    "火腿肠": "ham sausage pork starch sodium nitrite",
+    "火腿": "ham pork sodium nitrite",
+    "香肠": "sausage pork sodium nitrite",
+    "培根": "bacon pork sodium nitrite",
+    "午餐肉": "luncheon meat pork sodium nitrite",
+    "猪肉": "pork meat",
+    "牛肉": "beef meat",
+    "羊肉": "lamb mutton meat",
+    "鸡肉": "chicken poultry",
+    "鸡胸肉": "chicken breast poultry",
+    "鸡翅": "chicken wings poultry",
+    "鸭肉": "duck poultry",
+
+    # 常见 GB 2760 食品添加剂与糖/油/盐
+    "亚硝酸钠": "sodium nitrite e250 preservative",
+    "亚硝酸盐": "sodium nitrite e250 preservative",
+    "硝酸钠": "sodium nitrate e251 preservative",
+    "山梨酸钾": "potassium sorbate e202 preservative",
+    "山梨酸": "sorbic acid e200 preservative",
+    "苯甲酸钠": "sodium benzoate e211 preservative",
+    "苯甲酸": "benzoic acid e210 preservative",
+    "脱氢乙酸钠": "sodium dehydroacetate preservative",
+    "双乙酸钠": "sodium diacetate preservative",
+    "焦亚硫酸钠": "sodium metabisulfite e223 sulfite",
+    "二氧化硫": "sulfur dioxide e220 sulfite",
+    "日落黄": "sunset yellow e110 artificial color",
+    "柠檬黄": "tartrazine e102 artificial color",
+    "诱惑红": "allura red e129 artificial color",
+    "胭脂红": "ponceau e124 artificial color",
+    "亮蓝": "brilliant blue e133 artificial color",
+    "焦糖色": "caramel color e150",
+    "阿斯巴甜": "aspartame e951 artificial sweetener",
+    "安赛蜜": "acesulfame e950 artificial sweetener",
+    "三氯蔗糖": "sucralose e955 artificial sweetener",
+    "糖精钠": "saccharin e954 artificial sweetener",
+    "甜蜜素": "cyclamate e952 artificial sweetener",
+    "谷氨酸钠": "monosodium glutamate e621",
+    "味精": "monosodium glutamate e621",
+    "呈味核苷酸二钠": "disodium ribonucleotides e635 flavor enhancer",
+    "肌苷酸": "disodium inosinate e631 flavor enhancer",
+    "卡拉胶": "carrageenan e407 thickener",
+    "黄原胶": "xanthan gum e415 thickener",
+    "瓜尔胶": "guar gum e412 thickener",
+    "羧甲基纤维素钠": "carboxymethyl cellulose e466",
+    "果胶": "pectin e440",
+    "三聚磷酸钠": "sodium tripolyphosphate e451",
+    "焦磷酸钠": "sodium pyrophosphate e450",
+    "六偏磷酸钠": "sodium hexametaphosphate e452",
+    "磷酸": "phosphoric acid e338",
+    "柠檬酸钠": "sodium citrate e331",
+    "柠檬酸": "citric acid e330",
+    "碳酸氢钠": "sodium bicarbonate e500",
+    "碳酸钠": "sodium carbonate e500",
+    "特丁基对苯二酚": "tbhq e319 antioxidant",
+    "丁基羟基茴香醚": "bha e320 antioxidant",
+    "二丁基羟基甲苯": "bht e321 antioxidant",
+    "大豆磷脂": "soy lecithin e322 soybeans",
+    "单双甘油脂肪酸酯": "mono and diglycerides e471 emulsifier",
+    "食用香精": "artificial flavoring aroma",
+    "食品用香精": "artificial flavoring aroma",
+    "香精": "flavoring aroma",
+    "高果糖浆": "high fructose corn syrup sugar",
+    "果葡糖浆": "high fructose corn syrup sugar",
+    "葡萄糖浆": "glucose syrup sugar",
+    "麦芽糖浆": "maltose syrup sugar",
+    "麦芽糊精": "maltodextrin",
+    "白砂糖": "sugar sucrose",
+    "蔗糖": "sugar sucrose",
+    "红糖": "brown sugar",
+    "氢化植物油": "hydrogenated vegetable oil trans fat",
+    "起酥油": "shortening hydrogenated vegetable oil",
+    "人造奶油": "margarine hydrogenated vegetable oil",
+    "棕榈油": "palm oil vegetable oil fat",
+    "植物油": "vegetable oil",
+    "色拉油": "soybean vegetable oil",
+    "猪油": "lard animal fat",
+    "食盐": "salt sodium",
+    "食用盐": "salt sodium",
+    "碘盐": "iodized salt sodium",
+
+    # 调味香辛料与常见中式菜肴/工艺
+    "蚝油": "oyster sauce molluscs shellfish sodium",
+    "豆瓣酱": "broad bean paste fermented soybeans sodium",
+    "辣椒": "chili pepper spices",
+    "花椒": "sichuan peppercorn spices",
+    "胡椒": "black pepper spices",
+    "大蒜": "garlic",
+    "生姜": "ginger",
+    "洋葱": "onion",
+    "米醋": "rice vinegar acetic acid",
+    "醋": "vinegar acetic acid",
+    "料酒": "cooking wine alcohol",
+    "宫保鸡丁": "kung pao chicken peanuts spices stir fried",
+    "回锅肉": "twice cooked pork belly chili fermented bean paste",
+    "红烧肉": "braised pork belly sugar soy sauce",
+    "麻辣烫": "spicy hotpot chili oil broth",
+    "麻辣香锅": "spicy stir fry hotpot oil sodium",
+    "酸辣粉": "hot sour sweet potato noodles spices",
+    "奶茶": "milk tea beverage sugar",
+    "碳酸饮料": "carbonated beverage soda high fructose sugar",
+    "可乐": "cola beverage high fructose phosphoric acid",
+    "热炒": "stir fried cooked dish",
+    "爆炒": "stir fried cooked dish",
+    "凉拌": "cold raw salad",
+    "慢炖": "slow stewed soup",
+    "油炸": "deep fried",
+    "蒸煮": "steamed boiled",
+    "饮品": "beverage drink",
+    "汤煲": "soup porridge",
+}
+
+ZH_TO_EN_INSPECTION_DICT: Dict[str, str] = {
+    "温控": "cold holding temperature violation improper storage",
+    "温度": "temperature control violation holding food",
+    "超时": "time temperature abuse improper holding",
+    "常温": "stored at room temperature improper cold holding",
+    "冷藏": "refrigeration cold holding temperature",
+    "冷冻": "freezer frozen storage temperature",
+    "生鲜": "raw food seafood sashimi",
+    "生熟": "raw ready to eat cross contamination",
+    "交叉污染": "cross contamination food contact surface",
+    "混放": "improper storage cross contamination",
+    "未熟": "undercooked improper cooking temperature",
+    "未彻底": "undercooked improper cooking temperature",
+    "夹生": "undercooked improper cooking",
+    "细菌": "bacterial contamination hazard",
+    "变质": "spoiled adulterated food",
+    "腐败": "decomposed adulterated food",
+    "过期": "expired food product",
+    "老鼠": "evidence of mice rodents vermin",
+    "鼠迹": "evidence of mice rodents vermin",
+    "蟑螂": "live roaches insects vermin",
+    "苍蝇": "flies insects pest",
+    "虫害": "vermin pests insects",
+    "洗手": "handwashing sink not accessible",
+    "消毒": "food contact surface not properly washed rinsed sanitized",
+    "未消毒": "food contact surface not properly washed rinsed sanitized",
+    "砧板": "cutting board food contact surface cross contamination",
+    "清洁": "surface unclean food debris",
+    "污垢": "unclean soiled surface debris",
+    "台账": "record keeping verification violation",
+    "合格": "no violations recorded during routine inspection",
+    "安全": "no violations recorded during routine inspection",
+    "复核安全": "no violations recorded during routine inspection",
+    "无违规": "no violations recorded during routine inspection",
+    "整改": "corrective action violation",
+    "高危": "critical public health hazard priority violation",
+}
+
+EN_TOKEN_ZH_HINTS: Dict[str, str] = {
+    "shrimp": "海虾/甲壳类水产",
+    "prawns": "虾类",
+    "crustaceans": "甲壳类过敏原",
+    "seafood": "水产海鲜",
+    "fish": "鱼类水产",
+    "salmon": "三文鱼",
+    "sashimi": "生食刺身",
+    "oyster": "生蚝/牡蛎",
+    "shellfish": "贝类海鲜",
+    "molluscs": "软体贝类",
+    "raw": "生鲜未熟化",
+    "fresh": "生鲜/新鲜",
+    "salad": "凉拌沙拉",
+    "green": "绿叶/豆角",
+    "beans": "豆类",
+    "peanuts": "花生致敏原",
+    "peanut": "花生",
+    "nuts": "坚果",
+    "almonds": "杏仁坚果",
+    "walnuts": "核桃坚果",
+    "milk": "乳制品/牛奶",
+    "dairy": "乳制品",
+    "cream": "稀奶油/乳脂",
+    "cheese": "奶酪",
+    "whey": "乳清蛋白",
+    "soybeans": "大豆制品",
+    "soy": "大豆",
+    "tofu": "豆腐/豆干",
+    "wheat": "小麦/麸质",
+    "flour": "面粉(麸质)",
+    "gluten": "麸质过敏原",
+    "eggs": "蛋类",
+    "egg": "蛋类",
+    "sesame": "芝麻",
+    "nitrite": "亚硝酸盐",
+    "nitrate": "硝酸盐",
+    "sodium": "钠/食盐",
+    "e250": "亚硝酸钠(E250)",
+    "e110": "日落黄(E110)",
+    "e102": "柠檬黄(E102)",
+    "e129": "诱惑红(E129)",
+    "e211": "苯甲酸钠(E211)",
+    "e202": "山梨酸钾(E202)",
+    "e223": "焦亚硫酸钠(E223)",
+    "e330": "柠檬酸(E330)",
+    "e338": "磷酸(E338)",
+    "e407": "卡拉胶(E407)",
+    "e451": "三聚磷酸钠(E451)",
+    "e621": "谷氨酸钠/味精",
+    "e950": "安赛蜜(E950)",
+    "e951": "阿斯巴甜(E951)",
+    "e955": "三氯蔗糖(E955)",
+    "preservative": "防腐剂",
+    "sweetener": "人工甜味剂",
+    "artificial": "人工合成添加剂",
+    "additives": "食品添加剂",
+    "color": "食用色素",
+    "thickener": "增稠稳定剂",
+    "emulsifier": "乳化剂",
+    "antioxidant": "抗氧化剂",
+    "flavoring": "食用香精",
+    "sugar": "糖/高糖负荷",
+    "fructose": "果糖浆",
+    "syrup": "糖浆",
+    "hydrogenated": "氢化植物油(反式脂肪风险)",
+    "palm": "棕榈油",
+    "oil": "油脂",
+    "salt": "食盐",
+    "spinach": "菠菜(高草酸)",
+    "temperature": "温控指标",
+    "cold": "低温冷藏",
+    "holding": "保温/存放",
+    "storage": "储存条件",
+    "room": "常温环境",
+    "stored": "贮存放置",
+    "flat": "扁豆类",
+    "contamination": "交叉污染",
+    "cross": "交叉风险",
+    "violation": "违规条款",
+    "violations": "违规记录",
+    "critical": "关键高危项",
+    "priority": "优先/高危违规",
+    "sanitized": "消洗消毒",
+    "unclean": "清洁度不达标",
+    "roaches": "虫害(蟑螂)",
+    "mice": "鼠害",
+    "rodents": "鼠类虫害",
+    "vermin": "病媒生物",
+    "handwashing": "洗手设施",
+    "adulterated": "变质/掺杂",
+    "spoiled": "腐败变质",
+    "undercooked": "未彻底熟透",
+    "beverage": "饮品类别",
+    "bacon": "腌制肉类",
+    "pork": "猪肉/腌肉",
+    "sausage": "香肠火腿",
+    "meat": "肉类制品",
+    "spicy": "辛辣调味",
+    "food": "食品",
+    "live": "活体害虫",
+    "routine": "例行检查",
+    "recorded": "记录",
+    "inspection": "卫生巡检",
+    "during": "检查过程",
+    "no": "无",
+}
+
+
+from context_negation import analyze_context_assertions
+
+
+def translate_food_text(dish_name: str, category: str, ingredients: List[str], extra_text: str = "") -> str:
+    """
+    结合 Harkema (2009) ConText 否定作用域与双语词典映射:
+    - 对被否定的成分/添加剂（如 "不含花生" / "零添加苯甲酸钠"）屏蔽误导性的阳性英文词，改为写入 neg_<entity>；
+    - 对痕量提示（如 "可能含有大豆"）写入 uncertain_<entity>；
+    - 同时保留完整双语原文，供双语 2-gram 分词器原生捕捉细粒度语义。
+    """
+    source = " ".join([dish_name or "", category or "", " ".join(ingredients or []), extra_text or ""])
+    ctx = analyze_context_assertions(source)
+
+    # 收集被否定的中文关键词集合，防止后续词典无脑子串命中把 "不含花生" 译成 "peanuts"
+    negated_zh_markers = set()
+    for ev in ctx["events"]:
+        if ev["status"] == "ABSENT_NEGATED":
+            negated_zh_markers.add(str(ev["matchedText"]).lower())
+            negated_zh_markers.add(str(ev["zh"]).lower())
+
+    matched_en: List[str] = list(ctx["contextTokens"])
+
+    for zh, en in ZH_TO_EN_FOOD_DICT.items():
+        if zh in source:
+            zh_l = zh.lower()
+            # 检查该关键词是否落在 ConText 否定集中且没有任何阳性同名触发
+            is_only_negated = any(neg in zh_l or zh_l in neg for neg in negated_zh_markers) and not any(
+                ev["status"] != "ABSENT_NEGATED" and zh_l in str(ev["matchedText"]).lower()
+                for ev in ctx["events"]
+            )
+            if not is_only_negated:
+                matched_en.append(en)
+
+    # 补充《中国食物成分表》官方中英对照词条（最多追加 6 项，避免稀释高危词权重）
+    auto_hits = 0
+    for zh, en in AUTO_CN_EN_ITEMS:
+        if zh in source:
+            matched_en.append(en)
+            auto_hits += 1
+            if auto_hits >= 6:
+                break
+
+    parts: List[str] = []
+    if matched_en:
+        parts.append(" ".join(matched_en))
+    parts.append(source)
+    return " | ".join(p for p in parts if p.strip())
+
+
+def translate_inspection_text(remark: str, dish_name: str = "", storage_temp: str = "") -> str:
+    source = " ".join([remark or "", dish_name or "", storage_temp or ""])
+    matched_en: List[str] = []
+    for zh, en in ZH_TO_EN_INSPECTION_DICT.items():
+        if zh in source:
+            matched_en.append(en)
+    for zh, en in ZH_TO_EN_FOOD_DICT.items():
+        if zh in source:
+            matched_en.append(en)
+    if not matched_en and not any("a" <= ch.lower() <= "z" for ch in source):
+        return "routine food safety inspection evaluation"
+    return " ".join(matched_en) + " " + source
+
+
+def map_off_category_from_zh(category_zh: str) -> str:
+    c = (category_zh or "").lower()
+    if any(k in c for k in ["乳制", "奶酪", "芝士", "dairy", "cheese"]):
+        return "dairy"
+    if any(k in c for k in ["酱", "调味", "sauce", "condiment", "spice"]):
+        return "sauces_condiments"
+    if any(k in c for k in ["饮", "茶", "奶", "汁", "可乐", "soda", "beverage", "drink"]):
+        return "beverages"
+    if any(k in c for k in ["凉拌", "沙拉", "蔬菜", "salad", "vegetable"]):
+        return "fruits_vegetables"
+    if any(k in c for k in ["肉", "鱼", "虾", "海鲜", "熟食", "肠", "腊", "meat", "seafood", "fish"]):
+        return "meat_poultry_seafood"
+    if any(k in c for k in ["面", "饭", "主食", "饼", "糕", "零食", "烘烤", "bakery", "noodle", "snack"]):
+        return "bakery_grains"
+    if any(k in c for k in ["热炒", "汤", "煲", "预制", "即食", "餐", "meal"]):
+        return "prepared_meals"
+    return "other"
+
+
+def _resolve_token_zh_hint(tok: str) -> str:
+    if tok.startswith("neg_"):
+        base = tok[4:]
+        zh_base = EN_TOKEN_ZH_HINTS.get(base, base)
+        return f"否定豁免: 不含{zh_base}"
+    if tok.startswith("uncertain_"):
+        base = tok[10:]
+        zh_base = EN_TOKEN_ZH_HINTS.get(base, base)
+        return f"微量/产线共线提示: {zh_base}"
+    if tok == "may_contain_traces":
+        return "可能含微量交叉接触"
+    return EN_TOKEN_ZH_HINTS.get(tok, tok)
+
+
+def format_token_attentions(tokens: List[str], weights: List[float], top_k: int = 8) -> List[Dict[str, object]]:
+    agg: Dict[str, float] = {}
+    for tok, w in zip(tokens, weights):
+        if tok in ("<pad>", "<unk>") or len(tok) <= 1:
+            continue
+        agg[tok] = agg.get(tok, 0.0) + float(w)
+    ranked = sorted(agg.items(), key=lambda x: x[1], reverse=True)[:top_k]
+    total = sum(v for _, v in ranked) or 1.0
+    return [
+        {
+            "token": tok,
+            "zhHint": _resolve_token_zh_hint(tok),
+            "weight": round(w / total, 4),
+        }
+        for tok, w in ranked
+    ]

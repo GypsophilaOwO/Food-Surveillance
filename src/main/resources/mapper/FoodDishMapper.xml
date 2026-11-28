@@ -18,8 +18,10 @@
             d.shelf_life_hours AS shelfLifeHours,
             d.storage_temp AS storageTemp,
             d.status AS dishStatus,
+            d.data_domain AS dataDomain,
             s.id AS stallId,
             s.stall_name AS stallName,
+            s.data_domain AS stallDomain,
             s.canteen_name AS canteenName,
             s.manager_name AS managerName,
             s.contact_phone AS contactPhone,
@@ -57,7 +59,81 @@
             <if test="keyword != null and keyword != ''">
                 AND (d.dish_name LIKE CONCAT('%', #{keyword}, '%') OR i.name LIKE CONCAT('%', #{keyword}, '%') OR s.stall_name LIKE CONCAT('%', #{keyword}, '%'))
             </if>
+            <if test="dataDomain != null and dataDomain != ''">
+                AND d.data_domain = #{dataDomain}
+            </if>
         </where>
+        ORDER BY d.id ASC, r.id ASC
+    </select>
+
+    <select id="selectMatchedDishIdsPage" resultType="java.lang.Long">
+        SELECT DISTINCT d.id
+        FROM food_dish d
+        INNER JOIN canteen_stall s ON d.stall_id = s.id
+        LEFT JOIN dish_ingredient_relation r ON d.id = r.dish_id
+        LEFT JOIN food_ingredient i ON r.ingredient_id = i.id
+        <where>
+            <if test="dishId != null">
+                AND d.id = #{dishId}
+            </if>
+            <if test="stallId != null">
+                AND d.stall_id = #{stallId}
+            </if>
+            <if test="category != null and category != ''">
+                AND d.category = #{category}
+            </if>
+            <if test="isRaw != null">
+                AND r.is_raw = #{isRaw}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (d.dish_name LIKE CONCAT('%', #{keyword}, '%') OR i.name LIKE CONCAT('%', #{keyword}, '%') OR s.stall_name LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+            <if test="dataDomain != null and dataDomain != ''">
+                AND d.data_domain = #{dataDomain}
+            </if>
+        </where>
+        ORDER BY d.id ASC
+    </select>
+
+    <select id="listDishDetailsByIds" resultType="map">
+        SELECT
+            d.id AS dishId,
+            d.dish_name AS dishName,
+            d.category AS dishCategory,
+            d.price AS price,
+            d.cooking_method AS cookingMethod,
+            d.shelf_life_hours AS shelfLifeHours,
+            d.storage_temp AS storageTemp,
+            d.status AS dishStatus,
+            d.data_domain AS dataDomain,
+            s.id AS stallId,
+            s.stall_name AS stallName,
+            s.data_domain AS stallDomain,
+            s.canteen_name AS canteenName,
+            s.manager_name AS managerName,
+            s.contact_phone AS contactPhone,
+            s.hygiene_score AS hygieneScore,
+            s.safety_grade AS safetyGrade,
+            r.id AS relationId,
+            r.ingredient_id AS ingredientId,
+            i.name AS ingredientName,
+            i.category AS ingredientCategory,
+            r.proportion AS ingredientProportion,
+            r.dosage_mg AS dosageMg,
+            r.is_raw AS isRaw,
+            i.hazard_level AS hazardLevel,
+            i.purine_level AS purineLevel,
+            i.glycemic_index AS glycemicIndex,
+            i.common_allergen AS commonAllergen,
+            i.description AS ingredientDescription
+        FROM food_dish d
+        INNER JOIN canteen_stall s ON d.stall_id = s.id
+        LEFT JOIN dish_ingredient_relation r ON d.id = r.dish_id
+        LEFT JOIN food_ingredient i ON r.ingredient_id = i.id
+        WHERE d.id IN
+        <foreach collection="dishIds" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
         ORDER BY d.id ASC, r.id ASC
     </select>
 

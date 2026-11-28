@@ -8,7 +8,7 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
- * Web MVC 全局配置 (注册请求日志拦截器、JWT 身份认证拦截器及放行路由白名单)
+ * Web MVC 全局配置 (请求日志拦截、收敛后的 JWT 白名单与鉴权边界)
  */
 @Configuration
 @RequiredArgsConstructor
@@ -19,7 +19,6 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        // 日志拦截器（最先执行，记录所有请求，包括被 JWT 拦截的请求）
         registry.addInterceptor(loggingInterceptor)
                 .order(0)
                 .addPathPatterns("/**")
@@ -31,25 +30,28 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
         registry.addInterceptor(jwtInterceptor)
                 .order(1)
-                .addPathPatterns("/**") // 默认拦截所有 API
+                .addPathPatterns("/**")
                 .excludePathPatterns(
-                        // 1. 登录注册与用户公开查询
+                        // 1. 登录注册与静态上传文件访问
                         "/auth/login",
                         "/auth/register",
-                        "/auth/user/**",
-                        // 文件上传可直接通过 Swagger 调试；已上传图片通过静态资源 URL 访问
-                        "/files/upload",
                         "/uploads/**",
-                        // 2. 公共数据检索接口 (食品菜品、原料库、商户、预警通报、相克规则)
-                        "/dish/**",
-                        "/ingredient/**",
-                        "/stall/**",
-                        "/bulletin/**",
-                        "/cross-hazard/**",
-                        "/ml-inspection/**",
-                        "/warning/**",
-                        "/health-profile/**",
-                        // 3. Swagger OpenAPI 接口文档资源
+                        // 2. 公开只读食安目录与模型运行监控指标（写操作/个人敏感档案/OCR均须携带JWT）
+                        "/dish/list",
+                        "/dish/page",
+                        "/dish/detail-list",
+                        "/dish/detail-page",
+                        "/stall/list",
+                        "/ingredient/list",
+                        "/bulletin/active",
+                        "/cross-hazard/rules",
+                        "/ml-inspection/model-metrics",
+                        "/ml-inspection/dl-health",
+                        "/ml-inspection/overview-stats",
+                        "/ml-inspection/detail-list",
+                        "/ml-inspection/detail-page",
+                        "/ml-inspection/pending-list",
+                        // 3. OpenAPI / 错误页
                         "/swagger-ui/**",
                         "/v3/api-docs/**",
                         "/swagger-ui.html",

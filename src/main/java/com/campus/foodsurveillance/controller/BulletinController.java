@@ -1,5 +1,6 @@
 package com.campus.foodsurveillance.controller;
 
+import com.campus.foodsurveillance.annotation.RequireRole;
 import com.campus.foodsurveillance.common.Result;
 import com.campus.foodsurveillance.model.EarlyWarningBulletin;
 import com.campus.foodsurveillance.service.EarlyWarningBulletinService;
@@ -29,12 +30,24 @@ public class BulletinController {
         return Result.success(bulletinService.getActiveBulletinsCached());
     }
 
-    @Operation(summary = "发布食品安全紧急通报", description = "监管部门发布针对生鲜冷链、未熟化豆类或季节性微生物高发的紧急警示通告")
+    @Operation(summary = "发布食品安全紧急通报", description = "仅 ADMIN 监管部门可发布")
+    @RequireRole("ADMIN")
     @PostMapping("/publish")
     public Result<EarlyWarningBulletin> publishBulletin(@Valid @RequestBody EarlyWarningBulletin bulletin) {
         bulletin.setCreateTime(LocalDateTime.now());
         if (bulletin.getStatus() == null) bulletin.setStatus(1);
         bulletinService.publishAndEvict(bulletin);
         return Result.success("预警通报发布成功", bulletin);
+    }
+
+    @Operation(summary = "撤销/解除预警通报", description = "仅 ADMIN 监管部门可将通告置为已解除")
+    @RequireRole("ADMIN")
+    @PostMapping("/{id}/revoke")
+    public Result<Boolean> revokeBulletin(@PathVariable Long id) {
+        boolean ok = bulletinService.revokeAndEvict(id);
+        if (!ok) {
+            return Result.error(404, "预警通告不存在");
+        }
+        return Result.success("预警通告已解除", true);
     }
 }

@@ -11,7 +11,7 @@ import java.util.Map;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Schema(description = "机器学习随机森林预测结果")
+@Schema(description = "PyTorch 多模态深度学习预测结果")
 public class MlPredictionResultVO {
 
     @Schema(description = "预测风险等级 (SAFE, LOW_RISK, MEDIUM_RISK, HIGH_HAZARD)", example = "LOW_RISK")
@@ -26,9 +26,54 @@ public class MlPredictionResultVO {
     @Schema(description = "综合危险度量化分 (0~100)", example = "44.4")
     private Double riskScore;
 
-    @Schema(description = "决策森林各分类软投票概率分布")
+    @Schema(description = "各风险分类概率分布")
     private Map<String, Double> classProbabilities;
 
     @Schema(description = "输入的13维毒理特征向量")
     private Map<String, Double> featureVector;
+
+    @Schema(description = "实际执行的深度学习模型架构", example = "MultimodalFTTransformer (PyTorch + Cross-Attention)")
+    private String modelArchitecture;
+
+    @Schema(description = "域路由器实际派发的数据域 (CN 或 US)", example = "CN")
+    private String routedDomain;
+
+    @Schema(description = "表格特征自注意力归因权重")
+    private Map<String, Double> featureAttentions;
+
+    @Schema(description = "文本流关注的高危词元注意力权重列表")
+    private java.util.List<TokenAttentionVO> tokenAttentions;
+
+    @Schema(description = "多标签深度学习预测的潜在过敏原概率分布")
+    private Map<String, Double> predictedAllergens;
+
+    @Schema(description = "预测 NOVA 食品超加工程度分级 (1:未加工 ~ 4:超加工)", example = "4")
+    private Integer novaProcessingLevel;
+
+    @Schema(description = "巡检关键高危违规概率 (0.0~1.0)", example = "0.78")
+    private Double criticalProbability;
+
+    @Schema(description = "Temperature Scaling 校准前原始置信度")
+    private Double rawConfidence;
+
+    @Schema(description = "最优校准温度标量 T* (Guo et al., 2017)")
+    private Double calibrationTemperature;
+
+    @Schema(description = "归一化预测香农熵 (0.0~1.0)")
+    private Double uncertaintyEntropy;
+
+    @Schema(description = "Split Class-Conditional 保形预测风险集合 (Angelopoulos & Bates, 2021)")
+    private java.util.List<String> predictionSet;
+
+    @Schema(description = "不确定性超阈值或候选集合>1时触发人工复核 (CICLe / Conformal Deferral)")
+    private Boolean needsHumanReview;
+
+    @Schema(description = "多标签过敏原 Conformal Risk Control 概率阈值")
+    private Double allergenCrcCutoff;
+
+    @Schema(description = "ConText 否定作用域引擎安全豁免的声明列表")
+    private java.util.List<String> negatedClaims;
+
+    @Schema(description = "Baranyi 1994/2017 & Rosso CTMI 预测微生物生长动力学结果及时间曲线")
+    private Map<String, Object> microbialKinetics;
 }

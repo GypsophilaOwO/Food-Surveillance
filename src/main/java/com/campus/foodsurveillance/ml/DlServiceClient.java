@@ -1,0 +1,211 @@
+package com.campus.foodsurveillance.ml;
+
+import com.campus.foodsurveillance.dto.StallInspectionCheckDTO;
+import com.campus.foodsurveillance.vo.MlPredictionResultVO;
+import com.campus.foodsurveillance.vo.ModelMetricsVO;
+import com.campus.foodsurveillance.vo.OcrScanResultVO;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.RestTemplate;
+
+import java.net.http.HttpClient;
+import java.time.Duration;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Semaphore;
+
+/**
+ * PyTorch 多模态深度学习微服务 HTTP 客户端 (支持连接复用、并发舱壁限流与快速降级)
+ */
+@Slf4j
+@Component
+public class DlServiceClient {
+
+    private static final int MAX_CONCURRENT_INFERENCE = 32;
+
+    private final boolean enabled;
+    private final String baseUrl;
+    private final RestTemplate restTemplate;
+    private final Semaphore bulkhead = new Semaphore(MAX_CONCURRENT_INFERENCE);
+
+    public DlServiceClient(
+            @Value("${food-surveillance.dl.enabled:true}") boolean enabled,
+            @Value("${food-surveillance.dl.base-url:http://localhost:8000}") String baseUrl,
+            @Value("${food-surveillance.dl.timeout-ms:2500}") int timeoutMs) {
+        this.enabled = enabled;
+        this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+
+        HttpClient httpClient = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(Duration.ofMillis(timeoutMs))
+                .build();
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
+        factory.setReadTimeout(Duration.ofMillis(Math.max(timeoutMs, 12000)));
+        this.restTemplate = new RestTemplate(factory);
+    }
+
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> checkHealth() {
+        if (!enabled) {
+            return Map.of("status", "DISABLED", "reason", "food-surveillance.dl.enabled=false");
+        }
+        try {
+            ResponseEntity<Map> resp = restTemplate.getForEntity(baseUrl + "/health", Map.class);
+            if (resp.getStatusCode().is2xxSuccessful() && resp.getBody() != null) {
+                return resp.getBody();
+            }
+        } catch (Exception e) {
+            log.debug("PyTorch DL service health check unavailable: {}", e.getMessage());
+        }
+        return Map.of("status", "DOWN", "baseUrl", baseUrl);
+    }
+
+    public MlPredictionResultVO predictDish(
+            String dishName,
+            String category,
+            List<String> ingredients,
+            MlFeatureVector vector,
+            boolean containsRaw,
+            Double storageHours,
+            Double envTemp,
+            String extraText) {
+        return predictDish(dishName, category, ingredients, vector, containsRaw, storageHours, envTemp, extraText, null);
+    }
+
+    public MlPredictionResultVO predictDish(
+            String dishName,
+            String category,
+            List<String> ingredients,
+            MlFeatureVector vector,
+            boolean containsRaw,
+            Double storageHours,
+            Double envTemp,
+            String extraText,
+            String dataDomain) {
+        if (!enabled || !bulkhead.tryAcquire()) {
+            if (enabled) {
+                log.warn("PyTorch 推理并发达到舱壁阈值({})，快速降级本地毒理引擎", MAX_CONCURRENT_INFERENCE);
+            }
+            return null;
+        }
+        try {
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("dishName", dishName != null ? dishName : "");
+            payload.put("category", category != null ? category : "");
+            payload.put("ingredients", ingredients != null ? ingredients : Collections.emptyList());
+            payload.put("ingredientCount", vector.getIngredientCount() != null ? vector.getIngredientCount().intValue() : 1);
+            payload.put("additivesCount", vector.getAdditiveCount() != null ? vector.getAdditiveCount().intValue() : 0);
+            payload.put("additiveStackIndex", vector.getAdditiveStackIndex() != null ? vector.getAdditiveStackIndex() : 0.0);
+            payload.put("crossRuleHits", vector.getCrossRuleHits() != null ? vector.getCrossRuleHits().intValue() : 0);
+            payload.put("maxCrossSeverity", vector.getMaxCrossSeverity() != null ? vector.getMaxCrossSeverity().intValue() : 0);
+            payload.put("containsRaw", containsRaw);
+            payload.put("storageHours", storageHours != null ? storageHours : 1.5);
+            payload.put("envTemp", envTemp != null ? envTemp : 25.0);
+            payload.put("stallHygieneScore", vector.getStallHygieneScore() != null ? vector.getStallHygieneScore() : 95.0);
+            payload.put("stallViolationCount", vector.getStallViolationCount() != null ? vector.getStallViolationCount().intValue() : 0);
+            payload.put("userAllergenMatch", vector.getUserAllergenMatch() != null ? vector.getUserAllergenMatch().intValue() : 0);
+            payload.put("userChronicConflict", vector.getUserChronicConflict() != null ? vector.getUserChronicConflict().intValue() : 0);
+            payload.put("purineLoad", vector.getPurineLoad() != null ? vector.getPurineLoad() : 20.0);
+            payload.put("glycemicLoad", vector.getGlycemicLoad() != null ? vector.getGlycemicLoad() : 30.0);
+            payload.put("extraText", extraText != null ? extraText : "");
+            if (dataDomain != null && !dataDomain.isBlank()) {
+                payload.put("dataDomain", dataDomain.trim().toUpperCase());
+            }
+
+            ResponseEntity<MlPredictionResultVO> resp = restTemplate.postForEntity(
+                    baseUrl + "/predict/dish", payload, MlPredictionResultVO.class);
+            if (resp.getStatusCode().is2xxSuccessful() && resp.getBody() != null) {
+                MlPredictionResultVO vo = resp.getBody();
+                vo.setFeatureVector(vector.toMap());
+                return vo;
+            }
+        } catch (Exception e) {
+            log.warn("PyTorch /predict/dish 调用不可用，自动降级为本地集成引擎: {}", e.getMessage());
+        } finally {
+            bulkhead.release();
+        }
+        return null;
+    }
+
+    public MlPredictionResultVO predictInspection(StallInspectionCheckDTO dto) {
+        if (!enabled || !bulkhead.tryAcquire()) {
+            return null;
+        }
+        try {
+            ResponseEntity<MlPredictionResultVO> resp = restTemplate.postForEntity(
+                    baseUrl + "/predict/inspection", dto, MlPredictionResultVO.class);
+            if (resp.getStatusCode().is2xxSuccessful() && resp.getBody() != null) {
+                return resp.getBody();
+            }
+        } catch (Exception e) {
+            log.warn("PyTorch /predict/inspection 调用不可用，自动降级为本地规则评估: {}", e.getMessage());
+        } finally {
+            bulkhead.release();
+        }
+        return null;
+    }
+
+    public OcrScanResultVO scanLabelImage(byte[] imageBytes, String filename) {
+        if (!enabled || !bulkhead.tryAcquire()) {
+            return null;
+        }
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+
+            String safeName = (filename != null && !filename.isBlank()) ? filename : "label.png";
+            ByteArrayResource resource = new ByteArrayResource(imageBytes) {
+                @Override
+                public String getFilename() {
+                    return safeName;
+                }
+            };
+
+            MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+            body.add("file", resource);
+
+            HttpEntity<MultiValueMap<String, Object>> entity = new HttpEntity<>(body, headers);
+            ResponseEntity<OcrScanResultVO> resp = restTemplate.postForEntity(
+                    baseUrl + "/predict/ocr-label", entity, OcrScanResultVO.class);
+            if (resp.getStatusCode().is2xxSuccessful()) {
+                return resp.getBody();
+            }
+        } catch (Exception e) {
+            log.warn("PyTorch /predict/ocr-label 识图分析失败: {}", e.getMessage());
+        } finally {
+            bulkhead.release();
+        }
+        return null;
+    }
+
+    public ModelMetricsVO fetchMetrics() {
+        if (!enabled) {
+            return null;
+        }
+        try {
+            ResponseEntity<ModelMetricsVO> resp = restTemplate.getForEntity(
+                    baseUrl + "/metrics", ModelMetricsVO.class);
+            if (resp.getStatusCode().is2xxSuccessful() && resp.getBody() != null) {
+                return resp.getBody();
+            }
+        } catch (Exception e) {
+            log.debug("PyTorch /metrics 暂不可用，尝试读取本地离线训练指标: {}", e.getMessage());
+        }
+        return null;
+    }
+}

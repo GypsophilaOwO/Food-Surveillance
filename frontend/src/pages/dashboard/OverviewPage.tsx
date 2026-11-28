@@ -1,0 +1,406 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import {
+  AlertTriangle,
+  ArrowRight,
+  BrainCircuit,
+  ClipboardCheck,
+  FlaskConical,
+  HeartPulse,
+  Megaphone,
+  Store,
+  UtensilsCrossed,
+} from 'lucide-react'
+import type { EChartsCoreOption } from 'echarts/core'
+import {
+  bulletinApi,
+  mlInspectionApi,
+  stallApi,
+} from '@/api'
+import { EChartBox } from '@/components/charts/EChartBox'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { DomainFilterBar, DomainTag, type DataDomainFilter } from '@/components/ui/domain-switcher'
+import { RiskBadge } from '@/components/ui/risk-badge'
+import { formatDateTime, formatPercent } from '@/lib/utils'
+import type {
+  CanteenStall,
+  EarlyWarningBulletin,
+  ModelMetricsVO,
+  OverviewStatsVO,
+} from '@/types'
+
+export function OverviewPage() {
+  const navigate = useNavigate()
+  const [domainFilter, setDomainFilter] = useState<DataDomainFilter>('')
+  const [stalls, setStalls] = useState<CanteenStall[]>([])
+  const [bulletins, setBulletins] = useState<EarlyWarningBulletin[]>([])
+  const [overviewStats, setOverviewStats] = useState<OverviewStatsVO | null>(null)
+  const [metrics, setMetrics] = useState<ModelMetricsVO | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    setLoading(true)
+    Promise.allSettled([
+      stallApi.list(domainFilter || undefined),
+      bulletinApi.getActive(),
+      mlInspectionApi.getOverviewStats(domainFilter || undefined),
+      mlInspectionApi.getModelMetrics(),
+    ])
+      .then(([sRes, bRes, oRes, mRes]) => {
+        if (sRes.status === 'fulfilled') setStalls(sRes.value)
+        if (bRes.status === 'fulfilled') setBulletins(bRes.value)
+        if (oRes.status === 'fulfilled') setOverviewStats(oRes.value)
+        if (mRes.status === 'fulfilled') setMetrics(mRes.value)
+      })
+      .finally(() => setLoading(false))
+  }, [domainFilter])
+
+  const totalStalls = overviewStats?.totalStalls ?? stalls.length
+  const excellentStalls =
+    overviewStats?.excellentStalls ?? stalls.filter((s) => s.safetyGrade === 'A').length
+  const totalDishes = overviewStats?.totalDishes ?? 0
+  const totalInspections = overviewStats?.totalInspections ?? 0
+  const pendingCount = overviewStats?.pendingInspections ?? 0
+  const recentPending = overviewStats?.recentPending ?? []
+
+  const urgentBulletin = useMemo(() => {
+    const order: Record<string, number> = { URGENT: 3, WARNING: 2, INFO: 1 }
+    return [...bulletins].sort((a, b) => (order[b.level] ?? 0) - (order[a.level] ?? 0))[0]
+  }, [bulletins])
+
+  const levelPieOption = useMemo<EChartsCoreOption>(() => {
+    const dist = overviewStats?.levelDistribution ?? {}
+    const counts = {
+      SAFE: Number(dist.SAFE ?? 0),
+      LOW_RISK: Number(dist.LOW_RISK ?? 0),
+      MEDIUM_RISK: Number(dist.MEDIUM_RISK ?? 0),
+      HIGH_HAZARD: Number(dist.HIGH_HAZARD ?? 0),
+    }
+
+    return {
+      tooltip: { trigger: 'item', formatter: '{b}: {c} 条 ({d}%)' },
+      legend: { bottom: 0, itemGap: 10, textStyle: { fontSize: 11 } },
+      series: [
+        {
+          type: 'pie',
+          radius: ['42%', '66%'],
+          center: ['50%', '39%'],
+          itemStyle: { borderRadius: 6 },
+          label: { show: false },
+          data: [
+            { value: counts.SAFE, name: '安全 (SAFE)', itemStyle: { color: '#10B981' } },
+            { value: counts.LOW_RISK, name: '低关注', itemStyle: { color: '#F59E0B' } },
+            { value: counts.MEDIUM_RISK, name: '中隐患', itemStyle: { color: '#F97316' } },
+            { value: counts.HIGH_HAZARD, name: '高危', itemStyle: { color: '#EF4444' } },
+          ],
+        },
+      ],
+    }
+  }, [overviewStats?.levelDistribution])
+
+  const stallHygieneOption = useMemo<EChartsCoreOption>(() => {
+    const seen = new Set<string>()
+    const topStalls = stalls
+      .filter((s) => {
+        if (!s.stallName || seen.has(s.stallName)) return false
+        seen.add(s.stallName)
+        return true
+      })
+      .slice(0, 8)
+    return {
+      tooltip: { trigger: 'axis' },
+      grid: { top: 18, right: 16, bottom: 54, left: 46, containLabel: true },
+      xAxis: {
+        type: 'category',
+        data: topStalls.map((s) => s.stallName),
+        axisLabel: {
+          fontSize: 11,
+          interval: 0,
+          rotate: topStalls.length > 4 ? 18 : 0,
+          formatter: (val: string) => (val.length > 8 ? `${val.slice(0, 8)}…` : val),
+        },
+      },
+      yAxis: { type: 'value', min: 60, max: 100 },
+      series: [
+        {
+          name: '卫生综合评分',
+          type: 'bar',
+          barMaxWidth: 34,
+          itemStyle: {
+            borderRadius: [8, 8, 0, 0],
+            color: (params: { value: number }) =>
+              Number(params.value) >= 92 ? '#059669' : '#F59E0B',
+          },
+          data: topStalls.map((s) => Number(s.hygieneScore ?? 90)),
+        },
+      ],
+    }
+  }, [stalls])
+
+  return (
+    <div className="space-y-6">
+      {/* Dual-Domain View Isolation Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <DomainFilterBar
+          allowAll
+          value={domainFilter}
+          onChange={setDomainFilter}
+          counts={{
+            all:
+              overviewStats?.domainCounts
+                ? overviewStats.domainCounts.cnDishes + overviewStats.domainCounts.usDishes
+                : undefined,
+            cn: overviewStats?.domainCounts?.cnDishes,
+            us: overviewStats?.domainCounts?.usDishes,
+          }}
+        />
+        <span className="text-xs text-muted-foreground">
+          {overviewStats?.domainCounts
+            ? `现烹中餐窗口 ${overviewStats.domainCounts.cnStalls} 家 (${overviewStats.domainCounts.cnDishes} 道在售) · 进口食品专柜 ${overviewStats.domainCounts.usStalls} 家 (${overviewStats.domainCounts.usDishes} 款商品)`
+            : '支持按现烹中餐窗口与进口包装食品专柜分区域监管'}
+        </span>
+      </div>
+
+      {/* Urgent Global Bulletin Banner */}
+      {urgentBulletin && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] p-4 dark:border-amber-800 dark:bg-amber-950/40 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300">
+              <Megaphone className="h-4 w-4" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <RiskBadge level={urgentBulletin.level} />
+                <span className="text-sm font-semibold text-foreground">
+                  {urgentBulletin.title}
+                </span>
+              </div>
+              <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+                {urgentBulletin.content}
+              </p>
+            </div>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="shrink-0"
+            onClick={() => navigate('/management?tab=bulletins')}
+          >
+            全部通告 ({bulletins.length})
+          </Button>
+        </div>
+      )}
+
+      {/* 4 KPI Cards (Nutrigo soft card feel + emerald/indigo indicators) */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardDescription>纳管餐饮档口</CardDescription>
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-secondary text-secondary-foreground">
+              <Store className="h-4 w-4" />
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold tabular-nums">{loading ? '--' : totalStalls}</div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              A 级优秀 {excellentStalls} 家
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardDescription>配方溯源菜品</CardDescription>
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-secondary text-secondary-foreground">
+              <UtensilsCrossed className="h-4 w-4" />
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold tabular-nums">{loading ? '--' : totalDishes}</div>
+            <p className="mt-1 text-xs text-muted-foreground">支持菜品原料与添加剂逐项追溯</p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardDescription>待整改巡检隐患</CardDescription>
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FFEDD5] text-[#9A3412]">
+              <AlertTriangle className="h-4 w-4" />
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold tabular-nums text-[#F97316]">
+              {loading ? '--' : pendingCount}
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              累计巡检台账 {totalInspections} 条
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardDescription>AI 识别准确率</CardDescription>
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#EEF2FF] text-[#4338CA]">
+              <BrainCircuit className="h-4 w-4" />
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold tabular-nums text-[#6366F1]">
+              {metrics?.accuracy ? formatPercent(metrics.accuracy, 2) : '--'}
+            </div>
+            <p className="mt-1 truncate text-xs text-muted-foreground">
+              综合分辨力指标 {metrics?.rocAuc?.toFixed(4) ?? '--'} · 多模态引擎
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Quick Workspace Launchpad */}
+      <div className="grid gap-4 md:grid-cols-3">
+        <Card className="transition hover:border-primary/50">
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <Badge variant="safe">膳食安全守护</Badge>
+              <HeartPulse className="h-5 w-5 text-primary" />
+            </div>
+            <CardTitle className="pt-2">个人健康档案与点餐预警</CardTitle>
+            <CardDescription>
+              匹配致敏原、高嘌呤/痛风与低糖禁忌，计算 0–100 餐盘安全分
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button className="w-full" onClick={() => navigate('/personal-warning')}>
+              立即测评今日餐盘
+              <ArrowRight className="h-4 w-4" />
+            </Button>
+          </CardContent>
+        </Card>
+
+        <Card className="transition hover:border-[#6366F1]/50">
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <Badge variant="ai">AI 智能检测</Badge>
+              <FlaskConical className="h-5 w-5 text-[#6366F1]" />
+            </div>
+            <CardTitle className="pt-2">存放变质与配伍冲突评估</CardTitle>
+            <CardDescription>
+              调节温度与存放时长，预判食物变质风险与同餐搭配禁忌
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button variant="ai" className="w-full" onClick={() => navigate('/cross-hazard')}>
+              打开检测工作台
+              <ArrowRight className="h-4 w-4" />
+            </Button>
+          </CardContent>
+        </Card>
+
+        <Card className="transition hover:border-primary/50">
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <Badge variant="warn">监管巡检闭环</Badge>
+              <ClipboardCheck className="h-5 w-5 text-[#F97316]" />
+            </div>
+            <CardTitle className="pt-2">档口现场违规 AI 研判</CardTitle>
+            <CardDescription>
+              智能识别现场巡检描述中的卫生隐患，并跟踪完成整改闭环
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button variant="outline" className="w-full" onClick={() => navigate('/inspections')}>
+              处理待整改工单 ({pendingCount})
+              <ArrowRight className="h-4 w-4" />
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Charts Row */}
+      <div className="grid gap-6 lg:grid-cols-5">
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle>AI 巡检风险分级分布</CardTitle>
+            <CardDescription>实时统计历史与自动建档的巡检定级占比</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <EChartBox option={levelPieOption} height={260} />
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-3">
+          <CardHeader>
+            <CardTitle>在营档口卫生信誉评分对比</CardTitle>
+            <CardDescription>92 分及以上标注为翡翠优良档口，便于重点巡查追踪</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <EChartBox option={stallHygieneOption} height={260} />
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Pending Inspections Quick Table */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <div>
+            <CardTitle>高优先待整改隐患队列</CardTitle>
+            <CardDescription>最新检出的中/高危状态记录，点击进入整改闭环流程</CardDescription>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => navigate('/inspections')}>
+            查看全部台账
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {recentPending.length === 0 ? (
+            <div className="rounded-xl bg-muted/50 py-8 text-center text-xs text-muted-foreground">
+              当前暂无待整改隐患记录，各窗口运行平稳
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-border text-xs text-muted-foreground">
+                  <tr>
+                    <th className="whitespace-nowrap py-2.5 pr-4 font-medium">菜品 / 档口</th>
+                    <th className="whitespace-nowrap py-2.5 pr-4 font-medium">AI 定级</th>
+                    <th className="whitespace-nowrap py-2.5 pr-4 font-medium">风险分</th>
+                    <th className="whitespace-nowrap py-2.5 pr-4 font-medium">处理说明</th>
+                    <th className="whitespace-nowrap py-2.5 font-medium">建档时间</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border text-xs">
+                  {recentPending.slice(0, 6).map((item) => (
+                    <tr key={item.inspectionId} className="hover:bg-muted/40">
+                      <td className="py-3 pr-4">
+                        <div className="flex items-center gap-1.5 font-semibold text-foreground">
+                          <DomainTag domain={item.dataDomain ?? item.stallDomain} />
+                          <span>{item.dishName || `菜品 #${item.dishId}`}</span>
+                        </div>
+                        <div className="text-muted-foreground">
+                          {item.canteenName} · {item.stallName}
+                        </div>
+                      </td>
+                      <td className="py-3 pr-4">
+                        <RiskBadge level={item.mlPredictedLevel} />
+                      </td>
+                      <td className="py-3 pr-4 tabular-nums font-semibold">
+                        {item.compositeRiskScore ?? '--'}
+                      </td>
+                      <td className="max-w-xs py-3 pr-4 truncate text-muted-foreground">
+                        {item.rectificationRemark || '--'}
+                      </td>
+                      <td className="py-3 tabular-nums text-muted-foreground">
+                        {formatDateTime(item.createTime)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

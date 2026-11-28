@@ -49,4 +49,17 @@ public class EarlyWarningBulletinServiceImpl extends ServiceImpl<EarlyWarningBul
         redisUtil.delete(CACHE_KEY);
         log.info("预警通告发布成功并清除缓存: id={}, title={}", bulletin.getId(), bulletin.getTitle());
     }
+
+    @Override
+    public boolean revokeAndEvict(Long id) {
+        EarlyWarningBulletin bulletin = getById(id);
+        if (bulletin == null) {
+            return false;
+        }
+        bulletin.setStatus(0);
+        boolean updated = updateById(bulletin);
+        redisUtil.delete(CACHE_KEY);
+        log.info("预警通告已撤销并清除缓存: id={}, updated={}", id, updated);
+        return updated;
+    }
 }

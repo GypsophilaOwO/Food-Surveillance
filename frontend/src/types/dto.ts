@@ -1,0 +1,88 @@
+export interface LoginDTO {
+  username: string
+  password: string
+}
+
+export interface RegisterDTO {
+  username: string
+  password: string
+  realName?: string
+  role?: string
+  email?: string
+  phone?: string
+  department?: string
+}
+
+export interface HealthProfileDTO {
+  userId: number
+  allergens?: string
+  chronicConditions?: string
+  metabolicTraits?: string
+  dietaryPreference?: string
+  emergencyContact?: string
+  emergencyPhone?: string
+}
+
+export interface PersonalCheckDTO {
+  userId: number
+  dishIds: number[]
+}
+
+export interface DishCheckDTO {
+  dishId: number
+  currentStorageHours?: number
+  currentEnvTemp?: number
+}
+
+export interface MultiDishCrossCheckDTO {
+  dishIds: number[]
+}
+
+export interface DishIngredientItemDTO {
+  ingredientId: number
+  proportion?: string
+  dosageMg?: number
+  isRaw?: number
+}
+
+export interface DishCreateDTO {
+  stallId: number
+  dishName: string
+  category?: string
+  price?: number
+  cookingMethod?: string
+  shelfLifeHours?: number
+  storageTemp?: string
+  dataDomain?: string
+  ingredients: DishIngredientItemDTO[]
+}
+
+export interface RectificationDTO {
+  inspectionId: number
+  status: 'RECTIFIED' | 'DISMISSED'
+  remark: string
+}
+
+export interface JobPositionCreateDTO {
+  title: string
+  department?: string
+  description?: string
+  requirements?: string
+  salaryRange?: string
+  location?: string
+}
+
+export interface StallInspectionCheckDTO {
+  stallId?: number
+  dishName?: string
+  storageTemp?: string
+  facilityCategory?: string
+  inspectionCategory?: string
+  baselineRiskTier?: number
+  prevInspections?: number
+  prevHighRiskCount?: number
+  prevAvgRiskScore?: number
+  prevCriticalRate?: number
+  daysSinceLast?: number
+  violationText?: string
+}

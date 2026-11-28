@@ -9,6 +9,7 @@ import com.campus.foodsurveillance.vo.LoginVO;
 public interface UserService extends IService<User> {
     User register(RegisterDTO dto);
     LoginVO login(LoginDTO dto);
+    void logout(String token);
     User getByUsername(String username);
     User getUserInfo(Long userId);
 }

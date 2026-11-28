@@ -6,12 +6,15 @@
     <property name="LOG_FILE" value="food-surveillance"/>
     <!-- 统一日志格式 -->
     <property name="LOG_PATTERN" value="%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"/>
+    <!-- 控制台编码自动对齐终端与 JVM 输出编码（Windows chcp 936 下为 GBK，IDEA/Linux/Docker 下为 UTF-8） -->
+    <property name="CONSOLE_CHARSET_AUTO" value="${stdout.encoding:-${file.encoding:-UTF-8}}"/>
+    <property name="CONSOLE_CHARSET" value="${logging.charset.console:-${CONSOLE_CHARSET_AUTO}}"/>
 
     <!-- 控制台输出 -->
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
             <pattern>${LOG_PATTERN}</pattern>
-            <charset>UTF-8</charset>
+            <charset>${CONSOLE_CHARSET}</charset>
         </encoder>
     </appender>
 

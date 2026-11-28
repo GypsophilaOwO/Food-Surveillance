@@ -1,5 +1,6 @@
 package com.campus.foodsurveillance.controller;
 
+import com.campus.foodsurveillance.annotation.RequireRole;
 import com.campus.foodsurveillance.common.Result;
 import com.campus.foodsurveillance.model.FoodIngredient;
 import com.campus.foodsurveillance.service.FoodIngredientService;
@@ -35,7 +36,8 @@ public class IngredientController {
         return Result.success(ingredientService.getById(id));
     }
 
-    @Operation(summary = "新增食品原料或添加剂", description = "录入新成分并登记其基础风险等级与生化指标")
+    @Operation(summary = "新增食品原料或添加剂", description = "仅 ADMIN 或 STALL_STAFF 可录入新成分")
+    @RequireRole({"ADMIN", "STALL_STAFF"})
     @PostMapping("/create")
     public Result<FoodIngredient> create(@Valid @RequestBody FoodIngredient ingredient) {
         ingredientService.createAndEvict(ingredient);

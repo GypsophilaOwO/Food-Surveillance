@@ -1,16 +1,27 @@
 package com.campus.foodsurveillance.service.impl;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.campus.foodsurveillance.event.HighRiskInspectionEvent;
+import com.campus.foodsurveillance.vo.PageResultVO;
+import org.springframework.context.ApplicationEventPublisher;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.campus.foodsurveillance.dto.DishCheckDTO;
+import com.campus.foodsurveillance.dto.StallInspectionCheckDTO;
+import com.campus.foodsurveillance.exception.ResourceNotFoundException;
+import com.campus.foodsurveillance.mapper.CanteenStallMapper;
 import com.campus.foodsurveillance.mapper.FoodDishMapper;
 import com.campus.foodsurveillance.mapper.HazardInspectionLogMapper;
 import com.campus.foodsurveillance.ml.MlInferenceEngine;
+import com.campus.foodsurveillance.model.CanteenStall;
 import com.campus.foodsurveillance.model.FoodDish;
 import com.campus.foodsurveillance.model.HazardInspectionLog;
 import com.campus.foodsurveillance.service.CrossHazardDetectionService;
 import com.campus.foodsurveillance.service.MlInspectionService;
+import com.campus.foodsurveillance.util.RedisUtil;
 import com.campus.foodsurveillance.vo.DishSafetyReportVO;
+import com.campus.foodsurveillance.vo.MlPredictionResultVO;
 import com.campus.foodsurveillance.vo.ModelMetricsVO;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +30,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -27,10 +39,15 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapper, HazardInspectionLog> implements MlInspectionService {
 
+    private static final String OVERVIEW_STATS_CACHE_KEY = "inspection:overview:stats";
+
     private final CrossHazardDetectionService crossHazardDetectionService;
     private final FoodDishMapper dishMapper;
+    private final CanteenStallMapper stallMapper;
     private final MlInferenceEngine mlInferenceEngine;
     private final HazardInspectionLogMapper hazardInspectionLogMapper;
+    private final RedisUtil redisUtil;
+    private final ApplicationEventPublisher eventPublisher;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override
@@ -59,7 +76,19 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
                     .createTime(LocalDateTime.now())
                     .build();
             save(entity);
+            evictOverviewStatsCaches();
             log.info("智能巡检记录已保存: dishId={}, level={}, status={}", dto.getDishId(), predictedLevel, status);
+            if ("HIGH_HAZARD".equals(predictedLevel)) {
+                eventPublisher.publishEvent(new HighRiskInspectionEvent(
+                        this,
+                        entity.getId(),
+                        dto.getDishId(),
+                        dish != null ? dish.getDishName() : report.getDishName(),
+                        entity.getStallId(),
+                        predictedLevel,
+                        riskScore
+                ));
+            }
         } catch (Exception e) {
             log.error("保存智能巡检日志失败: dishId={}, error={}", dto.getDishId(), e.getMessage(), e);
         }
@@ -68,9 +97,21 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
     }
 
     @Override
+    public MlPredictionResultVO evaluateStallInspection(StallInspectionCheckDTO dto) {
+        log.info("执行档口多模态巡检深度评估: stallId={}, facility={}, prevRisk={}",
+                dto.getStallId(), dto.getFacilityCategory(), dto.getPrevAvgRiskScore());
+        return mlInferenceEngine.predictStallInspection(dto);
+    }
+
+    @Override
     public ModelMetricsVO getModelMetrics() {
-        log.debug("获取机器学习模型指标");
+        log.debug("获取机器学习与 PyTorch 深度学习模型指标");
         return mlInferenceEngine.getModelMetrics();
+    }
+
+    @Override
+    public Map<String, Object> getDlServiceHealth() {
+        return mlInferenceEngine.getDlServiceHealth();
     }
 
     @Override
@@ -78,7 +119,8 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
         log.info("查询待整改隐患记录列表");
         return list(new LambdaQueryWrapper<HazardInspectionLog>()
                 .eq(HazardInspectionLog::getInspectionStatus, "PENDING")
-                .orderByDesc(HazardInspectionLog::getCreateTime));
+                .orderByDesc(HazardInspectionLog::getCreateTime)
+                .last("LIMIT 100"));
     }
 
     @Override
@@ -87,20 +129,138 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
         HazardInspectionLog logItem = getById(inspectionId);
         if (logItem == null) {
             log.warn("更新整改失败, 巡检记录不存在: inspectionId={}", inspectionId);
-            throw new RuntimeException("巡检记录不存在: " + inspectionId);
+            throw new ResourceNotFoundException("巡检记录不存在: " + inspectionId);
         }
         logItem.setInspectionStatus(status);
         logItem.setRectificationRemark(remark);
         boolean updated = updateById(logItem);
+        evictOverviewStatsCaches();
         log.info("隐患整改状态更新完成: inspectionId={}, status={}, updated={}", inspectionId, status, updated);
         return updated;
     }
 
     @Override
     public com.campus.foodsurveillance.common.Result<List<Map<String, Object>>> listInspectionDetails(Long stallId, String status, String level, String keyword) {
-        log.info("多表联查隐患巡检记录: stallId={}, status={}, level={}, keyword={}", stallId, status, level, keyword);
-        List<Map<String, Object>> list = hazardInspectionLogMapper.listInspectionDetails(stallId, status, level, keyword);
+        return listInspectionDetails(stallId, status, level, keyword, null);
+    }
+
+    @Override
+    public com.campus.foodsurveillance.common.Result<List<Map<String, Object>>> listInspectionDetails(Long stallId, String status, String level, String keyword, String dataDomain) {
+        String normDomain = normalizeDomain(dataDomain);
+        log.info("多表联查隐患巡检记录: stallId={}, status={}, level={}, keyword={}, dataDomain={}", stallId, status, level, keyword, normDomain);
+        List<Map<String, Object>> list = hazardInspectionLogMapper.listInspectionDetails(stallId, status, level, keyword, normDomain);
         log.info("多表联查隐患巡检记录完成: 共{}条记录", list.size());
         return com.campus.foodsurveillance.common.Result.success(list);
+    }
+
+    @Override
+    public PageResultVO<Map<String, Object>> listInspectionDetailsPage(
+            long page, long size, Long stallId, String status, String level, String keyword) {
+        return listInspectionDetailsPage(page, size, stallId, status, level, keyword, null);
+    }
+
+    @Override
+    public PageResultVO<Map<String, Object>> listInspectionDetailsPage(
+            long page, long size, Long stallId, String status, String level, String keyword, String dataDomain) {
+        long safePage = Math.max(1L, page);
+        long safeSize = Math.min(50L, Math.max(1L, size));
+        String normDomain = normalizeDomain(dataDomain);
+        IPage<Map<String, Object>> resultPage = hazardInspectionLogMapper.listInspectionDetailsPage(
+                new Page<>(safePage, safeSize), stallId, status, level, keyword, normDomain);
+        return PageResultVO.<Map<String, Object>>builder()
+                .records(resultPage.getRecords())
+                .total(resultPage.getTotal())
+                .page(resultPage.getCurrent())
+                .size(resultPage.getSize())
+                .pages(resultPage.getPages())
+                .build();
+    }
+
+    @Override
+    public Map<String, Object> getOverviewStats() {
+        return getOverviewStats(null);
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> getOverviewStats(String dataDomain) {
+        String normDomain = normalizeDomain(dataDomain);
+        String cacheKey = normDomain == null ? OVERVIEW_STATS_CACHE_KEY : OVERVIEW_STATS_CACHE_KEY + ":" + normDomain;
+        Object cached = redisUtil.get(cacheKey);
+        if (cached instanceof Map<?, ?> cachedMap) {
+            return (Map<String, Object>) cachedMap;
+        }
+        long totalStalls;
+        long excellentStalls;
+        long totalDishes;
+        Map<String, Object> agg;
+        List<Map<String, Object>> recentPending;
+
+        if (normDomain == null) {
+            totalStalls = stallMapper.selectCount(null);
+            excellentStalls = stallMapper.selectCount(
+                    new LambdaQueryWrapper<CanteenStall>().eq(CanteenStall::getSafetyGrade, "A"));
+            totalDishes = dishMapper.selectCount(null);
+            agg = hazardInspectionLogMapper.selectOverviewCounts();
+            recentPending = hazardInspectionLogMapper.selectRecentPendingSummary(6);
+        } else {
+            totalStalls = stallMapper.selectCount(
+                    new LambdaQueryWrapper<CanteenStall>().eq(CanteenStall::getDataDomain, normDomain));
+            excellentStalls = stallMapper.selectCount(
+                    new LambdaQueryWrapper<CanteenStall>()
+                            .eq(CanteenStall::getDataDomain, normDomain)
+                            .eq(CanteenStall::getSafetyGrade, "A"));
+            totalDishes = dishMapper.selectCount(
+                    new LambdaQueryWrapper<FoodDish>().eq(FoodDish::getDataDomain, normDomain));
+            agg = hazardInspectionLogMapper.selectOverviewCountsByDomain(normDomain);
+            recentPending = hazardInspectionLogMapper.selectRecentPendingSummaryByDomain(normDomain, 6);
+        }
+
+        Map<String, Object> dc = hazardInspectionLogMapper.selectDomainBreakdownCounts();
+        Map<String, Object> domainCounts = new HashMap<>();
+        domainCounts.put("cnStalls", toLong(dc != null ? dc.get("cnStalls") : 0));
+        domainCounts.put("usStalls", toLong(dc != null ? dc.get("usStalls") : 0));
+        domainCounts.put("cnDishes", toLong(dc != null ? dc.get("cnDishes") : 0));
+        domainCounts.put("usDishes", toLong(dc != null ? dc.get("usDishes") : 0));
+        domainCounts.put("cnInspections", toLong(dc != null ? dc.get("cnInspections") : 0));
+        domainCounts.put("usInspections", toLong(dc != null ? dc.get("usInspections") : 0));
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("dataDomain", normDomain != null ? normDomain : "ALL");
+        result.put("totalStalls", totalStalls);
+        result.put("excellentStalls", excellentStalls);
+        result.put("totalDishes", totalDishes);
+        result.put("totalInspections", toLong(agg != null ? agg.get("totalInspections") : 0));
+        result.put("pendingInspections", toLong(agg != null ? agg.get("pendingInspections") : 0));
+        result.put("rectifiedCount", toLong(agg != null ? agg.get("rectifiedCount") : 0));
+        result.put("dismissedCount", toLong(agg != null ? agg.get("dismissedCount") : 0));
+        result.put("levelDistribution", Map.of(
+                "SAFE", toLong(agg != null ? agg.get("safeCount") : 0),
+                "LOW_RISK", toLong(agg != null ? agg.get("lowRiskCount") : 0),
+                "MEDIUM_RISK", toLong(agg != null ? agg.get("mediumRiskCount") : 0),
+                "HIGH_HAZARD", toLong(agg != null ? agg.get("highHazardCount") : 0)
+        ));
+        result.put("recentPending", recentPending);
+        result.put("domainCounts", domainCounts);
+        redisUtil.set(cacheKey, result, 60);
+        return result;
+    }
+
+    private String normalizeDomain(String dataDomain) {
+        if (dataDomain == null || dataDomain.isBlank()) {
+            return null;
+        }
+        String up = dataDomain.trim().toUpperCase();
+        return ("CN".equals(up) || "US".equals(up)) ? up : null;
+    }
+
+    private void evictOverviewStatsCaches() {
+        redisUtil.delete(OVERVIEW_STATS_CACHE_KEY);
+        redisUtil.delete(OVERVIEW_STATS_CACHE_KEY + ":CN");
+        redisUtil.delete(OVERVIEW_STATS_CACHE_KEY + ":US");
+    }
+
+    private long toLong(Object val) {
+        return val instanceof Number n ? n.longValue() : 0L;
     }
 }

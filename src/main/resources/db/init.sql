@@ -59,8 +59,10 @@ CREATE TABLE IF NOT EXISTS canteen_stall (
     hygiene_score DECIMAL(5,2) DEFAULT 95.00 COMMENT '卫生综合评级分(0-100)',
     safety_grade VARCHAR(10) DEFAULT 'A' COMMENT '安全等级: A, B, C',
     status INT DEFAULT 1 COMMENT '营业状态: 1-正常, 0-整顿',
+    data_domain VARCHAR(16) NOT NULL DEFAULT 'CN' COMMENT '数据域: CN(中方餐饮), US(美方OFF原生)',
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    PRIMARY KEY (id)
+    PRIMARY KEY (id),
+    KEY idx_stall_domain (data_domain)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='餐饮商户与档口信息表';
 
 -- 4. 成分/食材/添加剂库表
@@ -88,8 +90,13 @@ CREATE TABLE IF NOT EXISTS food_dish (
     shelf_life_hours INT DEFAULT 4 COMMENT '建议存放时限(小时)',
     storage_temp VARCHAR(50) DEFAULT '常温' COMMENT '保存环境要求: 常温, 低温冷藏2-6℃, 恒温热藏>60℃',
     status INT DEFAULT 1 COMMENT '状态: 1在售, 0下架整顿',
+    data_domain VARCHAR(16) NOT NULL DEFAULT 'CN' COMMENT '数据域: CN(中方餐饮), US(美方OFF原生)',
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    PRIMARY KEY (id)
+    PRIMARY KEY (id),
+    KEY idx_dish_domain_status (data_domain, status, id),
+    KEY idx_dish_stall_cat (stall_id, category),
+    KEY idx_dish_status_time (status, create_time),
+    KEY idx_dish_name (dish_name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='食品菜品档案表';
 
 -- 6. 食品配方成分关联表
@@ -130,7 +137,10 @@ CREATE TABLE IF NOT EXISTS hazard_inspection_log (
     inspection_status VARCHAR(20) DEFAULT 'PENDING' COMMENT '状态: PENDING(待整改), RECTIFIED(已整改), DISMISSED(已复核安全)',
     rectification_remark VARCHAR(500) COMMENT '整改反馈说明',
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '巡检记录时间',
-    PRIMARY KEY (id)
+    PRIMARY KEY (id),
+    KEY idx_insp_stall_status (stall_id, inspection_status),
+    KEY idx_insp_level_time (ml_predicted_level, create_time),
+    KEY idx_insp_dish (dish_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='食品安全隐患智能排查巡检日志';
 
 -- 9. 消费者饮食个性化食品安全预警记录表
@@ -144,7 +154,8 @@ CREATE TABLE IF NOT EXISTS personal_warning_log (
     matched_cross_hazards TEXT COMMENT '命中的成分交叉隐患详情',
     health_advice TEXT COMMENT '个性化饮食营养防范建议',
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '预警记录时间',
-    PRIMARY KEY (id)
+    PRIMARY KEY (id),
+    KEY idx_warn_user_time (user_id, create_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='消费者饮食个性化食品安全预警表';
 
 -- 10. 食品安全风险预警通告表
@@ -256,3 +267,9 @@ INSERT IGNORE INTO early_warning_bulletin (id, title, level, publisher, content,
 VALUES
 (1, '【风险警示】豆类食材彻底熟化加工及防范生化毒素中毒通告', 'WARNING', '食品安全质量监管部',
  '近期天气变化，各餐饮单位与档口在加工四季豆、扁豆、油豆角时，必须执行“焯水+充分焖煮15分钟”规范，彻底灭活植物血凝素和皂苷，严禁凉拌生拌！', 1, 1);
+
+-- 插入初始食品安全管理岗位
+INSERT IGNORE INTO job_position (id, title, department, description, requirements, salary_range, location)
+VALUES
+(1, '食品安全质量巡检专员', '食品安全质量监管部', '负责食堂档口日常卫生抽检、冷链温控核查与整改闭环复检。', '食品科学与工程或公共卫生相关背景，熟悉 HACCP 与校园餐饮规范。', '6k-9k', '第一学生食堂 / 监管中心'),
+(2, '配料毒理与致敏原审核员', '营养与配料审核组', '审核新增菜品配方投料比例、添加剂合规性及过敏原标签标注。', '具备食品添加剂使用标准 GB 2760 审核经验，严谨细致。', '7k-10k', '健康营养轻食中心');

@@ -22,7 +22,7 @@ public class SwaggerConfig {
         return new OpenAPI()
                 .info(new Info()
                         .title("基于成分交叉检测的食品安全隐患识别与个性化预警系统 (FoodSurveillance) API 接口文档")
-                        .description("《Web架构技术》高阶三级项目 - 涵盖用户认证、个性化健康档案、餐饮商户监管、食品成分特征库、成分交叉毒理冲突检测、消费者四级红绿灯预警、机器学习决策森林智能排查及风险通告全链路")
+                        .description("《Web架构技术》高阶三级项目 - 涵盖用户认证、个性化健康档案、餐饮商户监管、食品成分特征库、成分交叉毒理冲突检测、消费者四级红绿灯预警、PyTorch 多模态深度学习智能排查及风险通告全链路")
                         .version("1.0.0")
                         .contact(new Contact()
                                 .name("食品安全质量监管研发组")

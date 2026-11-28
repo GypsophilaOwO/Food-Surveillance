@@ -1,0 +1,463 @@
+import type {
+  InspectionRiskLevel,
+  PersonalWarningLevel,
+  RectificationStatus,
+  RuleHazardLevel,
+} from './common'
+import type {
+  DishIngredientRelation,
+  FoodDish,
+  FoodIngredient,
+  User,
+} from './models'
+
+export interface LoginVO {
+  token: string
+  user: User
+}
+
+export interface TokenAttentionVO {
+  token: string
+  zhHint: string
+  weight: number
+}
+
+export interface GrowthCurvePointVO {
+  hour: number
+  deltaLogCfu: number
+  logCfu: number
+}
+
+export interface MicrobialKineticsVO {
+  targetPathogen?: string
+  targetPathogenZh?: string
+  scenarioLabel?: string
+  kineticBasis?: string
+  envTempC?: number
+  storageHours?: number
+  matrixPh?: number
+  matrixAw?: number
+  muMaxPerHour?: number
+  lagHours?: number | null
+  exceededLagPhase?: boolean
+  deltaLogCfu?: number
+  initialLogCfu?: number
+  predictedLogCfu?: number
+  alertThresholdDeltaLog?: number
+  dangerZoneFlag?: boolean
+  riskIntensity?: number
+  growthCurve?: GrowthCurvePointVO[]
+}
+
+export interface MlPredictionResultVO {
+  predictedLevel: InspectionRiskLevel
+  levelDescription?: string | null
+  confidence: number
+  riskScore: number
+  classProbabilities?: Record<string, number>
+  featureVector?: Record<string, number>
+  modelArchitecture?: string | null
+  routedDomain?: 'CN' | 'US' | string | null
+  featureAttentions?: Record<string, number>
+  tokenAttentions?: TokenAttentionVO[]
+  predictedAllergens?: Record<string, number>
+  novaProcessingLevel?: number | null
+  criticalProbability?: number | null
+  rawConfidence?: number | null
+  calibrationTemperature?: number | null
+  uncertaintyEntropy?: number | null
+  predictionSet?: string[]
+  needsHumanReview?: boolean | null
+  allergenCrcCutoff?: number | null
+  negatedClaims?: string[]
+  microbialKinetics?: MicrobialKineticsVO | null
+}
+
+export interface CrossHazardDetailVO {
+  ruleName: string
+  ingredientAName: string
+  ingredientBName: string
+  hazardLevel: RuleHazardLevel
+  toxicologyMechanism?: string | null
+  symptoms?: string | null
+  preventiveMeasure?: string | null
+}
+
+export interface DishSafetyReportVO {
+  dishId: number
+  dishName: string
+  stallName?: string | null
+  ingredientCount: number
+  additiveCount: number
+  containsRaw: boolean
+  crossRuleHitCount: number
+  crossHazardDetails: CrossHazardDetailVO[]
+  mlPrediction?: MlPredictionResultVO | null
+  overallSuggestion?: string | null
+}
+
+export interface PersonalWarningResultVO {
+  userId: number
+  userName?: string | null
+  warningLevel: PersonalWarningLevel
+  warningBadge?: string | null
+  matchedAllergens?: string[]
+  matchedChronicRisks?: string[]
+  crossDishHazards?: CrossHazardDetailVO[]
+  healthAdviceList?: string[]
+  mlEvaluation?: MlPredictionResultVO | null
+}
+
+export interface EpochMetricVO {
+  epoch: number
+  trainLoss: number
+  valLoss: number
+  valAccuracy: number
+  valF1: number
+}
+
+export interface ModelBenchmarkVO {
+  modelName: string
+  datasetDomain: string
+  accuracy: number
+  macroF1: number
+  rocAuc: number
+  latencyMs: number
+}
+
+export interface CrossCityMetricStage {
+  accuracy: number
+  macroF1: number
+  rocAuc: number
+}
+
+export interface CrossCityGeneralizationEntry {
+  trainCity?: string
+  testCity?: string
+  train_city?: string
+  test_city?: string
+  accuracy?: number
+  macroF1?: number
+  macro_f1?: number
+  rocAuc?: number
+  roc_auc?: number
+  testSamples?: number
+  test_samples?: number
+  zeroShot?: CrossCityMetricStage
+  quantileCoralAligned?: CrossCityMetricStage
+  fewShotCalibrated?: CrossCityMetricStage
+  zero_shot?: CrossCityMetricStage
+  quantile_coral_aligned?: CrossCityMetricStage
+  few_shot_calibrated?: CrossCityMetricStage
+}
+
+export interface DomainBreakdownMetrics {
+  samples: number
+  accuracy: number
+  macroF1?: number
+  macro_f1?: number
+  rocAuc?: number
+  roc_auc?: number
+}
+
+export interface ReliabilityBinVO {
+  binIndex: number
+  binLower: number
+  binUpper: number
+  count: number
+  avgConfidence: number
+  avgAccuracy: number | null
+  gap: number
+}
+
+export interface CalibrationBenchmarkRow {
+  method: string
+  accuracy: number
+  ece: number
+  mce: number
+  nll: number
+  brier: number
+}
+
+export interface CalibrationReportVO {
+  optimalTemperature: number
+  testBenchmark?: CalibrationBenchmarkRow[]
+  reliabilityDiagram?: {
+    beforeBins?: ReliabilityBinVO[]
+    afterBins?: ReliabilityBinVO[]
+    eceBefore: number
+    eceAfter: number
+    mceBefore: number
+    mceAfter: number
+    nllBefore: number
+    nllAfter: number
+    brierBefore: number
+    brierAfter: number
+  }
+}
+
+export interface ConformalAlphaSweepRow {
+  alpha: number
+  targetCoverage: number
+  empiricalCoverage: number
+  avgSetSize: number
+  deferralRate: number
+}
+
+export interface ConformalReportVO {
+  targetCoverage: number
+  alpha: number
+  scoreMethod?: string
+  qHatMarginal?: number
+  qHatPerClass?: number[]
+  marginalEmpiricalCoverage: number
+  classConditionalEmpiricalCoverage: number
+  apsClassConditionalCoverage?: number
+  highHazardCoverage?: number | null
+  avgSetSize: number
+  apsAvgSetSize?: number
+  deferralRate: number
+  setSizeHistogram?: Record<string, number>
+  perClassCoverage?: Record<
+    string,
+    {
+      marginalCov: number
+      classConditionalCov: number
+      apsClassConditionalCov?: number
+      avgSetSize: number
+      support: number
+    }
+  >
+  alphaSweep?: ConformalAlphaSweepRow[]
+}
+
+export interface AllergenCrcReportVO {
+  targetFnr: number
+  lambdaHat?: number
+  probCutoff: number
+  calEmpiricalFnr?: number
+  testEmpiricalFnr: number
+  testAllergenRecall: number
+  testAvgPredictedAllergens?: number
+}
+
+export interface ExplainabilityValidationVO {
+  method?: string
+  sampleCount?: number
+  spearmanRho: number
+  spearmanPValue?: number
+  pearsonR: number
+  permutationImportances?: Record<string, number>
+}
+
+export interface SemEvalHierarchicalVO {
+  metricCitation?: string
+  severityMacroF1: number
+  conditionalAttributionMacroF1: number
+  hierarchicalScore: number
+}
+
+export interface NegationStressTestVO {
+  domainCode?: string
+  suiteSize: number
+  naiveKeywordBaseline: {
+    exactMatchAccuracy: number
+    falsePositivesCount: number
+  }
+  contextEngineUpgraded: {
+    exactMatchAccuracy: number
+    falsePositivesCount: number
+    falsePositiveReductionPct: number
+  }
+}
+
+export interface AblationVariantRow {
+  variant: string
+  valAccuracy: number
+  valMacroF1: number
+  valEce: number
+  valNll: number
+}
+
+export interface AblationStudiesVO {
+  preprocessingComparison?: AblationVariantRow[]
+  multitaskComparison?: AblationVariantRow[]
+}
+
+export interface DomainModelReport {
+  domainCode: string
+  modelName?: string | null
+  datasetSource?: string | null
+  trainSamples?: number
+  valSamples?: number
+  testSamples?: number
+  accuracy?: number | null
+  macroF1?: number | null
+  rocAuc?: number | null
+  confusionMatrix?: number[][]
+  trainingHistory?: EpochMetricVO[]
+  benchmarkComparisons?: ModelBenchmarkVO[]
+  featureImportances?: Record<string, number>
+  auxTasks?: Record<string, number | string>
+  calibration?: CalibrationReportVO | null
+  conformal?: ConformalReportVO | null
+  allergenCrc?: AllergenCrcReportVO | null
+  explainabilityValidation?: ExplainabilityValidationVO | null
+  semevalHierarchical?: SemEvalHierarchicalVO | null
+  negationStressTest?: NegationStressTestVO | null
+  ablationStudies?: AblationStudiesVO | null
+}
+
+export interface ModelMetricsVO {
+  modelName?: string | null
+  version?: string | null
+  framework?: string | null
+  accuracy?: number | null
+  macroF1?: number | null
+  rocAuc?: number | null
+  nEstimators?: number | null
+  datasetSource?: string | null
+  featureImportances?: Record<string, number>
+  confusionMatrix?: number[][]
+  trainingHistory?: EpochMetricVO[]
+  benchmarkComparisons?: ModelBenchmarkVO[]
+  auxTasks?: Record<string, number | string>
+  crossCityGeneralization?: Record<string, CrossCityGeneralizationEntry>
+  domainBreakdown?: Record<string, DomainBreakdownMetrics>
+  domainModels?: Record<string, DomainModelReport>
+  calibration?: CalibrationReportVO | null
+  conformal?: ConformalReportVO | null
+  allergenCrc?: AllergenCrcReportVO | null
+  explainabilityValidation?: ExplainabilityValidationVO | null
+  semevalHierarchical?: SemEvalHierarchicalVO | null
+  negationStressTest?: NegationStressTestVO | null
+  ablationStudies?: AblationStudiesVO | null
+  inspectionCalibration?: CalibrationReportVO | null
+  inspectionConformal?: ConformalReportVO | null
+}
+
+export interface PageResultVO<T> {
+  records: T[]
+  total: number
+  page: number
+  size: number
+  pages: number
+}
+
+export interface OcrScanResultVO {
+  imageUrl?: string | null
+  ocrLines: string[]
+  extractedText: string
+  detectedIngredients: string[]
+  highConcernAdditives: string[]
+  matchedAllergenHints: string[]
+  negatedClaims?: string[]
+  negatedAllergens?: string[]
+  negatedAdditives?: string[]
+  mayContainAllergens?: string[]
+  mlPrediction?: MlPredictionResultVO | null
+}
+
+export interface DishDetailJoinItem {
+  dishId: number
+  dishName: string
+  dishCategory?: string | null
+  price?: number | null
+  cookingMethod?: string | null
+  shelfLifeHours?: number | null
+  storageTemp?: string | null
+  dishStatus?: number | null
+  dataDomain?: 'CN' | 'US' | string | null
+  stallId: number
+  stallName?: string | null
+  stallDomain?: 'CN' | 'US' | string | null
+  canteenName?: string | null
+  managerName?: string | null
+  contactPhone?: string | null
+  hygieneScore?: number | null
+  safetyGrade?: string | null
+  relationId?: number | null
+  ingredientId?: number | null
+  ingredientName?: string | null
+  ingredientCategory?: string | null
+  ingredientProportion?: string | null
+  dosageMg?: number | null
+  isRaw?: number | null
+  hazardLevel?: number | null
+  purineLevel?: string | null
+  glycemicIndex?: string | null
+  commonAllergen?: number | null
+  ingredientDescription?: string | null
+}
+
+export interface DishSingleDetailVO {
+  dish: FoodDish
+  relations: DishIngredientRelation[]
+  ingredients: FoodIngredient[]
+}
+
+export interface InspectionDetailJoinItem {
+  inspectionId: number
+  dishId: number
+  dishName?: string | null
+  dishCategory?: string | null
+  dishPrice?: number | null
+  cookingMethod?: string | null
+  storageTemp?: string | null
+  shelfLifeHours?: number | null
+  dataDomain?: 'CN' | 'US' | string | null
+  stallId: number
+  stallName?: string | null
+  stallDomain?: 'CN' | 'US' | string | null
+  canteenName?: string | null
+  managerName?: string | null
+  contactPhone?: string | null
+  hygieneScore?: number | null
+  safetyGrade?: string | null
+  compositeRiskScore?: number | null
+  mlPredictedLevel?: InspectionRiskLevel | null
+  mlConfidence?: number | null
+  inspectionStatus: RectificationStatus
+  rectificationRemark?: string | null
+  createTime?: string | null
+}
+
+export interface DlHealthStatus {
+  status: string
+  device?: string
+  cudaAvailable?: boolean
+  gpuName?: string
+  foodModelLoaded?: boolean
+  usFoodModelLoaded?: boolean
+  cnFoodModelLoaded?: boolean
+  inspectionModelLoaded?: boolean
+  baseUrl?: string
+  reason?: string
+}
+
+export interface OverviewStatsVO {
+  dataDomain?: string
+  totalStalls: number
+  excellentStalls: number
+  totalDishes: number
+  totalInspections: number
+  pendingInspections: number
+  rectifiedCount: number
+  dismissedCount: number
+  levelDistribution: Record<string, number>
+  recentPending: InspectionDetailJoinItem[]
+  domainCounts?: {
+    cnStalls: number
+    usStalls: number
+    cnDishes: number
+    usDishes: number
+    cnInspections: number
+    usInspections: number
+  }
+}
+
+export interface FileUploadResult {
+  url: string
+  filename: string
+  storagePath: string
+}

@@ -3,6 +3,7 @@ package com.campus.foodsurveillance.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.campus.foodsurveillance.dto.DishCheckDTO;
 import com.campus.foodsurveillance.dto.MultiDishCrossCheckDTO;
+import com.campus.foodsurveillance.exception.ResourceNotFoundException;
 import com.campus.foodsurveillance.mapper.CrossHazardRuleMapper;
 import com.campus.foodsurveillance.mapper.FoodDishMapper;
 import com.campus.foodsurveillance.mapper.FoodIngredientMapper;
@@ -12,12 +13,15 @@ import com.campus.foodsurveillance.model.*;
 import com.campus.foodsurveillance.service.CanteenStallService;
 import com.campus.foodsurveillance.service.CrossHazardDetectionService;
 import com.campus.foodsurveillance.service.DishIngredientRelationService;
+import com.campus.foodsurveillance.service.FileStorageService;
 import com.campus.foodsurveillance.vo.CrossHazardDetailVO;
 import com.campus.foodsurveillance.vo.DishSafetyReportVO;
 import com.campus.foodsurveillance.vo.MlPredictionResultVO;
+import com.campus.foodsurveillance.vo.OcrScanResultVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -33,6 +37,7 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
     private final DishIngredientRelationService relationService;
     private final CanteenStallService stallService;
     private final MlInferenceEngine mlInferenceEngine;
+    private final FileStorageService fileStorageService;
 
     @Override
     public DishSafetyReportVO inspectDish(DishCheckDTO dto) {
@@ -42,7 +47,7 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
         FoodDish dish = dishMapper.selectById(dishId);
         if (dish == null) {
             log.warn("单菜品成分交叉检测失败, 菜品不存在: dishId={}", dishId);
-            throw new RuntimeException("菜品不存在: " + dishId);
+            throw new ResourceNotFoundException("菜品不存在: " + dishId);
         }
 
         CanteenStall stall = stallService.getById(dish.getStallId());
@@ -76,11 +81,27 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
                     .build());
         }
 
-        // 4. 特征抽取并执行机器学习模型推理
+        // 4. 特征抽取并调用 PyTorch 多模态深度学习推理 (离线时自动降级本地集成)
         MlFeatureVector featureVector = extractFeatures(dishId, dto.getCurrentStorageHours(), dto.getCurrentEnvTemp());
-        MlPredictionResultVO mlResult = mlInferenceEngine.predict(featureVector);
+        List<String> ingredientNames = ingredients.stream().map(FoodIngredient::getName).collect(Collectors.toList());
+        String extraContext = (dish.getCookingMethod() != null ? dish.getCookingMethod() : "")
+                + " " + (dish.getStorageTemp() != null ? dish.getStorageTemp() : "");
+        String domain = dish.getDataDomain() != null && !dish.getDataDomain().isBlank()
+                ? dish.getDataDomain()
+                : (stall != null ? stall.getDataDomain() : null);
+        MlPredictionResultVO mlResult = mlInferenceEngine.predictDish(
+                dish.getDishName(),
+                dish.getCategory(),
+                ingredientNames,
+                featureVector,
+                containsRaw,
+                dto.getCurrentStorageHours(),
+                dto.getCurrentEnvTemp(),
+                extraContext,
+                domain
+        );
 
-        // 5. 综合安全防范建议生成
+        // 5. 综合安全防范建议生成（融入 Baranyi 微生物预警 + Conformal 保形不确定复核）
         StringBuilder suggestion = new StringBuilder();
         if ("HIGH_HAZARD".equals(mlResult.getPredictedLevel())) {
             suggestion.append("【高危警示】检测到严重成分交叉毒理冲突或致病隐患，建议立即下架整改！");
@@ -90,6 +111,17 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
             suggestion.append("【低度关注】基础合规，建议在食品标签或配料说明中提示特殊敏感体质消费者。");
         } else {
             suggestion.append("【检测通过】各项成分交叉指标优良，安全指数高。");
+        }
+
+        if (mlResult.getMicrobialKinetics() != null && Boolean.TRUE.equals(mlResult.getMicrobialKinetics().get("dangerZoneFlag"))) {
+            Object pathogen = mlResult.getMicrobialKinetics().getOrDefault("targetPathogenZh", "食源性微生物");
+            Object deltaLog = mlResult.getMicrobialKinetics().getOrDefault("deltaLogCfu", 0.0);
+            suggestion.append(" [常温存放提醒] 当前温湿度下").append(pathogen)
+                    .append("繁殖风险偏高（预测细菌增殖 +").append(deltaLog).append(" log），请立即低温冷藏或限期下架。");
+        }
+        if (Boolean.TRUE.equals(mlResult.getNeedsHumanReview()) && mlResult.getPredictionSet() != null && !mlResult.getPredictionSet().isEmpty()) {
+            suggestion.append(" [建议二次复核] 当前样本风控评估处于临界区间（候选可能范围：")
+                    .append(mlResult.getPredictionSet()).append("），建议食安管理员结合现场情况二次确认。");
         }
 
         log.info("单菜品成分交叉检测完成: dishId={}, dishName={}, hitRules={}, predictedLevel={}",
@@ -222,5 +254,16 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
                 .purineLoad(25.0)
                 .glycemicLoad(35.0)
                 .build();
+    }
+
+    @Override
+    public OcrScanResultVO scanLabelImage(MultipartFile file) {
+        FileStorageService.StoredImage saved = fileStorageService.validateAndStoreImage(file);
+        OcrScanResultVO ocrResult = mlInferenceEngine.scanFoodLabelImage(saved.bytes(), saved.filename());
+        if (ocrResult == null) {
+            throw new RuntimeException("PyTorch + RapidOCR 微服务暂不可用，请确认 8000 端口服务已启动");
+        }
+        ocrResult.setImageUrl(saved.url());
+        return ocrResult;
     }
 }

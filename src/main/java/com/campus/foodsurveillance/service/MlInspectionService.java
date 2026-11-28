@@ -2,22 +2,36 @@ package com.campus.foodsurveillance.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.campus.foodsurveillance.dto.DishCheckDTO;
+import com.campus.foodsurveillance.dto.StallInspectionCheckDTO;
 import com.campus.foodsurveillance.model.HazardInspectionLog;
 import com.campus.foodsurveillance.vo.DishSafetyReportVO;
+import com.campus.foodsurveillance.vo.MlPredictionResultVO;
 import com.campus.foodsurveillance.vo.ModelMetricsVO;
+import com.campus.foodsurveillance.vo.PageResultVO;
 
 import java.util.List;
+import java.util.Map;
 
 public interface MlInspectionService extends IService<HazardInspectionLog> {
     /**
-     * 执行菜品安全隐患排查与机器学习评级并持久化到巡检日志
+     * 执行菜品安全隐患排查与深度学习评级并持久化到巡检日志
      */
     DishSafetyReportVO inspectAndLog(DishCheckDTO dto);
 
     /**
-     * 获取机器学习模型的准确率、版本、特征权重等指标
+     * 调用 NYC + Chicago 联合巡检 PyTorch 模型对餐饮档口现场巡检情况进行多模态评估
+     */
+    MlPredictionResultVO evaluateStallInspection(StallInspectionCheckDTO dto);
+
+    /**
+     * 获取深度学习模型准确率、训练收敛曲线、多模型对比基准与特征注意力指标
      */
     ModelMetricsVO getModelMetrics();
+
+    /**
+     * 获取 PyTorch 深度学习微服务健康状态
+     */
+    Map<String, Object> getDlServiceHealth();
 
     /**
      * 获取待整改或有隐患的巡检记录列表
@@ -33,4 +47,11 @@ public interface MlInspectionService extends IService<HazardInspectionLog> {
      * 多表联查：查询隐患巡检排查记录、食品详情与所属餐饮商户信息
      */
     com.campus.foodsurveillance.common.Result<List<java.util.Map<String, Object>>> listInspectionDetails(Long stallId, String status, String level, String keyword);
+    com.campus.foodsurveillance.common.Result<List<java.util.Map<String, Object>>> listInspectionDetails(Long stallId, String status, String level, String keyword, String dataDomain);
+
+    PageResultVO<Map<String, Object>> listInspectionDetailsPage(long page, long size, Long stallId, String status, String level, String keyword);
+    PageResultVO<Map<String, Object>> listInspectionDetailsPage(long page, long size, Long stallId, String status, String level, String keyword, String dataDomain);
+
+    Map<String, Object> getOverviewStats();
+    Map<String, Object> getOverviewStats(String dataDomain);
 }
