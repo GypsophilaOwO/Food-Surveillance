@@ -20,7 +20,7 @@
 - `dl_service/data/off_food_clean.csv`（120,000 条）：源自 Open Food Facts 全量归档中严格限定 `countries_en` 含 `United States` 且中英文文本纯净（`ascii_ratio >= 0.90`）的纯美方商品样本，独立训练美方专家权重 [`food_us_ft.pt`](dl_service/artifacts/food_us_ft.pt)，不受中餐与欧洲非英语样本干扰。
 - `dl_service/data/chinese_food_clean.csv`（120,101 条）：由《中国食物成分表》标准食物营养数据（1,677 条）、食物血糖生成指数 GI（259 条）、Ta-da Recipes 以及下厨房大规模中餐菜谱融合构建，独立训练中方专家权重 [`food_cn_ft.pt`](dl_service/artifacts/food_cn_ft.pt)，并自动沉淀 1,601 条中英标准食材词条至 `dl_service/data/cn_en_auto_dict.json`。
 - `dl_service/data/inspection_unified_clean.csv`（139,998 条）：源自美国纽约市卫生局 (NYC DOHMH, 70,076 条) 与芝加哥市政府 (Chicago Food Inspections, 69,922 条) 公开餐饮巡检记录。**客观边界**：上述开源中餐数据集不含中国市场监管（国抽）现场卫生违规文本，因此档口巡检模型仍由 NYC + Chicago 语料与 [`dl_service/bilingual_mapper.py`](dl_service/bilingual_mapper.py) 支撑。
-- **MySQL 双域隔离演示库**：通过 `data_domain`（`CN` / `US`）字段与索引在库表和前端彻底隔离——**中方餐饮域 (`CN`)** 包含 8 家中式特色档口、120 道纯净中餐代表菜及 1,200 条巡检记录（人民币 `¥` 标价）；**美方原生域 (`US`)** 包含 2 家独立美方商超与北美零售专柜、60 项来自 `off_food_clean.csv` 的纯 `United States` 原生商品记录及 300 条美方巡检记录（美元 `$` 标价）；运行时通过 FastAPI **Domain Router** 自动派发至 `US` 或 `CN` 独立模型推理。
+- **MySQL 双域隔离演示库**：通过 `data_domain`（`CN` / `US`）字段与索引在库表和前端彻底隔离——**中方餐饮域 (`CN`)** 包含 8 家中式特色档口、120 道纯净中餐代表菜（每口 15 道）及 1,200 条巡检记录（人民币 `¥` 标价）；**美方原生域 (`US`)** 包含 6 家细分进口商超与冷链专柜、120 款来自 `off_food_clean.csv` 的纯 `United States` 原生商品记录（每柜 20 款）及 1,200 条进口专柜与冷链巡检记录（美元 `$` 标价）；运行时通过 FastAPI **Domain Router** 自动派发至 `US` 或 `CN` 独立模型推理。
 
 ### 双域隔离 + 多引擎基准评测（独立测试集实测）
 
