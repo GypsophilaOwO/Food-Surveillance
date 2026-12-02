@@ -71,6 +71,11 @@ export interface MlPredictionResultVO {
   allergenCrcCutoff?: number | null
   negatedClaims?: string[]
   microbialKinetics?: MicrobialKineticsVO | null
+  externalHazardProb?: number | null
+  externalHazardCategory?: string | null
+  externalHazardCategoryZh?: string | null
+  ensembleAlphaFt?: number | null
+  semanticEncoderUsed?: boolean | null
 }
 
 export interface CrossHazardDetailVO {
@@ -306,6 +311,23 @@ export interface DomainModelReport {
   semevalHierarchical?: SemEvalHierarchicalVO | null
   negationStressTest?: NegationStressTestVO | null
   ablationStudies?: AblationStudiesVO | null
+  semanticEncoder?: {
+    backbone?: string
+    embeddingDim?: number
+    meanClsToSemanticAttnWeight?: number
+    xgbSvdComponents?: number
+  } | null
+  ensembleFusion?: {
+    modelName?: string
+    alphaFt?: number
+    alphaXgb?: number
+    accuracy?: number
+    macroF1?: number
+    rocAuc?: number
+    ece?: number
+    gainVsFtAcc?: number
+    gainVsXgbAcc?: number
+  } | null
 }
 
 export interface ModelMetricsVO {
@@ -334,6 +356,14 @@ export interface ModelMetricsVO {
   ablationStudies?: AblationStudiesVO | null
   inspectionCalibration?: CalibrationReportVO | null
   inspectionConformal?: ConformalReportVO | null
+  semanticEncoder?: DomainModelReport['semanticEncoder']
+  ensembleFusion?: DomainModelReport['ensembleFusion']
+  inspectionEnsembleFusion?: DomainModelReport['ensembleFusion']
+  ocrKvMetrics?: Record<string, unknown> | null
+  externalAudit?: {
+    baseline?: Record<string, unknown>
+    upgraded?: Record<string, unknown>
+  } | null
 }
 
 export interface PageResultVO<T> {
@@ -342,6 +372,20 @@ export interface PageResultVO<T> {
   page: number
   size: number
   pages: number
+}
+
+export interface ExtractedNutritionVO {
+  parseMethod?: string
+  energyKcal100g?: number | null
+  fat100g?: number | null
+  saturatedFat100g?: number | null
+  carbohydrates100g?: number | null
+  sugars100g?: number | null
+  proteins100g?: number | null
+  sodium100g?: number | null
+  salt100g?: number | null
+  nrvPercent?: Record<string, number>
+  kvEvidence?: Array<{ field: string; value: number; unit: string; line: string }>
 }
 
 export interface OcrScanResultVO {
@@ -355,6 +399,8 @@ export interface OcrScanResultVO {
   negatedAllergens?: string[]
   negatedAdditives?: string[]
   mayContainAllergens?: string[]
+  presentIllegalSubstances?: string[]
+  extractedNutrition?: ExtractedNutritionVO | null
   mlPrediction?: MlPredictionResultVO | null
 }
 

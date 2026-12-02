@@ -89,4 +89,19 @@ public class ModelMetricsVO {
 
     @Schema(description = "NYC+Chicago 巡检引擎保形覆盖指标")
     private Map<String, Object> inspectionConformal;
+
+    @Schema(description = "双语预训练语义编码器信息 (MiniLM-L12-v2)")
+    private Map<String, Object> semanticEncoder;
+
+    @Schema(description = "FT-Transformer + XGBoost 异构集成融合指标")
+    private Map<String, Object> ensembleFusion;
+
+    @Schema(description = "巡检端 FT-Transformer + XGBoost 异构集成融合指标")
+    private Map<String, Object> inspectionEnsembleFusion;
+
+    @Schema(description = "营养成分表 KV 结构化抽取与 BiGRU Layout Tagger 指标")
+    private Map<String, Object> ocrKvMetrics;
+
+    @Schema(description = "外部真实监管/召回/国标 B2760 盲审对照基线与升级结果")
+    private Map<String, Object> externalAudit;
 }

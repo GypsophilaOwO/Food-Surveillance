@@ -13,14 +13,17 @@ PyTorch 多模态深度学习推理微服务 (FastAPI + CUDA/CPU · 8 篇论文�
 import json
 import os
 from contextlib import asynccontextmanager
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
+import joblib
 import numpy as np
+from scipy.sparse import csr_matrix, hstack
 from scipy.special import ndtri
 import torch
 import torch.nn.functional as F
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from pydantic import BaseModel
+from xgboost import XGBClassifier
 
 from bilingual_mapper import (
     format_token_attentions,
@@ -28,11 +31,13 @@ from bilingual_mapper import (
     translate_food_text,
     translate_inspection_text,
 )
-from calibration import predict_conformal_decision
+from calibration import predict_conformal_decision, softmax_np
 from context_negation import analyze_context_assertions
 from dl_models import MultimodalFTTransformer, SimpleFoodTokenizer
+from hazard_auditor import ExternalHazardDetector
 from microbiology_kinetics import evaluate_microbial_risk
-from ocr_analyzer import extract_ocr_lines, parse_label_lines
+from ocr_analyzer import extract_ocr_lines, extract_ocr_with_layout, parse_label_lines
+from semantic_encoder import EMBEDDING_DIM, get_semantic_encoder
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ARTIFACTS_DIR = os.path.join(BASE_DIR, "artifacts")
@@ -88,16 +93,30 @@ class ModelRegistry:
         self.food_us_bundle = None
         self.food_cn_bundle = None
         self.insp_bundle = None
+        self.semantic_encoder = None
+        self.hazard_detector = None
         self.food_us_metrics = {}
         self.food_cn_metrics = {}
         self.food_metrics = {}
         self.insp_metrics = {}
+        self.ocr_kv_metrics = {}
 
-    def _load_food_bundle(self, ckpt_path: str):
+    def _load_xgb_stack(self, ubj_name: str, meta_name: str):
+        ubj_path = os.path.join(ARTIFACTS_DIR, ubj_name)
+        meta_path = os.path.join(ARTIFACTS_DIR, meta_name)
+        if not (os.path.exists(ubj_path) and os.path.exists(meta_path)):
+            return None, None
+        clf = XGBClassifier()
+        clf.load_model(ubj_path)
+        meta = joblib.load(meta_path)
+        return clf, meta
+
+    def _load_food_bundle(self, ckpt_path: str, domain_tag: str = "us"):
         if not os.path.exists(ckpt_path):
             return None
         ckpt = torch.load(ckpt_path, map_location=self.device, weights_only=False)
         tok = SimpleFoodTokenizer.from_dict(ckpt["tokenizer"])
+        sem_dim = int(ckpt.get("semantic_dim", 0))
         model = MultimodalFTTransformer(
             num_features=len(ckpt["num_cols"]),
             cat_cardinalities=[len(ckpt["cat_classes"])],
@@ -107,39 +126,68 @@ class ModelRegistry:
             num_multilabels=len(ckpt["allergen_cols"]),
             has_critical_head=False,
             decoupled_heads=bool(ckpt.get("decoupled_heads", False)),
+            semantic_dim=sem_dim,
             dropout=0.0,
         ).to(self.device)
         model.load_state_dict(ckpt["model_state"])
         model.eval()
-        return {"ckpt": ckpt, "tokenizer": tok, "model": model}
+        xgb_clf, xgb_meta = self._load_xgb_stack(
+            f"xgb_food_{domain_tag}.ubj",
+            f"xgb_food_{domain_tag}_meta.joblib",
+        )
+        return {
+            "ckpt": ckpt,
+            "tokenizer": tok,
+            "model": model,
+            "semantic_dim": sem_dim,
+            "xgb": xgb_clf,
+            "xgb_meta": xgb_meta,
+        }
 
     def load_all(self):
+        self.semantic_encoder = get_semantic_encoder()
+        self.hazard_detector = ExternalHazardDetector()
+
         us_ckpt = os.path.join(ARTIFACTS_DIR, "food_us_ft.pt")
-        self.food_us_bundle = self._load_food_bundle(us_ckpt)
-        self.food_cn_bundle = self._load_food_bundle(os.path.join(ARTIFACTS_DIR, "food_cn_ft.pt"))
+        self.food_us_bundle = self._load_food_bundle(us_ckpt, "us")
+        self.food_cn_bundle = self._load_food_bundle(os.path.join(ARTIFACTS_DIR, "food_cn_ft.pt"), "cn")
 
         insp_ckpt_path = os.path.join(ARTIFACTS_DIR, "inspection_multimodal_ft.pt")
         if os.path.exists(insp_ckpt_path):
             ckpt = torch.load(insp_ckpt_path, map_location=self.device, weights_only=False)
             tok = SimpleFoodTokenizer.from_dict(ckpt["tokenizer"])
             cat_cards = [len(ckpt["cat_encoders"][c]) for c in ckpt["cat_cols"]]
+            sem_dim = int(ckpt.get("semantic_dim", 0))
             model = MultimodalFTTransformer(
                 num_features=len(ckpt["num_cols"]),
                 cat_cardinalities=cat_cards,
                 vocab_size=len(tok.vocab),
                 d_model=128, n_heads=4, n_tab_layers=3, max_len=tok.max_len,
                 num_classes=4, num_aux_classes=0, num_multilabels=0,
-                has_critical_head=True, decoupled_heads=False, dropout=0.0,
+                has_critical_head=True, decoupled_heads=False,
+                semantic_dim=sem_dim, dropout=0.0,
             ).to(self.device)
             model.load_state_dict(ckpt["model_state"])
             model.eval()
-            self.insp_bundle = {"ckpt": ckpt, "tokenizer": tok, "model": model}
+            xgb_clf, xgb_meta = self._load_xgb_stack(
+                "xgb_inspection.ubj",
+                "xgb_inspection_meta.joblib",
+            )
+            self.insp_bundle = {
+                "ckpt": ckpt,
+                "tokenizer": tok,
+                "model": model,
+                "semantic_dim": sem_dim,
+                "xgb": xgb_clf,
+                "xgb_meta": xgb_meta,
+            }
 
         for attr, fname in [
             ("food_metrics", "food_metrics.json"),
             ("food_us_metrics", "food_us_metrics.json"),
             ("food_cn_metrics", "food_cn_metrics.json"),
             ("insp_metrics", "inspection_metrics.json"),
+            ("ocr_kv_metrics", "ocr_kv_metrics.json"),
         ]:
             fpath = os.path.join(ARTIFACTS_DIR, fname)
             if os.path.exists(fpath):
@@ -227,6 +275,94 @@ def _scale_num_from_ckpt(raw_vals: List[float], ckpt: dict) -> torch.Tensor:
     return torch.tensor(normed, dtype=torch.float32).unsqueeze(0)
 
 
+def _encode_semantic_vec(text_str: str, sem_dim: int) -> Optional[np.ndarray]:
+    if sem_dim <= 0:
+        return None
+    if registry.semantic_encoder is not None and registry.semantic_encoder.loaded:
+        return registry.semantic_encoder.encode_single(text_str)
+    return np.zeros(sem_dim, dtype=np.float32)
+
+
+def _fuse_with_xgb_stack(
+    bundle: dict,
+    ft_logits_np: np.ndarray,
+    ft_temp: float,
+    x_num_np: np.ndarray,
+    x_cat_np: np.ndarray,
+    text_str: str,
+    sem_vec: Optional[np.ndarray],
+):
+    raw_probs = softmax_np(ft_logits_np, 1.0)[0]
+    ft_probs = softmax_np(ft_logits_np, ft_temp)[0]
+    ckpt = bundle["ckpt"]
+    xgb_clf = bundle.get("xgb")
+    xgb_meta = bundle.get("xgb_meta")
+    q_per_class = ckpt.get("conformal_q_hat_per_class")
+    q_marginal = float(ckpt.get("conformal_q_hat_marginal", 0.25))
+
+    if xgb_clf is None or xgb_meta is None or sem_vec is None:
+        return ft_probs, raw_probs, 1.0, q_per_class, q_marginal
+
+    tfidf = xgb_meta["tfidf"]
+    sem_svd = xgb_meta["sem_svd"]
+    alpha_ft = float(xgb_meta.get("alpha_ft", 1.0))
+    t_xgb = max(0.05, float(xgb_meta.get("xgb_temperature", 1.0)))
+    t_ens = max(0.05, float(xgb_meta.get("ens_temperature", 1.0)))
+
+    tf_mat = tfidf.transform([text_str])
+    svd_mat = sem_svd.transform(sem_vec.reshape(1, -1))
+    X_sp = hstack([csr_matrix(x_num_np), csr_matrix(x_cat_np), tf_mat, csr_matrix(svd_mat)]).tocsr()
+    xgb_prob = xgb_clf.predict_proba(X_sp)[0]
+    xgb_logits = np.log(np.clip(xgb_prob, 1e-6, 1.0))[None, :]
+    xgb_cal_p = softmax_np(xgb_logits, t_xgb)[0]
+
+    blended = np.clip(alpha_ft * ft_probs + (1.0 - alpha_ft) * xgb_cal_p, 1e-7, 1.0)
+    ens_logits = np.log(blended)[None, :]
+    ens_probs = softmax_np(ens_logits, t_ens)[0]
+    ens_q_per_class = xgb_meta.get("ens_conformal_q_hat_per_class") or q_per_class
+    ens_q_marginal = float(xgb_meta.get("ens_conformal_q_hat_marginal", q_marginal))
+    return ens_probs, raw_probs, alpha_ft, ens_q_per_class, ens_q_marginal
+
+
+def _eval_external_hazard(raw_text: str, sem_vec: Optional[np.ndarray]) -> dict:
+    if registry.hazard_detector is not None and registry.hazard_detector.loaded:
+        return registry.hazard_detector.inspect_text(raw_text, precomputed_emb=sem_vec)
+    return {
+        "externalHazardProb": 0.0,
+        "flagged": False,
+        "hazardCategory": "safe",
+        "hazardCategoryZh": "常规安全食品/合格记录",
+    }
+
+
+def _apply_external_safety_floor(
+    probs: np.ndarray,
+    illegal_list: List[str],
+    ext_res: dict,
+    prob_threshold: float = 0.72,
+):
+    def _exp_risk(p: np.ndarray) -> float:
+        return float(p[0] * 12.0 + p[1] * 36.0 + p[2] * 66.0 + p[3] * 94.0)
+
+    out_p = probs.copy()
+    if illegal_list:
+        floor_c = np.array([0.005, 0.015, 0.10, 0.88], dtype=float)
+        if _exp_risk(floor_c) > _exp_risk(out_p):
+            out_p = 0.15 * out_p + 0.85 * floor_c
+        return out_p / out_p.sum()
+
+    ext_prob = float(ext_res.get("externalHazardProb", 0.0))
+    if ext_res.get("flagged") and ext_prob >= prob_threshold:
+        if ext_prob >= 0.86:
+            floor_ext = np.array([0.02, 0.10, 0.58, 0.30], dtype=float)
+        else:
+            floor_ext = np.array([0.05, 0.22, 0.60, 0.13], dtype=float)
+        if _exp_risk(floor_ext) > _exp_risk(out_p):
+            out_p = 0.20 * out_p + 0.80 * floor_ext
+        return out_p / out_p.sum()
+    return out_p
+
+
 def _infer_inspection_internal(req: InspectionPredictRequest) -> dict:
     if registry.insp_bundle is None:
         return {}
@@ -252,31 +388,60 @@ def _infer_inspection_internal(req: InspectionPredictRequest) -> dict:
     insp_idx = cat_enc["inspection_category"].index(insp_val) if insp_val in cat_enc["inspection_category"] else 0
     x_cat = torch.tensor([[city_idx, fac_idx, insp_idx]], dtype=torch.long, device=registry.device)
 
+    raw_insp_text = " ".join([req.violationText or "", req.dishName or "", req.storageTemp or ""]).strip()
+    ctx = analyze_context_assertions(raw_insp_text)
+    illegal_list = list(ctx.get("presentIllegalSubstances", []))
     text_en = translate_inspection_text(req.violationText or "", req.dishName or "", req.storageTemp or "")
     ids, tokens = tok.encode(text_en)
     input_ids = torch.tensor([ids], dtype=torch.long, device=registry.device)
 
+    sem_dim = int(bundle.get("semantic_dim", 0))
+    sem_vec_model = _encode_semantic_vec(text_en, sem_dim)
+    sem_t = (
+        torch.tensor(sem_vec_model, dtype=torch.float32, device=registry.device).unsqueeze(0)
+        if sem_vec_model is not None
+        else None
+    )
+
     temp = max(0.05, float(ckpt.get("temperature", 1.0)))
     with torch.no_grad():
-        out = model(x_num, x_cat, input_ids)
-        logits = out["risk_logits"]
-        raw_probs = F.softmax(logits, dim=-1)[0].cpu().numpy()
-        probs = F.softmax(logits / temp, dim=-1)[0].cpu().numpy()
+        out = model(x_num, x_cat, input_ids, sem_emb=sem_t)
+        logits_np = out["risk_logits"].cpu().numpy()
         score_pred = float(out["score_pred"][0].cpu().item())
         crit_prob = float(torch.sigmoid(out["critical_logit"][0]).cpu().item())
         feat_attn = out["feature_attn"][0].cpu().numpy()
         tok_attn = out["token_attn"][0].cpu().numpy()
 
+    probs, raw_probs, alpha_ft, q_per_class, q_marginal = _fuse_with_xgb_stack(
+        bundle,
+        logits_np,
+        temp,
+        x_num.cpu().numpy(),
+        x_cat.cpu().numpy(),
+        # 对在纯英文巡检语料上训练的 XGBoost TF-IDF/SVD 流传入清洗后的纯英文归一化描述，防止中英混杂字符偏移
+        (" ".join(ch for ch in text_en.split() if ch.isascii()) or "No violations recorded during routine inspection."),
+        sem_vec_model if text_en.isascii() else _encode_semantic_vec(
+            (" ".join(ch for ch in text_en.split() if ch.isascii()) or "No violations recorded during routine inspection."),
+            sem_dim,
+        ),
+    )
+    ext_res = _eval_external_hazard(raw_insp_text, None)
+    probs = _apply_external_safety_floor(probs, illegal_list, ext_res, prob_threshold=0.72)
+
     best_idx = int(np.argmax(probs))
     expected_score = float(probs[0] * 12.0 + probs[1] * 36.0 + probs[2] * 66.0 + probs[3] * 94.0)
     calibrated_score = 0.70 * expected_score + 0.30 * score_pred
+    if illegal_list:
+        calibrated_score = max(calibrated_score, 86.0)
+    elif ext_res.get("flagged") and float(ext_res.get("externalHazardProb", 0.0)) >= 0.72:
+        calibrated_score = max(calibrated_score, 62.0)
     calibrated_crit = max(crit_prob, float(probs[2] * 0.7 + probs[3]))
 
     cp_dec = predict_conformal_decision(
         probs,
         CLASS_NAMES,
-        q_hat_per_class=ckpt.get("conformal_q_hat_per_class"),
-        q_hat_marginal=float(ckpt.get("conformal_q_hat_marginal", 0.25)),
+        q_hat_per_class=q_per_class,
+        q_hat_marginal=q_marginal,
     )
 
     attn_keys = ckpt["num_cols"] + ckpt["cat_cols"]
@@ -306,7 +471,16 @@ def _infer_inspection_internal(req: InspectionPredictRequest) -> dict:
         "classProbabilities": {CLASS_NAMES[i]: round(float(probs[i]), 4) for i in range(4)},
         "featureAttentions": feat_attn_map,
         "tokenAttentions": format_token_attentions(tokens, tok_attn.tolist(), top_k=8),
-        "modelArchitecture": "MultimodalFTTransformer-Inspection (PyTorch + Cross-Attention)",
+        "externalHazardProb": ext_res["externalHazardProb"],
+        "externalHazardCategory": ext_res["hazardCategory"],
+        "externalHazardCategoryZh": ext_res["hazardCategoryZh"],
+        "ensembleAlphaFt": alpha_ft,
+        "semanticEncoderUsed": bool(registry.semantic_encoder and registry.semantic_encoder.loaded),
+        "modelArchitecture": (
+            f"FT-Transformer + XGBoost Stacking (Inspection · α={alpha_ft:.2f})"
+            if bundle.get("xgb") is not None
+            else "MultimodalFTTransformer-Inspection (PyTorch + Cross-Attention)"
+        ),
     }
 
 
@@ -461,17 +635,29 @@ def _infer_dish_internal(req: DishPredictRequest) -> dict:
     ids, tokens = tok.encode(text_en)
     input_ids = torch.tensor([ids], dtype=torch.long, device=registry.device)
 
+    sem_dim = int(bundle.get("semantic_dim", 0))
+    sem_vec_model = _encode_semantic_vec(text_en, sem_dim)
+    sem_t = (
+        torch.tensor(sem_vec_model, dtype=torch.float32, device=registry.device).unsqueeze(0)
+        if sem_vec_model is not None
+        else None
+    )
+
     temp = max(0.05, float(ckpt.get("temperature", 1.0)))
     with torch.no_grad():
-        out = model(x_num, x_cat, input_ids)
-        logits = out["risk_logits"]
-        raw_probs = F.softmax(logits, dim=-1)[0].cpu().numpy()
-        food_probs = F.softmax(logits / temp, dim=-1)[0].cpu().numpy()
+        out = model(x_num, x_cat, input_ids, sem_emb=sem_t)
+        logits_np = out["risk_logits"].cpu().numpy()
         nova_probs = F.softmax(out["aux_logits"], dim=-1)[0].cpu().numpy()
         allergen_probs = torch.sigmoid(out["multilabel_logits"][0]).cpu().numpy()
         score_pred = float(out["score_pred"][0].cpu().item())
         feat_attn = out["feature_attn"][0].cpu().numpy()
         tok_attn = out["token_attn"][0].cpu().numpy()
+
+    food_probs, raw_probs, alpha_ft, q_per_class, q_marginal = _fuse_with_xgb_stack(
+        bundle, logits_np, temp, x_num.cpu().numpy(), x_cat.cpu().numpy(), text_en, sem_vec_model
+    )
+    illegal_list = list(ctx.get("presentIllegalSubstances", []))
+    ext_res = _eval_external_hazard(source_blob, None)
 
     # ------------------------------------------------------------------
     # Baranyi 1994 + Baranyi 2017 B-line + Rosso Gamma 预测微生物动力学引擎
@@ -536,6 +722,7 @@ def _infer_dish_internal(req: DishPredictRequest) -> dict:
         if _expected_risk(cross_floor) > _expected_risk(merged_probs):
             merged_probs = cross_floor
 
+    merged_probs = _apply_external_safety_floor(merged_probs, illegal_list, ext_res, prob_threshold=0.72)
     merged_probs = merged_probs / merged_probs.sum()
     best_idx = int(np.argmax(merged_probs))
 
@@ -543,6 +730,10 @@ def _infer_dish_internal(req: DishPredictRequest) -> dict:
         merged_probs[0] * 12.0 + merged_probs[1] * 36.0 + merged_probs[2] * 66.0 + merged_probs[3] * 94.0
     )
     final_score = 0.65 * final_score + 0.35 * score_pred
+    if illegal_list:
+        final_score = max(final_score, 86.0)
+    elif ext_res.get("flagged") and float(ext_res.get("externalHazardProb", 0.0)) >= 0.72:
+        final_score = max(final_score, 62.0)
 
     # ------------------------------------------------------------------
     # Angelopoulos & Bates (2021) Split Class-Conditional 保形决策集 + CRC
@@ -550,8 +741,8 @@ def _infer_dish_internal(req: DishPredictRequest) -> dict:
     cp_dec = predict_conformal_decision(
         merged_probs,
         CLASS_NAMES,
-        q_hat_per_class=ckpt.get("conformal_q_hat_per_class"),
-        q_hat_marginal=float(ckpt.get("conformal_q_hat_marginal", 0.25)),
+        q_hat_per_class=q_per_class,
+        q_hat_marginal=q_marginal,
     )
     allergen_crc_cutoff = float(ckpt.get("allergen_crc_cutoff", 0.5))
 
@@ -593,10 +784,15 @@ def _infer_dish_internal(req: DishPredictRequest) -> dict:
         "routedDomain": routed_domain,
         "negatedClaims": negated_claims,
         "microbialKinetics": kin_public,
+        "externalHazardProb": ext_res["externalHazardProb"],
+        "externalHazardCategory": ext_res["hazardCategory"],
+        "externalHazardCategoryZh": ext_res["hazardCategoryZh"],
+        "ensembleAlphaFt": alpha_ft,
+        "semanticEncoderUsed": bool(registry.semantic_encoder and registry.semantic_encoder.loaded),
         "modelArchitecture": (
-            "MultimodalFTTransformer-CN (中餐独立域 · 机理+ConText+保形校准)"
+            f"FT-Transformer+MiniLM-CN + XGBoost (α={alpha_ft:.2f})"
             if routed_domain == "CN"
-            else "MultimodalFTTransformer-US (OpenFoodFacts 美方独立域 · 机理+ConText+保形校准)"
+            else f"FT-Transformer+MiniLM-US + XGBoost (α={alpha_ft:.2f})"
         ),
     }
 
@@ -611,10 +807,11 @@ async def predict_ocr_label(file: UploadFile = File(...)):
     image_bytes = await file.read()
     if not image_bytes:
         raise HTTPException(status_code=400, detail="上传图片内容为空")
-    lines = extract_ocr_lines(image_bytes)
+    ocr_layout = extract_ocr_with_layout(image_bytes)
+    lines = ocr_layout.get("lines") or []
     if not lines:
         raise HTTPException(status_code=400, detail="未能在图片中识别出清晰的中文或英文配料文字，请上传更清晰的配料表图片")
-    parsed = parse_label_lines(lines)
+    parsed = parse_label_lines(lines, nutrition_kv=ocr_layout.get("nutritionKv"))
     pred_req = DishPredictRequest(**parsed["predictPayload"])
     ml_prediction = _infer_dish_internal(pred_req)
     return {
@@ -627,6 +824,8 @@ async def predict_ocr_label(file: UploadFile = File(...)):
         "negatedAllergens": parsed.get("negatedAllergens", []),
         "negatedAdditives": parsed.get("negatedAdditives", []),
         "mayContainAllergens": parsed.get("mayContainAllergens", []),
+        "presentIllegalSubstances": parsed.get("presentIllegalSubstances", []),
+        "extractedNutrition": parsed.get("extractedNutrition"),
         "mlPrediction": ml_prediction,
     }
 
@@ -698,7 +897,20 @@ def _format_domain_metrics_payload(raw_m: dict, domain_label: str) -> dict:
         "semevalHierarchical": raw_m.get("semeval_hierarchical"),
         "negationStressTest": raw_m.get("negation_stress_test"),
         "ablationStudies": raw_m.get("ablation_studies"),
+        "semanticEncoder": raw_m.get("semantic_encoder"),
+        "ensembleFusion": raw_m.get("ensemble_fusion"),
     }
+
+
+def _load_json_if_exists(fname: str) -> Optional[dict]:
+    p = os.path.join(ARTIFACTS_DIR, fname)
+    if not os.path.exists(p):
+        return None
+    try:
+        with open(p, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return None
 
 
 @app.get("/metrics")
@@ -742,10 +954,15 @@ def get_metrics():
     if cn_payload:
         domain_models["CN"] = cn_payload
 
+    ext_base = _load_json_if_exists("external_audit_baseline.json")
+    ext_upg = _load_json_if_exists("external_audit_upgraded.json")
+    ext_audit = {"baseline": ext_base, "upgraded": ext_upg} if (ext_base or ext_upg) else None
+    ocr_kv_m = _load_json_if_exists("ocr_kv_metrics.json") or registry.ocr_kv_metrics
+
     return {
-        "modelName": "MultimodalFTTransformer (CN + US Dual-Domain · 8-Paper Scientific Architecture)",
-        "version": "3.0.0-Scientific",
-        "framework": f"PyTorch {torch.__version__} + FastAPI ({'CUDA RTX 4060' if torch.cuda.is_available() else 'CPU'})",
+        "modelName": "MultimodalFTTransformer + MiniLM + XGBoost Stacking (CN+US+Inspection)",
+        "version": "4.0.0-PretrainedStacking",
+        "framework": f"PyTorch {torch.__version__} + MiniLM + XGBoost + FastAPI ({'CUDA RTX 4060' if torch.cuda.is_available() else 'CPU'})",
         "accuracy": us_payload.get("accuracy", 0.9029),
         "macroF1": us_payload.get("macroF1", 0.9074),
         "rocAuc": us_payload.get("rocAuc", 0.9858),
@@ -768,6 +985,11 @@ def get_metrics():
         "ablationStudies": us_payload.get("ablationStudies"),
         "inspectionCalibration": insp_m.get("calibration"),
         "inspectionConformal": insp_m.get("conformal"),
+        "semanticEncoder": us_payload.get("semanticEncoder"),
+        "ensembleFusion": us_payload.get("ensembleFusion"),
+        "inspectionEnsembleFusion": insp_m.get("ensemble_fusion"),
+        "ocrKvMetrics": ocr_kv_m or None,
+        "externalAudit": ext_audit,
     }
 
 

@@ -281,14 +281,25 @@ class MultimodalFTTransformer(nn.Module):
         num_multilabels: int = 0,
         has_critical_head: bool = False,
         decoupled_heads: bool = True,
+        semantic_dim: int = 0,
         dropout: float = 0.2,
     ):
         super().__init__()
         self.num_features = num_features
         self.num_cats = len(cat_cardinalities)
         self.decoupled_heads = decoupled_heads
+        self.semantic_dim = semantic_dim
 
         self.tab_tokenizer = FeatureTokenizer(num_features, cat_cardinalities, d_model)
+        if semantic_dim > 0:
+            self.sem_proj = nn.Sequential(
+                nn.Linear(semantic_dim, d_model),
+                nn.LayerNorm(d_model),
+                nn.Dropout(dropout),
+            )
+        else:
+            self.sem_proj = None
+
         self.tab_layers = nn.ModuleList([
             FTTransformerBlock(
                 d_model, n_heads, d_model * 2, dropout=dropout, skip_first_norm=(i == 0)
@@ -306,11 +317,12 @@ class MultimodalFTTransformer(nn.Module):
         self.cross_norm1 = nn.LayerNorm(d_model)
         self.cross_norm2 = nn.LayerNorm(d_model)
 
-        self.fusion_grn = GatedResidualNetwork(d_model * 4, d_model * 2, d_model, dropout=dropout)
+        fusion_in_dim = d_model * (5 if semantic_dim > 0 else 4)
+        self.fusion_grn = GatedResidualNetwork(fusion_in_dim, d_model * 2, d_model, dropout=dropout)
 
         # 如果启用多任务解耦，NOVA 与 Allergen 使用源自跨模态基础拼合状态的专属 GRN，防止拉偏主风险梯度
         if decoupled_heads and (num_aux_classes > 0 or num_multilabels > 0):
-            self.aux_fusion_grn = GatedResidualNetwork(d_model * 4, d_model * 2, d_model, dropout=dropout)
+            self.aux_fusion_grn = GatedResidualNetwork(fusion_in_dim, d_model * 2, d_model, dropout=dropout)
         else:
             self.aux_fusion_grn = None
 
@@ -343,14 +355,33 @@ class MultimodalFTTransformer(nn.Module):
         x_num: torch.Tensor,
         x_cat: Optional[torch.Tensor],
         input_ids: torch.Tensor,
+        sem_emb: Optional[torch.Tensor] = None,
     ) -> Dict[str, torch.Tensor]:
         tab_seq = self.tab_tokenizer(x_num, x_cat)
+        sem_tok = None
+        if self.sem_proj is not None:
+            if sem_emb is None:
+                sem_emb = torch.zeros(
+                    (x_num.size(0), self.semantic_dim),
+                    device=x_num.device,
+                    dtype=x_num.dtype,
+                )
+            sem_tok = self.sem_proj(sem_emb)
+            # 将预训练双语语义表征作为 [SEM] Token 与数值 FeatureTokenizer 一起进行多层自注意力交互
+            tab_seq = torch.cat([tab_seq, sem_tok.unsqueeze(1)], dim=1)
+
         last_tab_attn = None
         for layer in self.tab_layers:
             tab_seq, last_tab_attn = layer(tab_seq)
         tab_seq = self.tab_norm(tab_seq)
         tab_cls = tab_seq[:, 0, :]
-        feature_attn = last_tab_attn[:, 0, 1:] if last_tab_attn is not None else None
+        n_tab_feats = self.num_features + self.num_cats
+        feature_attn = last_tab_attn[:, 0, 1 : 1 + n_tab_feats] if last_tab_attn is not None else None
+        sem_attn = (
+            last_tab_attn[:, 0, -1]
+            if (last_tab_attn is not None and self.sem_proj is not None)
+            else None
+        )
 
         text_seq, text_pooled, token_attn, text_pad_mask = self.text_encoder(input_ids)
 
@@ -366,7 +397,10 @@ class MultimodalFTTransformer(nn.Module):
         )
         x2t = self.cross_norm2(text_pooled + x2t.squeeze(1))
 
-        concat_repr = torch.cat([tab_cls, text_pooled, t2x, x2t], dim=-1)
+        concat_parts = [tab_cls, text_pooled, t2x, x2t]
+        if sem_tok is not None:
+            concat_parts.append(sem_tok)
+        concat_repr = torch.cat(concat_parts, dim=-1)
         fused = self.fusion_grn(concat_repr)
         aux_repr = self.aux_fusion_grn(concat_repr) if self.aux_fusion_grn is not None else fused
 
@@ -376,6 +410,7 @@ class MultimodalFTTransformer(nn.Module):
             "risk_logits": self.risk_head(fused),
             "score_pred": torch.sigmoid(self.score_head(fused)).squeeze(-1) * 100.0,
             "feature_attn": feature_attn,
+            "sem_attn": sem_attn,
             "token_attn": combined_token_attn,
             "fused_repr": fused,
         }

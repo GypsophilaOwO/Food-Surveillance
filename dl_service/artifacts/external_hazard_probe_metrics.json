@@ -1,0 +1,24 @@
+{
+  "trainSamples": 22623,
+  "valSamples": 3993,
+  "optimalThreshold": 0.52,
+  "valBinaryAccuracy": 0.98,
+  "valBinaryF1": 0.9744,
+  "valBinaryRocAuc": 0.9975,
+  "valSafeFalseAlarmRate": 0.0144,
+  "valCategoryMacroF1": 0.7459,
+  "categories": [
+    "allergens",
+    "biological",
+    "chemical",
+    "food additives and flavourings",
+    "foreign bodies",
+    "fraud",
+    "illegal_additive",
+    "migration",
+    "organoleptic aspects",
+    "other hazard",
+    "packaging defect",
+    "safe"
+  ]
+}

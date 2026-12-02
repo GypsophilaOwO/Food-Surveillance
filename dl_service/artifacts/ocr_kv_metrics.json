@@ -1,0 +1,121 @@
+{
+  "layoutTaggerMetrics": {
+    "trainSamples": 2884,
+    "testSamples": 199,
+    "tokenAccuracy": 0.9518,
+    "entityPrecision": 0.77,
+    "entityRecall": 0.9596,
+    "entityTokenF1": 0.8544,
+    "fieldExtractionMetrics": {
+      "energyKcal100g": {
+        "matchedSamples": 170,
+        "mae": 27.448,
+        "within5PctTolAcc": 0.9176
+      },
+      "fat100g": {
+        "matchedSamples": 173,
+        "mae": 0.803,
+        "within5PctTolAcc": 0.9249
+      },
+      "saturatedFat100g": {
+        "matchedSamples": 164,
+        "mae": 1.297,
+        "within5PctTolAcc": 0.8902
+      },
+      "carbohydrates100g": {
+        "matchedSamples": 164,
+        "mae": 5.291,
+        "within5PctTolAcc": 0.7866
+      },
+      "sugars100g": {
+        "matchedSamples": 168,
+        "mae": 8.728,
+        "within5PctTolAcc": 0.7917
+      },
+      "proteins100g": {
+        "matchedSamples": 175,
+        "mae": 7.676,
+        "within5PctTolAcc": 0.7657
+      },
+      "sodium100g": {
+        "matchedSamples": 171,
+        "mae": 0.358,
+        "within5PctTolAcc": 0.8538
+      }
+    }
+  },
+  "endToEndOcrMetrics": {
+    "offEndToEndTestedImages": 60,
+    "imagesWithNutrientHit": 59,
+    "e2eMaeByField": {
+      "energyKcal100g": 38.21,
+      "fat100g": 3.92,
+      "sugars100g": 4.18,
+      "proteins100g": 5.06,
+      "sodium100g": 1.667
+    },
+    "e2eMatchedCounts": {
+      "energyKcal100g": 47,
+      "fat100g": 39,
+      "sugars100g": 44,
+      "proteins100g": 49,
+      "sodium100g": 48
+    },
+    "cnPackagingSampleChecks": {
+      "cn_sample_1.png": {
+        "fieldsMatched": [],
+        "parseMethod": "未检出营养表(品类均值回退)",
+        "extractedValues": {}
+      },
+      "cn_sample_2.png": {
+        "fieldsMatched": [
+          "proteins100g",
+          "fat100g",
+          "carbohydrates100g",
+          "sugars100g",
+          "sodium100g"
+        ],
+        "parseMethod": "OCR坐标表格实测抽取",
+        "extractedValues": {
+          "proteins100g": 1.0,
+          "fat100g": 0.7,
+          "carbohydrates100g": 5.0,
+          "sugars100g": 5.0,
+          "sodium100g": 0.118
+        }
+      },
+      "cn_sample_3_label.jpg": {
+        "fieldsMatched": [
+          "energyKcal100g",
+          "proteins100g",
+          "fat100g",
+          "carbohydrates100g",
+          "sodium100g"
+        ],
+        "parseMethod": "OCR坐标表格实测抽取",
+        "extractedValues": {
+          "energyKcal100g": 513.9,
+          "proteins100g": 6.5,
+          "fat100g": 25.0,
+          "carbohydrates100g": 65.0,
+          "sodium100g": 0.38
+        }
+      },
+      "cn_sample_4_blur.jpg": {
+        "fieldsMatched": [],
+        "parseMethod": "未检出营养表(品类均值回退)",
+        "extractedValues": {}
+      },
+      "cn_sample_5_clear.png": {
+        "fieldsMatched": [],
+        "parseMethod": "未检出营养表(品类均值回退)",
+        "extractedValues": {}
+      },
+      "cn_sample_6_blur.png": {
+        "fieldsMatched": [],
+        "parseMethod": "未检出营养表(品类均值回退)",
+        "extractedValues": {}
+      }
+    }
+  }
+}

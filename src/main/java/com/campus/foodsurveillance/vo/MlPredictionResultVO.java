@@ -76,4 +76,19 @@ public class MlPredictionResultVO {
 
     @Schema(description = "Baranyi 1994/2017 & Rosso CTMI 预测微生物生长动力学结果及时间曲线")
     private Map<String, Object> microbialKinetics;
+
+    @Schema(description = "MiniLM 跨语种外部危害语义探针概率 (0.0~1.0)")
+    private Double externalHazardProb;
+
+    @Schema(description = "MiniLM 识别的外部食安危害类别标签")
+    private String externalHazardCategory;
+
+    @Schema(description = "MiniLM 识别的外部食安危害中文解释")
+    private String externalHazardCategoryZh;
+
+    @Schema(description = "异构集成融合权重 alpha (FT-Transformer 权重占比)")
+    private Double ensembleAlphaFt;
+
+    @Schema(description = "是否启用 MiniLM 双语预训练语义编码器")
+    private Boolean semanticEncoderUsed;
 }

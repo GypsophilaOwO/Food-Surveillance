@@ -152,10 +152,25 @@ public class MlInferenceEngine {
                 domainModels.put("CN", parseDomainMetricsNode(cnNode, "中国食物成分与菜谱 (中方独立域)"));
             }
 
+            File ocrKvFile = new File("dl_service/artifacts/ocr_kv_metrics.json");
+            File extBaseFile = new File("dl_service/artifacts/external_audit_baseline.json");
+            File extUpgFile = new File("dl_service/artifacts/external_audit_upgraded.json");
+            Map<String, Object> ocrKvMap = ocrKvFile.exists() ? convertMapIfPresent(objectMapper.readTree(ocrKvFile)) : null;
+            Map<String, Object> extAuditMap = null;
+            if (extBaseFile.exists() || extUpgFile.exists()) {
+                extAuditMap = new LinkedHashMap<>();
+                if (extBaseFile.exists()) {
+                    extAuditMap.put("baseline", convertMapIfPresent(objectMapper.readTree(extBaseFile)));
+                }
+                if (extUpgFile.exists()) {
+                    extAuditMap.put("upgraded", convertMapIfPresent(objectMapper.readTree(extUpgFile)));
+                }
+            }
+
             offlineDlMetrics = ModelMetricsVO.builder()
                     .modelName("MultimodalFTTransformer (CN + US Dual-Domain · 8-Paper Scientific Architecture)")
                     .version("3.0.0-Scientific")
-                    .framework("PyTorch Multimodal FT-Transformer + Cross-Attention")
+                    .framework("PyTorch Multimodal FT-Transformer + MiniLM + XGBoost")
                     .accuracy(flagship.path("accuracy").asDouble(0.9029))
                     .macroF1(flagship.path("macro_f1").asDouble(0.9074))
                     .rocAuc(flagship.path("roc_auc").asDouble(0.9858))
@@ -178,6 +193,11 @@ public class MlInferenceEngine {
                     .ablationStudies(convertMapIfPresent(foodRoot.path("ablation_studies")))
                     .inspectionCalibration(inspRoot != null ? convertMapIfPresent(inspRoot.path("calibration")) : null)
                     .inspectionConformal(inspRoot != null ? convertMapIfPresent(inspRoot.path("conformal")) : null)
+                    .semanticEncoder(convertMapIfPresent(foodRoot.path("semantic_encoder")))
+                    .ensembleFusion(convertMapIfPresent(foodRoot.path("ensemble_fusion")))
+                    .inspectionEnsembleFusion(inspRoot != null ? convertMapIfPresent(inspRoot.path("ensemble_fusion")) : null)
+                    .ocrKvMetrics(ocrKvMap)
+                    .externalAudit(extAuditMap)
                     .build();
         } catch (Exception e) {
             log.warn("Could not load offline DL metrics artifacts: {}", e.getMessage());
@@ -248,6 +268,8 @@ public class MlInferenceEngine {
         map.put("semevalHierarchical", convertMapIfPresent(root.path("semeval_hierarchical")));
         map.put("negationStressTest", convertMapIfPresent(root.path("negation_stress_test")));
         map.put("ablationStudies", convertMapIfPresent(root.path("ablation_studies")));
+        map.put("semanticEncoder", convertMapIfPresent(root.path("semantic_encoder")));
+        map.put("ensembleFusion", convertMapIfPresent(root.path("ensemble_fusion")));
         return map;
     }
 

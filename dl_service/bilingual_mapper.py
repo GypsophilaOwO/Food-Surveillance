@@ -305,6 +305,31 @@ ZH_TO_EN_INSPECTION_DICT: Dict[str, str] = {
     "无违规": "no violations recorded during routine inspection",
     "整改": "corrective action violation",
     "高危": "critical public health hazard priority violation",
+    "超范围": "unapproved additive use violation adulterated food",
+    "超限量": "excessive chemical residue violation priority",
+    "超标": "exceeded safety limit contamination violation",
+    "非法添加": "illegal adulteration banned substance priority violation",
+    "工业明胶": "industrial gelatin illegal adulteration",
+    "硼砂": "borax boric acid illegal adulterant banned additive",
+    "吊白块": "rongalite formaldehyde sulfoxylate illegal bleach adulterant",
+    "甲醛次硫酸氢钠": "rongalite formaldehyde sulfoxylate illegal bleach adulterant",
+    "苏丹红": "sudan red unauthorised colour carcinogenic dye adulteration",
+    "三聚氰胺": "melamine illegal chemical adulteration",
+    "黄曲霉素": "aflatoxin mycotoxin contamination high hazard",
+    "黄曲霉毒素": "aflatoxin mycotoxin contamination high hazard",
+    "氯霉素": "chloramphenicol veterinary drug residue banned",
+    "硝基呋喃": "nitrofuran veterinary medicinal residue banned",
+    "毒死蜱": "chlorpyrifos pesticide residue violation",
+    "农残": "pesticide residues chemical contamination",
+    "兽残": "veterinary drug residues contamination",
+    "沙门氏菌": "salmonella pathogen biological contamination",
+    "李斯特菌": "listeria monocytogenes pathogen contamination",
+    "菌落总数": "bacterial count spoilage contamination violation",
+    "大肠菌群": "coliform pathogen hygiene violation",
+    "重金属": "heavy metals lead cadmium arsenic contamination",
+    "索证索票": "record keeping verification violation",
+    "无证": "unlicensed food operation priority violation",
+    "三无": "unlabeled expired adulterated product",
 }
 
 EN_TOKEN_ZH_HINTS: Dict[str, str] = {
@@ -413,6 +438,31 @@ EN_TOKEN_ZH_HINTS: Dict[str, str] = {
     "inspection": "卫生巡检",
     "during": "检查过程",
     "no": "无",
+    "salmonella": "沙门氏菌",
+    "listeria": "李斯特菌",
+    "aflatoxin": "黄曲霉毒素",
+    "mycotoxin": "真菌毒素",
+    "pesticide": "农药残留",
+    "pesticides": "农药残留",
+    "chlorpyrifos": "毒死蜱",
+    "chloramphenicol": "氯霉素",
+    "nitrofuran": "硝基呋喃",
+    "borax": "硼砂",
+    "rongalite": "吊白块",
+    "sudan": "苏丹红",
+    "melamine": "三聚氰胺",
+    "pathogen": "致病菌",
+    "residue": "化学残留",
+    "ethylene": "环氧乙烷",
+    "illegal_hazard": "非法添加/高危污染物",
+    "borax_illegal": "非法添加:硼砂/硼酸",
+    "rongalite_illegal": "非法添加:吊白块",
+    "sudan_red_illegal": "非法添加:苏丹红",
+    "industrial_gelatin_illegal": "非法掺假:工业明胶",
+    "aflatoxin_hazard": "高危霉菌毒素:黄曲霉毒素",
+    "chloramphenicol_hazard": "禁用兽药:氯霉素/硝基呋喃",
+    "banned_pesticide_hazard": "高毒农残:毒死蜱/环氧乙烷",
+    "pathogen_salmonella_listeria": "致病菌:沙门氏菌/李斯特菌",
 }
 
 
@@ -466,14 +516,56 @@ def translate_food_text(dish_name: str, category: str, ingredients: List[str], e
 
 
 def translate_inspection_text(remark: str, dish_name: str = "", storage_temp: str = "") -> str:
-    source = " ".join([remark or "", dish_name or "", storage_temp or ""])
-    matched_en: List[str] = []
+    import re
+    remark_str = str(remark or "").strip()
+    source = " ".join([remark_str, dish_name or "", storage_temp or ""]).strip()
+    ctx = analyze_context_assertions(source)
+
+    # 先判断是否为纯粹的合规复核评语（需剔除“无违规”中的“违规”子串后核验无真实违规/非法触发）
+    stripped_clean = remark_str
+    for ok_kw in ("无违规", "无隐患", "复核安全", "检查合格", "未见异常", "卫生良好", "全部合规", "no violations"):
+        stripped_clean = stripped_clean.replace(ok_kw, "")
+    violation_triggers = [
+        k for k in ZH_TO_EN_INSPECTION_DICT.keys()
+        if k not in ("合格", "安全", "复核安全", "无违规", "违规")
+    ]
+    has_clean_phrase = remark_str != stripped_clean
+    has_active_violation = (
+        any(k in stripped_clean for k in violation_triggers)
+        or bool(re.search(r"(?<!无)违规", stripped_clean))
+        or bool(ctx.get("presentIllegalSubstances"))
+        or bool(ctx.get("presentHighAdditives"))
+    )
+    if has_clean_phrase and not has_active_violation:
+        return "No violations recorded during routine inspection."
+
+    negated_zh_markers = set()
+    for ev in ctx["events"]:
+        if ev["status"] == "ABSENT_NEGATED":
+            negated_zh_markers.add(str(ev["matchedText"]).lower())
+            negated_zh_markers.add(str(ev["zh"]).lower())
+
+    matched_en: List[str] = list(dict.fromkeys(ctx["contextTokens"]))
     for zh, en in ZH_TO_EN_INSPECTION_DICT.items():
+        if zh in ("合格", "安全", "复核安全", "无违规"):
+            continue
         if zh in source:
-            matched_en.append(en)
+            zh_l = zh.lower()
+            is_only_negated = any(neg in zh_l or zh_l in neg for neg in negated_zh_markers) and not any(
+                ev["status"] != "ABSENT_NEGATED" and zh_l in str(ev["matchedText"]).lower()
+                for ev in ctx["events"]
+            )
+            if not is_only_negated and en not in matched_en:
+                matched_en.append(en)
     for zh, en in ZH_TO_EN_FOOD_DICT.items():
-        if zh in source:
-            matched_en.append(en)
+        if zh in remark_str:
+            zh_l = zh.lower()
+            is_only_negated = any(neg in zh_l or zh_l in neg for neg in negated_zh_markers) and not any(
+                ev["status"] != "ABSENT_NEGATED" and zh_l in str(ev["matchedText"]).lower()
+                for ev in ctx["events"]
+            )
+            if not is_only_negated and en not in matched_en:
+                matched_en.append(en)
     if not matched_en and not any("a" <= ch.lower() <= "z" for ch in source):
         return "routine food safety inspection evaluation"
     return " ".join(matched_en) + " " + source

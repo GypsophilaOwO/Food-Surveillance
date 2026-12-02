@@ -7,6 +7,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.util.List;
+import java.util.Map;
 
 @Data
 @Builder
@@ -47,4 +48,10 @@ public class OcrScanResultVO {
 
     @Schema(description = "仅存在产线共用/微量风险提示的过敏原")
     private List<String> mayContainAllergens;
+
+    @Schema(description = "OCR 坐标表格 + BiGRU 序列标注解析出的每 100g 结构化营养成分表")
+    private Map<String, Object> extractedNutrition;
+
+    @Schema(description = "ConText 识别出的违规非法添加物/高危污染物清单")
+    private List<String> presentIllegalSubstances;
 }

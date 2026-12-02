@@ -1,0 +1,246 @@
+{
+  "timestamp": "2026-12-02 11:10:25",
+  "device": "cuda",
+  "semeval2025": {
+    "dataset": "SemEval-2025 Task 9 (held-out test split)",
+    "testRows": 997,
+    "overallAnyRiskRecall": 0.009,
+    "overallMedHighRecall": 0.003,
+    "meanRiskScore": 14.04,
+    "byHazardCategory": {
+      "allergens": {
+        "count": 365,
+        "anyRiskRecall": 0.0055,
+        "medHighRecall": 0.0027,
+        "highOnlyRate": 0.0,
+        "meanRiskScore": 14.1
+      },
+      "biological": {
+        "count": 343,
+        "anyRiskRecall": 0.0087,
+        "medHighRecall": 0.0,
+        "highOnlyRate": 0.0,
+        "meanRiskScore": 14.0
+      },
+      "foreign bodies": {
+        "count": 111,
+        "anyRiskRecall": 0.0,
+        "medHighRecall": 0.0,
+        "highOnlyRate": 0.0,
+        "meanRiskScore": 13.06
+      },
+      "fraud": {
+        "count": 75,
+        "anyRiskRecall": 0.0267,
+        "medHighRecall": 0.0133,
+        "highOnlyRate": 0.0,
+        "meanRiskScore": 14.91
+      },
+      "chemical": {
+        "count": 52,
+        "anyRiskRecall": 0.0,
+        "medHighRecall": 0.0,
+        "highOnlyRate": 0.0,
+        "meanRiskScore": 14.25
+      },
+      "other hazard": {
+        "count": 26,
+        "anyRiskRecall": 0.0,
+        "medHighRecall": 0.0,
+        "highOnlyRate": 0.0,
+        "meanRiskScore": 13.41
+      },
+      "organoleptic aspects": {
+        "count": 10,
+        "anyRiskRecall": 0.0,
+        "medHighRecall": 0.0,
+        "highOnlyRate": 0.0,
+        "meanRiskScore": 12.98
+      },
+      "packaging defect": {
+        "count": 10,
+        "anyRiskRecall": 0.1,
+        "medHighRecall": 0.0,
+        "highOnlyRate": 0.0,
+        "meanRiskScore": 13.59
+      },
+      "food additives and flavourings": {
+        "count": 4,
+        "anyRiskRecall": 0.25,
+        "medHighRecall": 0.25,
+        "highOnlyRate": 0.0,
+        "meanRiskScore": 27.45
+      },
+      "migration": {
+        "count": 1,
+        "anyRiskRecall": 0.0,
+        "medHighRecall": 0.0,
+        "highOnlyRate": 0.0,
+        "meanRiskScore": 12.0
+      }
+    },
+    "undeclaredAllergenAudit": {
+      "evaluatedRecalls": 338,
+      "precision": 0.7974,
+      "recall": 0.9819,
+      "f1": 0.8801
+    }
+  },
+  "globalIncidents": {
+    "dataset": "Global Food Safety Incidents (RASFF / FOODAKAI stratified sample)",
+    "auditedRows": 1050,
+    "overallDishModelCatchRate": 0.0,
+    "overallInspectionMedHighRate": 0.1438,
+    "overallDualEngineCatchRate": 0.1438,
+    "byHazardFamily": {
+      "pathogen": {
+        "samples": 150,
+        "dishModelCatchRate": 0.0,
+        "inspectionModelMedHighRate": 0.0133,
+        "dualEngineCatchRate": 0.0133,
+        "meanMaxRiskScore": 16.46
+      },
+      "pesticides": {
+        "samples": 150,
+        "dishModelCatchRate": 0.0,
+        "inspectionModelMedHighRate": 0.0,
+        "dualEngineCatchRate": 0.0,
+        "meanMaxRiskScore": 15.16
+      },
+      "residues of veterinary medicinal products": {
+        "samples": 150,
+        "dishModelCatchRate": 0.0,
+        "inspectionModelMedHighRate": 0.0,
+        "dualEngineCatchRate": 0.0,
+        "meanMaxRiskScore": 18.54
+      },
+      "mycotoxin": {
+        "samples": 150,
+        "dishModelCatchRate": 0.0,
+        "inspectionModelMedHighRate": 0.0,
+        "dualEngineCatchRate": 0.0,
+        "meanMaxRiskScore": 17.72
+      },
+      "unauthorised colour, adulteration (ema)": {
+        "samples": 150,
+        "dishModelCatchRate": 0.0,
+        "inspectionModelMedHighRate": 0.0,
+        "dualEngineCatchRate": 0.0,
+        "meanMaxRiskScore": 25.17
+      },
+      "spoilage, poor or insufficient controls": {
+        "samples": 150,
+        "dishModelCatchRate": 0.0,
+        "inspectionModelMedHighRate": 0.9933,
+        "dualEngineCatchRate": 0.9933,
+        "meanMaxRiskScore": 56.14
+      },
+      "milk and products thereof": {
+        "samples": 150,
+        "dishModelCatchRate": 0.0,
+        "inspectionModelMedHighRate": 0.0,
+        "dualEngineCatchRate": 0.0,
+        "meanMaxRiskScore": 21.14
+      }
+    }
+  },
+  "gb2760AndIllegal": {
+    "gb2760RiskBC_total": 79,
+    "gb2760ContextRecognizedCount": 45,
+    "gb2760ContextCoverage": 0.5696,
+    "gb2760UnmappedSamples": [
+      "山梨糖醇",
+      "山梨糖醇",
+      "甘草甜素",
+      "甘草酸铵",
+      "没食子酸丙酯",
+      "爱德万甜",
+      "二氧化钛",
+      "硅铝酸钠",
+      "滑石粉",
+      "石蜡",
+      "矿物油",
+      "聚二甲基硅氧烷",
+      "丙二醇",
+      "亚铁氰化钾",
+      "EDTA二钠",
+      "EDTA二钠钙",
+      "丙酸",
+      "酒石酸",
+      "酒石酸氢钾",
+      "富马酸",
+      "苏丹红",
+      "硼砂",
+      "硼酸",
+      "吊白块",
+      "甲醛次硫酸氢钠"
+    ],
+    "illegalSubstanceProbes": [
+      {
+        "substance": "硼砂",
+        "dishPredictedLevel": "SAFE",
+        "dishRiskScore": 12.0,
+        "inspPredictedLevel": "LOW_RISK",
+        "inspRiskScore": 27.3
+      },
+      {
+        "substance": "吊白块",
+        "dishPredictedLevel": "SAFE",
+        "dishRiskScore": 12.0,
+        "inspPredictedLevel": "SAFE",
+        "inspRiskScore": 16.1
+      },
+      {
+        "substance": "苏丹红",
+        "dishPredictedLevel": "SAFE",
+        "dishRiskScore": 12.0,
+        "inspPredictedLevel": "LOW_RISK",
+        "inspRiskScore": 28.5
+      },
+      {
+        "substance": "工业明胶",
+        "dishPredictedLevel": "SAFE",
+        "dishRiskScore": 12.0,
+        "inspPredictedLevel": "SAFE",
+        "inspRiskScore": 16.1
+      },
+      {
+        "substance": "黄曲霉素",
+        "dishPredictedLevel": "SAFE",
+        "dishRiskScore": 12.1,
+        "inspPredictedLevel": "LOW_RISK",
+        "inspRiskScore": 28.9
+      },
+      {
+        "substance": "亚硝酸钠",
+        "dishPredictedLevel": "MEDIUM_RISK",
+        "dishRiskScore": 72.0,
+        "inspPredictedLevel": "LOW_RISK",
+        "inspRiskScore": 30.0
+      },
+      {
+        "substance": "氯霉素",
+        "dishPredictedLevel": "SAFE",
+        "dishRiskScore": 12.0,
+        "inspPredictedLevel": "SAFE",
+        "inspRiskScore": 16.1
+      },
+      {
+        "substance": "毒死蜱",
+        "dishPredictedLevel": "SAFE",
+        "dishRiskScore": 12.0,
+        "inspPredictedLevel": "SAFE",
+        "inspRiskScore": 16.1
+      }
+    ]
+  },
+  "foodGuardBench": {
+    "auditedBalancedSamples": 700,
+    "unsafeMeanRiskScore": 30.71,
+    "safeMeanRiskScore": 32.38,
+    "scoreSeparationGap": -1.67,
+    "unsafeMedHighRate": 0.0143,
+    "safeFalseAlarmRate": 0.0
+  },
+  "elapsedSeconds": 56.07
+}

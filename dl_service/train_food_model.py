@@ -154,6 +154,111 @@ def transform_with_scaler(x: np.ndarray, spec: dict) -> np.ndarray:
     return ((x - mean) / scale).astype(np.float32)
 
 
+from typing import Optional
+
+class FoodSemanticDataset(torch.utils.data.Dataset):
+    """8-tuple Multimodal Food Dataset including Pretrained Bilingual 384-d MiniLM Embeddings."""
+
+    def __init__(self, x_num, x_cat, ids, sem_embs, y_risk, y_nova, y_all, y_score):
+        self.x_num = torch.tensor(x_num, dtype=torch.float32)
+        self.x_cat = torch.tensor(x_cat, dtype=torch.long)
+        self.ids = ids.long() if torch.is_tensor(ids) else torch.tensor(ids, dtype=torch.long)
+        self.sem = torch.tensor(sem_embs, dtype=torch.float32)
+        self.y_risk = torch.tensor(y_risk, dtype=torch.long)
+        self.y_nova = torch.tensor(y_nova, dtype=torch.long)
+        self.y_all = torch.tensor(y_all, dtype=torch.float32)
+        self.y_score = torch.tensor(y_score, dtype=torch.float32)
+
+    def __len__(self):
+        return len(self.y_risk)
+
+    def __getitem__(self, idx):
+        return (
+            self.x_num[idx],
+            self.x_cat[idx],
+            self.ids[idx],
+            self.sem[idx],
+            self.y_risk[idx],
+            self.y_nova[idx],
+            self.y_all[idx],
+            self.y_score[idx],
+        )
+
+
+def _unpack_food_batch(batch):
+    if len(batch) == 8:
+        return batch
+    xn, xc, xid, yr, yn, ya, ys = batch
+    return xn, xc, xid, None, yr, yn, ya, ys
+
+
+def fit_heterogeneous_stacking(
+    va_ft_logits: np.ndarray,
+    va_xgb_probs: np.ndarray,
+    y_va: np.ndarray,
+    cal_ft_logits: np.ndarray,
+    cal_xgb_probs: np.ndarray,
+    te_ft_logits: np.ndarray,
+    te_xgb_probs: np.ndarray,
+    y_te: np.ndarray,
+    ft_temperature: float,
+) -> dict:
+    """
+    Gorishniy + Kaggle Tabular Stacking 范式:
+    在严格隔离的 val_temp 验证集上先拟合 XGBoost 温度 T_xgb，再通过 NLL/Macro-F1 联合网格搜索
+    FT-Transformer 与 XGBoost 的异构融合权重 alpha_ft，并输出校准后的融合测试集指标与概率。
+    """
+    from calibration import compute_calibration_metrics, fit_and_benchmark_calibration, softmax_np
+    from sklearn.metrics import log_loss
+
+    xgb_eps = 1e-6
+    va_xgb_logits = np.log(np.clip(va_xgb_probs, xgb_eps, 1.0))
+    cal_xgb_logits = np.log(np.clip(cal_xgb_probs, xgb_eps, 1.0))
+    te_xgb_logits = np.log(np.clip(te_xgb_probs, xgb_eps, 1.0))
+
+    xgb_cal_bench = fit_and_benchmark_calibration(va_xgb_logits, y_va, te_xgb_logits, y_te)
+    T_xgb = float(xgb_cal_bench["optimalTemperature"])
+
+    va_ft_p = softmax_np(va_ft_logits, ft_temperature)
+    va_xgb_p = softmax_np(va_xgb_logits, T_xgb)
+    cal_ft_p = softmax_np(cal_ft_logits, ft_temperature)
+    cal_xgb_p = softmax_np(cal_xgb_logits, T_xgb)
+    te_ft_p = softmax_np(te_ft_logits, ft_temperature)
+    te_xgb_p = softmax_np(te_xgb_logits, T_xgb)
+
+    best_alpha, best_nll, best_f1 = 0.5, float("inf"), -1.0
+    for alpha in np.linspace(0.0, 1.0, 21):
+        p_va = np.clip(alpha * va_ft_p + (1.0 - alpha) * va_xgb_p, 1e-7, 1.0)
+        p_va /= p_va.sum(axis=1, keepdims=True)
+        nll_va = float(log_loss(y_va, p_va, labels=[0, 1, 2, 3]))
+        f1_va = float(f1_score(y_va, p_va.argmax(axis=1), average="macro"))
+        if nll_va < best_nll - 1e-4 or (abs(nll_va - best_nll) <= 1e-4 and f1_va > best_f1):
+            best_nll = nll_va
+            best_f1 = f1_va
+            best_alpha = float(round(alpha, 2))
+
+    # 对加权集成后再做一次验证集后验温度重标定，保证 ECE 最优
+    ens_va_raw = np.log(np.clip(best_alpha * va_ft_p + (1.0 - best_alpha) * va_xgb_p, 1e-7, 1.0))
+    ens_te_raw = np.log(np.clip(best_alpha * te_ft_p + (1.0 - best_alpha) * te_xgb_p, 1e-7, 1.0))
+    ens_cal_raw = np.log(np.clip(best_alpha * cal_ft_p + (1.0 - best_alpha) * cal_xgb_p, 1e-7, 1.0))
+
+    ens_cal_bench = fit_and_benchmark_calibration(ens_va_raw, y_va, ens_te_raw, y_te)
+    T_ens = float(ens_cal_bench["optimalTemperature"])
+    cal_ens_probs = softmax_np(ens_cal_raw, T_ens)
+    te_ens_probs = ens_cal_bench["testCalibratedProbs"]
+    ens_cal_m = compute_calibration_metrics(te_ens_probs, y_te, n_bins=15)
+
+    return {
+        "alphaFt": best_alpha,
+        "xgbTemperature": T_xgb,
+        "ensTemperature": T_ens,
+        "calEnsembleProbs": cal_ens_probs,
+        "testEnsembleProbs": te_ens_probs,
+        "ensembleEce": ens_cal_m["ece"],
+        "ensembleNll": ens_cal_m["nll"],
+    }
+
+
 def _train_classifier_baseline(
     model: nn.Module,
     name: str,
@@ -169,7 +274,8 @@ def _train_classifier_baseline(
     best_f1, best_state = -1.0, None
     for _ in range(1, epochs + 1):
         model.train()
-        for xb_num, xb_cat, xb_ids, yb, _, _, _ in dl_tr:
+        for batch in dl_tr:
+            xb_num, xb_cat, xb_ids, _, yb, _, _, _ = _unpack_food_batch(batch)
             opt.zero_grad()
             loss = F.cross_entropy(model(xb_num.to(device), xb_cat.to(device), xb_ids.to(device)), yb.to(device))
             loss.backward()
@@ -177,7 +283,8 @@ def _train_classifier_baseline(
         model.eval()
         vp, vt = [], []
         with torch.no_grad():
-            for xb_num, xb_cat, xb_ids, yb, _, _, _ in dl_va:
+            for batch in dl_va:
+                xb_num, xb_cat, xb_ids, _, yb, _, _, _ = _unpack_food_batch(batch)
                 logits = model(xb_num.to(device), xb_cat.to(device), xb_ids.to(device))
                 vp.append(logits.argmax(dim=-1).cpu().numpy())
                 vt.append(yb.numpy())
@@ -191,7 +298,8 @@ def _train_classifier_baseline(
     t_inf = time.time()
     probs = []
     with torch.no_grad():
-        for xb_num, xb_cat, xb_ids, _, _, _, _ in dl_te:
+        for batch in dl_te:
+            xb_num, xb_cat, xb_ids, _, _, _, _, _ = _unpack_food_batch(batch)
             probs.append(F.softmax(model(xb_num.to(device), xb_cat.to(device), xb_ids.to(device)), dim=-1).cpu().numpy())
     lat_ms = (time.time() - t_inf) / len(y_te) * 1000.0
     prob_arr = np.concatenate(probs, axis=0)
@@ -203,10 +311,12 @@ def _train_classifier_baseline(
 
 def _collect_ftt_outputs(model: MultimodalFTTransformer, loader: DataLoader, device: torch.device, need_attn: bool = False) -> dict:
     model.eval()
-    logits_l, nova_l, all_l, attns_l = [], [], [], []
+    logits_l, nova_l, all_l, attns_l, sem_attns_l = [], [], [], [], []
     with torch.no_grad():
-        for xb_num, xb_cat, xb_ids, _, _, _, _ in loader:
-            out = model(xb_num.to(device), xb_cat.to(device), xb_ids.to(device))
+        for batch in loader:
+            xb_num, xb_cat, xb_ids, xb_sem, _, _, _, _ = _unpack_food_batch(batch)
+            sem_t = xb_sem.to(device) if xb_sem is not None else None
+            out = model(xb_num.to(device), xb_cat.to(device), xb_ids.to(device), sem_emb=sem_t)
             logits_l.append(out["risk_logits"].cpu().numpy())
             if "aux_logits" in out:
                 nova_l.append(out["aux_logits"].argmax(dim=-1).cpu().numpy())
@@ -214,11 +324,14 @@ def _collect_ftt_outputs(model: MultimodalFTTransformer, loader: DataLoader, dev
                 all_l.append(torch.sigmoid(out["multilabel_logits"]).cpu().numpy())
             if need_attn and out.get("feature_attn") is not None:
                 attns_l.append(out["feature_attn"].cpu().numpy())
+            if need_attn and out.get("sem_attn") is not None:
+                sem_attns_l.append(out["sem_attn"].cpu().numpy())
     return {
         "logits": np.concatenate(logits_l, axis=0),
         "nova_pred": np.concatenate(nova_l, axis=0) if nova_l else None,
         "allergen_prob": np.concatenate(all_l, axis=0) if all_l else None,
         "feature_attn": np.concatenate(attns_l, axis=0) if attns_l else None,
+        "sem_attn": np.concatenate(sem_attns_l, axis=0) if sem_attns_l else None,
     }
 
 
@@ -244,6 +357,8 @@ def run_ablation_probe(
     decoupled_heads: bool,
     epochs: int = 5,
     probe_limit: int = 24000,
+    sem_tr: Optional[np.ndarray] = None,
+    sem_va: Optional[np.ndarray] = None,
 ) -> dict:
     """运行轻量快速消融探针，用于对比 Preprocessing 与 Multi-Task Coupling。"""
     n_tr = min(probe_limit, len(y_tr))
@@ -251,10 +366,20 @@ def run_ablation_probe(
     idx = rng.choice(len(y_tr), size=n_tr, replace=False) if len(y_tr) > n_tr else np.arange(len(y_tr))
     score_map = np.array([12.0, 36.0, 66.0, 92.0])
 
-    ds_p_tr = FoodMultiTaskDataset(
-        x_num_tr[idx], x_cat_tr[idx], ids_tr[idx], y_tr[idx], nova_tr[idx], all_tr[idx], score_map[y_tr[idx]]
-    )
-    ds_p_va = FoodMultiTaskDataset(x_num_va, x_cat_va, ids_va, y_va, nova_va, all_va, score_map[y_va])
+    use_sem = sem_tr is not None and sem_va is not None
+    sem_dim = int(sem_tr.shape[1]) if use_sem else 0
+    if use_sem:
+        ds_p_tr = FoodSemanticDataset(
+            x_num_tr[idx], x_cat_tr[idx], ids_tr[idx], sem_tr[idx], y_tr[idx], nova_tr[idx], all_tr[idx], score_map[y_tr[idx]]
+        )
+        ds_p_va = FoodSemanticDataset(
+            x_num_va, x_cat_va, ids_va, sem_va, y_va, nova_va, all_va, score_map[y_va]
+        )
+    else:
+        ds_p_tr = FoodMultiTaskDataset(
+            x_num_tr[idx], x_cat_tr[idx], ids_tr[idx], y_tr[idx], nova_tr[idx], all_tr[idx], score_map[y_tr[idx]]
+        )
+        ds_p_va = FoodMultiTaskDataset(x_num_va, x_cat_va, ids_va, y_va, nova_va, all_va, score_map[y_va])
     dl_p_tr = DataLoader(ds_p_tr, batch_size=512, shuffle=True)
     dl_p_va = DataLoader(ds_p_va, batch_size=512, shuffle=False)
 
@@ -271,6 +396,7 @@ def run_ablation_probe(
         num_multilabels=all_tr.shape[1] if use_multitask else 0,
         has_critical_head=False,
         decoupled_heads=decoupled_heads,
+        semantic_dim=sem_dim,
         dropout=0.18,
     ).to(device)
     loss_fn = FocalCrossEntropyLoss(weight=cls_w, gamma=1.5, label_smoothing=0.04).to(device)
@@ -281,11 +407,13 @@ def run_ablation_probe(
     best_f1, best_logits = -1.0, None
     for _ in range(epochs):
         model.train()
-        for xn, xc, xid, yr, yn, ya, ys in dl_p_tr:
+        for batch in dl_p_tr:
+            xn, xc, xid, xsem, yr, yn, ya, ys = _unpack_food_batch(batch)
             xn, xc, xid, yr = xn.to(device), xc.to(device), xid.to(device), yr.to(device)
+            xsem_t = xsem.to(device) if xsem is not None else None
             opt.zero_grad()
             with torch.amp.autocast("cuda", enabled=use_amp):
-                out = model(xn, xc, xid)
+                out = model(xn, xc, xid, sem_emb=xsem_t)
                 loss = loss_fn(out["risk_logits"], yr) + 0.15 * F.smooth_l1_loss(out["score_pred"], ys.to(device)) / 50.0
                 if use_multitask:
                     loss = loss + 0.45 * F.cross_entropy(out["aux_logits"], yn.to(device)) + 0.55 * F.binary_cross_entropy_with_logits(out["multilabel_logits"], ya.to(device))
@@ -320,6 +448,7 @@ def compute_explainability_rank_correlation(
     mean_attn: np.ndarray,
     feature_names: List[str],
     device: torch.device,
+    sem_te: Optional[np.ndarray] = None,
 ) -> dict:
     """
     Gorishniy et al. (2021) Section 5.3 Table 6 可解释性检验:
@@ -330,16 +459,21 @@ def compute_explainability_rank_correlation(
     xn = torch.tensor(x_num_te[:n_sub], dtype=torch.float32, device=device)
     xc = torch.tensor(x_cat_te[:n_sub], dtype=torch.long, device=device)
     xid = ids_te[:n_sub].to(device)
+    xsem = torch.tensor(sem_te[:n_sub], dtype=torch.float32, device=device) if sem_te is not None else None
     yr_t = torch.tensor(y_te[:n_sub], dtype=torch.long, device=device)
+    n_tab_feats = len(feature_names)
 
     model.eval()
     with torch.no_grad(), torch.backends.cudnn.flags(enabled=False):
         tab_seq0 = model.tab_tokenizer(xn, xc)
+        sem_tok0 = model.sem_proj(xsem) if (model.sem_proj is not None and xsem is not None) else None
+        if sem_tok0 is not None:
+            tab_seq0 = torch.cat([tab_seq0, sem_tok0.unsqueeze(1)], dim=1)
         seq = tab_seq0
         cls_attns = []
         for layer in model.tab_layers:
             seq, w = layer(seq)
-            cls_attns.append(w[:, 0, 1:].detach())
+            cls_attns.append(w[:, 0, 1 : 1 + n_tab_feats].detach())
         seq_norm0 = model.tab_norm(seq)
         tab_cls0 = seq_norm0[:, 0, :]
         text_seq0, text_pooled0, _, tmask0 = model.text_encoder(xid)
@@ -352,19 +486,20 @@ def compute_explainability_rank_correlation(
             need_weights=True, average_attn_weights=True,
         )
         x2t0 = model.cross_norm2(text_pooled0 + x2t0.squeeze(1))
-        fused0 = model.fusion_grn(torch.cat([tab_cls0, text_pooled0, t2x0, x2t0], dim=-1))
+        concat0 = [tab_cls0, text_pooled0, t2x0, x2t0] + ([sem_tok0] if sem_tok0 is not None else [])
+        fused0 = model.fusion_grn(torch.cat(concat0, dim=-1))
         logits0 = model.risk_head(fused0)
         base_nll = float(F.cross_entropy(logits0, yr_t).item())
 
         cls_all = torch.stack(cls_attns, dim=0).mean(dim=(0, 1)).cpu().numpy()
-        x2t_mean = x2t_w[:, 0, :].mean(dim=0).detach().cpu().numpy()
+        x2t_mean = x2t_w[:, 0, :n_tab_feats].mean(dim=0).detach().cpu().numpy()
         hyb_attn = 0.4 * cls_all + 0.6 * x2t_mean
 
     # 8 步 Path-IG (Sundararajan et al. / Gorishniy Sec. 5.3 NLL 敏感度路径积分)
     ig_steps = 8
     e_base = tab_seq0.detach().mean(dim=0, keepdim=True)
     e_diff = tab_seq0.detach() - e_base
-    ig_acc = torch.zeros(len(feature_names), device=device)
+    ig_acc = torch.zeros(n_tab_feats, device=device)
     with torch.backends.cudnn.flags(enabled=False):
         for s_idx in range(1, ig_steps + 1):
             alpha = s_idx / float(ig_steps)
@@ -383,12 +518,13 @@ def compute_explainability_rank_correlation(
                 text_pooled.unsqueeze(1), seq_norm[:, 1:, :], seq_norm[:, 1:, :], need_weights=False
             )
             x2t = model.cross_norm2(text_pooled + x2t.squeeze(1))
-            fused = model.fusion_grn(torch.cat([tab_cls, text_pooled, t2x, x2t], dim=-1))
+            concat_s = [tab_cls, text_pooled, t2x, x2t] + ([sem_tok0] if sem_tok0 is not None else [])
+            fused = model.fusion_grn(torch.cat(concat_s, dim=-1))
             logits_s = model.risk_head(fused)
             nll_s = F.cross_entropy(logits_s, yr_t, reduction="sum")
             model.zero_grad()
             nll_s.backward()
-            ig_acc += (e_diff[:, 1:, :] * e_interp.grad[:, 1:, :]).sum(dim=-1).abs().mean(dim=0) / float(ig_steps)
+            ig_acc += (e_diff[:, 1 : 1 + n_tab_feats, :] * e_interp.grad[:, 1 : 1 + n_tab_feats, :]).sum(dim=-1).abs().mean(dim=0) / float(ig_steps)
 
     ig_proxy = ig_acc.detach().cpu().numpy()
 
@@ -398,14 +534,14 @@ def compute_explainability_rank_correlation(
         xp = xn.clone()
         xp[:, j] = xp[torch.tensor(rng.permutation(n_sub), device=device, dtype=torch.long), j]
         with torch.no_grad():
-            nll_p = float(F.cross_entropy(model(xp, xc, xid)["risk_logits"], yr_t).item())
+            nll_p = float(F.cross_entropy(model(xp, xc, xid, sem_emb=xsem)["risk_logits"], yr_t).item())
         nll_drops.append(max(0.0, nll_p - base_nll))
 
     for c_j in range(xc.size(1)):
         xcp = xc.clone()
         xcp[:, c_j] = xcp[torch.tensor(rng.permutation(n_sub), device=device, dtype=torch.long), c_j]
         with torch.no_grad():
-            nll_p = float(F.cross_entropy(model(xn, xcp, xid)["risk_logits"], yr_t).item())
+            nll_p = float(F.cross_entropy(model(xn, xcp, xid, sem_emb=xsem)["risk_logits"], yr_t).item())
         nll_drops.append(max(0.0, nll_p - base_nll))
 
     perm_arr = np.asarray(nll_drops, dtype=float)
@@ -584,6 +720,25 @@ def train_single_domain(
     ids_cal = tokenizer.batch_encode(cal_cp_df["text"].tolist())
     ids_te = tokenizer.batch_encode(test_df["text"].tolist())
 
+    import joblib
+    from sklearn.decomposition import TruncatedSVD
+    from semantic_encoder import EMBEDDING_DIM, encode_texts_with_cache
+
+    n_tr, n_va, n_cal, n_te = len(train_df), len(val_temp_df), len(cal_cp_df), len(test_df)
+    all_domain_texts = (
+        train_df["text"].tolist()
+        + val_temp_df["text"].tolist()
+        + cal_cp_df["text"].tolist()
+        + test_df["text"].tolist()
+    )
+    sem_cache_path = os.path.join(ARTIFACTS_DIR, f"emb_food_{domain_code.lower()}.npz")
+    all_sem = encode_texts_with_cache(all_domain_texts, sem_cache_path, batch_size=None, show_progress=True)
+    sem_tr = all_sem[:n_tr]
+    sem_va = all_sem[n_tr : n_tr + n_va]
+    sem_cal = all_sem[n_tr + n_va : n_tr + n_va + n_cal]
+    sem_te = all_sem[n_tr + n_va + n_cal :]
+    sem_dim = int(sem_tr.shape[1]) if sem_tr.shape[1] > 0 else EMBEDDING_DIM
+
     score_map = np.array([12.0, 36.0, 66.0, 92.0])
     y_tr = train_df["risk_level"].values
     y_va = val_temp_df["risk_level"].values
@@ -612,12 +767,14 @@ def train_single_domain(
         x_num_va_std, x_cat_va, ids_va, y_va, nova_va, all_va,
         len(tokenizer.vocab), len(cat_encoder.classes_), max_len, device,
         use_multitask=True, decoupled_heads=True, epochs=5,
+        sem_tr=sem_tr, sem_va=sem_va,
     )
     probe_qt = run_ablation_probe(
         "QuantileTransformer (Gaussian, Gorishniy Sec. 4.3)", x_num_tr_qt, x_cat_tr, ids_tr, y_tr, nova_tr, all_tr,
         x_num_va_qt, x_cat_va, ids_va, y_va, nova_va, all_va,
         len(tokenizer.vocab), len(cat_encoder.classes_), max_len, device,
         use_multitask=True, decoupled_heads=True, epochs=5,
+        sem_tr=sem_tr, sem_va=sem_va,
     )
     use_qt = probe_qt["valMacroF1"] > probe_std["valMacroF1"]
     chosen_scaler_spec = qt_spec if use_qt else std_spec
@@ -636,20 +793,28 @@ def train_single_domain(
         x_num_va, x_cat_va, ids_va, y_va, nova_va, all_va,
         len(tokenizer.vocab), len(cat_encoder.classes_), max_len, device,
         use_multitask=False, decoupled_heads=False, epochs=5,
+        sem_tr=sem_tr, sem_va=sem_va,
     )
     probe_coupled = run_ablation_probe(
         "Coupled Multi-Task (Shared GRN)", x_num_tr, x_cat_tr, ids_tr, y_tr, nova_tr, all_tr,
         x_num_va, x_cat_va, ids_va, y_va, nova_va, all_va,
         len(tokenizer.vocab), len(cat_encoder.classes_), max_len, device,
         use_multitask=True, decoupled_heads=False, epochs=5,
+        sem_tr=sem_tr, sem_va=sem_va,
     )
     probe_decoupled = dict(probe_qt if use_qt else probe_std)
     probe_decoupled["variant"] = "Decoupled Multi-Task (Independent Aux GRN, SemEval-2025 Insight)"
     print(f"[{domain_code}] MultiTask Ablation -> Single={probe_single['valMacroF1']} | Coupled={probe_coupled['valMacroF1']} | Decoupled={probe_decoupled['valMacroF1']}")
 
     # ------------------------------------------------------------------
-    # Baselines 1 & 2: RandomForest & XGBoost (使用双语 2-gram TF-IDF 保证公平对比)
+    # Baselines 1 & 2: RandomForest & XGBoost (双语 2-gram TF-IDF + MiniLM 32D 语义 SVD)
     # ------------------------------------------------------------------
+    sem_svd = TruncatedSVD(n_components=32, random_state=42)
+    sem_svd_tr = sem_svd.fit_transform(sem_tr)
+    sem_svd_va = sem_svd.transform(sem_va)
+    sem_svd_cal = sem_svd.transform(sem_cal)
+    sem_svd_te = sem_svd.transform(sem_te)
+
     tfidf = TfidfVectorizer(
         max_features=320 if domain_code == "US" else 260,
         tokenizer=SimpleFoodTokenizer.tokenize,
@@ -658,9 +823,13 @@ def train_single_domain(
         sublinear_tf=True,
     )
     tf_tr = tfidf.fit_transform(train_df["text"])
+    tf_va = tfidf.transform(val_temp_df["text"])
+    tf_cal = tfidf.transform(cal_cp_df["text"])
     tf_te = tfidf.transform(test_df["text"])
-    X_sparse_tr = hstack([csr_matrix(x_num_tr), csr_matrix(x_cat_tr), tf_tr]).tocsr()
-    X_sparse_te = hstack([csr_matrix(x_num_te), csr_matrix(x_cat_te), tf_te]).tocsr()
+    X_sparse_tr = hstack([csr_matrix(x_num_tr), csr_matrix(x_cat_tr), tf_tr, csr_matrix(sem_svd_tr)]).tocsr()
+    X_sparse_va = hstack([csr_matrix(x_num_va), csr_matrix(x_cat_va), tf_va, csr_matrix(sem_svd_va)]).tocsr()
+    X_sparse_cal = hstack([csr_matrix(x_num_cal), csr_matrix(x_cat_cal), tf_cal, csr_matrix(sem_svd_cal)]).tocsr()
+    X_sparse_te = hstack([csr_matrix(x_num_te), csr_matrix(x_cat_te), tf_te, csr_matrix(sem_svd_te)]).tocsr()
 
     rf = RandomForestClassifier(n_estimators=80, max_depth=16, n_jobs=-1, random_state=42)
     rf.fit(X_sparse_tr, y_tr)
@@ -673,7 +842,7 @@ def train_single_domain(
     print(f"[{domain_code}] RandomForest      -> Acc: {rf_metrics['accuracy']:.4f}, F1: {rf_metrics['macro_f1']:.4f}, AUC: {rf_metrics['roc_auc']:.4f}")
 
     xgb = XGBClassifier(
-        n_estimators=200, max_depth=6, learning_rate=0.1,
+        n_estimators=220, max_depth=6, learning_rate=0.1,
         tree_method="hist", device="cpu", n_jobs=-1,
         random_state=42, eval_metric="mlogloss",
     )
@@ -681,18 +850,20 @@ def train_single_domain(
     t_inf = time.time()
     xgb_prob = xgb.predict_proba(X_sparse_te)
     xgb_lat = (time.time() - t_inf) / len(y_te) * 1000.0
+    xgb_va_prob = xgb.predict_proba(X_sparse_va)
+    xgb_cal_prob = xgb.predict_proba(X_sparse_cal)
     xgb_metrics = compute_metrics(y_te, xgb_prob.argmax(axis=1), xgb_prob)
     xgb_metrics["model_name"] = f"XGBoost ({domain_code})"
     xgb_metrics["latency_ms"] = round(xgb_lat, 4)
-    print(f"[{domain_code}] XGBoost           -> Acc: {xgb_metrics['accuracy']:.4f}, F1: {xgb_metrics['macro_f1']:.4f}, AUC: {xgb_metrics['roc_auc']:.4f}")
+    print(f"[{domain_code}] XGBoost (+MiniLM) -> Acc: {xgb_metrics['accuracy']:.4f}, F1: {xgb_metrics['macro_f1']:.4f}, AUC: {xgb_metrics['roc_auc']:.4f}")
 
     # ------------------------------------------------------------------
-    # DataLoaders
+    # DataLoaders (8-tuple 含 384D 预训练双语向量)
     # ------------------------------------------------------------------
-    ds_tr = FoodMultiTaskDataset(x_num_tr, x_cat_tr, ids_tr, y_tr, nova_tr, all_tr, score_map[y_tr])
-    ds_va = FoodMultiTaskDataset(x_num_va, x_cat_va, ids_va, y_va, nova_va, all_va, score_map[y_va])
-    ds_cal = FoodMultiTaskDataset(x_num_cal, x_cat_cal, ids_cal, y_cal, nova_cal, all_cal, score_map[y_cal])
-    ds_te = FoodMultiTaskDataset(x_num_te, x_cat_te, ids_te, y_te, nova_te, all_te, score_map[y_te])
+    ds_tr = FoodSemanticDataset(x_num_tr, x_cat_tr, ids_tr, sem_tr, y_tr, nova_tr, all_tr, score_map[y_tr])
+    ds_va = FoodSemanticDataset(x_num_va, x_cat_va, ids_va, sem_va, y_va, nova_va, all_va, score_map[y_va])
+    ds_cal = FoodSemanticDataset(x_num_cal, x_cat_cal, ids_cal, sem_cal, y_cal, nova_cal, all_cal, score_map[y_cal])
+    ds_te = FoodSemanticDataset(x_num_te, x_cat_te, ids_te, sem_te, y_te, nova_te, all_te, score_map[y_te])
 
     dl_tr = DataLoader(ds_tr, batch_size=batch_size, shuffle=True, pin_memory=True)
     dl_va = DataLoader(ds_va, batch_size=batch_size, shuffle=False, pin_memory=True)
@@ -733,7 +904,7 @@ def train_single_domain(
         vocab_size=len(tokenizer.vocab),
         d_model=128, n_heads=4, n_tab_layers=3, max_len=max_len,
         num_classes=4, num_aux_classes=4, num_multilabels=len(ALLERGEN_COLS),
-        has_critical_head=False, decoupled_heads=True, dropout=dropout,
+        has_critical_head=False, decoupled_heads=True, semantic_dim=sem_dim, dropout=dropout,
     ).to(device)
 
     risk_loss_fn = FocalCrossEntropyLoss(weight=cls_weights, gamma=1.5, label_smoothing=0.04).to(device)
@@ -751,14 +922,17 @@ def train_single_domain(
     for epoch in range(1, epochs + 1):
         model.train()
         total_loss = 0.0
-        for xb_num, xb_cat, xb_ids, yb_risk, yb_nova, yb_all, yb_score in dl_tr:
-            xb_num, xb_cat, xb_ids = xb_num.to(device, non_blocking=True), xb_cat.to(device, non_blocking=True), xb_ids.to(device, non_blocking=True)
+        for xb_num, xb_cat, xb_ids, xb_sem, yb_risk, yb_nova, yb_all, yb_score in dl_tr:
+            xb_num = xb_num.to(device, non_blocking=True)
+            xb_cat = xb_cat.to(device, non_blocking=True)
+            xb_ids = xb_ids.to(device, non_blocking=True)
+            xb_sem = xb_sem.to(device, non_blocking=True)
             yb_risk, yb_nova = yb_risk.to(device, non_blocking=True), yb_nova.to(device, non_blocking=True)
             yb_all, yb_score = yb_all.to(device, non_blocking=True), yb_score.to(device, non_blocking=True)
 
             optimizer.zero_grad()
             with torch.amp.autocast("cuda", enabled=use_amp):
-                out = model(xb_num, xb_cat, xb_ids)
+                out = model(xb_num, xb_cat, xb_ids, sem_emb=xb_sem)
                 l_risk = risk_loss_fn(out["risk_logits"], yb_risk)
                 l_nova = F.cross_entropy(out["aux_logits"], yb_nova, label_smoothing=0.04)
                 l_all = bce_allergen_fn(out["multilabel_logits"], yb_all)
@@ -779,9 +953,9 @@ def train_single_domain(
         val_loss = 0.0
         vp_risk, vt_risk = [], []
         with torch.no_grad():
-            for xb_num, xb_cat, xb_ids, yb_risk, _, _, _ in dl_va:
+            for xb_num, xb_cat, xb_ids, xb_sem, yb_risk, _, _, _ in dl_va:
                 with torch.amp.autocast("cuda", enabled=use_amp):
-                    out = model(xb_num.to(device), xb_cat.to(device), xb_ids.to(device))
+                    out = model(xb_num.to(device), xb_cat.to(device), xb_ids.to(device), sem_emb=xb_sem.to(device))
                     vl = risk_loss_fn(out["risk_logits"], yb_risk.to(device))
                 val_loss += float(vl.item()) * len(yb_risk)
                 vp_risk.append(out["risk_logits"].argmax(dim=-1).cpu().numpy())
@@ -825,7 +999,7 @@ def train_single_domain(
     cal_probs_calibrated = softmax_np(cal_out["logits"], T_opt)
     te_probs_calibrated = cal_bench["testCalibratedProbs"]
 
-    # 根据模型基础精度自适应选择食安高可靠 alpha（当 Acc>=98.5% 时收紧到 alpha=0.015 即 98.5% 覆盖；>=96% 用 alpha=0.025；其余用 0.10）
+    # 根据模型基础精度自适应选择食安高可靠 alpha
     va_acc_base = float(accuracy_score(y_va, va_out["logits"].argmax(axis=1)))
     if va_acc_base >= 0.985:
         alpha_eff = 0.015
@@ -842,8 +1016,47 @@ def train_single_domain(
     )
 
     dl_metrics = compute_metrics(y_te, te_probs_calibrated.argmax(axis=1), te_probs_calibrated)
-    dl_metrics["model_name"] = f"MultimodalFTTransformer-{domain_code} (PyTorch)"
+    dl_metrics["model_name"] = f"MultimodalFTTransformer-{domain_code} (PyTorch+MiniLM)"
     dl_metrics["latency_ms"] = round(dl_lat, 4)
+
+    # ------------------------------------------------------------------
+    # XGBoost + FT-Transformer 异构集成 (Validation-Calibrated Stacking)
+    # ------------------------------------------------------------------
+    stack_res = fit_heterogeneous_stacking(
+        va_ft_logits=va_out["logits"],
+        va_xgb_probs=xgb_va_prob,
+        y_va=y_va,
+        cal_ft_logits=cal_out["logits"],
+        cal_xgb_probs=xgb_cal_prob,
+        te_ft_logits=te_out["logits"],
+        te_xgb_probs=xgb_prob,
+        y_te=y_te,
+        ft_temperature=T_opt,
+    )
+    te_ens_probs = stack_res["testEnsembleProbs"]
+    ens_metrics = compute_metrics(y_te, te_ens_probs.argmax(axis=1), te_ens_probs)
+    ens_conformal = fit_conformal_prediction(
+        stack_res["calEnsembleProbs"], y_cal, te_ens_probs, y_te, CLASS_NAMES, alpha=alpha_eff
+    )
+
+    xgb_ubj_path = os.path.join(ARTIFACTS_DIR, f"xgb_food_{domain_code.lower()}.ubj")
+    xgb_meta_path = os.path.join(ARTIFACTS_DIR, f"xgb_food_{domain_code.lower()}_meta.joblib")
+    xgb.save_model(xgb_ubj_path)
+    joblib.dump({
+        "tfidf": tfidf,
+        "sem_svd": sem_svd,
+        "alpha_ft": stack_res["alphaFt"],
+        "xgb_temperature": stack_res["xgbTemperature"],
+        "ens_temperature": stack_res["ensTemperature"],
+        "ens_conformal_q_hat_marginal": float(ens_conformal["qHatMarginal"]),
+        "ens_conformal_q_hat_per_class": [float(v) for v in ens_conformal["qHatPerClass"]],
+    }, xgb_meta_path)
+
+    print(
+        f"[{domain_code}] Heterogeneous Ensemble (alpha_ft={stack_res['alphaFt']}) "
+        f"-> Acc={ens_metrics['accuracy']:.4f} (FT={dl_metrics['accuracy']:.4f}, XGB={xgb_metrics['accuracy']:.4f}) "
+        f"| F1={ens_metrics['macro_f1']:.4f} | AUC={ens_metrics['roc_auc']:.4f} | ECE={stack_res['ensembleEce']:.5f}"
+    )
 
     nova_acc = float(accuracy_score(nova_te, te_out["nova_pred"]))
     allergen_f1, allergen_auc = safe_multilabel_metrics(all_te, te_out["allergen_prob"], cutoff=0.5)
@@ -855,20 +1068,21 @@ def train_single_domain(
         for i in range(len(attn_labels))
     }
     global_feature_attentions = dict(sorted(global_feature_attentions.items(), key=lambda x: x[1], reverse=True))
+    sem_token_attn_mean = round(float(te_out["sem_attn"].mean()), 4) if te_out.get("sem_attn") is not None else 0.0
 
     # Gorishniy (2021) Sec. 5.3 Attention vs Permutation Validation
     explainability_val = compute_explainability_rank_correlation(
-        model, x_num_te, x_cat_te, ids_te, y_te, mean_attn, attn_labels, device
+        model, x_num_te, x_cat_te, ids_te, y_te, mean_attn, attn_labels, device, sem_te=sem_te
     )
 
     # SemEval-2025 分层条件评分与双语否定压力测试
     semeval_hier = compute_semeval_hierarchical_score(
-        test_df, y_te, te_probs_calibrated.argmax(axis=1), all_te, te_out["allergen_prob"],
+        test_df, y_te, te_ens_probs.argmax(axis=1), all_te, te_out["allergen_prob"],
         allergen_cutoff=float(allergen_crc["probCutoff"]),
     )
     neg_stress = run_negation_stress_test(domain_code)
 
-    print(f"[{domain_code}] MultimodalFTTransformer -> Risk Acc: {dl_metrics['accuracy']:.4f}, Macro-F1: {dl_metrics['macro_f1']:.4f}, AUC: {dl_metrics['roc_auc']:.4f}")
+    print(f"[{domain_code}] MultimodalFTTransformer -> Risk Acc: {dl_metrics['accuracy']:.4f}, Macro-F1: {dl_metrics['macro_f1']:.4f}, AUC: {dl_metrics['roc_auc']:.4f} (semTokenAttn={sem_token_attn_mean})")
     print(f"[{domain_code}] Guo Calibration         -> T*={T_opt:.3f} | ECE: {cal_bench['reliabilityDiagram']['eceBefore']} -> {cal_bench['reliabilityDiagram']['eceAfter']} | NLL: {cal_bench['reliabilityDiagram']['nllBefore']} -> {cal_bench['reliabilityDiagram']['nllAfter']}")
     print(f"[{domain_code}] Angelopoulos Conformal  -> alpha={alpha_eff} | ClassCondCov={conformal_res['classConditionalEmpiricalCoverage']} | HighHazardCov={conformal_res['highHazardCoverage']} | AvgSet={conformal_res['avgSetSize']} | AllergenCRC Recall={allergen_crc['testAllergenRecall']}")
     print(f"[{domain_code}] Explainability Check    -> Spearman rho={explainability_val['spearmanRho']} | S_hier={semeval_hier['hierarchicalScore']} | NegationExact {neg_stress['naiveKeywordBaseline']['exactMatchAccuracy']}->{neg_stress['contextEngineUpgraded']['exactMatchAccuracy']}")
@@ -876,6 +1090,7 @@ def train_single_domain(
     ckpt_payload = {
         "domain_code": domain_code,
         "decoupled_heads": True,
+        "semantic_dim": sem_dim,
         "model_state": best_state,
         **chosen_scaler_spec,
         "cat_classes": cat_encoder.classes_.tolist(),
@@ -902,6 +1117,28 @@ def train_single_domain(
         "val_samples": int(len(raw_val_df)),
         "test_samples": int(len(test_df)),
         "flagship_model": dl_metrics,
+        "semantic_encoder": {
+            "backbone": "paraphrase-multilingual-MiniLM-L12-v2 (INT8 ONNX)",
+            "embeddingDim": sem_dim,
+            "meanClsToSemanticAttnWeight": sem_token_attn_mean,
+            "xgbSvdComponents": 32,
+        },
+        "ensemble_fusion": {
+            "modelName": f"FT-Transformer + XGBoost Stacking ({domain_code})",
+            "alphaFt": stack_res["alphaFt"],
+            "alphaXgb": round(1.0 - stack_res["alphaFt"], 2),
+            "xgbTemperature": stack_res["xgbTemperature"],
+            "ensTemperature": stack_res["ensTemperature"],
+            "accuracy": ens_metrics["accuracy"],
+            "macroF1": ens_metrics["macro_f1"],
+            "rocAuc": ens_metrics["roc_auc"],
+            "ece": stack_res["ensembleEce"],
+            "nll": stack_res["ensembleNll"],
+            "conformalClassCondCov": ens_conformal["classConditionalEmpiricalCoverage"],
+            "conformalAvgSetSize": ens_conformal["avgSetSize"],
+            "gainVsFtAcc": round(ens_metrics["accuracy"] - dl_metrics["accuracy"], 4),
+            "gainVsXgbAcc": round(ens_metrics["accuracy"] - xgb_metrics["accuracy"], 4),
+        },
         "aux_tasks": {
             "nova_processing_accuracy": round(nova_acc, 4),
             "allergen_multilabel_macro_f1": round(allergen_f1, 4),

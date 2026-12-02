@@ -1,23 +1,29 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-食品包装 / 配料表离线 OCR 识别与 ConText 否定作用域解析器
------------------------------------------------------------------
-升级特性:
-1. 使用纯本地开源 RapidOCR (ONNX Runtime CPU) 提取图片中英文配料文字；
-2. 全面接入 Harkema et al. (2009) ConText 状态机 (`context_negation.py`),
-   区分阳性成分 (PRESENT)、痕量不确定 (MAY_CONTAIN) 与否定豁免 (ABSENT_NEGATED)；
-   彻底解决 "不含花生 / 零添加苯甲酸钠" 被关键词暴力子串匹配误报成高危的行业顽疾。
+食品包装 / 配料表离线 OCR 识别、营养成分表空间 KV 抽取与 ConText 否定作用域解析器
+---------------------------------------------------------------------------
+Step 2 升级特性:
+1. 使用纯本地开源 RapidOCR (ONNX Runtime CPU) 提取图片中英文配料文字与四点坐标框 (`dt_boxes`)；
+2. 全面接入 `ocr_kv_extractor.py` 营养成分表空间坐标行对齐 + 训练于 3,083 条 OFF 布局标注数据的
+   BiGRU KV 抽取器（支持 GB 28050 中文“项目 / 每100g / NRV%”与英文/欧洲多列排版及横拍自动旋转），
+   以真实抽取出的能量(kcal)、脂肪、糖、蛋白质与钠含量取代过去粗糙的两档启发式猜测；
+3. 接入 Harkema et al. (2009) ConText 状态机 + GB 2760-2024 添加剂风险/别名词库 (`context_negation.py`),
+   区分阳性成分 (PRESENT)、痕量不确定 (MAY_CONTAIN) 与否定豁免 (ABSENT_NEGATED)。
 """
 
 import io
 import re
-from typing import Dict, List
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 from PIL import Image
 
 from context_negation import analyze_context_assertions
+from ocr_kv_extractor import (
+    detect_needs_rotation,
+    extract_nutrition_kv_from_boxes,
+)
 
 try:
     from rapidocr_onnxruntime import RapidOCR
@@ -33,26 +39,75 @@ CROSS_PAIR_CANONICAL_RULES: List[tuple] = [
     ({"sulfite"}, {"seafood"}, 2),
 ]
 
+_NUTRITION_KV_PUBLIC_KEYS = (
+    "energyKcal100g",
+    "energyKj100g",
+    "proteins100g",
+    "fat100g",
+    "saturatedFat100g",
+    "transFat100g",
+    "carbohydrates100g",
+    "sugars100g",
+    "fiber100g",
+    "sodium100g",
+    "sodiumMg100g",
+    "salt100g",
+    "nutritionBasis",
+    "parseMethod",
+    "fieldsMatched",
+)
 
-def extract_ocr_lines(image_bytes: bytes) -> List[str]:
+
+def extract_ocr_with_layout(image_bytes: bytes) -> Dict[str, Any]:
     if _OCR_ENGINE is None:
         raise RuntimeError(f"RapidOCR 初始化失败: {_OCR_ERROR}")
 
     image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-    img_np = np.array(image)
-    result, _ = _OCR_ENGINE(img_np)
-    if not result:
-        return []
+    result, _ = _OCR_ENGINE(np.array(image))
+    raw_boxes = result or []
+
+    # 若检测到整图横拍，自动旋转矫正一次获取更干净的空间行对齐
+    rot = detect_needs_rotation(raw_boxes)
+    if rot == 90:
+        img_rot = image.transpose(Image.Transpose.ROTATE_270)
+        res_rot, _ = _OCR_ENGINE(np.array(img_rot))
+        if res_rot and len(res_rot) >= len(raw_boxes):
+            image, raw_boxes = img_rot, res_rot
+
     lines: List[str] = []
-    for item in result:
+    for item in raw_boxes:
         if len(item) >= 2 and isinstance(item[1], str) and item[1].strip():
             lines.append(item[1].strip())
-    return lines
+
+    nutrition_kv = extract_nutrition_kv_from_boxes(
+        raw_boxes, img_width=image.width, img_height=image.height
+    )
+    return {
+        "lines": lines,
+        "rawBoxes": raw_boxes,
+        "nutritionKv": nutrition_kv,
+    }
 
 
-def parse_label_lines(lines: List[str]) -> Dict[str, object]:
+def extract_ocr_lines(image_bytes: bytes) -> List[str]:
+    return extract_ocr_with_layout(image_bytes)["lines"]
+
+
+def parse_label_lines(
+    lines: List[str],
+    nutrition_kv: Optional[Dict[str, Any]] = None,
+) -> Dict[str, object]:
     full_text = "\n".join(lines).strip()
     compact_text = " ".join(lines).strip()
+
+    # 若未传空间布局抽取值，则退化为文本行级 KV 兜底抽取（兼容单元测试直接传 lines）
+    if nutrition_kv is None:
+        pseudo_boxes = [
+            ([[0, idx * 40], [800, idx * 40], [800, idx * 40 + 32], [0, idx * 40 + 32]], ln, 0.95)
+            for idx, ln in enumerate(lines)
+            if str(ln).strip()
+        ]
+        nutrition_kv = extract_nutrition_kv_from_boxes(pseudo_boxes, img_width=1000, img_height=max(100, len(lines) * 45))
 
     # 1. Harkema (2009) ConText 四态否定作用域解析 (PRESENT / MAY_CONTAIN / ABSENT_NEGATED)
     ctx = analyze_context_assertions(full_text)
@@ -62,16 +117,20 @@ def parse_label_lines(lines: List[str]) -> Dict[str, object]:
     present_allergens: List[str] = list(ctx["presentAllergens"])
     may_contain_allergens: List[str] = list(ctx["mayContainAllergens"])
 
-    # 将不确定痕量致敏原单列标识提示（区别于明确添加致敏原）
     matched_allergens = list(present_allergens)
     for ma in may_contain_allergens:
         label = f"{ma}(微量/共线)"
         if ma not in matched_allergens and label not in matched_allergens:
             matched_allergens.append(label)
 
-    # 2. 结构化原料列表切分，保留正常原料同时过滤被整句否定的宣称短语以免混淆配料池
+    # 2. 结构化原料列表切分，剥离尾部营养成分表正文以免 "蛋白质：6.5g" 等指标混入配料实体
     ingredient_segment = compact_text
-    match = re.search(r"(?:配料表?|主要原料|成分|ingredients?)\s*[:：]?\s*(.+)", compact_text, re.IGNORECASE)
+    # 剥离营养成分表之后的内容（但保留“配料表”）
+    nut_split = re.split(r"(?:营养成分表?|nutrition\s*facts|valeurs\s*nutritionnelles)\b", ingredient_segment, maxsplit=1, flags=re.IGNORECASE)
+    if nut_split and nut_split[0].strip():
+        ingredient_segment = nut_split[0]
+
+    match = re.search(r"(?:配料表?|主要原料|成分|ingredients?)\s*[:：]?\s*(.+)", ingredient_segment, re.IGNORECASE)
     if match:
         ingredient_segment = match.group(1)
 
@@ -87,13 +146,15 @@ def parse_label_lines(lines: List[str]) -> Dict[str, object]:
         if tok.strip() and len(tok.strip()) >= 1
     ]
 
-    noise_labels = {"配料", "配料表", "食品添加剂", "营养强化剂", "致敏物质提示", "致敏原信息", "致敏原提示", "过敏原提示", "营养成分表"}
+    noise_labels = {
+        "配料", "配料表", "食品添加剂", "营养强化剂", "致敏物质提示", "致敏原信息",
+        "致敏原提示", "过敏原提示", "营养成分表", "每100g", "每100克", "每100ml",
+    }
     neg_marker_re = re.compile(r"(?:不含|零添加|0添加|无添加|未添加|不添加|未检出|已去除|free\s+of|without|not\s+detected|-free\b)", re.IGNORECASE)
     seen_tokens = set()
     detected_ingredients: List[str] = []
     for raw_tok in raw_tokens:
         if neg_marker_re.search(raw_tok):
-            # 被 ConText 识别为否定豁免声明，不纳入阳性配料清单
             continue
         cleaned_tok = re.sub(r"^(?:以及|还有|或|含|有|但含有|但含|且含)", "", raw_tok).strip()
         cleaned_tok = re.sub(r"(?:成分|等)$", "", cleaned_tok).strip()
@@ -105,7 +166,7 @@ def parse_label_lines(lines: List[str]) -> Dict[str, object]:
                 seen_tokens.add(tok)
                 detected_ingredients.append(tok)
 
-    # 3. 仅对 PRESENT 阳性实体判定成分交叉冲突（绝不对 ABSENT_NEGATED 误触发交叉相克！）
+    # 3. 仅对 PRESENT 阳性实体判定成分交叉冲突
     present_canons = {
         str(ev["canonical"])
         for ev in ctx["events"]
@@ -124,9 +185,28 @@ def parse_label_lines(lines: List[str]) -> Dict[str, object]:
             cross_hits += 1
             max_cross_severity = max(max_cross_severity, sev)
 
+    # 4. 优先使用真实抽出的营养成分表数值，缺失字段再平稳回退语义启发式估值
     sugar_flag = bool(ctx["hasSugarFlag"])
     sodium_flag = any(k in lower_text for k in ["食盐", "食用盐", "酱油", "钠", "味精", "谷氨酸钠"]) and not re.search(r"(?:不含|无|零)\s*钠", lower_text)
     fat_flag = bool(ctx["hasFatFlag"]) or (any(k in lower_text for k in ["棕榈油", "猪油", "稀奶油"]) and not re.search(r"(?:不含|无|脱脂)\s*油", lower_text))
+
+    ext_sugars = nutrition_kv.get("sugars100g")
+    if ext_sugars is None and "carbohydrates100g" in nutrition_kv and sugar_flag:
+        # 若中文标签未单列糖，但明确添加了蔗糖/白砂糖且碳水较高，给出稳健比例参考
+        ext_sugars = round(min(60.0, float(nutrition_kv["carbohydrates100g"]) * 0.45), 2)
+
+    sugars_val = float(ext_sugars) if ext_sugars is not None else (26.0 if sugar_flag else 4.5)
+    sodium_val = float(nutrition_kv["sodium100g"]) if nutrition_kv.get("sodium100g") is not None else (1.6 if sodium_flag else 0.35)
+    fat_val = float(nutrition_kv["fat100g"]) if nutrition_kv.get("fat100g") is not None else (18.0 if fat_flag else 5.0)
+    sat_fat_val = float(nutrition_kv["saturatedFat100g"]) if nutrition_kv.get("saturatedFat100g") is not None else None
+    prot_val = float(nutrition_kv["proteins100g"]) if nutrition_kv.get("proteins100g") is not None else None
+    kcal_val = float(nutrition_kv["energyKcal100g"]) if nutrition_kv.get("energyKcal100g") is not None else (320.0 if (sugar_flag or fat_flag) else 150.0)
+
+    extracted_nutrition_public = {
+        k: nutrition_kv[k]
+        for k in _NUTRITION_KV_PUBLIC_KEYS
+        if k in nutrition_kv and nutrition_kv[k] is not None
+    }
 
     inferred_category = "饮品" if any(k in lower_text for k in ["水", "乳", "饮料", "可乐", "茶", "果汁"]) else "预制食品"
 
@@ -141,6 +221,7 @@ def parse_label_lines(lines: List[str]) -> Dict[str, object]:
         "negatedAdditives": ctx["negatedAdditives"],
         "mayContainAllergens": may_contain_allergens,
         "contextTokens": ctx["contextTokens"],
+        "extractedNutrition": extracted_nutrition_public,
         "predictPayload": {
             "dishName": lines[0][:40] if lines else "包装食品配料识别",
             "category": inferred_category,
@@ -153,10 +234,12 @@ def parse_label_lines(lines: List[str]) -> Dict[str, object]:
             "crossRuleHits": cross_hits,
             "maxCrossSeverity": max_cross_severity,
             "containsRaw": any(k in lower_text for k in ["生鲜", "刺身", "生食", "未熟"]) and "非生食" not in lower_text,
-            "sugars100g": 26.0 if sugar_flag else 4.5,
-            "sodium100g": 1.6 if sodium_flag else 0.35,
-            "fat100g": 18.0 if fat_flag else 5.0,
-            "energyKcal100g": 320.0 if (sugar_flag or fat_flag) else 150.0,
+            "sugars100g": sugars_val,
+            "sodium100g": sodium_val,
+            "fat100g": fat_val,
+            "saturatedFat100g": sat_fat_val,
+            "proteins100g": prot_val,
+            "energyKcal100g": kcal_val,
             "extraText": compact_text[:450],
         },
     }

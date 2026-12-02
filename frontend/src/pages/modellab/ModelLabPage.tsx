@@ -57,6 +57,8 @@ export function ModelLabPage() {
   const displaySemeval = activeDomainReport?.semevalHierarchical ?? metrics?.semevalHierarchical
   const displayNegStress = activeDomainReport?.negationStressTest ?? metrics?.negationStressTest
   const displayAblations = activeDomainReport?.ablationStudies ?? metrics?.ablationStudies
+  const displaySemantic = activeDomainReport?.semanticEncoder ?? metrics?.semanticEncoder
+  const displayEnsemble = activeDomainReport?.ensembleFusion ?? metrics?.ensembleFusion
 
   const displayHistory = useMemo(
     () =>
@@ -956,6 +958,143 @@ export function ModelLabPage() {
                     </span>
                   </div>
                 </div>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
+
+      {(displayEnsemble || metrics?.inspectionEnsembleFusion || metrics?.externalAudit || metrics?.ocrKvMetrics) && (
+        <div className="grid gap-6 lg:grid-cols-12">
+          {(displayEnsemble || metrics?.inspectionEnsembleFusion) && (
+            <Card className="lg:col-span-6">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <BrainCircuit className="h-4 w-4 text-[#6366F1]" />
+                  双语 MiniLM 语义编码 + XGBoost/FT-Transformer 异构集成
+                </CardTitle>
+                <CardDescription>
+                  {displaySemantic?.backbone || 'paraphrase-multilingual-MiniLM-L12-v2'} ({displaySemantic?.embeddingDim ?? 384}D) · 验证集温度校准堆叠权重融合
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3 text-xs">
+                {displayEnsemble && (
+                  <div className="rounded-xl border border-[#C7D2FE] bg-[#EEF2FF]/60 p-3 dark:border-indigo-900 dark:bg-indigo-950/30">
+                    <div className="flex flex-wrap items-center justify-between gap-2 font-semibold text-foreground">
+                      <span>{displayEnsemble.modelName || `${activeModelDomain} 菜品双流异构集成`}</span>
+                      <Badge variant="outline">
+                        α_FT={displayEnsemble.alphaFt?.toFixed(2)} / α_XGB={displayEnsemble.alphaXgb?.toFixed(2)}
+                      </Badge>
+                    </div>
+                    <div className="mt-2 grid grid-cols-4 gap-2 tabular-nums">
+                      <div>Acc: <strong>{formatPercent(displayEnsemble.accuracy, 2)}</strong></div>
+                      <div>F1: <strong>{formatPercent(displayEnsemble.macroF1, 2)}</strong></div>
+                      <div>AUC: <strong>{displayEnsemble.rocAuc?.toFixed(4)}</strong></div>
+                      <div>ECE: <strong>{displayEnsemble.ece?.toFixed(4)}</strong></div>
+                    </div>
+                    {typeof displaySemantic?.meanClsToSemanticAttnWeight === 'number' && (
+                      <div className="mt-1.5 text-[11px] text-muted-foreground">
+                        CLS→[SEM] 语义注意力占比：{formatPercent(displaySemantic.meanClsToSemanticAttnWeight, 2)} · 较单 FT 提升：
+                        {(displayEnsemble.gainVsFtAcc ?? 0) >= 0 ? '+' : ''}
+                        {((displayEnsemble.gainVsFtAcc ?? 0) * 100).toFixed(2)}%
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {metrics?.inspectionEnsembleFusion && (
+                  <div className="rounded-xl border border-[#A7F3D0] bg-[#ECFDF5]/80 p-3 dark:border-emerald-900 dark:bg-emerald-950/30">
+                    <div className="flex flex-wrap items-center justify-between gap-2 font-semibold text-[#065F46] dark:text-emerald-300">
+                      <span>{metrics.inspectionEnsembleFusion.modelName || 'NYC+Chicago 档口巡检异构集成'}</span>
+                      <Badge variant="safe">
+                        α_FT={metrics.inspectionEnsembleFusion.alphaFt?.toFixed(2)} / α_XGB={metrics.inspectionEnsembleFusion.alphaXgb?.toFixed(2)}
+                      </Badge>
+                    </div>
+                    <div className="mt-2 grid grid-cols-4 gap-2 tabular-nums text-[#047857] dark:text-emerald-200">
+                      <div>Acc: <strong>{formatPercent(metrics.inspectionEnsembleFusion.accuracy, 2)}</strong></div>
+                      <div>F1: <strong>{formatPercent(metrics.inspectionEnsembleFusion.macroF1, 2)}</strong></div>
+                      <div>AUC: <strong>{metrics.inspectionEnsembleFusion.rocAuc?.toFixed(4)}</strong></div>
+                      <div>ECE: <strong>{metrics.inspectionEnsembleFusion.ece?.toFixed(4)}</strong></div>
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+          {(metrics?.externalAudit || metrics?.ocrKvMetrics) && (
+            <Card className="lg:col-span-6">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <ShieldCheck className="h-4 w-4 text-[#059669]" />
+                  外部真实食安召回/国标 B2760 盲审 & OCR KV 实测表现
+                </CardTitle>
+                <CardDescription>
+                  独立于内部基准的外部官方召回与 GB 2760-2024 覆盖校验（基线 vs 升级后）
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3 text-xs">
+                {metrics?.externalAudit?.upgraded && (
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {(() => {
+                      const base = (metrics.externalAudit?.baseline ?? {}) as Record<string, any>
+                      const upg = (metrics.externalAudit?.upgraded ?? {}) as Record<string, any>
+                      return (
+                        <>
+                          <div className="rounded-xl border border-border bg-background p-3">
+                            <div className="text-muted-foreground">GB 2760 B/C 风险添加剂覆盖率</div>
+                            <div className="mt-1 text-base font-bold tabular-nums text-[#059669]">
+                              {formatPercent(Number(base.gb2760AndIllegal?.gb2760ContextCoverage ?? 0), 1)} →{' '}
+                              {formatPercent(Number(upg.gb2760AndIllegal?.gb2760ContextCoverage ?? 0), 1)}
+                            </div>
+                          </div>
+                          <div className="rounded-xl border border-border bg-background p-3">
+                            <div className="text-muted-foreground">SemEval 真实召回总体识别率</div>
+                            <div className="mt-1 text-base font-bold tabular-nums text-[#6366F1]">
+                              {formatPercent(Number(base.semeval2025?.overallAnyRiskRecall ?? 0), 1)} →{' '}
+                              {formatPercent(Number(upg.semeval2025?.overallAnyRiskRecall ?? 0), 1)}
+                            </div>
+                          </div>
+                          <div className="rounded-xl border border-border bg-background p-3">
+                            <div className="text-muted-foreground">RASFF 全球突发事件双引擎拦截</div>
+                            <div className="mt-1 text-base font-bold tabular-nums text-[#059669]">
+                              {formatPercent(Number(base.globalIncidents?.overallDualEngineCatchRate ?? 0), 1)} →{' '}
+                              {formatPercent(Number(upg.globalIncidents?.overallDualEngineCatchRate ?? 0), 1)}
+                            </div>
+                          </div>
+                          <div className="rounded-xl border border-border bg-background p-3">
+                            <div className="text-muted-foreground">FoodGuardBench 护栏风险检出</div>
+                            <div className="mt-1 text-base font-bold tabular-nums text-[#6366F1]">
+                              {formatPercent(Number(base.foodGuardBench?.unsafeMedHighRate ?? 0), 1)} →{' '}
+                              {formatPercent(Number(upg.foodGuardBench?.unsafeMedHighRate ?? 0), 1)}
+                            </div>
+                          </div>
+                        </>
+                      )
+                    })()}
+                  </div>
+                )}
+
+                {metrics?.ocrKvMetrics && (
+                  <div className="rounded-xl border border-border bg-background p-3">
+                    {(() => {
+                      const lt = ((metrics.ocrKvMetrics as Record<string, any>).layoutTaggerMetrics ?? {}) as Record<string, any>
+                      const e2e = ((metrics.ocrKvMetrics as Record<string, any>).endToEndOcrMetrics ?? {}) as Record<string, any>
+                      return (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span>
+                            营养成分表 BiGRU 标注器 (N={lt.testSamples ?? '--'}):{' '}
+                            <strong>TokenAcc {formatPercent(Number(lt.tokenAccuracy ?? 0), 1)}</strong> ·{' '}
+                            <strong>Entity F1 {formatPercent(Number(lt.entityTokenF1 ?? 0), 1)}</strong>
+                          </span>
+                          <Badge variant="safe">
+                            E2E 营养项命中 {e2e.imagesWithNutrientHit ?? '--'}/{e2e.offEndToEndTestedImages ?? '--'}
+                          </Badge>
+                        </div>
+                      )
+                    })()}
+                  </div>
+                )}
               </CardContent>
             </Card>
           )}

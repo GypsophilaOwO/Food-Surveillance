@@ -87,9 +87,9 @@ ENTITY_SPECS: List[Dict[str, object]] = [
     {"canonical": "sesame", "zh": "芝麻", "kind": "allergen", "allergen_group": "芝麻",
      "kws": ("黑芝麻", "白芝麻", "芝麻酱", "芝麻", "麻油", "sesame")},
 
-    # 高关注风险添加剂
+    # 高关注风险添加剂 (对齐 GB 2760-2024 风险库与同义词别名)
     {"canonical": "nitrite", "zh": "亚硝酸钠/盐", "kind": "high_additive",
-     "kws": ("亚硝酸钠", "亚硝酸盐", "硝酸钠", "e250", "sodium nitrite", "nitrite", "nitrate")},
+     "kws": ("亚硝酸钠", "亚硝酸钾", "亚硝酸盐", "硝酸钠", "硝酸钾", "e250", "e251", "sodium nitrite", "nitrite", "nitrate")},
     {"canonical": "benzoate", "zh": "苯甲酸钠", "kind": "high_additive",
      "kws": ("苯甲酸钠", "苯甲酸", "e211", "sodium benzoate", "benzoate")},
     {"canonical": "sorbate", "zh": "山梨酸钾", "kind": "high_additive",
@@ -97,29 +97,31 @@ ENTITY_SPECS: List[Dict[str, object]] = [
     {"canonical": "dehydroacetate", "zh": "脱氢乙酸钠", "kind": "high_additive",
      "kws": ("脱氢乙酸钠", "dehydroacetate")},
     {"canonical": "sulfite", "zh": "焦亚硫酸钠/二氧化硫", "kind": "high_additive",
-     "kws": ("焦亚硫酸钠", "二氧化硫", "e223", "sulfite", "metabisulfite")},
+     "kws": ("焦亚硫酸钠", "亚硫酸钠", "二氧化硫", "e223", "e220", "sulfite", "metabisulfite")},
     {"canonical": "aspartame", "zh": "阿斯巴甜", "kind": "high_additive",
      "kws": ("阿斯巴甜", "e951", "aspartame")},
     {"canonical": "acesulfame", "zh": "安赛蜜/甜蜜素", "kind": "high_additive",
      "kws": ("安赛蜜", "甜蜜素", "糖精钠", "e950", "acesulfame", "saccharin", "cyclamate")},
     {"canonical": "artificial_color", "zh": "合成色素(日落黄/柠檬黄等)", "kind": "high_additive",
-     "kws": ("日落黄", "柠檬黄", "诱惑红", "胭脂红", "亮蓝", "e110", "e102", "e129", "sunset yellow", "tartrazine")},
+     "kws": ("日落黄", "柠檬黄", "诱惑红", "胭脂红", "亮蓝", "苋菜红", "赤藓红", "e110", "e102", "e129", "sunset yellow", "tartrazine")},
     {"canonical": "phosphate", "zh": "复合磷酸盐", "kind": "high_additive",
      "kws": ("三聚磷酸钠", "焦磷酸钠", "六偏磷酸钠", "磷酸", "e451", "e338")},
     {"canonical": "tbhq_bha", "zh": "抗氧化剂(TBHQ/BHA/BHT)", "kind": "high_additive",
-     "kws": ("特丁基对苯二酚", "tbhq", "bha", "bht", "e319", "e320")},
+     "kws": ("特丁基对苯二酚", "丁基羟基茴香醚", "二丁基羟基甲苯", "tbhq", "bha", "bht", "e319", "e320", "e321")},
 
     # 常规添加剂与宏观高负荷因子
     {"canonical": "msg", "zh": "谷氨酸钠(味精)", "kind": "general_additive",
-     "kws": ("谷氨酸钠", "味精", "呈味核苷酸二钠", "e621", "monosodium glutamate")},
+     "kws": ("谷氨酸钠", "呈味核苷酸二钠", "酵母抽提物", "酵母提取物", "鸡精", "味精", "e621", "monosodium glutamate")},
     {"canonical": "preservatives", "zh": "防腐剂", "kind": "high_additive",
-     "kws": ("防腐剂", "人工防腐剂", "preservatives", "preservative")},
-    {"canonical": "sweeteners", "zh": "人工甜味剂", "kind": "general_additive",
-     "kws": ("人工甜味剂", "甜味剂", "artificial sweeteners", "sweetener")},
+     "kws": ("防腐剂", "人工防腐剂", "丙酸钙", "丙酸钠", "preservatives", "preservative")},
+    {"canonical": "sweeteners", "zh": "人工/代糖甜味剂", "kind": "general_additive",
+     "kws": ("人工甜味剂", "甜味剂", "三氯蔗糖", "蔗糖素", "麦芽糖醇", "甜菊糖苷", "木糖醇", "赤藓糖醇", "artificial sweeteners", "sweetener")},
+    {"canonical": "leavening", "zh": "膨松剂/碳酸氢钠", "kind": "general_additive",
+     "kws": ("碳酸氢钠", "碳酸氢铵", "小苏打", "泡打粉", "膨松剂", "baking soda")},
     {"canonical": "flavorings", "zh": "食用香精", "kind": "general_additive",
      "kws": ("食品用香精", "食用香精", "香精", "artificial flavoring", "flavoring")},
     {"canonical": "thickeners", "zh": "增稠/乳化剂", "kind": "general_additive",
-     "kws": ("卡拉胶", "黄原胶", "瓜尔胶", "果胶", "增稠剂", "乳化剂", "carrageenan", "xanthan")},
+     "kws": ("卡拉胶", "黄原胶", "瓜尔豆胶", "海藻酸钠", "瓜尔胶", "果胶", "增稠剂", "乳化剂", "carrageenan", "xanthan")},
     {"canonical": "sucrose", "zh": "白砂糖/蔗糖", "kind": "sugar_flag",
      "kws": ("白砂糖", "高果糖浆", "果葡糖浆", "葡萄糖浆", "蔗糖", "sugar", "sucrose", "high fructose")},
     {"canonical": "trans_fat", "zh": "氢化植物油/植脂末", "kind": "fat_flag",
@@ -268,6 +270,7 @@ def _scan_clause_assertions(clause: str) -> List[Dict[str, object]]:
                     "zh": spec["zh"],
                     "kind": spec["kind"],
                     "allergenGroup": spec.get("allergen_group"),
+                    "isIllegal": bool(spec.get("is_illegal", False)),
                     "matchedText": seg_raw.strip()[s:e] if len(seg_raw.strip()) >= e else kw,
                     "status": status,
                     "trigger": trigger_matched,
@@ -289,6 +292,7 @@ def analyze_context_assertions(text: str) -> Dict[str, object]:
             "negatedAllergens": [],
             "presentHighAdditives": [],
             "presentGeneralAdditives": [],
+            "presentIllegalSubstances": [],
             "negatedAdditives": [],
             "negatedClaims": [],
             "hasSugarFlag": False,
@@ -319,6 +323,7 @@ def analyze_context_assertions(text: str) -> Dict[str, object]:
     negated_allergens: List[str] = []
     present_high_additives: List[str] = []
     present_general_additives: List[str] = []
+    present_illegal_substances: List[str] = []
     negated_additives: List[str] = []
     negated_claims: List[str] = []
     context_tokens: List[str] = []
@@ -329,6 +334,7 @@ def analyze_context_assertions(text: str) -> Dict[str, object]:
         status = str(ev["status"])
         kind = str(ev["kind"])
         zh = str(ev["zh"])
+        is_illegal = bool(ev.get("isIllegal", False))
 
         if status == "ABSENT_NEGATED":
             claim = str(ev["clauseSnippet"])
@@ -356,6 +362,9 @@ def analyze_context_assertions(text: str) -> Dict[str, object]:
                     present_general_additives.append(zh)
         else:  # PRESENT
             context_tokens.append(canon)
+            if is_illegal and zh not in present_illegal_substances:
+                present_illegal_substances.append(zh)
+                context_tokens.append("illegal_hazard")
             if kind == "allergen":
                 grp = str(ev.get("allergenGroup") or zh)
                 if grp not in present_allergens:
@@ -380,6 +389,7 @@ def analyze_context_assertions(text: str) -> Dict[str, object]:
         "negatedAllergens": negated_allergens,
         "presentHighAdditives": present_high_additives,
         "presentGeneralAdditives": present_general_additives,
+        "presentIllegalSubstances": present_illegal_substances,
         "negatedAdditives": negated_additives,
         "negatedClaims": negated_claims,
         "hasSugarFlag": has_sugar,
@@ -387,3 +397,88 @@ def analyze_context_assertions(text: str) -> Dict[str, object]:
         "hasUncertainTraces": len(may_contain_allergens) > 0,
         "contextTokens": context_tokens,
     }
+
+
+def _extend_context_with_gb2760_and_illegal_specs() -> None:
+    """
+    从外部清理后的 GB 2760-2024 风险库 (B/C 级) 及非法添加/生物化学污染词典自动扩充 ConText 词表，
+    保持原有常用同义词 canonical/zh 不变，同时消除新版国标与外部召回词条的规则盲区。
+    """
+    import csv
+    import os
+
+    global _SORTED_ALIASES
+    existing = {kw for kw, _ in _SORTED_ALIASES}
+    added_specs: List[Dict[str, object]] = []
+
+    def _add_spec(canon: str, zh: str, aliases: List[str], kind: str = "high_additive", is_illegal: bool = False) -> None:
+        fresh = [a.lower().strip() for a in aliases if a and a.lower().strip() not in existing]
+        if not fresh:
+            return
+        for a in fresh:
+            existing.add(a)
+        added_specs.append({
+            "canonical": canon,
+            "zh": zh,
+            "kind": kind,
+            "is_illegal": is_illegal,
+            "aliases": fresh,
+        })
+
+    # 1. 明确双语非法添加与生物/化学高危污染物（纳入 ConText 否定保护）
+    illegal_specs = [
+        ("borax_illegal", "非法添加:硼砂/硼酸", ["硼砂", "硼酸", "borax", "boric acid"], True),
+        ("rongalite_illegal", "非法添加:吊白块(甲醛次硫酸氢钠)", ["吊白块", "甲醛次硫酸氢钠", "rongalite"], True),
+        ("sudan_red_illegal", "非法添加:苏丹红染料", ["苏丹红i", "苏丹红ii", "苏丹红", "sudan red", "sudan i"], True),
+        ("industrial_gelatin_illegal", "非法掺假:工业明胶", ["工业明胶", "industrial gelatin"], True),
+        ("melamine_illegal", "非法添加:三聚氰胺", ["三聚氰胺", "melamine"], True),
+        ("clenbuterol_illegal", "非法添加:瘦肉精", ["瘦肉精", "莱克多巴胺", "克伦特罗", "clenbuterol"], True),
+        ("industrial_sulfur_illegal", "非法熏蒸:工业硫磺", ["工业硫磺"], True),
+        ("rhodamine_b_illegal", "非法染料:罗丹明B/玫瑰红B", ["罗丹明b", "玫瑰红b", "碱性橙ii", "工业染料", "rhodamine b"], True),
+        ("aflatoxin_hazard", "高危霉菌毒素:黄曲霉毒素", ["黄曲霉毒素b1", "黄曲霉毒素", "黄曲霉素", "aflatoxin"], True),
+        ("chloramphenicol_hazard", "禁用兽药:氯霉素/硝基呋喃", ["氯霉素", "硝基呋喃", "孔雀石绿", "chloramphenicol", "nitrofuran", "malachite green"], True),
+        ("banned_pesticide_hazard", "高毒农残:毒死蜱/甲胺磷/环氧乙烷", ["毒死蜱", "甲胺磷", "氧乐果", "环氧乙烷", "chlorpyrifos", "ethylene oxide"], True),
+        ("pathogen_salmonella_listeria", "致病菌污染:沙门氏菌/李斯特菌", ["沙门氏菌", "单增李斯特菌", "李斯特菌", "金黄色葡萄球菌", "salmonella", "listeria"], True),
+        ("unauthorised_dye_hazard", "违规染色:非法合成色素", ["unauthorised colour", "artificial colourants", "synthetic dyes", "unapproved colour"], True),
+    ]
+    for canon, zh, aliases, is_ill in illegal_specs:
+        _add_spec(canon, zh, aliases, kind="high_additive", is_illegal=is_ill)
+
+    # 2. 动态加载 GB 2760-2024 全部 B/C 级风险添加剂 + 常见别名
+    ext_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "external", "gb2760_ref")
+    syn_by_std: Dict[str, List[str]] = {}
+    syn_csv = os.path.join(ext_dir, "additive_synonyms.csv")
+    if os.path.exists(syn_csv):
+        with open(syn_csv, "r", encoding="utf-8-sig") as f:
+            for row in csv.DictReader(f):
+                std_n = str(row.get("standard_name") or "").strip()
+                alias_n = str(row.get("alias") or "").strip()
+                if std_n and alias_n and len(alias_n) >= 2:
+                    syn_by_std.setdefault(std_n, []).append(alias_n)
+
+    risk_csv = os.path.join(ext_dir, "gb2760_risk.csv")
+    if os.path.exists(risk_csv):
+        with open(risk_csv, "r", encoding="utf-8-sig") as f:
+            for idx, row in enumerate(csv.DictReader(f)):
+                rl = str(row.get("risk_level") or "").strip().upper()
+                if rl not in ("B", "C"):
+                    continue
+                raw_cn = str(row.get("cn_name") or "").strip()
+                clean_cn = re.sub(r"\([^)]*\)", "", raw_cn).strip()
+                if not clean_cn or len(clean_cn) < 2:
+                    continue
+                aliases = [raw_cn, clean_cn] + syn_by_std.get(clean_cn, [])
+                is_c = rl == "C"
+                canon = f"gb2760_{rl.lower()}_{idx}"
+                _add_spec(canon, clean_cn, aliases, kind="high_additive", is_illegal=is_c)
+
+    if added_specs:
+        pairs = list(_SORTED_ALIASES)
+        for spec in added_specs:
+            for alias in spec["aliases"]:
+                pairs.append((str(alias).lower(), spec))
+        pairs.sort(key=lambda item: len(item[0]), reverse=True)
+        _SORTED_ALIASES = pairs
+
+
+_extend_context_with_gb2760_and_illegal_specs()

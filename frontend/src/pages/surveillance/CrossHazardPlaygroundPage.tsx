@@ -1003,6 +1003,12 @@ export function CrossHazardPlaygroundPage() {
                           加工度 Lv.{ocrResult.mlPrediction.novaProcessingLevel}
                         </Badge>
                       )}
+                      {ocrResult.mlPrediction.externalHazardProb != null && ocrResult.mlPrediction.externalHazardProb >= 0.6 && (
+                        <Badge variant="danger">
+                          跨语种语义召回相似: {ocrResult.mlPrediction.externalHazardCategoryZh || ocrResult.mlPrediction.externalHazardCategory} (
+                          {(ocrResult.mlPrediction.externalHazardProb * 100).toFixed(0)}%)
+                        </Badge>
+                      )}
                       {ocrResult.mlPrediction.needsHumanReview ? (
                         <Badge variant="warn">
                           边界存疑 · 建议人工复核 ({ocrResult.mlPrediction.predictionSet?.join(' / ')})
@@ -1027,6 +1033,16 @@ export function CrossHazardPlaygroundPage() {
                 ) : (
                   <>
                     <div className="space-y-2 rounded-xl border border-border bg-background p-3.5 text-xs">
+                      {(ocrResult.presentIllegalSubstances?.length ?? 0) > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-destructive/40 bg-destructive/10 px-2.5 py-1.5">
+                          <span className="font-bold text-destructive">禁用/非法添加物告警：</span>
+                          {ocrResult.presentIllegalSubstances?.map((sub) => (
+                            <Badge key={sub} variant="danger">
+                              {sub}
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-semibold text-foreground">高关注添加剂：</span>
                         {ocrResult.highConcernAdditives.length === 0 ? (
@@ -1072,6 +1088,40 @@ export function CrossHazardPlaygroundPage() {
                         ))}
                       </div>
                     </div>
+
+                    {ocrResult.extractedNutrition && (
+                      <div className="space-y-2.5 rounded-xl border border-border bg-background p-3.5 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-foreground">
+                            营养成分表结构化 KV 解析 (每 100g/100ml)
+                          </span>
+                          <Badge variant={ocrResult.extractedNutrition.parseMethod?.includes('实测') ? 'safe' : 'outline'}>
+                            {ocrResult.extractedNutrition.parseMethod || '表格坐标 + BiGRU 联合抽取'}
+                          </Badge>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                          {[
+                            { label: '能量', val: ocrResult.extractedNutrition.energyKcal100g, unit: 'kcal' },
+                            { label: '蛋白质', val: ocrResult.extractedNutrition.proteins100g, unit: 'g' },
+                            { label: '脂肪', val: ocrResult.extractedNutrition.fat100g, unit: 'g' },
+                            { label: '饱和脂肪', val: ocrResult.extractedNutrition.saturatedFat100g, unit: 'g' },
+                            { label: '碳水化合物', val: ocrResult.extractedNutrition.carbohydrates100g, unit: 'g' },
+                            { label: '糖', val: ocrResult.extractedNutrition.sugars100g, unit: 'g' },
+                            { label: '钠', val: ocrResult.extractedNutrition.sodium100g, unit: 'g' },
+                            { label: '等效食盐', val: ocrResult.extractedNutrition.salt100g, unit: 'g' },
+                          ]
+                            .filter((item) => item.val != null)
+                            .map((item) => (
+                              <div key={item.label} className="rounded-lg border border-border/80 bg-muted/20 px-2.5 py-1.5">
+                                <div className="text-[11px] text-muted-foreground">{item.label}</div>
+                                <div className="font-bold tabular-nums text-foreground">
+                                  {Number(item.val).toFixed(item.label === '钠' ? 3 : 1)} {item.unit}
+                                </div>
+                              </div>
+                            ))}
+                        </div>
+                      </div>
+                    )}
 
                     {ocrResult.mlPrediction && (
                       <>

@@ -44,7 +44,13 @@ dl_service/data/*.csv.gz
 dl_service/data/*.tsv
 dl_service/data/*.zip
 dl_service/data/*.parquet
+dl_service/data/external/
+dl_service/data/raw/
 dl_service/artifacts/*.pt
+dl_service/artifacts/*.ubj
+dl_service/artifacts/*.joblib
+dl_service/artifacts/*.npz
+dl_service/artifacts/pretrained_minilm/
 uploads/*
 !uploads/.gitkeep
 frontend/dist/

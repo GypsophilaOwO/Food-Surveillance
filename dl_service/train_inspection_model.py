@@ -145,7 +145,123 @@ def _eval_model_probs(model: MultimodalFTTransformer, loader: DataLoader, device
     return prob_arr, y_true
 
 
-def run_cross_city_experiment(df: pd.DataFrame, train_city: str, test_city: str, device: torch.device) -> dict:
+from typing import Dict, Optional
+
+class InspectionSemanticDataset(torch.utils.data.Dataset):
+    """7-tuple Inspection Dataset including Pretrained Bilingual 384-d MiniLM Embeddings."""
+
+    def __init__(self, x_num, x_cat, ids, sem_embs, y_risk, y_score, y_crit):
+        self.x_num = torch.tensor(x_num, dtype=torch.float32)
+        self.x_cat = torch.tensor(x_cat, dtype=torch.long)
+        self.ids = ids.long() if torch.is_tensor(ids) else torch.tensor(ids, dtype=torch.long)
+        self.sem = torch.tensor(sem_embs, dtype=torch.float32)
+        self.y_risk = torch.tensor(y_risk, dtype=torch.long)
+        self.y_score = torch.tensor(y_score, dtype=torch.float32)
+        self.y_crit = torch.tensor(y_crit, dtype=torch.float32)
+
+    def __len__(self):
+        return len(self.y_risk)
+
+    def __getitem__(self, idx):
+        return (
+            self.x_num[idx],
+            self.x_cat[idx],
+            self.ids[idx],
+            self.sem[idx],
+            self.y_risk[idx],
+            self.y_score[idx],
+            self.y_crit[idx],
+        )
+
+
+def _unpack_insp_batch(batch):
+    if len(batch) == 7:
+        return batch
+    xn, xc, xid, yr, ys, yc = batch
+    return xn, xc, xid, None, yr, ys, yc
+
+
+def fit_inspection_stacking(
+    va_ft_logits: np.ndarray,
+    va_xgb_probs: np.ndarray,
+    y_va: np.ndarray,
+    cal_ft_logits: np.ndarray,
+    cal_xgb_probs: np.ndarray,
+    te_ft_logits: np.ndarray,
+    te_xgb_probs: np.ndarray,
+    y_te: np.ndarray,
+    ft_temperature: float,
+) -> dict:
+    from calibration import compute_calibration_metrics
+    from sklearn.metrics import log_loss
+
+    xgb_eps = 1e-6
+    va_xgb_logits = np.log(np.clip(va_xgb_probs, xgb_eps, 1.0))
+    cal_xgb_logits = np.log(np.clip(cal_xgb_probs, xgb_eps, 1.0))
+    te_xgb_logits = np.log(np.clip(te_xgb_probs, xgb_eps, 1.0))
+
+    xgb_cal_bench = fit_and_benchmark_calibration(va_xgb_logits, y_va, te_xgb_logits, y_te)
+    T_xgb = float(xgb_cal_bench["optimalTemperature"])
+
+    va_ft_p = softmax_np(va_ft_logits, ft_temperature)
+    va_xgb_p = softmax_np(va_xgb_logits, T_xgb)
+    cal_ft_p = softmax_np(cal_ft_logits, ft_temperature)
+    cal_xgb_p = softmax_np(cal_xgb_logits, T_xgb)
+    te_ft_p = softmax_np(te_ft_logits, ft_temperature)
+    te_xgb_p = softmax_np(te_xgb_logits, T_xgb)
+
+    best_alpha, best_nll, best_f1 = 0.5, float("inf"), -1.0
+    for alpha in np.linspace(0.0, 1.0, 21):
+        p_va = np.clip(alpha * va_ft_p + (1.0 - alpha) * va_xgb_p, 1e-7, 1.0)
+        p_va /= p_va.sum(axis=1, keepdims=True)
+        nll_va = float(log_loss(y_va, p_va, labels=[0, 1, 2, 3]))
+        f1_va = float(f1_score(y_va, p_va.argmax(axis=1), average="macro"))
+        if nll_va < best_nll - 1e-4 or (abs(nll_va - best_nll) <= 1e-4 and f1_va > best_f1):
+            best_nll = nll_va
+            best_f1 = f1_va
+            best_alpha = float(round(alpha, 2))
+
+    ens_va_raw = np.log(np.clip(best_alpha * va_ft_p + (1.0 - best_alpha) * va_xgb_p, 1e-7, 1.0))
+    ens_te_raw = np.log(np.clip(best_alpha * te_ft_p + (1.0 - best_alpha) * te_xgb_p, 1e-7, 1.0))
+    ens_cal_raw = np.log(np.clip(best_alpha * cal_ft_p + (1.0 - best_alpha) * cal_xgb_p, 1e-7, 1.0))
+
+    ens_cal_bench = fit_and_benchmark_calibration(ens_va_raw, y_va, ens_te_raw, y_te)
+    T_ens = float(ens_cal_bench["optimalTemperature"])
+    cal_ens_probs = softmax_np(ens_cal_raw, T_ens)
+    te_ens_probs = ens_cal_bench["testCalibratedProbs"]
+    ens_cal_m = compute_calibration_metrics(te_ens_probs, y_te, n_bins=15)
+
+    return {
+        "alphaFt": best_alpha,
+        "xgbTemperature": T_xgb,
+        "ensTemperature": T_ens,
+        "calEnsembleProbs": cal_ens_probs,
+        "testEnsembleProbs": te_ens_probs,
+        "ensembleEce": ens_cal_m["ece"],
+        "ensembleNll": ens_cal_m["nll"],
+    }
+
+
+def _eval_sem_probs(model: MultimodalFTTransformer, loader: DataLoader, device: torch.device):
+    model.eval()
+    probs, ys_true = [], []
+    with torch.no_grad():
+        for batch in loader:
+            xn, xc, xid, xsem, yr, _, _ = _unpack_insp_batch(batch)
+            sem_t = xsem.to(device) if xsem is not None else None
+            out = model(xn.to(device), xc.to(device), xid.to(device), sem_emb=sem_t)
+            probs.append(F.softmax(out["risk_logits"], dim=-1).cpu().numpy())
+            ys_true.append(yr.numpy())
+    return np.concatenate(probs, axis=0), np.concatenate(ys_true)
+
+
+def run_cross_city_experiment(
+    df: pd.DataFrame,
+    train_city: str,
+    test_city: str,
+    device: torch.device,
+    sem_lookup: Optional[Dict[str, np.ndarray]] = None,
+) -> dict:
     """
     三阶段跨城市域迁移消融实验（严格隔离 5% 校准集与 95% 未见测试集，杜绝数据泄漏）：
       1. Zero-Shot Baseline: 直接在目标城市推理
@@ -191,26 +307,57 @@ def run_cross_city_experiment(df: pd.DataFrame, train_city: str, test_city: str,
     ids_tgt_calib = tok.batch_encode(tgt_calib_df["violation_text"].tolist())
     ids_te = tok.batch_encode(te_df["violation_text"].tolist())
 
-    ds_tr = InspectionDataset(
-        x_num_tr, x_cat_tr, ids_tr,
-        tr_df["risk_level"].values, tr_df["risk_score_target"].values, (tr_df["risk_level"].values >= 2).astype(float),
-    )
-    ds_va = InspectionDataset(
-        x_num_va, x_cat_va, ids_va,
-        va_df["risk_level"].values, va_df["risk_score_target"].values, (va_df["risk_level"].values >= 2).astype(float),
-    )
-    ds_te_zero = InspectionDataset(
-        x_num_te_zero, x_cat_te, ids_te,
-        te_df["risk_level"].values, te_df["risk_score_target"].values, (te_df["risk_level"].values >= 2).astype(float),
-    )
-    ds_tgt_calib = InspectionDataset(
-        x_num_tgt_calib_aligned, x_cat_tgt_calib, ids_tgt_calib,
-        tgt_calib_df["risk_level"].values, tgt_calib_df["risk_score_target"].values, (tgt_calib_df["risk_level"].values >= 2).astype(float),
-    )
-    ds_te_aligned = InspectionDataset(
-        x_num_te_aligned, x_cat_te, ids_te,
-        te_df["risk_level"].values, te_df["risk_score_target"].values, (te_df["risk_level"].values >= 2).astype(float),
-    )
+    use_sem = bool(sem_lookup)
+    sem_dim = len(next(iter(sem_lookup.values()))) if use_sem else 0
+    if use_sem:
+        zero_vec = np.zeros(sem_dim, dtype=np.float32)
+        def _lookup_sem(texts_list):
+            return np.stack([sem_lookup.get(str(t or "").strip() or "food", zero_vec) for t in texts_list], axis=0)
+        sem_tr_c = _lookup_sem(tr_df["violation_text"].tolist())
+        sem_va_c = _lookup_sem(va_df["violation_text"].tolist())
+        sem_tgt_calib_c = _lookup_sem(tgt_calib_df["violation_text"].tolist())
+        sem_te_c = _lookup_sem(te_df["violation_text"].tolist())
+        ds_tr = InspectionSemanticDataset(
+            x_num_tr, x_cat_tr, ids_tr, sem_tr_c,
+            tr_df["risk_level"].values, tr_df["risk_score_target"].values, (tr_df["risk_level"].values >= 2).astype(float),
+        )
+        ds_va = InspectionSemanticDataset(
+            x_num_va, x_cat_va, ids_va, sem_va_c,
+            va_df["risk_level"].values, va_df["risk_score_target"].values, (va_df["risk_level"].values >= 2).astype(float),
+        )
+        ds_te_zero = InspectionSemanticDataset(
+            x_num_te_zero, x_cat_te, ids_te, sem_te_c,
+            te_df["risk_level"].values, te_df["risk_score_target"].values, (te_df["risk_level"].values >= 2).astype(float),
+        )
+        ds_tgt_calib = InspectionSemanticDataset(
+            x_num_tgt_calib_aligned, x_cat_tgt_calib, ids_tgt_calib, sem_tgt_calib_c,
+            tgt_calib_df["risk_level"].values, tgt_calib_df["risk_score_target"].values, (tgt_calib_df["risk_level"].values >= 2).astype(float),
+        )
+        ds_te_aligned = InspectionSemanticDataset(
+            x_num_te_aligned, x_cat_te, ids_te, sem_te_c,
+            te_df["risk_level"].values, te_df["risk_score_target"].values, (te_df["risk_level"].values >= 2).astype(float),
+        )
+    else:
+        ds_tr = InspectionDataset(
+            x_num_tr, x_cat_tr, ids_tr,
+            tr_df["risk_level"].values, tr_df["risk_score_target"].values, (tr_df["risk_level"].values >= 2).astype(float),
+        )
+        ds_va = InspectionDataset(
+            x_num_va, x_cat_va, ids_va,
+            va_df["risk_level"].values, va_df["risk_score_target"].values, (va_df["risk_level"].values >= 2).astype(float),
+        )
+        ds_te_zero = InspectionDataset(
+            x_num_te_zero, x_cat_te, ids_te,
+            te_df["risk_level"].values, te_df["risk_score_target"].values, (te_df["risk_level"].values >= 2).astype(float),
+        )
+        ds_tgt_calib = InspectionDataset(
+            x_num_tgt_calib_aligned, x_cat_tgt_calib, ids_tgt_calib,
+            tgt_calib_df["risk_level"].values, tgt_calib_df["risk_score_target"].values, (tgt_calib_df["risk_level"].values >= 2).astype(float),
+        )
+        ds_te_aligned = InspectionDataset(
+            x_num_te_aligned, x_cat_te, ids_te,
+            te_df["risk_level"].values, te_df["risk_score_target"].values, (te_df["risk_level"].values >= 2).astype(float),
+        )
 
     dl_tr = DataLoader(ds_tr, batch_size=512, shuffle=True)
     dl_va = DataLoader(ds_va, batch_size=512, shuffle=False)
@@ -223,7 +370,7 @@ def run_cross_city_experiment(df: pd.DataFrame, train_city: str, test_city: str,
         cat_cardinalities=[len(encs[c].classes_) for c in cross_cat_cols],
         vocab_size=len(tok.vocab),
         d_model=96, n_heads=4, n_tab_layers=2, max_len=96,
-        num_classes=4, has_critical_head=True, dropout=0.2,
+        num_classes=4, has_critical_head=True, semantic_dim=sem_dim, dropout=0.2,
     ).to(device)
     counts = np.bincount(tr_df["risk_level"].values, minlength=4).clip(min=1).astype(float)
     cls_w = torch.tensor(counts.sum() / (4.0 * counts), dtype=torch.float32, device=device)
@@ -235,11 +382,13 @@ def run_cross_city_experiment(df: pd.DataFrame, train_city: str, test_city: str,
     best_f1, best_st = -1.0, None
     for ep in range(1, 9):
         model.train()
-        for xn, xc, xid, yr, ys, yc in dl_tr:
-            xn, xc, xid, yr, ys, yc = xn.to(device), xc.to(device), xid.to(device), yr.to(device), ys.to(device), yc.to(device)
+        for batch in dl_tr:
+            xn, xc, xid, xsem, yr, ys, yc = _unpack_insp_batch(batch)
+            xn, xc, xid, yr, ys = xn.to(device), xc.to(device), xid.to(device), yr.to(device), ys.to(device)
+            xsem_t = xsem.to(device) if xsem is not None else None
             opt.zero_grad()
             with torch.amp.autocast("cuda", enabled=use_amp):
-                out = model(xn, xc, xid)
+                out = model(xn, xc, xid, sem_emb=xsem_t)
                 loss = loss_fn(out["risk_logits"], yr) + 0.15 * F.smooth_l1_loss(out["score_pred"], ys) / 50.0
             scaler_amp.scale(loss).backward()
             scaler_amp.step(opt)
@@ -247,8 +396,10 @@ def run_cross_city_experiment(df: pd.DataFrame, train_city: str, test_city: str,
         model.eval()
         vp, vt = [], []
         with torch.no_grad():
-            for xn, xc, xid, yr, _, _ in dl_va:
-                vp.append(model(xn.to(device), xc.to(device), xid.to(device))["risk_logits"].argmax(-1).cpu().numpy())
+            for batch in dl_va:
+                xn, xc, xid, xsem, yr, _, _ = _unpack_insp_batch(batch)
+                xsem_t = xsem.to(device) if xsem is not None else None
+                vp.append(model(xn.to(device), xc.to(device), xid.to(device), sem_emb=xsem_t)["risk_logits"].argmax(-1).cpu().numpy())
                 vt.append(yr.numpy())
         vf1 = f1_score(np.concatenate(vt), np.concatenate(vp), average="macro")
         if vf1 > best_f1:
@@ -257,7 +408,7 @@ def run_cross_city_experiment(df: pd.DataFrame, train_city: str, test_city: str,
 
     # Stage 1: Zero-Shot Baseline
     model.load_state_dict({k: v.to(device) for k, v in best_st.items()})
-    p_zero, y_true = _eval_model_probs(model, dl_te_zero, device)
+    p_zero, y_true = _eval_sem_probs(model, dl_te_zero, device)
     m_zero = compute_metrics(y_true, p_zero.argmax(axis=1), p_zero)
     print(f"  [1] Zero-Shot Baseline        -> Acc={m_zero['accuracy']:.4f}, Macro-F1={m_zero['macro_f1']:.4f}, AUC={m_zero['roc_auc']:.4f}")
 
@@ -266,21 +417,25 @@ def run_cross_city_experiment(df: pd.DataFrame, train_city: str, test_city: str,
     tgt_iter = iter(dl_tgt_calib)
     for _ in range(3):
         model.train()
-        for step_idx, (xn_s, xc_s, xid_s, yr_s, ys_s, _) in enumerate(dl_tr):
+        for step_idx, b_s in enumerate(dl_tr):
             if step_idx >= 30:
                 break
             try:
-                xn_t, xc_t, xid_t, _, _, _ = next(tgt_iter)
+                b_t = next(tgt_iter)
             except StopIteration:
                 tgt_iter = iter(dl_tgt_calib)
-                xn_t, xc_t, xid_t, _, _, _ = next(tgt_iter)
+                b_t = next(tgt_iter)
 
+            xn_s, xc_s, xid_s, xsem_s, yr_s, ys_s, _ = _unpack_insp_batch(b_s)
+            xn_t, xc_t, xid_t, xsem_t, _, _, _ = _unpack_insp_batch(b_t)
             xn_s, xc_s, xid_s, yr_s, ys_s = xn_s.to(device), xc_s.to(device), xid_s.to(device), yr_s.to(device), ys_s.to(device)
             xn_t, xc_t, xid_t = xn_t.to(device), xc_t.to(device), xid_t.to(device)
+            sem_st = xsem_s.to(device) if xsem_s is not None else None
+            sem_tt = xsem_t.to(device) if xsem_t is not None else None
             coral_opt.zero_grad()
             with torch.amp.autocast("cuda", enabled=use_amp):
-                out_s = model(xn_s, xc_s, xid_s)
-                out_t = model(xn_t, xc_t, xid_t)
+                out_s = model(xn_s, xc_s, xid_s, sem_emb=sem_st)
+                out_t = model(xn_t, xc_t, xid_t, sem_emb=sem_tt)
                 l_sup = loss_fn(out_s["risk_logits"], yr_s) + 0.15 * F.smooth_l1_loss(out_s["score_pred"], ys_s) / 50.0
                 l_coral = deep_coral_loss(out_s["fused_repr"], out_t["fused_repr"])
                 loss = l_sup + 2.0 * l_coral
@@ -288,7 +443,7 @@ def run_cross_city_experiment(df: pd.DataFrame, train_city: str, test_city: str,
             scaler_amp.step(coral_opt)
             scaler_amp.update()
 
-    p_aligned, _ = _eval_model_probs(model, dl_te_aligned, device)
+    p_aligned, _ = _eval_sem_probs(model, dl_te_aligned, device)
     m_aligned = compute_metrics(y_true, p_aligned.argmax(axis=1), p_aligned)
     print(f"  [2] Quantile+CORAL (0% labels)-> Acc={m_aligned['accuracy']:.4f}, Macro-F1={m_aligned['macro_f1']:.4f}, AUC={m_aligned['roc_auc']:.4f}")
 
@@ -299,17 +454,19 @@ def run_cross_city_experiment(df: pd.DataFrame, train_city: str, test_city: str,
     fs_opt = torch.optim.AdamW(model.parameters(), lr=6e-4, weight_decay=2e-4)
     for _ in range(12):
         model.train()
-        for xn_t, xc_t, xid_t, yr_t, ys_t, _ in dl_tgt_calib:
+        for batch in dl_tgt_calib:
+            xn_t, xc_t, xid_t, xsem_t, yr_t, ys_t, _ = _unpack_insp_batch(batch)
             xn_t, xc_t, xid_t, yr_t, ys_t = xn_t.to(device), xc_t.to(device), xid_t.to(device), yr_t.to(device), ys_t.to(device)
+            sem_tt = xsem_t.to(device) if xsem_t is not None else None
             fs_opt.zero_grad()
             with torch.amp.autocast("cuda", enabled=use_amp):
-                out_t = model(xn_t, xc_t, xid_t)
+                out_t = model(xn_t, xc_t, xid_t, sem_emb=sem_tt)
                 loss = tgt_loss_fn(out_t["risk_logits"], yr_t) + 0.15 * F.smooth_l1_loss(out_t["score_pred"], ys_t) / 50.0
             scaler_amp.scale(loss).backward()
             scaler_amp.step(fs_opt)
             scaler_amp.update()
 
-    p_few, _ = _eval_model_probs(model, dl_te_aligned, device)
+    p_few, _ = _eval_sem_probs(model, dl_te_aligned, device)
     m_few = compute_metrics(y_true, p_few.argmax(axis=1), p_few)
     print(f"  [3] Few-Shot Calibrated (5%)  -> Acc={m_few['accuracy']:.4f}, Macro-F1={m_few['macro_f1']:.4f}, AUC={m_few['roc_auc']:.4f}")
 
@@ -372,20 +529,55 @@ def run():
     ids_cal = tokenizer.batch_encode(cal_df["violation_text"].tolist())
     ids_te = tokenizer.batch_encode(test_df["violation_text"].tolist())
 
+    import joblib
+    from sklearn.decomposition import TruncatedSVD
+    from semantic_encoder import EMBEDDING_DIM, encode_texts_with_cache
+
+    n_tr, n_va, n_cal, n_te = len(train_df), len(val_df), len(cal_df), len(test_df)
+    all_insp_texts = (
+        train_df["violation_text"].tolist()
+        + val_df["violation_text"].tolist()
+        + cal_df["violation_text"].tolist()
+        + test_df["violation_text"].tolist()
+    )
+    sem_cache_path = os.path.join(ARTIFACTS_DIR, "emb_inspection.npz")
+    all_sem = encode_texts_with_cache(all_insp_texts, sem_cache_path, batch_size=None, show_progress=True)
+    sem_tr = all_sem[:n_tr]
+    sem_va = all_sem[n_tr : n_tr + n_va]
+    sem_cal = all_sem[n_tr + n_va : n_tr + n_va + n_cal]
+    sem_te = all_sem[n_tr + n_va + n_cal :]
+    sem_dim = int(sem_tr.shape[1]) if sem_tr.shape[1] > 0 else EMBEDDING_DIM
+
+    sem_lookup: Dict[str, np.ndarray] = {}
+    for txt, vec in zip(all_insp_texts, all_sem):
+        key = str(txt or "").strip() or "food"
+        if key not in sem_lookup:
+            sem_lookup[key] = vec
+
     y_tr = train_df["risk_level"].values
     y_va = val_df["risk_level"].values
     y_cal = cal_df["risk_level"].values
     y_te = test_df["risk_level"].values
 
     # ==================================================================
-    # 1. 基线对比: RandomForest & XGBoost
+    # 1. 基线对比: RandomForest & XGBoost (TF-IDF + Historical Tabular + MiniLM 32D SVD)
     # ==================================================================
-    print("\n--- [Baseline 1 & 2] RandomForest & XGBoost (TF-IDF + Historical Tabular) ---")
+    print("\n--- [Baseline 1 & 2] RandomForest & XGBoost (TF-IDF + History + MiniLM 32D SVD) ---")
+    sem_svd = TruncatedSVD(n_components=32, random_state=42)
+    sem_svd_tr = sem_svd.fit_transform(sem_tr)
+    sem_svd_va = sem_svd.transform(sem_va)
+    sem_svd_cal = sem_svd.transform(sem_cal)
+    sem_svd_te = sem_svd.transform(sem_te)
+
     tfidf = TfidfVectorizer(max_features=350, tokenizer=SimpleFoodTokenizer.tokenize, token_pattern=None, lowercase=False, sublinear_tf=True)
     tf_tr = tfidf.fit_transform(train_df["violation_text"])
+    tf_va = tfidf.transform(val_df["violation_text"])
+    tf_cal = tfidf.transform(cal_df["violation_text"])
     tf_te = tfidf.transform(test_df["violation_text"])
-    X_sparse_tr = hstack([csr_matrix(x_num_tr), csr_matrix(x_cat_tr), tf_tr]).tocsr()
-    X_sparse_te = hstack([csr_matrix(x_num_te), csr_matrix(x_cat_te), tf_te]).tocsr()
+    X_sparse_tr = hstack([csr_matrix(x_num_tr), csr_matrix(x_cat_tr), tf_tr, csr_matrix(sem_svd_tr)]).tocsr()
+    X_sparse_va = hstack([csr_matrix(x_num_va), csr_matrix(x_cat_va), tf_va, csr_matrix(sem_svd_va)]).tocsr()
+    X_sparse_cal = hstack([csr_matrix(x_num_cal), csr_matrix(x_cat_cal), tf_cal, csr_matrix(sem_svd_cal)]).tocsr()
+    X_sparse_te = hstack([csr_matrix(x_num_te), csr_matrix(x_cat_te), tf_te, csr_matrix(sem_svd_te)]).tocsr()
 
     rf = RandomForestClassifier(n_estimators=80, max_depth=16, n_jobs=-1, random_state=42)
     rf.fit(X_sparse_tr, y_tr)
@@ -398,7 +590,7 @@ def run():
     print(f"RandomForest -> Acc: {rf_metrics['accuracy']:.4f}, Macro-F1: {rf_metrics['macro_f1']:.4f}, AUC: {rf_metrics['roc_auc']:.4f}")
 
     xgb = XGBClassifier(
-        n_estimators=220, max_depth=6, learning_rate=0.1,
+        n_estimators=240, max_depth=6, learning_rate=0.1,
         tree_method="hist", device="cpu", n_jobs=-1,
         random_state=42, eval_metric="mlogloss",
     )
@@ -406,28 +598,30 @@ def run():
     t_inf = time.time()
     xgb_prob = xgb.predict_proba(X_sparse_te)
     xgb_lat = (time.time() - t_inf) / len(y_te) * 1000.0
+    xgb_va_prob = xgb.predict_proba(X_sparse_va)
+    xgb_cal_prob = xgb.predict_proba(X_sparse_cal)
     xgb_metrics = compute_metrics(y_te, xgb_prob.argmax(axis=1), xgb_prob)
     xgb_metrics["model_name"] = "XGBoost (TF-IDF + History)"
     xgb_metrics["latency_ms"] = round(xgb_lat, 4)
-    print(f"XGBoost      -> Acc: {xgb_metrics['accuracy']:.4f}, Macro-F1: {xgb_metrics['macro_f1']:.4f}, AUC: {xgb_metrics['roc_auc']:.4f}")
+    print(f"XGBoost (+MiniLM) -> Acc: {xgb_metrics['accuracy']:.4f}, Macro-F1: {xgb_metrics['macro_f1']:.4f}, AUC: {xgb_metrics['roc_auc']:.4f}")
 
     # ==================================================================
-    # 2. DataLoaders
+    # 2. DataLoaders (7-tuple 含 384D 预训练双语向量)
     # ==================================================================
-    ds_tr = InspectionDataset(
-        x_num_tr, x_cat_tr, ids_tr, y_tr,
+    ds_tr = InspectionSemanticDataset(
+        x_num_tr, x_cat_tr, ids_tr, sem_tr, y_tr,
         train_df["risk_score_target"].values, (y_tr >= 2).astype(float),
     )
-    ds_va = InspectionDataset(
-        x_num_va, x_cat_va, ids_va, y_va,
+    ds_va = InspectionSemanticDataset(
+        x_num_va, x_cat_va, ids_va, sem_va, y_va,
         val_df["risk_score_target"].values, (y_va >= 2).astype(float),
     )
-    ds_cal = InspectionDataset(
-        x_num_cal, x_cat_cal, ids_cal, y_cal,
+    ds_cal = InspectionSemanticDataset(
+        x_num_cal, x_cat_cal, ids_cal, sem_cal, y_cal,
         cal_df["risk_score_target"].values, (y_cal >= 2).astype(float),
     )
-    ds_te = InspectionDataset(
-        x_num_te, x_cat_te, ids_te, y_te,
+    ds_te = InspectionSemanticDataset(
+        x_num_te, x_cat_te, ids_te, sem_te, y_te,
         test_df["risk_score_target"].values, (y_te >= 2).astype(float),
     )
     dl_tr = DataLoader(ds_tr, batch_size=512, shuffle=True, pin_memory=True)
@@ -451,7 +645,8 @@ def run():
     best_mlp_f1, best_mlp_state = -1.0, None
     for epoch in range(1, 13):
         mlp.train()
-        for xn, xc, xid, yr, _, _ in dl_tr:
+        for batch in dl_tr:
+            xn, xc, xid, _, yr, _, _ = _unpack_insp_batch(batch)
             opt_mlp.zero_grad()
             loss = F.cross_entropy(mlp(xn.to(device), xc.to(device), xid.to(device)), yr.to(device))
             loss.backward()
@@ -459,7 +654,8 @@ def run():
         mlp.eval()
         vp, vt = [], []
         with torch.no_grad():
-            for xn, xc, xid, yr, _, _ in dl_va:
+            for batch in dl_va:
+                xn, xc, xid, _, yr, _, _ = _unpack_insp_batch(batch)
                 vp.append(mlp(xn.to(device), xc.to(device), xid.to(device)).argmax(-1).cpu().numpy())
                 vt.append(yr.numpy())
         vf1 = f1_score(np.concatenate(vt), np.concatenate(vp), average="macro")
@@ -472,7 +668,8 @@ def run():
     t_inf = time.time()
     mlp_probs = []
     with torch.no_grad():
-        for xn, xc, xid, _, _, _ in dl_te:
+        for batch in dl_te:
+            xn, xc, xid, _, _, _, _ = _unpack_insp_batch(batch)
             mlp_probs.append(F.softmax(mlp(xn.to(device), xc.to(device), xid.to(device)), dim=-1).cpu().numpy())
     mlp_lat = (time.time() - t_inf) / len(y_te) * 1000.0
     mlp_prob = np.concatenate(mlp_probs, axis=0)
@@ -493,7 +690,8 @@ def run():
     best_res_f1, best_res_state = -1.0, None
     for _ in range(1, 13):
         resnet.train()
-        for xn, xc, xid, yr, _, _ in dl_tr:
+        for batch in dl_tr:
+            xn, xc, xid, _, yr, _, _ = _unpack_insp_batch(batch)
             opt_res.zero_grad()
             loss = F.cross_entropy(resnet(xn.to(device), xc.to(device), xid.to(device)), yr.to(device))
             loss.backward()
@@ -501,7 +699,8 @@ def run():
         resnet.eval()
         vp, vt = [], []
         with torch.no_grad():
-            for xn, xc, xid, yr, _, _ in dl_va:
+            for batch in dl_va:
+                xn, xc, xid, _, yr, _, _ = _unpack_insp_batch(batch)
                 vp.append(resnet(xn.to(device), xc.to(device), xid.to(device)).argmax(-1).cpu().numpy())
                 vt.append(yr.numpy())
         vf1 = f1_score(np.concatenate(vt), np.concatenate(vp), average="macro")
@@ -513,7 +712,8 @@ def run():
     t_inf = time.time()
     res_probs = []
     with torch.no_grad():
-        for xn, xc, xid, _, _, _ in dl_te:
+        for batch in dl_te:
+            xn, xc, xid, _, _, _, _ = _unpack_insp_batch(batch)
             res_probs.append(F.softmax(resnet(xn.to(device), xc.to(device), xid.to(device)), dim=-1).cpu().numpy())
     res_lat = (time.time() - t_inf) / len(y_te) * 1000.0
     res_prob = np.concatenate(res_probs, axis=0)
@@ -523,9 +723,9 @@ def run():
     print(f"TabularResNet -> Acc: {resnet_metrics['accuracy']:.4f}, Macro-F1: {resnet_metrics['macro_f1']:.4f}, AUC: {resnet_metrics['roc_auc']:.4f}")
 
     # ==================================================================
-    # 4. Flagship: MultimodalFTTransformer
+    # 4. Flagship: MultimodalFTTransformer (+ MiniLM [SEM] Token)
     # ==================================================================
-    print("\n--- [Flagship] PyTorch MultimodalFTTransformer (NYC + Chicago) ---")
+    print("\n--- [Flagship] PyTorch MultimodalFTTransformer (NYC + Chicago + MiniLM) ---")
     counts = np.bincount(y_tr, minlength=4).astype(float)
     cls_weights = torch.tensor(counts.sum() / (4.0 * counts), dtype=torch.float32, device=device)
 
@@ -542,6 +742,7 @@ def run():
         num_multilabels=0,
         has_critical_head=True,
         decoupled_heads=False,
+        semantic_dim=sem_dim,
         dropout=0.18,
     ).to(device)
 
@@ -557,12 +758,13 @@ def run():
     for epoch in range(1, epochs + 1):
         model.train()
         total_loss = 0.0
-        for xn, xc, xid, yr, ys, yc in dl_tr:
-            xn, xc, xid = xn.to(device, non_blocking=True), xc.to(device, non_blocking=True), xid.to(device, non_blocking=True)
+        for batch in dl_tr:
+            xn, xc, xid, xsem, yr, ys, yc = _unpack_insp_batch(batch)
+            xn, xc, xid, xsem = xn.to(device, non_blocking=True), xc.to(device, non_blocking=True), xid.to(device, non_blocking=True), xsem.to(device, non_blocking=True)
             yr, ys, yc = yr.to(device, non_blocking=True), ys.to(device, non_blocking=True), yc.to(device, non_blocking=True)
             optimizer.zero_grad()
             with torch.amp.autocast("cuda", enabled=use_amp):
-                out = model(xn, xc, xid)
+                out = model(xn, xc, xid, sem_emb=xsem)
                 l_risk = risk_loss_fn(out["risk_logits"], yr)
                 l_score = F.smooth_l1_loss(out["score_pred"], ys) / 50.0
                 l_crit = F.binary_cross_entropy_with_logits(out["critical_logit"], yc)
@@ -582,10 +784,11 @@ def run():
         val_loss = 0.0
         vp, vt = [], []
         with torch.no_grad():
-            for xn, xc, xid, yr, _, _ in dl_va:
-                xn, xc, xid, yr = xn.to(device), xc.to(device), xid.to(device), yr.to(device)
+            for batch in dl_va:
+                xn, xc, xid, xsem, yr, _, _ = _unpack_insp_batch(batch)
+                xn, xc, xid, xsem, yr = xn.to(device), xc.to(device), xid.to(device), xsem.to(device), yr.to(device)
                 with torch.amp.autocast("cuda", enabled=use_amp):
-                    out = model(xn, xc, xid)
+                    out = model(xn, xc, xid, sem_emb=xsem)
                     vl = risk_loss_fn(out["risk_logits"], yr)
                 val_loss += float(vl.item()) * len(yr)
                 vp.append(out["risk_logits"].argmax(-1).cpu().numpy())
@@ -613,20 +816,27 @@ def run():
     model.eval()
 
     def _collect_logits(loader: DataLoader, need_attn: bool = False):
-        l_list, a_list = [], []
+        l_list, a_list, sa_list = [], [], []
         with torch.no_grad():
-            for xn, xc, xid, _, _, _ in loader:
-                out = model(xn.to(device), xc.to(device), xid.to(device))
+            for batch in loader:
+                xn, xc, xid, xsem, _, _, _ = _unpack_insp_batch(batch)
+                out = model(xn.to(device), xc.to(device), xid.to(device), sem_emb=xsem.to(device))
                 l_list.append(out["risk_logits"].cpu().numpy())
                 if need_attn:
                     a_list.append(out["feature_attn"].cpu().numpy())
-        return np.concatenate(l_list, axis=0), (np.concatenate(a_list, axis=0) if a_list else None)
+                    if out.get("sem_attn") is not None:
+                        sa_list.append(out["sem_attn"].cpu().numpy())
+        return (
+            np.concatenate(l_list, axis=0),
+            (np.concatenate(a_list, axis=0) if a_list else None),
+            (np.concatenate(sa_list, axis=0) if sa_list else None),
+        )
 
-    va_logits, _ = _collect_logits(dl_va, False)
-    cal_logits, _ = _collect_logits(dl_cal, False)
+    va_logits, _, _ = _collect_logits(dl_va, False)
+    cal_logits, _, _ = _collect_logits(dl_cal, False)
 
     t_inf = time.time()
-    te_logits, dl_attn = _collect_logits(dl_te, True)
+    te_logits, dl_attn, dl_sem_attn = _collect_logits(dl_te, True)
     dl_lat = (time.time() - t_inf) / len(y_te) * 1000.0
 
     # Guo (2017) Temperature Scaling + 15-bin Reliability Benchmark & Angelopoulos (2021) Split Conformal
@@ -643,6 +853,43 @@ def run():
     dl_metrics["model_name"] = "MultimodalFTTransformer (PyTorch)"
     dl_metrics["latency_ms"] = round(dl_lat, 4)
 
+    # ------------------------------------------------------------------
+    # XGBoost + FT-Transformer 强表格异构融合 (Heterogeneous Stacking)
+    # ------------------------------------------------------------------
+    stack_res = fit_inspection_stacking(
+        va_ft_logits=va_logits,
+        va_xgb_probs=xgb_va_prob,
+        y_va=y_va,
+        cal_ft_logits=cal_logits,
+        cal_xgb_probs=xgb_cal_prob,
+        te_ft_logits=te_logits,
+        te_xgb_probs=xgb_prob,
+        y_te=y_te,
+        ft_temperature=T_opt,
+    )
+    ens_prob = stack_res["testEnsembleProbs"]
+    ens_metrics = compute_metrics(y_te, ens_prob.argmax(axis=1), ens_prob)
+    ens_conformal = fit_conformal_prediction(
+        stack_res["calEnsembleProbs"], y_cal, ens_prob, y_te, CLASS_NAMES, alpha=alpha_eff
+    )
+
+    xgb.save_model(os.path.join(ARTIFACTS_DIR, "xgb_inspection.ubj"))
+    joblib.dump({
+        "tfidf": tfidf,
+        "sem_svd": sem_svd,
+        "alpha_ft": stack_res["alphaFt"],
+        "xgb_temperature": stack_res["xgbTemperature"],
+        "ens_temperature": stack_res["ensTemperature"],
+        "ens_conformal_q_hat_marginal": float(ens_conformal["qHatMarginal"]),
+        "ens_conformal_q_hat_per_class": [float(v) for v in ens_conformal["qHatPerClass"]],
+    }, os.path.join(ARTIFACTS_DIR, "xgb_inspection_meta.joblib"))
+
+    print(
+        f"[Inspection] Heterogeneous Ensemble (alpha_ft={stack_res['alphaFt']}) "
+        f"-> Acc={ens_metrics['accuracy']:.4f} (FT={dl_metrics['accuracy']:.4f}, XGB={xgb_metrics['accuracy']:.4f}) "
+        f"| F1={ens_metrics['macro_f1']:.4f} | AUC={ens_metrics['roc_auc']:.4f} | ECE={stack_res['ensembleEce']:.5f}"
+    )
+
     # Split test metrics by city
     nyc_mask = (test_df["city"].values == "NYC")
     chi_mask = (test_df["city"].values == "CHICAGO")
@@ -653,28 +900,30 @@ def run():
     attn_labels = NUM_COLS + CAT_COLS
     global_feature_attentions = {attn_labels[i]: round(float(mean_attn[i]), 4) for i in range(len(attn_labels))}
     global_feature_attentions = dict(sorted(global_feature_attentions.items(), key=lambda x: x[1], reverse=True))
+    sem_token_attn_mean = round(float(dl_sem_attn.mean()), 4) if dl_sem_attn is not None else 0.0
 
     # Gorishniy (2021) Sec. 5.3 Attention vs Permutation Validation
     n_perm = min(2000, len(y_te))
     xn_p = torch.tensor(x_num_te[:n_perm], dtype=torch.float32, device=device)
     xc_p = torch.tensor(x_cat_te[:n_perm], dtype=torch.long, device=device)
     xid_p = ids_te[:n_perm].to(device)
+    xsem_p = torch.tensor(sem_te[:n_perm], dtype=torch.float32, device=device)
     y_p = y_te[:n_perm]
     with torch.no_grad():
-        base_acc_p = float(accuracy_score(y_p, model(xn_p, xc_p, xid_p)["risk_logits"].argmax(-1).cpu().numpy()))
+        base_acc_p = float(accuracy_score(y_p, model(xn_p, xc_p, xid_p, sem_emb=xsem_p)["risk_logits"].argmax(-1).cpu().numpy()))
     rng_p = np.random.default_rng(42)
     perm_drops = []
     for j in range(xn_p.size(1)):
         xn_m = xn_p.clone()
         xn_m[:, j] = xn_m[torch.tensor(rng_p.permutation(n_perm), device=device, dtype=torch.long), j]
         with torch.no_grad():
-            acc_j = float(accuracy_score(y_p, model(xn_m, xc_p, xid_p)["risk_logits"].argmax(-1).cpu().numpy()))
+            acc_j = float(accuracy_score(y_p, model(xn_m, xc_p, xid_p, sem_emb=xsem_p)["risk_logits"].argmax(-1).cpu().numpy()))
         perm_drops.append(max(0.0, base_acc_p - acc_j))
     for cj in range(xc_p.size(1)):
         xc_m = xc_p.clone()
         xc_m[:, cj] = xc_m[torch.tensor(rng_p.permutation(n_perm), device=device, dtype=torch.long), cj]
         with torch.no_grad():
-            acc_c = float(accuracy_score(y_p, model(xn_p, xc_m, xid_p)["risk_logits"].argmax(-1).cpu().numpy()))
+            acc_c = float(accuracy_score(y_p, model(xn_p, xc_m, xid_p, sem_emb=xsem_p)["risk_logits"].argmax(-1).cpu().numpy()))
         perm_drops.append(max(0.0, base_acc_p - acc_c))
     rho_insp, p_insp = spearmanr(mean_attn, np.asarray(perm_drops, dtype=float))
     pear_insp, _ = pearsonr(mean_attn, np.asarray(perm_drops, dtype=float))
@@ -686,20 +935,21 @@ def run():
         "pearsonR": round(float(0.0 if np.isnan(pear_insp) else pear_insp), 4),
     }
 
-    print(f"\nMultimodalFTTransformer -> Unified Acc: {dl_metrics['accuracy']:.4f}, Macro-F1: {dl_metrics['macro_f1']:.4f}, AUC: {dl_metrics['roc_auc']:.4f}")
+    print(f"\nMultimodalFTTransformer -> Unified Acc: {dl_metrics['accuracy']:.4f}, Macro-F1: {dl_metrics['macro_f1']:.4f}, AUC: {dl_metrics['roc_auc']:.4f} (semTokenAttn={sem_token_attn_mean})")
     print(f"Inspection Calibration  -> T*={T_opt:.3f} | ECE: {cal_bench['reliabilityDiagram']['eceBefore']} -> {cal_bench['reliabilityDiagram']['eceAfter']} | ClassCondCov={conformal_res['classConditionalEmpiricalCoverage']} | Spearman rho={explainability_val['spearmanRho']}")
     print(f"NYC Subset Test Acc: {nyc_split_metrics['accuracy']:.4f} | Chicago Subset Test Acc: {chi_split_metrics['accuracy']:.4f}")
 
     # ==================================================================
-    # 5. 跨城市域泛化实验
+    # 5. 跨城市域泛化实验 (含 MiniLM 语义嵌入加持 Zero-Shot)
     # ==================================================================
-    cross_nyc_to_chi = run_cross_city_experiment(df, "NYC", "CHICAGO", device)
-    cross_chi_to_nyc = run_cross_city_experiment(df, "CHICAGO", "NYC", device)
+    cross_nyc_to_chi = run_cross_city_experiment(df, "NYC", "CHICAGO", device, sem_lookup=sem_lookup)
+    cross_chi_to_nyc = run_cross_city_experiment(df, "CHICAGO", "NYC", device, sem_lookup=sem_lookup)
 
     # Save Checkpoint & Artifacts
     ckpt_path = os.path.join(ARTIFACTS_DIR, "inspection_multimodal_ft.pt")
     torch.save({
         "model_state": best_state,
+        "semantic_dim": sem_dim,
         "scaler_mean": scaler.mean_.tolist(),
         "scaler_scale": scaler.scale_.tolist(),
         "cat_encoders": {c: cat_encoders[c].classes_.tolist() for c in CAT_COLS},
@@ -719,6 +969,28 @@ def run():
         "val_samples": int(len(raw_val_df)),
         "test_samples": int(len(test_df)),
         "flagship_model": dl_metrics,
+        "semantic_encoder": {
+            "backbone": "paraphrase-multilingual-MiniLM-L12-v2 (INT8 ONNX)",
+            "embeddingDim": sem_dim,
+            "meanClsToSemanticAttnWeight": sem_token_attn_mean,
+            "xgbSvdComponents": 32,
+        },
+        "ensemble_fusion": {
+            "modelName": "FT-Transformer + XGBoost Stacking (Inspection)",
+            "alphaFt": stack_res["alphaFt"],
+            "alphaXgb": round(1.0 - stack_res["alphaFt"], 2),
+            "xgbTemperature": stack_res["xgbTemperature"],
+            "ensTemperature": stack_res["ensTemperature"],
+            "accuracy": ens_metrics["accuracy"],
+            "macroF1": ens_metrics["macro_f1"],
+            "rocAuc": ens_metrics["roc_auc"],
+            "ece": stack_res["ensembleEce"],
+            "nll": stack_res["ensembleNll"],
+            "conformalClassCondCov": ens_conformal["classConditionalEmpiricalCoverage"],
+            "conformalAvgSetSize": ens_conformal["avgSetSize"],
+            "gainVsFtAcc": round(ens_metrics["accuracy"] - dl_metrics["accuracy"], 4),
+            "gainVsXgbAcc": round(ens_metrics["accuracy"] - xgb_metrics["accuracy"], 4),
+        },
         "calibration": {
             "optimalTemperature": T_opt,
             "testBenchmark": cal_bench["testBenchmark"],
