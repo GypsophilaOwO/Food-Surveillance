@@ -66,6 +66,16 @@
 
 ## 4. 快速启动指南
 
+### 0. 下载并解压深度学习模型权重包（从 GitHub 克隆/下载源码后必看）
+
+为避免大体积二进制权重超出 GitHub 单文件 `100 MB` 限制、保持源码仓库轻量，训练权重与数据集均在 `.gitignore` 中排除（源码仓约 `700 KB`）。如需运行完整的 PyTorch / XGBoost / MiniLM / OCR AI 研判功能：
+
+1. 前往本仓库右侧 **Releases** 下载模型包 **`foodsurveillance-dl-models-v1.0.zip`**。
+2. 将压缩包直接解压到**项目根目录**（`FoodSurveillance/`），解压后会自动就位以下运行期所需文件（无需下载数百 MB 的训练期向量缓存 `emb_*.npz` 与训练 CSV）：
+   - `dl_service/artifacts/*.pt`、`*.ubj`、`*.joblib`（中美双域 `MultimodalFTTransformer`、跨城市巡检融合模型、`XGBoost`、营养表布局标注 `BiGRU` 与非法添加探针）
+   - `dl_service/artifacts/pretrained_minilm/`（`paraphrase-multilingual-MiniLM-L12-v2` 双语语义编码骨干）
+   - `dl_service/data/external/gb2760_ref/`（`gb2760_risk.csv`、`additive_synonyms.csv` 国标 B/C 级风险添加剂参考表）
+
 ### 方式 A：Docker Compose 一键编排
 
 ```bash
@@ -76,13 +86,15 @@ docker compose up --build
 
 ### 方式 B：本地开发运行
 
+前置环境：**JDK 17**、**Maven 3.8+**、**Node.js 18+**、**Python 3.10+**、**MySQL 8+/9.x**（导入 `src/main/resources/db/init.sql` 与 `add_dual_domain.sql`）、**Redis**。
+
 ```bash
 # 1. Python PyTorch + RapidOCR 微服务 (端口 8000)
 cd dl_service
 pip install -r requirements.txt
 uvicorn app:app --host 0.0.0.0 --port 8000
 
-# 2. Spring Boot 后端 (端口 8088)
+# 2. Spring Boot 后端 (端口 8088，需使用 JDK 17)
 mvn spring-boot:run
 
 # 3. React 前端 (端口 5173)
