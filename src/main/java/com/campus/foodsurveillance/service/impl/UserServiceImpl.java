@@ -27,6 +27,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     private final JwtUtil jwtUtil;
     private final RedisUtil redisUtil;
     private static final long CACHE_EXPIRE_SECONDS = 300;
+    private static final String LOGIN_FAIL_KEY_PREFIX = "auth:login:fail:";
+    private static final int MAX_LOGIN_FAIL_ATTEMPTS = 5;
+    private static final long LOGIN_LOCK_SECONDS = 300;
 
     @Override
     public User register(RegisterDTO dto) {
@@ -68,30 +71,40 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
             throw new RuntimeException("用户名和密码不能为空");
         }
 
-        User user = getOne(new LambdaQueryWrapper<User>().eq(User::getUsername, dto.getUsername()));
+        String normalizedUsername = dto.getUsername().trim();
+        String failKey = LOGIN_FAIL_KEY_PREFIX + normalizedUsername.toLowerCase();
+        Object failObj = redisUtil.get(failKey);
+        if (failObj instanceof Number failNum && failNum.longValue() >= MAX_LOGIN_FAIL_ATTEMPTS) {
+            log.warn("登录拦截: 连续失败次数过多已临时锁定, username={}", normalizedUsername);
+            throw new RuntimeException("密码连续错误次数过多，账号已临时锁定 5 分钟，请稍后再试");
+        }
+
+        User user = getOne(new LambdaQueryWrapper<User>().eq(User::getUsername, normalizedUsername));
         if (user == null) {
-            log.warn("登录失败: 用户名不存在, username={}", dto.getUsername());
+            redisUtil.incrementWithTtl(failKey, LOGIN_LOCK_SECONDS);
+            log.warn("登录失败: 用户名不存在, username={}", normalizedUsername);
             throw new RuntimeException("用户名或密码错误");
         }
 
-        // 支持明文直接校验（方便开发环境测试账户）或 BCrypt 加密匹配，避免对明文测试口令调用 matches 产生警告日志
+        // 仅允许标准 BCrypt 强哈希验密，彻底移除明文比对分支
         String storedPassword = user.getPassword();
         boolean isBcryptHash = storedPassword != null
                 && (storedPassword.startsWith("$2a$") || storedPassword.startsWith("$2b$") || storedPassword.startsWith("$2y$"));
-        boolean match = isBcryptHash
-                ? passwordEncoder.matches(dto.getPassword(), storedPassword)
-                : dto.getPassword().equals(storedPassword);
+        boolean match = isBcryptHash && passwordEncoder.matches(dto.getPassword(), storedPassword);
         if (!match) {
-            log.warn("登录失败: 密码错误, username={}", dto.getUsername());
+            Long fails = redisUtil.incrementWithTtl(failKey, LOGIN_LOCK_SECONDS);
+            log.warn("登录失败: 密码错误, username={}, failCount={}", normalizedUsername, fails);
             throw new RuntimeException("用户名或密码错误");
         }
 
-        // 生成带多维角色与账号 Claims 的高安全 JWT 令牌
-        String token = jwtUtil.generateToken(user.getId(), user.getUsername(), user.getRole());
+        redisUtil.delete(failKey);
+        // 生成带多维角色、账号及商户绑定档口 Claims 的高安全 JWT 令牌
+        String token = jwtUtil.generateToken(user.getId(), user.getUsername(), user.getRole(), user.getStallId());
         user.setPassword(null); // 脱敏，杜绝安全泄漏
         user.setToken(token);
 
-        log.info("用户登录成功: userId={}, username={}, role={}", user.getId(), user.getUsername(), user.getRole());
+        log.info("用户登录成功: userId={}, username={}, role={}, stallId={}",
+                user.getId(), user.getUsername(), user.getRole(), user.getStallId());
         return LoginVO.builder()
                 .token(token)
                 .user(user)

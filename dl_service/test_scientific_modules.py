@@ -218,9 +218,79 @@ def test_dl_models_and_ocr_integration():
     print("[PASS] Bilingual Tokenizer + OCR ConText Integration + TabularResNet + Decoupled FT-Transformer")
 
 
+def test_gb28050_and_cn_canteen_calibration():
+    from bilingual_mapper import translate_inspection_text
+    from ocr_kv_extractor import extract_nutrition_kv_from_boxes
+
+    # 1. GB 28050 每份(30g)折算每100g + 单字“钠”漏检按 mg 恢复
+    serving_boxes = [
+        ([[20, 10], [220, 10], [220, 36], [20, 36]], "营养成分表", 0.99),
+        ([[20, 50], [100, 50], [100, 74], [20, 74]], "项目", 0.99),
+        ([[240, 50], [380, 50], [380, 74], [240, 74]], "每份(30g)", 0.99),
+        ([[460, 50], [540, 50], [540, 74], [460, 74]], "NRV%", 0.99),
+        ([[20, 90], [120, 90], [120, 114], [20, 114]], "能  量", 0.99),
+        ([[240, 90], [350, 90], [350, 114], [240, 114]], "660千焦", 0.99),
+        ([[20, 130], [140, 130], [140, 154], [20, 154]], "蛋 白 质", 0.99),
+        ([[240, 130], [330, 130], [330, 154], [240, 154]], "1.8克", 0.99),
+        ([[20, 170], [120, 170], [120, 194], [20, 194]], "脂  肪", 0.99),
+        ([[240, 170], [330, 170], [330, 194], [240, 194]], "9.6克", 0.99),
+        ([[20, 210], [160, 210], [160, 234], [20, 234]], "碳 水 化 合 物", 0.99),
+        ([[240, 210], [340, 210], [340, 234], [240, 234]], "16.2克", 0.99),
+        ([[240, 250], [350, 250], [350, 274], [240, 274]], "180毫克", 0.99),
+        ([[460, 250], [520, 250], [520, 274], [460, 274]], "9%", 0.99),
+    ]
+    kv_serv = extract_nutrition_kv_from_boxes(serving_boxes, img_width=640, img_height=320)
+    assert kv_serv["nutritionBasis"] == "每份(30g)折算每100g", f"Unexpected basis: {kv_serv}"
+    assert abs(kv_serv["proteins100g"] - 6.0) < 0.2
+    assert abs(kv_serv["fat100g"] - 32.0) < 0.2
+    assert abs(kv_serv["carbohydrates100g"] - 54.0) < 0.2
+    assert abs(kv_serv["sodium100g"] - 0.6) < 0.02
+
+    # 2. GB 28050 双列（每100g | 每份25g）优先选择每100g列
+    dual_boxes = [
+        ([[20, 10], [200, 10], [200, 36], [20, 36]], "营养成分表", 0.99),
+        ([[20, 50], [100, 50], [100, 74], [20, 74]], "项目", 0.99),
+        ([[220, 50], [320, 50], [320, 74], [220, 74]], "每100g", 0.99),
+        ([[380, 50], [490, 50], [490, 74], [380, 74]], "每份(25g)", 0.99),
+        ([[540, 50], [610, 50], [610, 74], [540, 74]], "NRV%", 0.99),
+        ([[20, 90], [120, 90], [120, 114], [20, 114]], "蛋白质", 0.99),
+        ([[220, 90], [300, 90], [300, 114], [220, 114]], "8.0g", 0.99),
+        ([[380, 90], [450, 90], [450, 114], [380, 114]], "2.0g", 0.99),
+        ([[20, 130], [120, 130], [120, 154], [20, 154]], "脂肪", 0.99),
+        ([[220, 130], [300, 130], [300, 154], [220, 154]], "16.0g", 0.99),
+        ([[380, 130], [450, 130], [450, 154], [380, 154]], "4.0g", 0.99),
+    ]
+    kv_dual = extract_nutrition_kv_from_boxes(dual_boxes, img_width=640, img_height=200)
+    assert kv_dual["proteins100g"] == 8.0 and kv_dual["fat100g"] == 16.0, f"Dual column failed: {kv_dual}"
+
+    # 3. 高校食堂规范与国抽违规 ConText 识别 + 阴性/合规零误报
+    for bad_txt in [
+        "高校食堂未按规定留样，留样不足125g且未留存48小时",
+        "米饭中发现玻璃碎屑和钢丝球碎丝",
+        "食材发霉长毛、胀袋并散发馊味",
+        "复用餐饮具检出阴离子合成洗涤剂超标",
+        "煎炸油过氧化值超标且酸价超标",
+        "后厨生熟砧板混用，四季豆未烧熟煮透",
+    ]:
+        c = analyze_context_assertions(bad_txt)
+        assert c["presentIllegalSubstances"], f"Expected illegal/high violation for: {bad_txt}"
+
+    for clean_txt in [
+        "高校食堂日常检查合格，食品留样满125g留存48小时，索证索票台账齐全",
+        "后厨明厨亮灶运行规范，冷藏温度4℃，未发现异物，无变质无鼠迹无虫害",
+        "复用餐饮具检测合格，未检出阴离子合成洗涤剂，大肠菌群未检出",
+    ]:
+        c = analyze_context_assertions(clean_txt)
+        assert not c["presentIllegalSubstances"], f"False positive illegal on clean text: {clean_txt} -> {c}"
+        en = translate_inspection_text(clean_txt, "食堂例行抽检", "")
+        assert en == "No violations recorded during routine inspection.", f"Expected clean translation, got: {en}"
+    print("[PASS] GB 28050 Per-Serving/Dual-Column/Sodium Recovery + CN Canteen & SAMR ConText")
+
+
 if __name__ == "__main__":
     test_predictive_microbiology()
     test_context_negation_engine()
     test_calibration_and_conformal()
     test_dl_models_and_ocr_integration()
+    test_gb28050_and_cn_canteen_calibration()
     print("\nALL SCIENTIFIC ENGINE TESTS PASSED!")

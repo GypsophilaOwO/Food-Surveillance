@@ -42,7 +42,9 @@ PRE_NEG_TRIGGERS: Tuple[str, ...] = (
 CONDITIONAL_NO_PREFIXES: Tuple[str, ...] = (
     "无蔗糖", "无糖", "无防腐剂", "无香精", "无色素", "无苯甲酸", "无亚硝酸", "无反式脂肪",
     "无花生", "无麸质", "无乳糖", "无牛奶", "无大豆", "无坚果", "无蛋", "无芝麻", "无海鲜",
+    "无异物", "无变质", "无发霉", "无霉变", "无鼠迹", "无蟑螂", "无虫害", "无过期", "无腐败", "无违规", "无污染", "无残留",
     "no sugar", "no preservatives", "no artificial", "no peanuts", "no milk", "no gluten",
+    "no foreign bodies", "no spoilage", "no rodents", "no pests", "no mold",
     "zero sugar", "zero trans fat",
 )
 
@@ -440,6 +442,11 @@ def _extend_context_with_gb2760_and_illegal_specs() -> None:
         ("banned_pesticide_hazard", "高毒农残:毒死蜱/甲胺磷/环氧乙烷", ["毒死蜱", "甲胺磷", "氧乐果", "环氧乙烷", "chlorpyrifos", "ethylene oxide"], True),
         ("pathogen_salmonella_listeria", "致病菌污染:沙门氏菌/李斯特菌", ["沙门氏菌", "单增李斯特菌", "李斯特菌", "金黄色葡萄球菌", "salmonella", "listeria"], True),
         ("unauthorised_dye_hazard", "违规染色:非法合成色素", ["unauthorised colour", "artificial colourants", "synthetic dyes", "unapproved colour"], True),
+        ("foreign_body_hazard", "物理异物污染:玻璃/金属/虫鼠异物", ["玻璃渣", "玻璃碎屑", "碎玻璃", "金属碎屑", "钢丝球碎丝", "钢丝球", "铁丝", "硬塑料片", "异物污染", "鼠粪", "老鼠", "活虫", "蟑螂", "苍蝇", "蛆虫", "glass fragments", "glass pieces", "metal fragments", "metal pieces", "plastic pieces", "plastic fragments", "foreign bodies", "foreign body", "rodent droppings", "dead insect"], True),
+        ("spoilage_hazard", "感官腐败变质/过期污染", ["腐败变质", "发霉长毛", "发霉", "霉变", "发酸发臭", "馊味", "哈喇味", "酸败", "胀袋", "胖听", "过期变质", "使用过期原料", "回收食品", "地沟油", "spoilage, poor or insufficient controls", "poor or insufficient controls", "decomposed food", "putrid odor", "mouldy food", "moldy food", "unfit for human consumption", "rancid oil", "spoiled food"], True),
+        ("samr_exceedance_hazard", "国抽/市监实测超标(洗涤剂/过氧化值/重金属/微生物)", ["阴离子合成洗涤剂", "洗涤剂残留超标", "过氧化值超标", "酸价超标", "大肠菌群超标", "菌落总数超标", "铜绿假单胞菌", "副溶血性弧菌", "亚硝酸盐超标", "铅超标", "镉超标", "重金属超标", "苯并芘超标", "黄曲霉毒素超标"], True),
+        ("cn_canteen_critical", "高校食堂操作规范严重违规(留样/生熟混放/未烧熟/无证)", ["未按规定留样", "食品留样缺失", "未留样", "留样不足125g", "留样不足", "未留存48小时", "留样未满48小时", "四季豆未烧熟煮透", "扁豆未煮熟", "豆浆未煮沸", "生熟混放", "生熟砧板混用", "复用餐饮具未消毒", "健康证过期", "无证经营"], True),
+        ("cn_canteen_medium", "食堂日常检查一般违规(台账/三防/温控/个人卫生)", ["索证索票缺失", "索证索票不全", "进货台账缺失", "三防设施破损", "三防设施不到位", "防蝇帘破损", "防鼠网缺失", "冷藏温度偏高", "热藏温度不足", "餐具消毒记录缺失", "未穿戴工作帽", "未佩戴口罩"], False),
     ]
     for canon, zh, aliases, is_ill in illegal_specs:
         _add_spec(canon, zh, aliases, kind="high_additive", is_illegal=is_ill)

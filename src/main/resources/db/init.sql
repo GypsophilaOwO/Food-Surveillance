@@ -10,15 +10,17 @@ USE food_surveillance_db;
 CREATE TABLE IF NOT EXISTS sys_user (
     id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     username VARCHAR(50) NOT NULL COMMENT '登录账号',
-    password VARCHAR(100) NOT NULL COMMENT '密码(BCrypt加密或测试明文)',
+    password VARCHAR(100) NOT NULL COMMENT '密码(BCrypt强哈希存储)',
     real_name VARCHAR(50) COMMENT '姓名',
     role VARCHAR(20) NOT NULL DEFAULT 'STUDENT' COMMENT '角色: STUDENT(消费者/学生), TEACHER(教工/居民), STALL_STAFF(餐饮商户/档口店员), ADMIN(监管管理员)',
     email VARCHAR(100) COMMENT '邮箱',
     phone VARCHAR(20) COMMENT '电话',
     department VARCHAR(100) COMMENT '所属机构/部门/地址',
+    stall_id BIGINT DEFAULT NULL COMMENT '绑定负责的餐饮档口ID(仅STALL_STAFF绑定，用于多租户隔离)',
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     PRIMARY KEY (id),
-    UNIQUE KEY uk_username (username)
+    UNIQUE KEY uk_username (username),
+    KEY idx_user_stall (stall_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='系统用户表';
 
 -- 工作岗位管理表 (新增与删除岗位仅 ADMIN 角色允许)
@@ -134,7 +136,7 @@ CREATE TABLE IF NOT EXISTS hazard_inspection_log (
     composite_risk_score DECIMAL(5,2) COMMENT '综合危险度评分(0-100)',
     ml_predicted_level VARCHAR(20) COMMENT '机器学习预测等级: SAFE, LOW_RISK, MEDIUM_RISK, HIGH_HAZARD',
     ml_confidence DECIMAL(4,3) COMMENT '机器学习置信度',
-    inspection_status VARCHAR(20) DEFAULT 'PENDING' COMMENT '状态: PENDING(待整改), RECTIFIED(已整改), DISMISSED(已复核安全)',
+    inspection_status VARCHAR(20) DEFAULT 'PENDING' COMMENT '状态: PENDING(待整改), SUBMITTED(商户已提交待复核), RECTIFIED(复核通过已整改), REJECTED(复核驳回需重改), DISMISSED(已复核安全)',
     rectification_remark VARCHAR(500) COMMENT '整改反馈说明',
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '巡检记录时间',
     PRIMARY KEY (id),
@@ -175,13 +177,13 @@ CREATE TABLE IF NOT EXISTS early_warning_bulletin (
 -- 初始化初始演示数据 (INSERT IGNORE 可重复安全执行)
 -- ====================================================================
 
--- 插入用户数据 (密码可输入 123456 直接通过)
-INSERT IGNORE INTO sys_user (id, username, password, real_name, role, email, phone, department)
+-- 插入用户数据 (演示密码均为 123456，采用 Spring Security BCrypt 强哈希存储)
+INSERT IGNORE INTO sys_user (id, username, password, real_name, role, email, phone, department, stall_id)
 VALUES
-(1, 'admin', '123456', '系统管理员(食品质量监管部)', 'ADMIN', 'admin@foodsec.com', '13900000001', '食品安全与营养监管处'),
-(2, 'student_zhang', '123456', '张先生(海鲜/花生过敏体质)', 'STUDENT', 'zhang@consumer.com', '13900000002', '信息技术部'),
-(3, 'teacher_li', '123456', '李女士(痛风/高尿酸人群)', 'TEACHER', 'li@consumer.com', '13900000003', '教育培训部'),
-(4, 'stall_wang', '123456', '王师傅(第一美食品鉴档口店长)', 'STALL_STAFF', 'wang@catering.com', '13900000004', '餐饮服务中心');
+(1, 'admin', '$2a$10$IhqcjprJvyDUT2Qswc/r8.kdzr.X1HR8SsmVqk7EVEyTLFIQAXARW', '系统管理员(食品质量监管部)', 'ADMIN', 'admin@foodsec.com', '13900000001', '食品安全与营养监管处', NULL),
+(2, 'student_zhang', '$2a$10$IhqcjprJvyDUT2Qswc/r8.kdzr.X1HR8SsmVqk7EVEyTLFIQAXARW', '张先生(海鲜/花生过敏体质)', 'STUDENT', 'zhang@consumer.com', '13900000002', '信息技术部', NULL),
+(3, 'teacher_li', '$2a$10$IhqcjprJvyDUT2Qswc/r8.kdzr.X1HR8SsmVqk7EVEyTLFIQAXARW', '李女士(痛风/高尿酸人群)', 'TEACHER', 'li@consumer.com', '13900000003', '教育培训部', NULL),
+(4, 'stall_wang', '$2a$10$IhqcjprJvyDUT2Qswc/r8.kdzr.X1HR8SsmVqk7EVEyTLFIQAXARW', '王师傅(第一美食品鉴档口店长)', 'STALL_STAFF', 'wang@catering.com', '13900000004', '餐饮服务中心', 1);
 
 -- 插入消费者个性化健康档案
 INSERT IGNORE INTO user_health_profile (id, user_id, allergens, chronic_conditions, metabolic_traits, dietary_preference, emergency_contact, emergency_phone)

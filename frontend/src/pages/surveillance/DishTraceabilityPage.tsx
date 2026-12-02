@@ -60,7 +60,9 @@ interface GroupedDish {
 const PAGE_SIZE = 6
 
 export function DishTraceabilityPage() {
-  const { isStaffOrAdmin } = useAuth()
+  const { user, isAdmin, isStaffOrAdmin } = useAuth()
+  const isStallStaff = isStaffOrAdmin && !isAdmin
+  const boundStallId = user?.stallId ?? null
   const navigate = useNavigate()
   const [rows, setRows] = useState<DishDetailJoinItem[]>([])
   const [totalDishes, setTotalDishes] = useState(0)
@@ -311,6 +313,9 @@ export function DishTraceabilityPage() {
                 type="button"
                 onClick={() => {
                   const preferredStall =
+                    (isStallStaff && boundStallId != null
+                      ? stalls.find((s) => s.id === boundStallId)
+                      : undefined) ??
                     stalls.find((s) => (s.dataDomain || 'CN').toUpperCase() === dataDomain) ??
                     stalls[0]
                   if (preferredStall?.id) {
@@ -406,7 +411,7 @@ export function DishTraceabilityPage() {
                       >
                         {formatDishPrice(dish.price, dish.dataDomain ?? dish.stallDomain)}
                       </span>
-                      {isStaffOrAdmin && (
+                      {(isAdmin || (isStallStaff && boundStallId != null && dish.stallId === boundStallId)) && (
                         <Button
                           type="button"
                           variant="outline"
@@ -514,9 +519,12 @@ export function DishTraceabilityPage() {
           <form onSubmit={handleCreateDish} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-medium">所属商户档口 *</label>
+                <label className="text-xs font-medium">
+                  所属商户档口 *{isStallStaff ? '（已锁定本人档口）' : ''}
+                </label>
                 <Select
                   value={String(form.stallId)}
+                  disabled={isStallStaff && boundStallId != null}
                   onChange={(e) => {
                     const sid = Number(e.target.value)
                     const chosen = stalls.find((s) => s.id === sid)
@@ -527,7 +535,10 @@ export function DishTraceabilityPage() {
                     })
                   }}
                 >
-                  {stalls.map((s) => (
+                  {(isStallStaff && boundStallId != null
+                    ? stalls.filter((s) => s.id === boundStallId)
+                    : stalls
+                  ).map((s) => (
                     <option key={s.id} value={String(s.id)}>
                       {s.stallName}（{s.canteenName}）
                     </option>

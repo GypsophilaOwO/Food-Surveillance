@@ -54,6 +54,24 @@ ILLEGAL_CN_EN_PROBES = [
     ("salmonella listeria monocytogenes e coli campylobacter pathogen", "biological"),
     ("unauthorised colour artificial colourants synthetic dyes adulteration", "illegal_additive"),
     ("spoilage unfit for human consumption decomposed adulterated", "organoleptic aspects"),
+    # 物理异物高危（双语）
+    ("菜品内发现玻璃渣 玻璃碎屑 金属碎屑 钢丝球碎丝 硬塑料片 物理异物污染", "foreign bodies"),
+    ("foreign body contamination glass fragments metal pieces sharp plastic wire pieces in food", "foreign bodies"),
+    ("后厨发现鼠粪 活虫 蟑螂 苍蝇 虫卵 严重病媒生物污染", "foreign bodies"),
+    ("rodent droppings dead insect pests foreign objects found in food product", "foreign bodies"),
+    # 感官腐败变质与胀袋（双语）
+    ("食材发霉长毛 霉变 发酸发臭 散发馊味 哈喇味 严重腐败变质", "organoleptic aspects"),
+    ("包装胀袋 胖听 过期变质 食品酸败 感官异常 不可食用", "organoleptic aspects"),
+    ("spoilage poor or insufficient controls rotten decomposed mouldy sour rancid foul odor", "organoleptic aspects"),
+    ("poor temperature control insufficient hygiene control spoiled rotten food unfit for consumption", "organoleptic aspects"),
+    # 国内高校食堂《餐饮服务食品安全操作规范》与市监抽检本土违规
+    ("高校食堂未按规定留样 食品留样缺失 留样不足125g 未留存48小时 违反留样制度", "fraud"),
+    ("复用餐饮具检出阴离子合成洗涤剂残留超标 大肠菌群超标 餐具未彻底洗消", "chemical"),
+    ("食用植物油过氧化值超标 酸价超标 油脂氧化酸败 抽检不合格", "chemical"),
+    ("生熟混放 生熟砧板混用 交叉污染 四季豆扁豆未烧熟煮透 豆浆未煮沸 食物中毒隐患", "biological"),
+    ("使用过期原料 回收食品再加工 无证经营 从业人员健康证过期上岗 索证索票台账缺失", "fraud"),
+    ("后厨三防设施破损 防鼠网缺失 防蝇帘破损 冷藏温度偏高超过8度 热藏温度不足60度", "organoleptic aspects"),
+    ("重金属铅镉砷超标 苯并芘超标 亚硝酸盐实测超限量 市场监管局抽检不合格通告", "chemical"),
 ]
 
 HAZARD_ZH_LABELS = {
@@ -207,10 +225,15 @@ def train_external_hazard_probe() -> Dict[str, Any]:
         y_cat.append("safe")
         sources.append("insp_train_safe")
 
-    # 增加常见中式安全合规短语负样本，进一步压低中餐安全误报
+    # 增加常见中式安全合规短语负样本，进一步压低中餐与高校食堂合规记录的误报
     safe_cn_phrases = [
         "无违规，卫生复核安全",
         "例行巡检全部合规 温度正常 台账齐全",
+        "高校食堂日常检查合格 食品留样满125g留存48小时 索证索票齐全",
+        "三防设施完好 防鼠网防蝇帘正常 餐具洗消记录完整",
+        "后厨明厨亮灶运行规范 冷藏温度4℃正常 无异物无变质无虫害",
+        "复用餐饮具检测合格 未检出阴离子合成洗涤剂与大肠菌群",
+        "食用油抽检过氧化值与酸价符合国家标准 未发现违规添加",
         "西湖牛肉羹 牛肉 鸡蛋清 香菇 香菜",
         "番茄炒鸡蛋 鲜番茄 鸡蛋 食用油",
         "纯牛奶饮品 配料 鲜牛奶 水",

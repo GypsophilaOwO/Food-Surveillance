@@ -8,7 +8,10 @@ import com.campus.foodsurveillance.controller.*;
 import com.campus.foodsurveillance.dto.DishCheckDTO;
 import com.campus.foodsurveillance.dto.DishCreateDTO;
 import com.campus.foodsurveillance.dto.HealthProfileDTO;
+import com.campus.foodsurveillance.dto.LoginDTO;
 import com.campus.foodsurveillance.dto.PersonalCheckDTO;
+import com.campus.foodsurveillance.dto.StallCreateDTO;
+import com.campus.foodsurveillance.exception.AccessDeniedException;
 import com.campus.foodsurveillance.exception.GlobalExceptionHandler;
 import com.campus.foodsurveillance.exception.ResourceNotFoundException;
 import com.campus.foodsurveillance.event.HighRiskInspectionEvent;
@@ -43,6 +46,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
@@ -51,7 +57,13 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -417,5 +429,190 @@ class UpgradeSecurityAndFeaturesTest {
         Mockito.verify(redisUtil).delete("inspection:overview:stats");
         Mockito.verify(redisUtil).delete("inspection:overview:stats:CN");
         Mockito.verify(redisUtil).delete("inspection:overview:stats:US");
+    }
+
+    @Test
+    @DisplayName("测试11：STALL_STAFF 跨档口新增或下架菜品应返回 403，本人所属档口允许通过")
+    void testStallStaffHorizontalIsolationOnDishes() {
+        FoodDishService dishService = Mockito.mock(FoodDishService.class);
+        DishController controller = new DishController(
+                dishService,
+                Mockito.mock(DishIngredientRelationService.class),
+                Mockito.mock(FoodIngredientService.class));
+
+        UserContext.setCurrentUserId(4L);
+        UserContext.setCurrentUserRole("STALL_STAFF");
+        UserContext.setCurrentStallId(1L);
+
+        DishCreateDTO otherStallDto = new DishCreateDTO();
+        otherStallDto.setStallId(2L);
+        otherStallDto.setDishName("越权菜品");
+        assertEquals(403, controller.createDish(otherStallDto).getCode());
+
+        Mockito.when(dishService.getById(88L)).thenReturn(FoodDish.builder().id(88L).stallId(2L).build());
+        assertEquals(403, controller.updateStatus(88L, 0).getCode());
+
+        Mockito.when(dishService.getById(11L)).thenReturn(FoodDish.builder().id(11L).stallId(1L).build());
+        Mockito.when(dishService.updateStatusAndEvict(11L, 0)).thenReturn(true);
+        assertEquals(200, controller.updateStatus(11L, 0).getCode());
+    }
+
+    @Test
+    @DisplayName("测试12：巡检四态审批流应阻止商户跨档口处置或自审结案，仅 ADMIN 可复核销号或驳回")
+    void testInspectionFourStateApprovalSeparationOfDuties() {
+        HazardInspectionLogMapper inspMapper = Mockito.mock(HazardInspectionLogMapper.class);
+        RedisUtil redisUtil = Mockito.mock(RedisUtil.class);
+        MlInspectionServiceImpl service = new MlInspectionServiceImpl(
+                Mockito.mock(CrossHazardDetectionService.class),
+                Mockito.mock(FoodDishMapper.class),
+                Mockito.mock(CanteenStallMapper.class),
+                Mockito.mock(MlInferenceEngine.class),
+                inspMapper,
+                redisUtil,
+                Mockito.mock(ApplicationEventPublisher.class));
+        ReflectionTestUtils.setField(service, "baseMapper", inspMapper);
+
+        HazardInspectionLog stall1Log = HazardInspectionLog.builder()
+                .id(101L).stallId(1L).inspectionStatus("PENDING").build();
+        HazardInspectionLog stall2Log = HazardInspectionLog.builder()
+                .id(102L).stallId(2L).inspectionStatus("PENDING").build();
+        Mockito.when(inspMapper.selectById(101L)).thenReturn(stall1Log);
+        Mockito.when(inspMapper.selectById(102L)).thenReturn(stall2Log);
+        Mockito.when(inspMapper.updateById(any(HazardInspectionLog.class))).thenReturn(1);
+
+        // STALL_STAFF 绑定 1 号档口：跨档口操作 102 必须抛出 403
+        UserContext.setCurrentUserId(4L);
+        UserContext.setCurrentUserRole("STALL_STAFF");
+        UserContext.setCurrentStallId(1L);
+        assertThrows(AccessDeniedException.class, () -> service.updateRectification(102L, "SUBMITTED", "越权提交"));
+
+        // STALL_STAFF 尝试自审结案 RECTIFIED 或 DISMISSED 必须抛出 403
+        assertThrows(AccessDeniedException.class, () -> service.updateRectification(101L, "RECTIFIED", "自行销号"));
+        assertThrows(AccessDeniedException.class, () -> service.updateRectification(101L, "DISMISSED", "自行豁免"));
+
+        // STALL_STAFF 对本档口提交 SUBMITTED 放行
+        assertTrue(service.updateRectification(101L, "SUBMITTED", "已完成整改请复核"));
+        assertEquals("SUBMITTED", stall1Log.getInspectionStatus());
+
+        // ADMIN 复核驳回 REJECTED 后复核通过 RECTIFIED 均放行
+        UserContext.setCurrentUserId(1L);
+        UserContext.setCurrentUserRole("ADMIN");
+        UserContext.setCurrentStallId(null);
+        assertTrue(service.updateRectification(101L, "REJECTED", "温控照片不清，退回重改"));
+        assertEquals("REJECTED", stall1Log.getInspectionStatus());
+        assertTrue(service.updateRectification(101L, "RECTIFIED", "二次现场核验通过"));
+        assertEquals("RECTIFIED", stall1Log.getInspectionStatus());
+    }
+
+    @Test
+    @DisplayName("测试13：文件上传应严格校验图像真实魔数与分辨率，且不泄露服务器物理 storagePath")
+    void testFileUploadMagicBytesAndNoStoragePathLeak() throws Exception {
+        Path tempDir = Files.createTempDirectory("foodsec-upload-test-");
+        try {
+            FileStorageService storageService = new FileStorageService(tempDir.toString());
+            FileController fileController = new FileController(storageService);
+
+            // 1. 伪装成 .png 的文本/HTML 恶意负载必须被魔数校验拒绝
+            MockMultipartFile spoofed = new MockMultipartFile(
+                    "file", "evil.png", "image/png", "<html><script>alert(1)</script></html>".getBytes(StandardCharsets.UTF_8));
+            assertEquals(400, fileController.upload(spoofed).getCode());
+
+            // 2. 真实 PNG 图像通过校验并返回安全 URL，且响应体不包含 storagePath
+            BufferedImage img = new BufferedImage(32, 32, BufferedImage.TYPE_INT_RGB);
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            ImageIO.write(img, "png", baos);
+            MockMultipartFile validPng = new MockMultipartFile("file", "label.png", "image/png", baos.toByteArray());
+
+            Result<Map<String, String>> res = fileController.upload(validPng);
+            assertEquals(200, res.getCode());
+            assertNotNull(res.getData().get("url"));
+            assertTrue(res.getData().get("filename").endsWith(".png"));
+            assertFalse(res.getData().containsKey("storagePath"), "上传响应不得泄露服务器内部绝对路径");
+        } finally {
+            try (var stream = Files.walk(tempDir)) {
+                stream.sorted(java.util.Comparator.reverseOrder()).forEach(p -> {
+                    try { Files.deleteIfExists(p); } catch (Exception ignored) {}
+                });
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("测试14：登录认证强制 BCrypt 验密（拒绝明文）并在连续失败 5 次后触发临时锁定")
+    void testStrictBcryptAndLoginBruteForceLockout() {
+        JwtUtil jwtUtil = createJwtUtil();
+        RedisUtil redisUtil = Mockito.mock(RedisUtil.class);
+        UserMapper userMapper = Mockito.mock(UserMapper.class);
+        BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
+
+        UserServiceImpl service = new UserServiceImpl(encoder, jwtUtil, redisUtil);
+        ReflectionTestUtils.setField(service, "baseMapper", userMapper);
+
+        // 明文存储口令应被严格拒绝
+        Mockito.when(userMapper.selectOne(any())).thenReturn(
+                User.builder().id(9L).username("legacy_user").password("123456").role("STUDENT").build());
+        LoginDTO legacyReq = new LoginDTO();
+        legacyReq.setUsername("legacy_user");
+        legacyReq.setPassword("123456");
+        assertThrows(RuntimeException.class, () -> service.login(legacyReq));
+
+        // 模拟连续失败 5 次后触发锁定提示
+        Mockito.when(redisUtil.get("auth:login:fail:locked_user")).thenReturn(5L);
+        LoginDTO lockedReq = new LoginDTO();
+        lockedReq.setUsername("locked_user");
+        lockedReq.setPassword("123456");
+        RuntimeException lockedEx = assertThrows(RuntimeException.class, () -> service.login(lockedReq));
+        assertTrue(lockedEx.getMessage().contains("临时锁定"));
+    }
+
+    @Test
+    @DisplayName("测试15：Redis 断连异常时 RedisUtil 与 JwtInterceptor 应优雅降级不抛 500")
+    @SuppressWarnings("unchecked")
+    void testRedisUtilGracefulFallbackWhenRedisDown() throws Exception {
+        RedisTemplate<String, Object> brokenTemplate = Mockito.mock(RedisTemplate.class);
+        ValueOperations<String, Object> brokenOps = Mockito.mock(ValueOperations.class);
+        Mockito.when(brokenTemplate.opsForValue()).thenReturn(brokenOps);
+        Mockito.when(brokenOps.get(any())).thenThrow(new RedisConnectionFailureException("Redis down"));
+        Mockito.when(brokenTemplate.hasKey(any())).thenThrow(new RedisConnectionFailureException("Redis down"));
+        Mockito.when(brokenTemplate.delete(Mockito.anyString())).thenThrow(new RedisConnectionFailureException("Redis down"));
+
+        RedisUtil resilientRedis = new RedisUtil(brokenTemplate);
+        assertNull(resilientRedis.get("any:key"));
+        assertEquals(Boolean.FALSE, resilientRedis.hasKey("any:key"));
+        assertEquals(Boolean.FALSE, resilientRedis.delete("any:key"));
+
+        // Redis 宕机时，合法 JWT 仍可通过签名验签进入上下文
+        JwtUtil jwtUtil = createJwtUtil();
+        String token = jwtUtil.generateToken(4L, "stall_wang", "STALL_STAFF", 1L);
+        JwtInterceptor interceptor = new JwtInterceptor(jwtUtil, resilientRedis);
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/auth/info");
+        request.addHeader("Authorization", "Bearer " + token);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertTrue(interceptor.preHandle(request, response, new Object()));
+        assertEquals(4L, UserContext.getCurrentUserId());
+        assertEquals("STALL_STAFF", UserContext.getCurrentUserRole());
+        assertEquals(1L, UserContext.getCurrentStallId());
+    }
+
+    @Test
+    @DisplayName("测试16：档口建档改用独立 StallCreateDTO 隔离实体字段并正常创建")
+    void testStallCreateDtoIsolation() {
+        CanteenStallService stallService = Mockito.mock(CanteenStallService.class);
+        StallController controller = new StallController(stallService);
+
+        StallCreateDTO dto = new StallCreateDTO();
+        dto.setCanteenName("第二学生食堂");
+        dto.setStallName("低油轻食简餐窗口");
+        dto.setManagerName("陈师傅");
+        dto.setContactPhone("13900001234");
+        dto.setDataDomain("cn");
+
+        Result<CanteenStall> res = controller.createStall(dto);
+        assertEquals(200, res.getCode());
+        assertEquals("CN", res.getData().getDataDomain());
+        assertEquals("A", res.getData().getSafetyGrade());
+        assertNull(res.getData().getId());
+        Mockito.verify(stallService).createAndEvict(any(CanteenStall.class));
     }
 }

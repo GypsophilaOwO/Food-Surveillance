@@ -73,9 +73,11 @@ public class JwtInterceptor implements HandlerInterceptor {
             return false;
         }
         String role = jwtUtil.getRoleFromToken(token);
+        Long stallId = jwtUtil.getStallIdFromToken(token);
         UserContext.setCurrentUserId(userId);
         UserContext.setCurrentUserRole(role);
-        log.debug("JWT认证通过: userId={}, role={}, URI={}", userId, role, request.getRequestURI());
+        UserContext.setCurrentStallId(stallId);
+        log.debug("JWT认证通过: userId={}, role={}, stallId={}, URI={}", userId, role, stallId, request.getRequestURI());
 
         return true;
     }

@@ -59,7 +59,7 @@ export interface DishCreateDTO {
 
 export interface RectificationDTO {
   inspectionId: number
-  status: 'RECTIFIED' | 'DISMISSED'
+  status: 'SUBMITTED' | 'RECTIFIED' | 'REJECTED' | 'DISMISSED'
   remark: string
 }
 

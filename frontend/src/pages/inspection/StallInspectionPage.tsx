@@ -76,7 +76,7 @@ const VIOLATION_PRESETS = [
 ]
 
 export function StallInspectionPage() {
-  const { isStaffOrAdmin } = useAuth()
+  const { user, isAdmin, isStaffOrAdmin } = useAuth()
   const [rows, setRows] = useState<InspectionDetailJoinItem[]>([])
   const [totalCount, setTotalCount] = useState(0)
   const [stalls, setStalls] = useState<CanteenStall[]>([])
@@ -91,8 +91,8 @@ export function StallInspectionPage() {
   const [page, setPage] = useState(1)
 
   const [rectifyItem, setRectifyItem] = useState<InspectionDetailJoinItem | null>(null)
-  const [rectifyStatus, setRectifyStatus] = useState<'RECTIFIED' | 'DISMISSED'>('RECTIFIED')
-  const [rectifyRemark, setRectifyRemark] = useState('已完成配方整改与温控设备校准，复检合格')
+  const [rectifyStatus, setRectifyStatus] = useState<'SUBMITTED' | 'RECTIFIED' | 'REJECTED' | 'DISMISSED'>('SUBMITTED')
+  const [rectifyRemark, setRectifyRemark] = useState('已完成配方整改与温控设备校准，请监管复核')
   const [rectifying, setRectifying] = useState(false)
 
   const [runOpen, setRunOpen] = useState(false)
@@ -318,7 +318,9 @@ export function StallInspectionPage() {
             >
               <option value="">全部整改状态</option>
               <option value="PENDING">待整改</option>
-              <option value="RECTIFIED">已整改</option>
+              <option value="SUBMITTED">待监管复核</option>
+              <option value="RECTIFIED">复核已整改</option>
+              <option value="REJECTED">复核驳回重改</option>
               <option value="DISMISSED">已复核安全</option>
             </Select>
 
@@ -429,20 +431,58 @@ export function StallInspectionPage() {
                           </div>
                         </td>
                         <td className="py-3 text-right no-print">
-                          {isStaffOrAdmin ? (
+                          {isAdmin ? (
                             <Button
                               type="button"
                               size="sm"
-                              variant={row.inspectionStatus === 'PENDING' ? 'default' : 'outline'}
+                              variant={
+                                row.inspectionStatus === 'SUBMITTED' || row.inspectionStatus === 'PENDING'
+                                  ? 'default'
+                                  : 'outline'
+                              }
                               onClick={() => {
                                 setRectifyItem(row)
                                 setRectifyStatus('RECTIFIED')
-                                setRectifyRemark('已完成配方整改与温控复查，符合出餐卫生标准')
+                                setRectifyRemark(
+                                  row.inspectionStatus === 'SUBMITTED'
+                                    ? '监管现场复核通过，整改落实到位，同意销号'
+                                    : '监管抽查复核已整改落实'
+                                )
                               }}
                             >
                               <Wrench className="h-3.5 w-3.5" />
-                              {row.inspectionStatus === 'PENDING' ? '整改处置' : '更新说明'}
+                              {row.inspectionStatus === 'SUBMITTED'
+                                ? '监管复核'
+                                : row.inspectionStatus === 'PENDING' || row.inspectionStatus === 'REJECTED'
+                                  ? '直接核销'
+                                  : '复核调整'}
                             </Button>
+                          ) : isStaffOrAdmin ? (
+                            user?.stallId != null && user.stallId === row.stallId ? (
+                              row.inspectionStatus === 'RECTIFIED' || row.inspectionStatus === 'DISMISSED' ? (
+                                <span className="text-[11px] text-emerald-600 dark:text-emerald-400">已复核结案</span>
+                              ) : (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant={row.inspectionStatus === 'PENDING' || row.inspectionStatus === 'REJECTED' ? 'default' : 'outline'}
+                                  onClick={() => {
+                                    setRectifyItem(row)
+                                    setRectifyStatus('SUBMITTED')
+                                    setRectifyRemark('已完成配方调整与冷链温控校准，现提交监管复核')
+                                  }}
+                                >
+                                  <Wrench className="h-3.5 w-3.5" />
+                                  {row.inspectionStatus === 'REJECTED'
+                                    ? '重新提交整改'
+                                    : row.inspectionStatus === 'SUBMITTED'
+                                      ? '补充整改说明'
+                                      : '提交整改待复核'}
+                                </Button>
+                              )
+                            ) : (
+                              <span className="text-[11px] text-muted-foreground">其他档口只读</span>
+                            )
                           ) : (
                             <span className="text-[11px] text-muted-foreground">只读公示</span>
                           )}
@@ -747,31 +787,49 @@ export function StallInspectionPage() {
       <Dialog open={Boolean(rectifyItem)} onOpenChange={(o) => !o && setRectifyItem(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>巡检工单整改处理 · #{rectifyItem?.inspectionId}</DialogTitle>
+            <DialogTitle>
+              {isAdmin ? '监管复核与隐患结案' : '商户提交整改反馈'} · #{rectifyItem?.inspectionId}
+            </DialogTitle>
             <DialogDescription>
               {rectifyItem?.stallName} · {rectifyItem?.dishName}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleRectifySubmit} className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold">处置结论状态</label>
+              <label className="text-xs font-semibold">
+                {isAdmin ? '监管复核结论状态' : '流转状态（商户仅可提交待复核）'}
+              </label>
               <Select
                 value={rectifyStatus}
+                disabled={!isAdmin}
                 onChange={(e) =>
-                  setRectifyStatus(e.target.value as 'RECTIFIED' | 'DISMISSED')
+                  setRectifyStatus(
+                    e.target.value as 'SUBMITTED' | 'RECTIFIED' | 'REJECTED' | 'DISMISSED'
+                  )
                 }
               >
-                <option value="RECTIFIED">RECTIFIED · 已整改落实</option>
-                <option value="DISMISSED">DISMISSED · 复核安全豁免</option>
+                {isAdmin ? (
+                  <>
+                    <option value="RECTIFIED">RECTIFIED · 复核通过，已整改销号</option>
+                    <option value="REJECTED">REJECTED · 复核不通过，驳回档口重改</option>
+                    <option value="DISMISSED">DISMISSED · 复核安全豁免</option>
+                  </>
+                ) : (
+                  <option value="SUBMITTED">SUBMITTED · 提交整改说明，等待监管员复核</option>
+                )}
               </Select>
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold">整改措施与复查说明</label>
+              <label className="text-xs font-semibold">
+                {isAdmin ? '监管复核意见与验收依据' : '档口整改措施与落实说明'}
+              </label>
               <Textarea
                 rows={3}
                 value={rectifyRemark}
                 onChange={(e) => setRectifyRemark(e.target.value)}
-                placeholder="填写商户整改措施或监管复核依据..."
+                placeholder={
+                  isAdmin ? '填写现场复查结果、通过或驳回原因...' : '填写配方更换、温控校准或消杀整改落实情况...'
+                }
               />
             </div>
             <div className="flex justify-end gap-2">
@@ -780,7 +838,7 @@ export function StallInspectionPage() {
               </Button>
               <Button type="submit" disabled={rectifying}>
                 <CheckCircle2 className="h-4 w-4" />
-                {rectifying ? '提交中...' : '确认完成闭环'}
+                {rectifying ? '提交中...' : isAdmin ? '确认复核结论' : '提交整改待复核'}
               </Button>
             </div>
           </form>

@@ -14,4 +14,4 @@ export type RuleHazardLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL' | string
 
 export type BulletinLevel = 'INFO' | 'WARNING' | 'URGENT' | string
 
-export type RectificationStatus = 'PENDING' | 'RECTIFIED' | 'DISMISSED' | string
+export type RectificationStatus = 'PENDING' | 'SUBMITTED' | 'RECTIFIED' | 'REJECTED' | 'DISMISSED' | string

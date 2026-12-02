@@ -9,6 +9,7 @@ public class UserContext {
 
     private static final ThreadLocal<Long> userIdHolder = new ThreadLocal<>();
     private static final ThreadLocal<String> roleHolder = new ThreadLocal<>();
+    private static final ThreadLocal<Long> stallIdHolder = new ThreadLocal<>();
 
     /**
      * 设置当前线程绑定的用户ID
@@ -36,6 +37,18 @@ public class UserContext {
         return roleHolder.get();
     }
 
+    public static void setCurrentStallId(Long stallId) {
+        stallIdHolder.set(stallId);
+    }
+
+    public static Long getCurrentStallId() {
+        return stallIdHolder.get();
+    }
+
+    public static boolean isAdmin() {
+        return "ADMIN".equalsIgnoreCase(getCurrentUserRole());
+    }
+
     /**
      * 判断当前登录上下文是否为目标用户本人或管理员（用于防 IDOR 横向越权校验）
      */
@@ -47,10 +60,25 @@ public class UserContext {
     }
 
     /**
+     * 判断当前登录上下文是否有权管理目标档口（ADMIN 全局放行，STALL_STAFF 仅限本人绑定档口）
+     */
+    public static boolean canManageStall(Long targetStallId) {
+        if (isAdmin()) {
+            return true;
+        }
+        if (!"STALL_STAFF".equalsIgnoreCase(getCurrentUserRole())) {
+            return false;
+        }
+        Long boundStallId = getCurrentStallId();
+        return boundStallId != null && targetStallId != null && boundStallId.equals(targetStallId);
+    }
+
+    /**
      * 清理当前线程绑定的用户上下文数据，防止线程池复用造成污染
      */
     public static void clear() {
         userIdHolder.remove();
         roleHolder.remove();
+        stallIdHolder.remove();
     }
 }

@@ -2,6 +2,7 @@ package com.campus.foodsurveillance.controller;
 
 import com.campus.foodsurveillance.annotation.RequireRole;
 import com.campus.foodsurveillance.common.Result;
+import com.campus.foodsurveillance.dto.BulletinPublishDTO;
 import com.campus.foodsurveillance.model.EarlyWarningBulletin;
 import com.campus.foodsurveillance.service.EarlyWarningBulletinService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -33,9 +34,18 @@ public class BulletinController {
     @Operation(summary = "发布食品安全紧急通报", description = "仅 ADMIN 监管部门可发布")
     @RequireRole("ADMIN")
     @PostMapping("/publish")
-    public Result<EarlyWarningBulletin> publishBulletin(@Valid @RequestBody EarlyWarningBulletin bulletin) {
-        bulletin.setCreateTime(LocalDateTime.now());
-        if (bulletin.getStatus() == null) bulletin.setStatus(1);
+    public Result<EarlyWarningBulletin> publishBulletin(@Valid @RequestBody BulletinPublishDTO dto) {
+        EarlyWarningBulletin bulletin = EarlyWarningBulletin.builder()
+                .title(dto.getTitle().trim())
+                .level(dto.getLevel().trim().toUpperCase())
+                .publisher(dto.getPublisher() != null && !dto.getPublisher().isBlank()
+                        ? dto.getPublisher().trim()
+                        : "食品安全质量监管部")
+                .content(dto.getContent().trim())
+                .targetStallId(dto.getTargetStallId())
+                .status(1)
+                .createTime(LocalDateTime.now())
+                .build();
         bulletinService.publishAndEvict(bulletin);
         return Result.success("预警通报发布成功", bulletin);
     }

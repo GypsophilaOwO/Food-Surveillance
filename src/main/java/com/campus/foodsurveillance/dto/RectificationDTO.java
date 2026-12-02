@@ -17,9 +17,9 @@ public class RectificationDTO {
     private Long inspectionId;
 
     @NotNull(message = "处理状态不能为空")
-    @Pattern(regexp = "^(RECTIFIED|DISMISSED)$", message = "状态只能为RECTIFIED或DISMISSED")
-    @Schema(description = "处理状态", example = "RECTIFIED")
-    private String status = "RECTIFIED";
+    @Pattern(regexp = "^(SUBMITTED|RECTIFIED|REJECTED|DISMISSED)$", message = "状态只能为SUBMITTED、RECTIFIED、REJECTED或DISMISSED")
+    @Schema(description = "处理状态 (STALL_STAFF 仅可提交 SUBMITTED；ADMIN 可复核 RECTIFIED/REJECTED/DISMISSED)", example = "SUBMITTED")
+    private String status = "SUBMITTED";
 
     @Size(max = 500, message = "整改说明不能超过500个字符")
     @Schema(description = "整改说明", example = "已完成整改并复核")

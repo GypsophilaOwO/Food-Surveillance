@@ -21,7 +21,8 @@ from scipy.sparse import csr_matrix, hstack
 from scipy.special import ndtri
 import torch
 import torch.nn.functional as F
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from xgboost import XGBClassifier
 
@@ -211,6 +212,18 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+MAX_OCR_IMAGE_BYTES = 5 * 1024 * 1024
+DL_INTERNAL_TOKEN = os.environ.get("DL_INTERNAL_TOKEN", "").strip()
+
+
+@app.middleware("http")
+async def verify_internal_token(request: Request, call_next):
+    if DL_INTERNAL_TOKEN and request.url.path.startswith("/predict/"):
+        provided = (request.headers.get("X-Internal-Token") or "").strip()
+        if provided != DL_INTERNAL_TOKEN:
+            return JSONResponse(status_code=403, content={"detail": "未授权的内部推理调用"})
+    return await call_next(request)
+
 
 class DishPredictRequest(BaseModel):
     dishName: Optional[str] = ""
@@ -335,6 +348,15 @@ def _eval_external_hazard(raw_text: str, sem_vec: Optional[np.ndarray]) -> dict:
     }
 
 
+ACUTE_HIGH_EXTERNAL_CATEGORIES = {
+    "illegal_additive",
+    "biological",
+    "chemical",
+    "foreign bodies",
+    "organoleptic aspects",
+}
+
+
 def _apply_external_safety_floor(
     probs: np.ndarray,
     illegal_list: List[str],
@@ -352,8 +374,11 @@ def _apply_external_safety_floor(
         return out_p / out_p.sum()
 
     ext_prob = float(ext_res.get("externalHazardProb", 0.0))
+    ext_cat = str(ext_res.get("hazardCategory") or "")
     if ext_res.get("flagged") and ext_prob >= prob_threshold:
-        if ext_prob >= 0.86:
+        if ext_cat in ACUTE_HIGH_EXTERNAL_CATEGORIES and ext_prob >= 0.84:
+            floor_ext = np.array([0.01, 0.04, 0.25, 0.70], dtype=float)
+        elif ext_prob >= 0.86:
             floor_ext = np.array([0.02, 0.10, 0.58, 0.30], dtype=float)
         else:
             floor_ext = np.array([0.05, 0.22, 0.60, 0.13], dtype=float)
@@ -426,6 +451,20 @@ def _infer_inspection_internal(req: InspectionPredictRequest) -> dict:
         ),
     )
     ext_res = _eval_external_hazard(raw_insp_text, None)
+    # 若 ConText 与双语映射器已核验该巡检备注为纯粹的合规/未检出复核句且无任何阳性非法或高危项，
+    # 屏蔽词袋探针对“未检出XXX”字符 n-gram 的假阳性兜底
+    is_verified_clean_cn = (
+        text_en == "No violations recorded during routine inspection."
+        and not illegal_list
+        and not ctx.get("presentHighAdditives")
+    )
+    if is_verified_clean_cn:
+        ext_res = {
+            "externalHazardProb": 0.0,
+            "flagged": False,
+            "hazardCategory": "safe",
+            "hazardCategoryZh": "常规安全食品/合格记录",
+        }
     probs = _apply_external_safety_floor(probs, illegal_list, ext_res, prob_threshold=0.72)
 
     best_idx = int(np.argmax(probs))
@@ -433,6 +472,8 @@ def _infer_inspection_internal(req: InspectionPredictRequest) -> dict:
     calibrated_score = 0.70 * expected_score + 0.30 * score_pred
     if illegal_list:
         calibrated_score = max(calibrated_score, 86.0)
+    elif ext_res.get("flagged") and float(ext_res.get("externalHazardProb", 0.0)) >= 0.84 and str(ext_res.get("hazardCategory") or "") in ACUTE_HIGH_EXTERNAL_CATEGORIES:
+        calibrated_score = max(calibrated_score, 80.0)
     elif ext_res.get("flagged") and float(ext_res.get("externalHazardProb", 0.0)) >= 0.72:
         calibrated_score = max(calibrated_score, 62.0)
     calibrated_crit = max(crit_prob, float(probs[2] * 0.7 + probs[3]))
@@ -732,6 +773,8 @@ def _infer_dish_internal(req: DishPredictRequest) -> dict:
     final_score = 0.65 * final_score + 0.35 * score_pred
     if illegal_list:
         final_score = max(final_score, 86.0)
+    elif ext_res.get("flagged") and float(ext_res.get("externalHazardProb", 0.0)) >= 0.84 and str(ext_res.get("hazardCategory") or "") in ACUTE_HIGH_EXTERNAL_CATEGORIES:
+        final_score = max(final_score, 80.0)
     elif ext_res.get("flagged") and float(ext_res.get("externalHazardProb", 0.0)) >= 0.72:
         final_score = max(final_score, 62.0)
 
@@ -804,10 +847,15 @@ def predict_dish(req: DishPredictRequest):
 
 @app.post("/predict/ocr-label")
 async def predict_ocr_label(file: UploadFile = File(...)):
-    image_bytes = await file.read()
+    image_bytes = await file.read(MAX_OCR_IMAGE_BYTES + 1)
     if not image_bytes:
         raise HTTPException(status_code=400, detail="上传图片内容为空")
-    ocr_layout = extract_ocr_with_layout(image_bytes)
+    if len(image_bytes) > MAX_OCR_IMAGE_BYTES:
+        raise HTTPException(status_code=413, detail="上传图片体积超过 5MB 上限，请压缩后重试")
+    try:
+        ocr_layout = extract_ocr_with_layout(image_bytes)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     lines = ocr_layout.get("lines") or []
     if not lines:
         raise HTTPException(status_code=400, detail="未能在图片中识别出清晰的中文或英文配料文字，请上传更清晰的配料表图片")

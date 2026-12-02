@@ -39,8 +39,10 @@ services:
       dockerfile: Dockerfile
     container_name: foodsurv-dl
     restart: unless-stopped
+    environment:
+      DL_INTERNAL_TOKEN: ${DL_INTERNAL_TOKEN:}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 15s
@@ -68,6 +70,9 @@ services:
       SPRING_REDIS_PORT: 6379
       DL_ENABLED: "true"
       DL_BASE_URL: http://dl-service:8000
+      DL_INTERNAL_TOKEN: ${DL_INTERNAL_TOKEN:}
+      JWT_SECRET: ${JWT_SECRET:-food-surveillance-system-jwt-secret-key-2026-safe-security-token-architecture}
+      CORS_ALLOWED_ORIGIN_PATTERNS: ${CORS_ALLOWED_ORIGIN_PATTERNS:-http://localhost:*,http://127.0.0.1:*}
       FILE_UPLOAD_PATH: /app/uploads/
     ports:
       - "8088:8088"

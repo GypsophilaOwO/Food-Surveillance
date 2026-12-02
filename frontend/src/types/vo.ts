@@ -488,6 +488,8 @@ export interface OverviewStatsVO {
   totalDishes: number
   totalInspections: number
   pendingInspections: number
+  submittedCount?: number
+  rejectedCount?: number
   rectifiedCount: number
   dismissedCount: number
   levelDistribution: Record<string, number>
@@ -505,5 +507,4 @@ export interface OverviewStatsVO {
 export interface FileUploadResult {
   url: string
   filename: string
-  storagePath: string
 }

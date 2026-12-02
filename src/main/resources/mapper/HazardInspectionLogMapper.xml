@@ -109,6 +109,8 @@
         SELECT
             COUNT(*) AS totalInspections,
             COALESCE(SUM(CASE WHEN inspection_status = 'PENDING' THEN 1 ELSE 0 END), 0) AS pendingInspections,
+            COALESCE(SUM(CASE WHEN inspection_status = 'SUBMITTED' THEN 1 ELSE 0 END), 0) AS submittedCount,
+            COALESCE(SUM(CASE WHEN inspection_status = 'REJECTED' THEN 1 ELSE 0 END), 0) AS rejectedCount,
             COALESCE(SUM(CASE WHEN inspection_status = 'RECTIFIED' THEN 1 ELSE 0 END), 0) AS rectifiedCount,
             COALESCE(SUM(CASE WHEN inspection_status = 'DISMISSED' THEN 1 ELSE 0 END), 0) AS dismissedCount,
             COALESCE(SUM(CASE WHEN ml_predicted_level = 'SAFE' THEN 1 ELSE 0 END), 0) AS safeCount,
@@ -135,7 +137,7 @@
         FROM hazard_inspection_log h
         INNER JOIN food_dish d ON h.dish_id = d.id
         INNER JOIN canteen_stall s ON h.stall_id = s.id
-        WHERE h.inspection_status = 'PENDING'
+        WHERE h.inspection_status IN ('PENDING', 'SUBMITTED', 'REJECTED')
         ORDER BY h.create_time DESC
         LIMIT #{limit}
     </select>
@@ -157,7 +159,7 @@
         FROM hazard_inspection_log h
         INNER JOIN food_dish d ON h.dish_id = d.id
         INNER JOIN canteen_stall s ON h.stall_id = s.id
-        WHERE h.inspection_status = 'PENDING'
+        WHERE h.inspection_status IN ('PENDING', 'SUBMITTED', 'REJECTED')
           AND d.data_domain = #{dataDomain}
         ORDER BY h.create_time DESC
         LIMIT #{limit}
@@ -167,6 +169,8 @@
         SELECT
             COUNT(*) AS totalInspections,
             COALESCE(SUM(CASE WHEN h.inspection_status = 'PENDING' THEN 1 ELSE 0 END), 0) AS pendingInspections,
+            COALESCE(SUM(CASE WHEN h.inspection_status = 'SUBMITTED' THEN 1 ELSE 0 END), 0) AS submittedCount,
+            COALESCE(SUM(CASE WHEN h.inspection_status = 'REJECTED' THEN 1 ELSE 0 END), 0) AS rejectedCount,
             COALESCE(SUM(CASE WHEN h.inspection_status = 'RECTIFIED' THEN 1 ELSE 0 END), 0) AS rectifiedCount,
             COALESCE(SUM(CASE WHEN h.inspection_status = 'DISMISSED' THEN 1 ELSE 0 END), 0) AS dismissedCount,
             COALESCE(SUM(CASE WHEN h.ml_predicted_level = 'SAFE' THEN 1 ELSE 0 END), 0) AS safeCount,

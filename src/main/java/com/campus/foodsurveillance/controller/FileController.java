@@ -36,8 +36,7 @@ public class FileController {
             FileStorageService.StoredImage saved = fileStorageService.validateAndStoreImage(file);
             return Result.success("上传成功", Map.of(
                     "url", saved.url(),
-                    "filename", saved.filename(),
-                    "storagePath", saved.storagePath()
+                    "filename", saved.filename()
             ));
         } catch (IllegalStateException e) {
             return Result.error(413, e.getMessage());

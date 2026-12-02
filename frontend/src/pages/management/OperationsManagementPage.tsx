@@ -592,9 +592,8 @@ export function OperationsManagementPage() {
                     <span className="font-semibold">UUID 文件名：</span>
                     <span className="font-mono">{uploadedFile.filename}</span>
                   </div>
-                  <div className="break-all text-muted-foreground">
-                    <span className="font-semibold text-foreground">存储路径：</span>
-                    {uploadedFile.storagePath}
+                  <div className="text-muted-foreground">
+                    已通过文件头魔数与分辨率安全校验，仅返回受控访问 URL。
                   </div>
                 </div>
               </div>

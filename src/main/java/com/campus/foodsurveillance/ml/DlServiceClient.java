@@ -5,6 +5,7 @@ import com.campus.foodsurveillance.vo.MlPredictionResultVO;
 import com.campus.foodsurveillance.vo.ModelMetricsVO;
 import com.campus.foodsurveillance.vo.OcrScanResultVO;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpEntity;
@@ -39,10 +40,16 @@ public class DlServiceClient {
     private final RestTemplate restTemplate;
     private final Semaphore bulkhead = new Semaphore(MAX_CONCURRENT_INFERENCE);
 
+    public DlServiceClient(boolean enabled, String baseUrl, int timeoutMs) {
+        this(enabled, baseUrl, timeoutMs, "");
+    }
+
+    @Autowired
     public DlServiceClient(
             @Value("${food-surveillance.dl.enabled:true}") boolean enabled,
             @Value("${food-surveillance.dl.base-url:http://localhost:8000}") String baseUrl,
-            @Value("${food-surveillance.dl.timeout-ms:2500}") int timeoutMs) {
+            @Value("${food-surveillance.dl.timeout-ms:2500}") int timeoutMs,
+            @Value("${food-surveillance.dl.internal-token:}") String internalToken) {
         this.enabled = enabled;
         this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
 
@@ -53,6 +60,13 @@ public class DlServiceClient {
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
         factory.setReadTimeout(Duration.ofMillis(Math.max(timeoutMs, 12000)));
         this.restTemplate = new RestTemplate(factory);
+        if (internalToken != null && !internalToken.isBlank()) {
+            String tokenValue = internalToken.trim();
+            this.restTemplate.getInterceptors().add((request, body, execution) -> {
+                request.getHeaders().set("X-Internal-Token", tokenValue);
+                return execution.execute(request, body);
+            });
+        }
     }
 
     public boolean isEnabled() {

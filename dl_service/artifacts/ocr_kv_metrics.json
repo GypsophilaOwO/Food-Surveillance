@@ -51,7 +51,7 @@
       "energyKcal100g": 38.21,
       "fat100g": 3.92,
       "sugars100g": 4.18,
-      "proteins100g": 5.06,
+      "proteins100g": 5.04,
       "sodium100g": 1.667
     },
     "e2eMatchedCounts": {
@@ -65,6 +65,7 @@
       "cn_sample_1.png": {
         "fieldsMatched": [],
         "parseMethod": "未检出营养表(品类均值回退)",
+        "nutritionBasis": "每100g",
         "extractedValues": {}
       },
       "cn_sample_2.png": {
@@ -76,6 +77,7 @@
           "sodium100g"
         ],
         "parseMethod": "OCR坐标表格实测抽取",
+        "nutritionBasis": "每100mL",
         "extractedValues": {
           "proteins100g": 1.0,
           "fat100g": 0.7,
@@ -93,6 +95,7 @@
           "sodium100g"
         ],
         "parseMethod": "OCR坐标表格实测抽取",
+        "nutritionBasis": "每100g",
         "extractedValues": {
           "energyKcal100g": 513.9,
           "proteins100g": 6.5,
@@ -104,17 +107,99 @@
       "cn_sample_4_blur.jpg": {
         "fieldsMatched": [],
         "parseMethod": "未检出营养表(品类均值回退)",
+        "nutritionBasis": "每100g",
         "extractedValues": {}
       },
       "cn_sample_5_clear.png": {
         "fieldsMatched": [],
         "parseMethod": "未检出营养表(品类均值回退)",
+        "nutritionBasis": "每100g",
         "extractedValues": {}
       },
       "cn_sample_6_blur.png": {
         "fieldsMatched": [],
         "parseMethod": "未检出营养表(品类均值回退)",
+        "nutritionBasis": "每100g",
         "extractedValues": {}
+      }
+    },
+    "gb28050SuiteChecks": {
+      "totalCases": 6,
+      "passedCases": 6,
+      "fieldAccuracyWithin5Pct": 1.0,
+      "cases": {
+        "cn_gb28050_100g_biscuit": {
+          "passed": true,
+          "fieldsAccurate": "5/5",
+          "nutritionBasis": "每100g",
+          "extractedValues": {
+            "energyKcal100g": 490.0,
+            "proteins100g": 7.2,
+            "fat100g": 22.5,
+            "carbohydrates100g": 64.0,
+            "sodium100g": 0.42
+          }
+        },
+        "cn_gb28050_100ml_zero_tea": {
+          "passed": true,
+          "fieldsAccurate": "5/5",
+          "nutritionBasis": "每100mL",
+          "extractedValues": {
+            "energyKcal100g": 0.0,
+            "proteins100g": 0.0,
+            "fat100g": 0.0,
+            "carbohydrates100g": 0.0,
+            "sodium100g": 0.018
+          }
+        },
+        "cn_gb28050_per_serving_30g_chips": {
+          "passed": true,
+          "fieldsAccurate": "5/5",
+          "nutritionBasis": "每份(30g)折算每100g",
+          "extractedValues": {
+            "energyKcal100g": 525.7,
+            "proteins100g": 6.0,
+            "fat100g": 32.0,
+            "carbohydrates100g": 54.0,
+            "sodium100g": 0.6
+          }
+        },
+        "cn_gb28050_dual_column_prefer_100g": {
+          "passed": true,
+          "fieldsAccurate": "5/5",
+          "nutritionBasis": "每100g",
+          "extractedValues": {
+            "energyKcal100g": 449.3,
+            "proteins100g": 8.0,
+            "fat100g": 16.0,
+            "carbohydrates100g": 68.0,
+            "sodium100g": 0.36
+          }
+        },
+        "cn_gb28050_rotated_90_ccw": {
+          "passed": true,
+          "fieldsAccurate": "5/5",
+          "nutritionBasis": "每100g",
+          "extractedValues": {
+            "energyKcal100g": 400.1,
+            "proteins100g": 9.5,
+            "fat100g": 12.0,
+            "carbohydrates100g": 62.5,
+            "sodium100g": 0.52
+          }
+        },
+        "cn_gb28050_low_contrast_justified_spaces": {
+          "passed": true,
+          "fieldsAccurate": "5/5",
+          "nutritionBasis": "每100g",
+          "extractedValues": {
+            "energyKcal100g": 359.9,
+            "proteins100g": 6.4,
+            "fat100g": 8.5,
+            "carbohydrates100g": 65.0,
+            "sodium100g": 0.29
+          }
+        }
       }
     }
   }

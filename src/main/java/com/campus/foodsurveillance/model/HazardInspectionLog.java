@@ -45,7 +45,7 @@ public class HazardInspectionLog {
     @Schema(description = "AI预测模型置信度 (0.0~1.0)", example = "0.920")
     private BigDecimal mlConfidence;
 
-    @Schema(description = "整改排查状态 (PENDING:待整改, RECTIFIED:已整改, DISMISSED:已复核安全)", example = "PENDING")
+    @Schema(description = "整改排查状态 (PENDING:待整改, SUBMITTED:商户已提交待复核, RECTIFIED:复核通过已整改, REJECTED:复核驳回需重改, DISMISSED:已复核安全)", example = "PENDING")
     private String inspectionStatus;
 
     @Schema(description = "商户整改反馈或排查处置说明", example = "已完成配方整改与温控优化")

@@ -20,7 +20,9 @@ const LEVEL_MAP: Record<
   CRITICAL: { label: '极危毒理', variant: 'danger' },
 
   PENDING: { label: '待整改', variant: 'warn' },
-  RECTIFIED: { label: '已整改', variant: 'safe' },
+  SUBMITTED: { label: '待监管复核', variant: 'care' },
+  RECTIFIED: { label: '复核已整改', variant: 'safe' },
+  REJECTED: { label: '复核驳回重改', variant: 'danger' },
   DISMISSED: { label: '已复核安全', variant: 'secondary' },
 
   INFO: { label: '一般提示', variant: 'outline' },

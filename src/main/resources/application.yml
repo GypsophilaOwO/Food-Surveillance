@@ -61,11 +61,15 @@ springdoc:
     operations-sorter: alpha
     enabled: true
 
-# JWT 身份认证令牌配置
+# CORS 允许源白名单（逗号分隔，生产部署建议配置具体前端域名）
+cors:
+  allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:*,http://127.0.0.1:*}
+
+# JWT 身份认证令牌配置（生产部署请务必通过环境变量 JWT_SECRET 覆盖）
 jwt:
   # HMAC-SHA 算法密钥 (需至少 256 位 / 32 字符)
-  secret: food-surveillance-system-jwt-secret-key-2026-safe-security-token-architecture
-  expiration: 604800000  # 7天（毫秒）
+  secret: ${JWT_SECRET:food-surveillance-system-jwt-secret-key-2026-safe-security-token-architecture}
+  expiration: ${JWT_EXPIRATION:604800000}  # 7天（毫秒）
 
 # 食品安全机器学习与 PyTorch 深度学习模型配置
 food-surveillance:
@@ -75,6 +79,7 @@ food-surveillance:
     enabled: ${DL_ENABLED:true}
     base-url: ${DL_BASE_URL:http://localhost:8000}
     timeout-ms: 2500
+    internal-token: ${DL_INTERNAL_TOKEN:}
 
 file:
-  upload-path: ${FILE_UPLOAD_PATH:D:/IntelJavaIDEA/IdeaProject/FoodSurveillance/uploads/}
+  upload-path: ${FILE_UPLOAD_PATH:./uploads/}

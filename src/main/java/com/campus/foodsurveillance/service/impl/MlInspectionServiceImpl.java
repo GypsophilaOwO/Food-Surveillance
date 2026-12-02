@@ -7,8 +7,10 @@ import com.campus.foodsurveillance.vo.PageResultVO;
 import org.springframework.context.ApplicationEventPublisher;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.campus.foodsurveillance.context.UserContext;
 import com.campus.foodsurveillance.dto.DishCheckDTO;
 import com.campus.foodsurveillance.dto.StallInspectionCheckDTO;
+import com.campus.foodsurveillance.exception.AccessDeniedException;
 import com.campus.foodsurveillance.exception.ResourceNotFoundException;
 import com.campus.foodsurveillance.mapper.CanteenStallMapper;
 import com.campus.foodsurveillance.mapper.FoodDishMapper;
@@ -53,8 +55,12 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
     @Override
     public DishSafetyReportVO inspectAndLog(DishCheckDTO dto) {
         log.info("开始机器学习智能巡检: dishId={}", dto.getDishId());
-        DishSafetyReportVO report = crossHazardDetectionService.inspectDish(dto);
         FoodDish dish = dishMapper.selectById(dto.getDishId());
+        if ("STALL_STAFF".equalsIgnoreCase(UserContext.getCurrentUserRole())
+                && (dish == null || !UserContext.canManageStall(dish.getStallId()))) {
+            throw new AccessDeniedException("商户账号仅可对本人所属档口的菜品发起巡检");
+        }
+        DishSafetyReportVO report = crossHazardDetectionService.inspectDish(dto);
 
         try {
             String rulesJson = report.getCrossHazardDetails().isEmpty() ? "[]" : objectMapper.writeValueAsString(report.getCrossHazardDetails());
@@ -116,26 +122,48 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
 
     @Override
     public List<HazardInspectionLog> getPendingInspections() {
-        log.info("查询待整改隐患记录列表");
+        log.info("查询待整改与待复核隐患记录列表");
         return list(new LambdaQueryWrapper<HazardInspectionLog>()
-                .eq(HazardInspectionLog::getInspectionStatus, "PENDING")
+                .in(HazardInspectionLog::getInspectionStatus, List.of("PENDING", "SUBMITTED", "REJECTED"))
                 .orderByDesc(HazardInspectionLog::getCreateTime)
                 .last("LIMIT 100"));
     }
 
     @Override
     public boolean updateRectification(Long inspectionId, String status, String remark) {
-        log.info("更新隐患整改状态: inspectionId={}, status={}", inspectionId, status);
+        String targetStatus = status == null ? "" : status.trim().toUpperCase();
+        if (!List.of("SUBMITTED", "RECTIFIED", "REJECTED", "DISMISSED").contains(targetStatus)) {
+            throw new IllegalArgumentException("不支持的整改流转状态: " + status);
+        }
+        log.info("更新隐患整改状态: inspectionId={}, targetStatus={}, operatorRole={}",
+                inspectionId, targetStatus, UserContext.getCurrentUserRole());
         HazardInspectionLog logItem = getById(inspectionId);
         if (logItem == null) {
             log.warn("更新整改失败, 巡检记录不存在: inspectionId={}", inspectionId);
             throw new ResourceNotFoundException("巡检记录不存在: " + inspectionId);
         }
-        logItem.setInspectionStatus(status);
+
+        String currentRole = UserContext.getCurrentUserRole();
+        if ("STALL_STAFF".equalsIgnoreCase(currentRole)) {
+            if (!UserContext.canManageStall(logItem.getStallId())) {
+                throw new AccessDeniedException("仅允许操作本人所属档口的隐患整改工单");
+            }
+            if (!"SUBMITTED".equals(targetStatus)) {
+                throw new AccessDeniedException("商户仅可提交整改反馈(SUBMITTED)，最终结案须由监管管理员(ADMIN)复核确认");
+            }
+            if ("RECTIFIED".equalsIgnoreCase(logItem.getInspectionStatus())
+                    || "DISMISSED".equalsIgnoreCase(logItem.getInspectionStatus())) {
+                throw new IllegalArgumentException("该巡检工单已复核结案，无需重复提交整改");
+            }
+        } else if (currentRole != null && !"ADMIN".equalsIgnoreCase(currentRole)) {
+            throw new AccessDeniedException("当前角色无权更新隐患整改状态");
+        }
+
+        logItem.setInspectionStatus(targetStatus);
         logItem.setRectificationRemark(remark);
         boolean updated = updateById(logItem);
         evictOverviewStatsCaches();
-        log.info("隐患整改状态更新完成: inspectionId={}, status={}, updated={}", inspectionId, status, updated);
+        log.info("隐患整改状态更新完成: inspectionId={}, status={}, updated={}", inspectionId, targetStatus, updated);
         return updated;
     }
 
@@ -232,6 +260,8 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
         result.put("totalDishes", totalDishes);
         result.put("totalInspections", toLong(agg != null ? agg.get("totalInspections") : 0));
         result.put("pendingInspections", toLong(agg != null ? agg.get("pendingInspections") : 0));
+        result.put("submittedCount", toLong(agg != null ? agg.get("submittedCount") : 0));
+        result.put("rejectedCount", toLong(agg != null ? agg.get("rejectedCount") : 0));
         result.put("rectifiedCount", toLong(agg != null ? agg.get("rectifiedCount") : 0));
         result.put("dismissedCount", toLong(agg != null ? agg.get("dismissedCount") : 0));
         result.put("levelDistribution", Map.of(

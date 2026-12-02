@@ -5,6 +5,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,12 +16,14 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * 统一监管图片安全校验与落盘存储服务（供通用文件上传与配料表 OCR 识图共同复用）
+ * 统一监管图片安全校验与落盘存储服务（文件大小 + 扩展名 + 文件头魔数 + 图像解码与防像素炸弹校验）
  */
 @Service
 public class FileStorageService {
 
     public static final long MAX_FILE_SIZE = 5L * 1024 * 1024;
+    public static final int MAX_IMAGE_DIMENSION = 8192;
+    public static final long MAX_IMAGE_PIXELS = 25_000_000L;
     private static final Set<String> ALLOWED_EXTENSIONS = Set.of("jpg", "jpeg", "png", "gif");
 
     private final Path uploadDirectory;
@@ -51,19 +56,84 @@ public class FileStorageService {
             throw new IllegalArgumentException("仅支持jpg、jpeg、png、gif格式的图片");
         }
 
-        String filename = UUID.randomUUID().toString().replace("-", "") + "." + extension;
+        byte[] bytes;
+        try {
+            bytes = file.getBytes();
+        } catch (IOException e) {
+            throw new RuntimeException("读取上传文件内容失败", e);
+        }
+        if (bytes.length == 0 || bytes.length > MAX_FILE_SIZE) {
+            throw new IllegalStateException("文件大小异常或超过5MB限制");
+        }
+
+        String detectedType = detectImageMagicType(bytes);
+        if (detectedType == null) {
+            throw new IllegalArgumentException("文件内容魔数校验未通过，仅允许真实 JPG/PNG/GIF 图像");
+        }
+        if (!isExtensionConsistentWithMagic(extension, detectedType)) {
+            throw new IllegalArgumentException("文件扩展名与真实图像内容类型不匹配");
+        }
+        validateImageDimensions(bytes);
+
+        String canonicalExt = "jpeg".equals(detectedType) ? "jpg" : detectedType;
+        String filename = UUID.randomUUID().toString().replace("-", "") + "." + canonicalExt;
         Path destination = uploadDirectory.resolve(filename).normalize();
         if (!destination.startsWith(uploadDirectory)) {
             throw new IllegalArgumentException("文件路径无效");
         }
 
         try {
-            byte[] bytes = file.getBytes();
             Files.createDirectories(uploadDirectory);
             Files.write(destination, bytes);
             return new StoredImage("/api/uploads/" + filename, filename, destination.toString(), bytes);
         } catch (IOException | RuntimeException e) {
             throw new RuntimeException("文件保存失败，请检查存储目录权限", e);
+        }
+    }
+
+    /**
+     * 校验图像二进制文件头魔数 (JPEG: FF D8 FF, PNG: 89 50 4E 47 0D 0A 1A 0A, GIF: GIF87a/GIF89a)
+     */
+    static String detectImageMagicType(byte[] bytes) {
+        if (bytes == null || bytes.length < 8) {
+            return null;
+        }
+        if ((bytes[0] & 0xFF) == 0xFF && (bytes[1] & 0xFF) == 0xD8 && (bytes[2] & 0xFF) == 0xFF) {
+            return "jpeg";
+        }
+        if ((bytes[0] & 0xFF) == 0x89
+                && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47
+                && bytes[4] == 0x0D && bytes[5] == 0x0A && bytes[6] == 0x1A && bytes[7] == 0x0A) {
+            return "png";
+        }
+        if (bytes[0] == 'G' && bytes[1] == 'I' && bytes[2] == 'F'
+                && bytes[3] == '8' && (bytes[4] == '7' || bytes[4] == '9') && bytes[5] == 'a') {
+            return "gif";
+        }
+        return null;
+    }
+
+    private boolean isExtensionConsistentWithMagic(String ext, String magicType) {
+        if ("jpeg".equals(magicType)) {
+            return "jpg".equals(ext) || "jpeg".equals(ext);
+        }
+        return magicType.equals(ext);
+    }
+
+    private void validateImageDimensions(byte[] bytes) {
+        try {
+            BufferedImage img = ImageIO.read(new ByteArrayInputStream(bytes));
+            if (img == null || img.getWidth() <= 0 || img.getHeight() <= 0) {
+                throw new IllegalArgumentException("图片内容已损坏或无法解码为合法图像");
+            }
+            long pixels = (long) img.getWidth() * img.getHeight();
+            if (img.getWidth() > MAX_IMAGE_DIMENSION || img.getHeight() > MAX_IMAGE_DIMENSION || pixels > MAX_IMAGE_PIXELS) {
+                throw new IllegalArgumentException("图片分辨率超过安全上限，请压缩后重新上传");
+            }
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalArgumentException("图片解码失败，请上传标准 JPG/PNG/GIF 图像");
         }
     }
 }

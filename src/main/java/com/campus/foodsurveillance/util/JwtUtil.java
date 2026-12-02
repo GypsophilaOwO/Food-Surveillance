@@ -3,6 +3,8 @@ package com.campus.foodsurveillance.util;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import jakarta.annotation.PostConstruct;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -16,14 +18,24 @@ import java.util.Date;
  * 基于 JJWT 0.12.3 最新标准规范开发
  * 提供基于 HMAC-SHA256 的无状态 Token 颁发、有效性验签与载荷 Claims 逆向解析能力
  */
+@Slf4j
 @Component
 public class JwtUtil {
+
+    private static final String DEFAULT_DEV_SECRET = "food-surveillance-system-jwt-secret-key-2026-safe-security-token-architecture";
 
     @Value("${jwt.secret:food-surveillance-system-jwt-secret-key-2026-safe-security-token-architecture}")
     private String secret;
 
     @Value("${jwt.expiration:604800000}")
     private Long expiration;
+
+    @PostConstruct
+    void checkSecretStrength() {
+        if (DEFAULT_DEV_SECRET.equals(secret)) {
+            log.warn("安全提醒：当前正在使用默认开发 JWT 密钥，生产部署请务必通过环境变量 JWT_SECRET 覆盖！");
+        }
+    }
 
     private SecretKey getSigningKey() {
         return Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
@@ -56,17 +68,26 @@ public class JwtUtil {
      * @return 紧凑型 JWT 字符串
      */
     public String generateToken(Long userId, String username, String role) {
+        return generateToken(userId, username, role, null);
+    }
+
+    /**
+     * 多租户增强版：生成携带用户ID、账号、角色及商户绑定档口ID 的 JWT 令牌
+     */
+    public String generateToken(Long userId, String username, String role, Long stallId) {
         Date now = new Date();
         Date expirationDate = new Date(now.getTime() + expiration);
 
-        return Jwts.builder()
+        var builder = Jwts.builder()
                 .subject(userId.toString())
                 .claim("username", username)
                 .claim("role", role)
                 .issuedAt(now)
-                .expiration(expirationDate)
-                .signWith(getSigningKey())
-                .compact();
+                .expiration(expirationDate);
+        if (stallId != null) {
+            builder.claim("stallId", stallId);
+        }
+        return builder.signWith(getSigningKey()).compact();
     }
 
     /**
@@ -139,6 +160,28 @@ public class JwtUtil {
                     .parseSignedClaims(token)
                     .getPayload();
             return claims.get("role", String.class);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * 从 Token 中解析商户绑定的档口 ID（非商户账号返回 null）
+     */
+    public Long getStallIdFromToken(String token) {
+        try {
+            Claims claims = getClaimsFromToken(token);
+            if (claims == null) {
+                return null;
+            }
+            Object raw = claims.get("stallId");
+            if (raw instanceof Number num) {
+                return num.longValue();
+            }
+            if (raw instanceof String str && !str.isBlank()) {
+                return Long.parseLong(str.trim());
+            }
+            return null;
         } catch (Exception e) {
             return null;
         }

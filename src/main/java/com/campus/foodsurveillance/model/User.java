@@ -48,6 +48,9 @@ public class User {
     @Schema(description = "所属机构/部门/地址", example = "食品质量监管部")
     private String department;
 
+    @Schema(description = "绑定负责的餐饮档口ID (仅 STALL_STAFF 商户角色绑定，用于多租户数据权限隔离)", example = "1")
+    private Long stallId;
+
     @Schema(description = "注册创建时间")
     private LocalDateTime createTime;
 

@@ -2,6 +2,7 @@ package com.campus.foodsurveillance.controller;
 
 import com.campus.foodsurveillance.annotation.RequireRole;
 import com.campus.foodsurveillance.common.Result;
+import com.campus.foodsurveillance.dto.StallCreateDTO;
 import com.campus.foodsurveillance.model.CanteenStall;
 import com.campus.foodsurveillance.service.CanteenStallService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -11,6 +12,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -41,9 +43,20 @@ public class StallController {
     @Operation(summary = "录入新增餐饮商户", description = "仅 ADMIN 管理员可创建商户档口")
     @RequireRole("ADMIN")
     @PostMapping("/create")
-    public Result<CanteenStall> createStall(@Valid @RequestBody CanteenStall stall) {
-        stall.setCreateTime(LocalDateTime.now());
-        if (stall.getStatus() == null) stall.setStatus(1);
+    public Result<CanteenStall> createStall(@Valid @RequestBody StallCreateDTO dto) {
+        CanteenStall stall = CanteenStall.builder()
+                .canteenName(dto.getCanteenName().trim())
+                .stallName(dto.getStallName().trim())
+                .managerName(dto.getManagerName())
+                .contactPhone(dto.getContactPhone())
+                .hygieneScore(dto.getHygieneScore() != null ? dto.getHygieneScore() : new BigDecimal("95.00"))
+                .safetyGrade(dto.getSafetyGrade() != null ? dto.getSafetyGrade() : "A")
+                .status(dto.getStatus() != null ? dto.getStatus() : 1)
+                .dataDomain(dto.getDataDomain() != null && !dto.getDataDomain().isBlank()
+                        ? dto.getDataDomain().trim().toUpperCase()
+                        : "CN")
+                .createTime(LocalDateTime.now())
+                .build();
         stallService.createAndEvict(stall);
         return Result.success("档口创建成功", stall);
     }

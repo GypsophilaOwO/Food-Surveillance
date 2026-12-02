@@ -2,6 +2,7 @@ package com.campus.foodsurveillance.controller;
 
 import com.campus.foodsurveillance.annotation.RequireRole;
 import com.campus.foodsurveillance.common.Result;
+import com.campus.foodsurveillance.dto.IngredientCreateDTO;
 import com.campus.foodsurveillance.model.FoodIngredient;
 import com.campus.foodsurveillance.service.FoodIngredientService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -39,7 +40,16 @@ public class IngredientController {
     @Operation(summary = "新增食品原料或添加剂", description = "仅 ADMIN 或 STALL_STAFF 可录入新成分")
     @RequireRole({"ADMIN", "STALL_STAFF"})
     @PostMapping("/create")
-    public Result<FoodIngredient> create(@Valid @RequestBody FoodIngredient ingredient) {
+    public Result<FoodIngredient> create(@Valid @RequestBody IngredientCreateDTO dto) {
+        FoodIngredient ingredient = FoodIngredient.builder()
+                .name(dto.getName().trim())
+                .category(dto.getCategory().trim())
+                .hazardLevel(dto.getHazardLevel() != null ? dto.getHazardLevel() : 0)
+                .purineLevel(dto.getPurineLevel() != null ? dto.getPurineLevel() : "LOW")
+                .glycemicIndex(dto.getGlycemicIndex() != null ? dto.getGlycemicIndex() : "LOW")
+                .commonAllergen(dto.getCommonAllergen() != null ? dto.getCommonAllergen() : 0)
+                .description(dto.getDescription())
+                .build();
         ingredientService.createAndEvict(ingredient);
         return Result.success("成分添加成功", ingredient);
     }

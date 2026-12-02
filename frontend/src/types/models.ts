@@ -16,6 +16,7 @@ export interface User {
   email?: string | null
   phone?: string | null
   department?: string | null
+  stallId?: number | null
   createTime?: string | null
   token?: string | null
 }

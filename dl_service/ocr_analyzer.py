@@ -14,10 +14,12 @@ Step 2 升级特性:
 
 import io
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageEnhance, ImageFilter, ImageOps, UnidentifiedImageError
+
+Image.MAX_IMAGE_PIXELS = 25_000_000
 
 from context_negation import analyze_context_assertions
 from ocr_kv_extractor import (
@@ -53,35 +55,116 @@ _NUTRITION_KV_PUBLIC_KEYS = (
     "sodiumMg100g",
     "salt100g",
     "nutritionBasis",
+    "servingSizeRaw",
     "parseMethod",
     "fieldsMatched",
 )
+
+_OCR_ANCHOR_RE = re.compile(
+    r"(?:配料|成分|营养成分|能量|热量|蛋白|脂肪|碳水|钠|ingredients?|nutrition|energy|protein|fat|sodium|kcal|kj)",
+    re.IGNORECASE,
+)
+
+
+def _score_ocr_boxes(raw_boxes: List[Any]) -> float:
+    if not raw_boxes:
+        return 0.0
+    total_chars = 0
+    anchor_hits = 0
+    conf_sum = 0.0
+    valid_n = 0
+    for item in raw_boxes:
+        if len(item) < 2 or not isinstance(item[1], str):
+            continue
+        t = item[1].strip()
+        if not t:
+            continue
+        valid_n += 1
+        total_chars += len(t)
+        if _OCR_ANCHOR_RE.search(t):
+            anchor_hits += 1
+        if len(item) >= 3:
+            try:
+                conf_sum += float(item[2])
+            except Exception:
+                conf_sum += 0.7
+    avg_conf = conf_sum / max(1, valid_n)
+    return anchor_hits * 28.0 + min(total_chars, 600) * 0.4 + valid_n * 2.5 + avg_conf * 10.0
+
+
+def _enhance_image_for_ocr(image: Image.Image) -> Image.Image:
+    """对低对比度、反光、微暗或小尺寸包装图执行自适应拉伸 + 轻锐化增强。"""
+    img = image
+    min_side = min(img.width, img.height)
+    max_side = max(img.width, img.height)
+    if min_side < 700 and max_side * 1.5 <= 2400:
+        img = img.resize((int(img.width * 1.5), int(img.height * 1.5)), Image.Resampling.LANCZOS)
+    img = ImageOps.autocontrast(img, cutoff=1)
+    img = ImageEnhance.Contrast(img).enhance(1.35)
+    img = img.filter(ImageFilter.UnsharpMask(radius=1.6, percent=170, threshold=2))
+    return img
 
 
 def extract_ocr_with_layout(image_bytes: bytes) -> Dict[str, Any]:
     if _OCR_ENGINE is None:
         raise RuntimeError(f"RapidOCR 初始化失败: {_OCR_ERROR}")
 
-    image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+    try:
+        image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+    except Image.DecompressionBombError as exc:
+        raise ValueError("图片分辨率超过安全上限，请压缩后重新上传") from exc
+    except (UnidentifiedImageError, OSError) as exc:
+        raise ValueError("无法解析图片文件，请上传合法的 JPG/PNG/GIF 图像") from exc
     result, _ = _OCR_ENGINE(np.array(image))
     raw_boxes = result or []
-
-    # 若检测到整图横拍，自动旋转矫正一次获取更干净的空间行对齐
+    nutrition_kv = extract_nutrition_kv_from_boxes(
+        raw_boxes, img_width=image.width, img_height=image.height
+    )
     rot = detect_needs_rotation(raw_boxes)
+    best_rank = (
+        len(nutrition_kv.get("fieldsMatched", [])),
+        1 if rot is None else 0,
+        _score_ocr_boxes(raw_boxes),
+    )
+
+    # 若检测到整图横拍（左倾或右倾），双向校验 270° / 90° 旋转并以“有效营养字段数 -> 横排方向 -> OCR置信分”择优
     if rot == 90:
-        img_rot = image.transpose(Image.Transpose.ROTATE_270)
-        res_rot, _ = _OCR_ENGINE(np.array(img_rot))
-        if res_rot and len(res_rot) >= len(raw_boxes):
-            image, raw_boxes = img_rot, res_rot
+        orig_img = image
+        for transpose_op in (Image.Transpose.ROTATE_270, Image.Transpose.ROTATE_90):
+            img_rot = orig_img.transpose(transpose_op)
+            res_rot, _ = _OCR_ENGINE(np.array(img_rot))
+            cand_boxes = res_rot or []
+            cand_kv = extract_nutrition_kv_from_boxes(
+                cand_boxes, img_width=img_rot.width, img_height=img_rot.height
+            )
+            cand_rank = (
+                len(cand_kv.get("fieldsMatched", [])),
+                1 if detect_needs_rotation(cand_boxes) is None else 0,
+                _score_ocr_boxes(cand_boxes),
+            )
+            if cand_rank > best_rank:
+                image, raw_boxes, nutrition_kv, best_rank = img_rot, cand_boxes, cand_kv, cand_rank
+
+    # 若原图识别行数偏少、未检出营养字段，或营养表字段不完整（<5项，如小字“脂肪”/单字“钠”漏检），执行自适应增强复扫
+    matched_n = len(nutrition_kv.get("fieldsMatched", []))
+    if len(raw_boxes) < 4 or matched_n < 5:
+        enh_img = _enhance_image_for_ocr(image)
+        res_enh, _ = _OCR_ENGINE(np.array(enh_img))
+        enh_boxes = res_enh or []
+        enh_kv = extract_nutrition_kv_from_boxes(
+            enh_boxes, img_width=enh_img.width, img_height=enh_img.height
+        )
+        enh_matched_n = len(enh_kv.get("fieldsMatched", []))
+        if enh_matched_n > matched_n or (
+            enh_matched_n == matched_n and _score_ocr_boxes(enh_boxes) > best_rank[2] * 1.08
+        ):
+            image, raw_boxes, nutrition_kv = enh_img, enh_boxes, enh_kv
 
     lines: List[str] = []
     for item in raw_boxes:
         if len(item) >= 2 and isinstance(item[1], str) and item[1].strip():
             lines.append(item[1].strip())
 
-    nutrition_kv = extract_nutrition_kv_from_boxes(
-        raw_boxes, img_width=image.width, img_height=image.height
-    )
     return {
         "lines": lines,
         "rawBoxes": raw_boxes,

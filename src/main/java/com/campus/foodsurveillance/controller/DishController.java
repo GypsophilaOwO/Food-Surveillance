@@ -3,6 +3,7 @@ package com.campus.foodsurveillance.controller;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.campus.foodsurveillance.annotation.RequireRole;
 import com.campus.foodsurveillance.common.Result;
+import com.campus.foodsurveillance.context.UserContext;
 import com.campus.foodsurveillance.dto.DishCreateDTO;
 import com.campus.foodsurveillance.vo.PageResultVO;
 import com.campus.foodsurveillance.model.DishIngredientRelation;
@@ -92,10 +93,13 @@ public class DishController {
         return Result.success(dishService.listDishesPage(page, size, stallId, category, keyword, status, dataDomain, latest));
     }
 
-    @Operation(summary = "创建新食品并关联成分配方", description = "仅 ADMIN 或 STALL_STAFF 可创建菜品")
+    @Operation(summary = "创建新食品并关联成分配方", description = "仅 ADMIN 或本人所属档口的 STALL_STAFF 可创建菜品")
     @RequireRole({"ADMIN", "STALL_STAFF"})
     @PostMapping("/create")
     public Result<FoodDish> createDish(@Valid @RequestBody DishCreateDTO dto) {
+        if (!UserContext.canManageStall(dto.getStallId())) {
+            return Result.error(403, "商户账号仅可为本人所属档口新增菜品");
+        }
         try {
             FoodDish dish = dishService.createDishWithIngredients(dto);
             return Result.success("菜品创建及成分关联成功", dish);
@@ -104,12 +108,19 @@ public class DishController {
         }
     }
 
-    @Operation(summary = "切换菜品在售/下架状态", description = "仅 ADMIN 或 STALL_STAFF 可操作 (1:在售, 0:下架整顿)")
+    @Operation(summary = "切换菜品在售/下架状态", description = "仅 ADMIN 或本人所属档口的 STALL_STAFF 可操作 (1:在售, 0:下架整顿)")
     @RequireRole({"ADMIN", "STALL_STAFF"})
     @PostMapping("/{id}/status")
     public Result<Boolean> updateStatus(@PathVariable Long id, @RequestParam Integer status) {
         if (status == null || (status != 0 && status != 1)) {
             return Result.error(400, "状态值只能为 0 或 1");
+        }
+        FoodDish existing = dishService.getById(id);
+        if (existing == null) {
+            return Result.error(404, "菜品不存在");
+        }
+        if (!UserContext.canManageStall(existing.getStallId())) {
+            return Result.error(403, "无权操作其他档口的菜品状态");
         }
         boolean ok = dishService.updateStatusAndEvict(id, status);
         if (!ok) {

@@ -271,7 +271,10 @@ ZH_TO_EN_FOOD_DICT: Dict[str, str] = {
 
 ZH_TO_EN_INSPECTION_DICT: Dict[str, str] = {
     "温控": "cold holding temperature violation improper storage",
-    "温度": "temperature control violation holding food",
+    "温度超标": "temperature control violation holding food",
+    "温度异常": "temperature control violation holding food",
+    "温度偏高": "temperature control violation holding food",
+    "温度": "temperature",
     "超时": "time temperature abuse improper holding",
     "常温": "stored at room temperature improper cold holding",
     "冷藏": "refrigeration cold holding temperature",
@@ -330,6 +333,29 @@ ZH_TO_EN_INSPECTION_DICT: Dict[str, str] = {
     "索证索票": "record keeping verification violation",
     "无证": "unlicensed food operation priority violation",
     "三无": "unlabeled expired adulterated product",
+    "留样": "food sample retention 125g 48h compliance",
+    "未按规定留样": "missing mandatory 48h food sample retention critical violation",
+    "留样不足": "insufficient 125g food sample retention critical violation",
+    "三防": "pest proofing screens door seals facility control",
+    "防鼠网": "rodent proofing mesh screen facility control",
+    "防蝇帘": "fly screen curtain pest proofing control",
+    "阴离子合成洗涤剂": "anionic synthetic detergent chemical residue tableware contamination",
+    "过氧化值": "peroxide value rancidity oil oxidation exceedance",
+    "酸价": "acid value oil rancidity degradation exceedance",
+    "玻璃碎屑": "glass fragments physical foreign body contamination critical hazard",
+    "玻璃渣": "glass fragments physical foreign body contamination critical hazard",
+    "钢丝球": "metal wire fragments physical foreign body contamination critical hazard",
+    "金属碎屑": "metal fragments physical foreign body contamination critical hazard",
+    "铁丝": "metal wire physical foreign body contamination critical hazard",
+    "发霉": "moldy mouldy spoilage decomposed adulterated food",
+    "霉变": "moldy mouldy spoilage mycotoxin decomposed food",
+    "馊味": "sour spoiled decomposed food unfit for human consumption",
+    "胀袋": "swollen bloated packaging spoilage gas bacterial contamination",
+    "胖听": "swollen can packaging spoilage bacterial contamination",
+    "健康证过期": "expired food handler health certificate violation",
+    "未烧熟煮透": "undercooked improper internal cooking temperature critical hazard",
+    "生熟砧板混用": "raw ready to eat cutting board cross contamination critical violation",
+    "地沟油": "recycled waste cooking oil illegal adulteration critical hazard",
 }
 
 EN_TOKEN_ZH_HINTS: Dict[str, str] = {
@@ -521,18 +547,34 @@ def translate_inspection_text(remark: str, dish_name: str = "", storage_temp: st
     source = " ".join([remark_str, dish_name or "", storage_temp or ""]).strip()
     ctx = analyze_context_assertions(source)
 
-    # 先判断是否为纯粹的合规复核评语（需剔除“无违规”中的“违规”子串后核验无真实违规/非法触发）
-    stripped_clean = remark_str
-    for ok_kw in ("无违规", "无隐患", "复核安全", "检查合格", "未见异常", "卫生良好", "全部合规", "no violations"):
-        stripped_clean = stripped_clean.replace(ok_kw, "")
+    # 先剥离明确否定/阴性检测短语（如“未发现异物”、“无鼠迹”、“大肠菌群未检出”），防止词典子串误译为阳性违规
+    negated_zh_span_re = re.compile(
+        r"(?:未发现|未检出|未见|零检出|无|不含)\s*(?:任何)?"
+        r"(?:异物|变质|发霉|霉变|鼠迹|老鼠|蟑螂|虫害|苍蝇|过期|腐败|违规|污染|残留|阴离子合成洗涤剂|大肠菌群|菌落总数|过氧化值|酸价|重金属|致病菌|非法添加)"
+        r"|(?:阴离子合成洗涤剂|大肠菌群|菌落总数|过氧化值|酸价|重金属|沙门氏菌|李斯特菌|黄曲霉毒素|氯霉素|异物)\s*(?:未检出|未发现|零检出|阴性|合格|符合(?:国家)?标准)"
+    )
+    compliant_cn_span_re = re.compile(
+        r"(?:食品)?留样满\s*125\s*g|留存\s*48\s*小时|索证索票(?:台账)?齐全|进货台账齐全|台账齐全|"
+        r"三防设施完好|防鼠网防蝇帘正常|明厨亮灶运行规范|运行规范|冷藏温度(?:正常|[0-8](?:\.\d+)?\s*[℃°c])|"
+        r"检测合格|抽检合格|日常检查合格|检查合格|全部合规|无违规|无隐患|复核安全|未见异常|卫生良好|no violations",
+        re.IGNORECASE,
+    )
+
+    stripped_neg = negated_zh_span_re.sub(" ", remark_str)
+    stripped_clean = compliant_cn_span_re.sub(" ", stripped_neg)
+
+    neutral_inspection_keys = {
+        "合格", "安全", "复核安全", "无违规", "违规",
+        "温度", "冷藏", "冷冻", "留样", "三防", "防鼠网", "防蝇帘", "台账", "索证索票",
+    }
     violation_triggers = [
         k for k in ZH_TO_EN_INSPECTION_DICT.keys()
-        if k not in ("合格", "安全", "复核安全", "无违规", "违规")
+        if k not in neutral_inspection_keys
     ]
-    has_clean_phrase = remark_str != stripped_clean
+    has_clean_phrase = (stripped_clean != remark_str)
     has_active_violation = (
         any(k in stripped_clean for k in violation_triggers)
-        or bool(re.search(r"(?<!无)违规", stripped_clean))
+        or bool(re.search(r"(?<!无)违规|不合格|缺失|不足|破损|未按规定|未满48|超标|异常", stripped_clean))
         or bool(ctx.get("presentIllegalSubstances"))
         or bool(ctx.get("presentHighAdditives"))
     )
@@ -545,11 +587,12 @@ def translate_inspection_text(remark: str, dish_name: str = "", storage_temp: st
             negated_zh_markers.add(str(ev["matchedText"]).lower())
             negated_zh_markers.add(str(ev["zh"]).lower())
 
+    dict_lookup_src = " ".join([stripped_neg, dish_name or "", storage_temp or ""]).strip()
     matched_en: List[str] = list(dict.fromkeys(ctx["contextTokens"]))
     for zh, en in ZH_TO_EN_INSPECTION_DICT.items():
         if zh in ("合格", "安全", "复核安全", "无违规"):
             continue
-        if zh in source:
+        if zh in dict_lookup_src:
             zh_l = zh.lower()
             is_only_negated = any(neg in zh_l or zh_l in neg for neg in negated_zh_markers) and not any(
                 ev["status"] != "ABSENT_NEGATED" and zh_l in str(ev["matchedText"]).lower()
@@ -558,7 +601,7 @@ def translate_inspection_text(remark: str, dish_name: str = "", storage_temp: st
             if not is_only_negated and en not in matched_en:
                 matched_en.append(en)
     for zh, en in ZH_TO_EN_FOOD_DICT.items():
-        if zh in remark_str:
+        if zh in stripped_neg:
             zh_l = zh.lower()
             is_only_negated = any(neg in zh_l or zh_l in neg for neg in negated_zh_markers) and not any(
                 ev["status"] != "ABSENT_NEGATED" and zh_l in str(ev["matchedText"]).lower()

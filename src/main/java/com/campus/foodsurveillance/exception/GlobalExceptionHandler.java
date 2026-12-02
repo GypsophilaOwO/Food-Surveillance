@@ -59,6 +59,20 @@ public class GlobalExceptionHandler {
                 .body(Result.error(404, exception.getMessage()));
     }
 
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<Result<Void>> handleAccessDenied(AccessDeniedException exception) {
+        log.warn("越权访问拦截: {}", exception.getMessage());
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Result.error(403, exception.getMessage()));
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Result<Void>> handleIllegalArgument(IllegalArgumentException exception) {
+        log.warn("业务参数不合法: {}", exception.getMessage());
+        return ResponseEntity.badRequest()
+                .body(Result.error(400, exception.getMessage()));
+    }
+
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<Result<Void>> handleRuntimeException(RuntimeException exception) {
         log.error("运行时异常: {}", exception.getMessage(), exception);
