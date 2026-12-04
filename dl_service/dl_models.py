@@ -111,6 +111,8 @@ class SimpleFoodTokenizer:
 class FocalCrossEntropyLoss(nn.Module):
     """类别加权 + Label Smoothing Focal Loss（对齐 SemEval-2025 优胜方案）"""
 
+    weight: Optional[torch.Tensor]
+
     def __init__(self, weight: Optional[torch.Tensor] = None, gamma: float = 1.5, label_smoothing: float = 0.05):
         super().__init__()
         self.register_buffer("weight", weight)

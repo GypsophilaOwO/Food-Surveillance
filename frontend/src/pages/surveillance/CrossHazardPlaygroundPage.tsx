@@ -17,7 +17,7 @@ import {
   Thermometer,
   Timer,
 } from 'lucide-react'
-import { crossHazardApi, dishApi, mlInspectionApi } from '@/api'
+import { aiGovernanceApi, crossHazardApi, dishApi, mlInspectionApi } from '@/api'
 import { EChartBox } from '@/components/charts/EChartBox'
 import { ProbabilityBars } from '@/components/charts/ProbabilityBars'
 import { RiskGaugeChart } from '@/components/charts/RiskGaugeChart'
@@ -37,6 +37,7 @@ import { useAuth } from '@/context/AuthContext'
 import { notify } from '@/lib/notify'
 import { cn } from '@/lib/utils'
 import type {
+  AiPolicyConfig,
   CrossHazardDetailVO,
   CrossHazardRule,
   DishSafetyReportVO,
@@ -78,6 +79,14 @@ export function CrossHazardPlaygroundPage() {
   const [ocrScanning, setOcrScanning] = useState(false)
   const [ocrPreviewUrl, setOcrPreviewUrl] = useState<string | null>(null)
   const [ocrResult, setOcrResult] = useState<OcrScanResultVO | null>(null)
+  const [activePolicy, setActivePolicy] = useState<AiPolicyConfig | null>(null)
+
+  useEffect(() => {
+    aiGovernanceApi
+      .getPolicy()
+      .then(setActivePolicy)
+      .catch(() => {})
+  }, [])
 
   const lastDispatchedRef = useRef<string>('')
 
@@ -410,6 +419,26 @@ export function CrossHazardPlaygroundPage() {
                   <div className="rounded-xl border border-border bg-background p-3.5 text-sm">
                     <span className="font-semibold text-foreground">综合安全建议：</span>
                     <span className="text-muted-foreground">{singleReport.overallSuggestion}</span>
+                  </div>
+                )}
+
+                {singleReport?.mlPrediction && activePolicy && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#C7D2FE] bg-[#EEF2FF]/55 px-3.5 py-2.5 text-xs dark:border-indigo-900 dark:bg-indigo-950/30">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="ai">生效策略: {activePolicy.policyMode}</Badge>
+                      <span className="text-foreground">
+                        {singleReport.mlPrediction.riskScore >= activePolicy.autoBulletinThreshold
+                          ? `当前风险分 (${singleReport.mlPrediction.riskScore}) 已达紧急通告线 (≥${activePolicy.autoBulletinThreshold}分)，建档后将自动触发全校警示`
+                          : singleReport.mlPrediction.riskScore >= activePolicy.pendingOrderThreshold
+                            ? `当前风险分 (${singleReport.mlPrediction.riskScore}) 已达待整改建档线 (≥${activePolicy.pendingOrderThreshold}分)，建议下发巡检单`
+                            : `当前风险分 (${singleReport.mlPrediction.riskScore}) 低于自动建档线 (${activePolicy.pendingOrderThreshold}分)，处于常态可控区间`}
+                      </span>
+                    </div>
+                    {(singleReport.mlPrediction.confidence ?? 1) < activePolicy.reviewConfidenceFloor && (
+                      <Badge variant="warn">
+                        低于复核置信线 ({(activePolicy.reviewConfidenceFloor * 100).toFixed(0)}%) · 建议人工复核
+                      </Badge>
+                    )}
                   </div>
                 )}
 
@@ -1093,11 +1122,18 @@ export function CrossHazardPlaygroundPage() {
                       <div className="space-y-2.5 rounded-xl border border-border bg-background p-3.5 text-xs">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-semibold text-foreground">
-                            营养成分表结构化 KV 解析 (每 100g/100ml)
+                            GB 28050 营养成分表结构化解析 ({ocrResult.extractedNutrition.nutritionBasis || '每 100g/100mL'})
                           </span>
-                          <Badge variant={ocrResult.extractedNutrition.parseMethod?.includes('实测') ? 'safe' : 'outline'}>
-                            {ocrResult.extractedNutrition.parseMethod || '表格坐标 + BiGRU 联合抽取'}
-                          </Badge>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {ocrResult.extractedNutrition.servingSizeRaw && (
+                              <Badge variant="ai">
+                                原包装基准: 每份 {ocrResult.extractedNutrition.servingSizeRaw}
+                              </Badge>
+                            )}
+                            <Badge variant={ocrResult.extractedNutrition.parseMethod?.includes('实测') ? 'safe' : 'outline'}>
+                              {ocrResult.extractedNutrition.parseMethod || '表格坐标 + BiGRU 联合抽取'}
+                            </Badge>
+                          </div>
                         </div>
                         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                           {[

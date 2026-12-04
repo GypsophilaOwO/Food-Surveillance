@@ -3,7 +3,6 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Activity,
   BellRing,
-  BrainCircuit,
   ClipboardCheck,
   Database,
   FlaskConical,
@@ -41,8 +40,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/dishes', label: '菜品成分溯源档案', icon: UtensilsCrossed },
   { to: '/cross-hazard', label: '智能食安检测', icon: FlaskConical, badge: 'AI' },
   { to: '/inspections', label: '档口巡检与隐患台账', icon: ClipboardCheck },
-  { to: '/model-lab', label: 'AI 模型评估实验室', icon: BrainCircuit, badge: '科研' },
-  { to: '/management', label: '基础档案与预警通告', icon: Database },
+  { to: '/management', label: '基础档案与风控策略', icon: Database },
 ]
 
 const ROLE_LABELS: Record<string, string> = {
@@ -62,10 +60,15 @@ export function AppShell() {
   const [dlHealth, setDlHealth] = useState<DlHealthStatus | null>(null)
 
   useEffect(() => {
-    mlInspectionApi
-      .getDlHealth()
-      .then(setDlHealth)
-      .catch(() => setDlHealth({ status: 'OFFLINE' }))
+    const refreshHealth = () => {
+      mlInspectionApi
+        .getDlHealth()
+        .then(setDlHealth)
+        .catch(() => setDlHealth({ status: 'OFFLINE' }))
+    }
+    refreshHealth()
+    window.addEventListener('foodsec:policy-updated', refreshHealth)
+    return () => window.removeEventListener('foodsec:policy-updated', refreshHealth)
   }, [])
 
   const currentNav = NAV_ITEMS.find((item) =>

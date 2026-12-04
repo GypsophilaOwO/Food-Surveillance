@@ -1,15 +1,20 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   CheckCircle2,
   ClipboardCheck,
+  Flame,
   Play,
   Plus,
   Printer,
+  Radar,
   Search,
+  ShieldCheck,
   Sparkles,
+  UserCheck,
   Wrench,
 } from 'lucide-react'
-import { dishApi, mlInspectionApi, stallApi } from '@/api'
+import { aiGovernanceApi, dishApi, mlInspectionApi, stallApi } from '@/api'
 import { ProbabilityBars } from '@/components/charts/ProbabilityBars'
 import { RiskGaugeChart } from '@/components/charts/RiskGaugeChart'
 import { TokenAttentionHighlighter } from '@/components/charts/TokenAttentionHighlighter'
@@ -36,9 +41,14 @@ import { useAuth } from '@/context/AuthContext'
 import { notify } from '@/lib/notify'
 import { formatDateTime } from '@/lib/utils'
 import type {
+  AiBusinessAnalyticsVO,
+  AiReviewQueueItemVO,
+  BatchRiskScanItemVO,
+  BatchRiskScanResultVO,
   CanteenStall,
   FoodDish,
   InspectionDetailJoinItem,
+  InspectionRiskLevel,
   MlPredictionResultVO,
   StallInspectionCheckDTO,
 } from '@/types'
@@ -65,18 +75,42 @@ const VIOLATION_PRESETS = [
     critRate: 0.65,
   },
   {
+    label: '高校食堂留样与餐具洗涤剂违规',
+    dishName: '食堂大锅窗口留样与复用铁盘抽检',
+    storageTemp: '留样专柜2-6℃',
+    text: '高校食堂未按规定留样，留样不足125g且未留存48小时；复用餐饮具抽检检出阴离子合成洗涤剂超标',
+    score: 68,
+    highRiskCount: 2,
+    critRate: 0.45,
+  },
+  {
     label: '合规复查优秀场景',
     dishName: '清炒时蔬营养餐',
     storageTemp: '保温>60℃',
-    text: '后厨明厨亮灶规范运行，冷藏温度保持4℃正常，索证索票台账齐全，无违规情况',
+    text: '后厨明厨亮灶规范运行，食品留样满125g留存48小时，冷藏温度4℃，未发现异物，无变质无鼠迹',
     score: 12,
     highRiskCount: 0,
     critRate: 0.0,
   },
 ]
 
+const BATCH_SCENARIOS = [
+  { label: '夏季高温断链预警 (34℃ · 4h)', temp: 34, hours: 4 },
+  { label: '梅雨常温备餐暴露 (28℃ · 3h)', temp: 28, hours: 3 },
+  { label: '冷链冰柜回温故障 (16℃ · 6h)', temp: 16, hours: 6 },
+]
+
+const VERDICT_LABELS: Record<string, string> = {
+  ACCURATE: '已确认AI判准',
+  FALSE_POSITIVE: '已纠偏(误报偏严)',
+  FALSE_NEGATIVE: '已补录(漏报偏松)',
+}
+
 export function StallInspectionPage() {
   const { user, isAdmin, isStaffOrAdmin } = useAuth()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const activeTab = searchParams.get('tab') || 'ledger'
+
   const [rows, setRows] = useState<InspectionDetailJoinItem[]>([])
   const [totalCount, setTotalCount] = useState(0)
   const [stalls, setStalls] = useState<CanteenStall[]>([])
@@ -121,6 +155,30 @@ export function StallInspectionPage() {
   const [stallPrediction, setStallPrediction] = useState<MlPredictionResultVO | null>(null)
   const [printedAt, setPrintedAt] = useState('')
 
+  // Scenario Batch Scan state
+  const [scanDomain, setScanDomain] = useState<DataDomainFilter>('CN')
+  const [scanStallId, setScanStallId] = useState<string>(
+    user?.role === 'STALL_STAFF' && user?.stallId ? String(user.stallId) : '',
+  )
+  const [scanTemp, setScanTemp] = useState<number>(34)
+  const [scanHours, setScanHours] = useState<number>(4)
+  const [scanMaxDishes, setScanMaxDishes] = useState<number>(24)
+  const [scanAutoOrder, setScanAutoOrder] = useState<boolean>(false)
+  const [scanningBatch, setScanningBatch] = useState(false)
+  const [batchResult, setBatchResult] = useState<BatchRiskScanResultVO | null>(null)
+  const [dispatchingDishId, setDispatchingDishId] = useState<number | null>(null)
+
+  // Human-in-the-Loop AI Review state
+  const [reviewDomain, setReviewDomain] = useState<DataDomainFilter>('')
+  const [reviewQueue, setReviewQueue] = useState<AiReviewQueueItemVO[]>([])
+  const [reviewAnalytics, setReviewAnalytics] = useState<AiBusinessAnalyticsVO | null>(null)
+  const [loadingReview, setLoadingReview] = useState(false)
+  const [reviewTarget, setReviewTarget] = useState<AiReviewQueueItemVO | null>(null)
+  const [reviewVerdict, setReviewVerdict] = useState<'ACCURATE' | 'FALSE_POSITIVE' | 'FALSE_NEGATIVE'>('ACCURATE')
+  const [reviewCorrectedLevel, setReviewCorrectedLevel] = useState<InspectionRiskLevel>('HIGH_HAZARD')
+  const [reviewNote, setReviewNote] = useState('现场温控与留样核查一致，确认AI分级准确')
+  const [submittingReview, setSubmittingReview] = useState(false)
+
   const handlePrintReport = () => {
     setPrintedAt(new Date().toLocaleString('zh-CN'))
     window.setTimeout(() => window.print(), 40)
@@ -148,6 +206,29 @@ export function StallInspectionPage() {
   useEffect(() => {
     void loadList(page)
   }, [loadList, page])
+
+  const loadReviewWorkspace = useCallback(async () => {
+    setLoadingReview(true)
+    try {
+      const [qRes, aRes] = await Promise.allSettled([
+        aiGovernanceApi.getReviewQueue({
+          dataDomain: reviewDomain || undefined,
+          limit: 25,
+        }),
+        aiGovernanceApi.getAnalytics(reviewDomain || undefined),
+      ])
+      if (qRes.status === 'fulfilled') setReviewQueue(qRes.value)
+      if (aRes.status === 'fulfilled') setReviewAnalytics(aRes.value)
+    } finally {
+      setLoadingReview(false)
+    }
+  }, [reviewDomain])
+
+  useEffect(() => {
+    if (activeTab === 'review') {
+      void loadReviewWorkspace()
+    }
+  }, [activeTab, loadReviewWorkspace])
 
   useEffect(() => {
     stallApi
@@ -230,17 +311,107 @@ export function StallInspectionPage() {
     }
   }
 
+  const handleRunBatchScan = async (e: FormEvent) => {
+    e.preventDefault()
+    setScanningBatch(true)
+    try {
+      const res = await aiGovernanceApi.runBatchScan({
+        dataDomain: scanDomain || undefined,
+        stallId: scanStallId ? Number(scanStallId) : undefined,
+        envTemp: scanTemp,
+        storageHours: scanHours,
+        maxDishes: scanMaxDishes,
+        autoCreateWorkOrders: scanAutoOrder,
+      })
+      setBatchResult(res)
+      notify('情景批量风险排雷完成', {
+        description: `共扫描 ${res.scannedCount} 道在售菜品，检出高危 ${res.highHazardCount} 道、中隐患 ${res.mediumRiskCount} 道${
+          res.createdWorkOrders > 0 ? `，已自动派发 ${res.createdWorkOrders} 张整改单` : ''
+        }`,
+        variant: res.highHazardCount > 0 ? 'warning' : 'success',
+      })
+      if (res.createdWorkOrders > 0) {
+        await loadList(1)
+      }
+    } finally {
+      setScanningBatch(false)
+    }
+  }
+
+  const handleDispatchSingleFromScan = async (item: BatchRiskScanItemVO) => {
+    if (!batchResult) return
+    setDispatchingDishId(item.dishId)
+    try {
+      await mlInspectionApi.run({
+        dishId: item.dishId,
+        currentEnvTemp: batchResult.envTemp,
+        currentStorageHours: batchResult.storageHours,
+      })
+      setBatchResult((prev) =>
+        prev
+          ? {
+              ...prev,
+              createdWorkOrders: prev.createdWorkOrders + 1,
+              items: prev.items.map((it) =>
+                it.dishId === item.dishId ? { ...it, workOrderCreated: true } : it,
+              ),
+            }
+          : prev,
+      )
+      notify('已对该风险菜品下发巡检工单', { description: item.dishName, variant: 'success' })
+      await loadList(1)
+    } finally {
+      setDispatchingDishId(null)
+    }
+  }
+
+  const handleSubmitReview = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!reviewTarget) return
+    setSubmittingReview(true)
+    try {
+      await aiGovernanceApi.submitReviewFeedback({
+        inspectionId: reviewTarget.inspectionId,
+        humanVerdict: reviewVerdict,
+        correctedLevel: reviewCorrectedLevel,
+        reviewNote: reviewNote.trim() || '已完成人工复核备案',
+      })
+      notify('AI 复核与纠偏意见已归档', {
+        description: `工单 #${reviewTarget.inspectionId} · ${VERDICT_LABELS[reviewVerdict]}`,
+        variant: 'success',
+      })
+      setReviewTarget(null)
+      await loadReviewWorkspace()
+    } finally {
+      setSubmittingReview(false)
+    }
+  }
+
   return (
-    <Tabs defaultValue="ledger" className="space-y-5">
+    <Tabs
+      value={activeTab}
+      onValueChange={(next) => setSearchParams({ tab: next })}
+      className="space-y-5"
+    >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between no-print">
-        <TabsList>
+        <TabsList className="flex-wrap h-auto">
           <TabsTrigger value="ledger" className="gap-1.5">
             <ClipboardCheck className="h-4 w-4" />
-            隐患排查与整改台账 ({totalCount})
+            隐患排查台账 ({totalCount})
+          </TabsTrigger>
+          {isStaffOrAdmin && (
+            <TabsTrigger value="batch-scan" className="gap-1.5">
+              <Radar className="h-4 w-4" />
+              情景批量排雷
+            </TabsTrigger>
+          )}
+          <TabsTrigger value="review" className="gap-1.5">
+            <UserCheck className="h-4 w-4" />
+            AI 存疑复核台
           </TabsTrigger>
           <TabsTrigger value="evaluate" className="gap-1.5">
             <Sparkles className="h-4 w-4" />
-            巡检记录智能研判
+            现场语义研判
           </TabsTrigger>
         </TabsList>
 
@@ -502,6 +673,412 @@ export function StallInspectionPage() {
                 onPageChange={setPage}
               />
             </div>
+          </CardContent>
+        </Card>
+      </TabsContent>
+
+      {/* Tab 1b: Scenario Batch Risk Scan */}
+      {isStaffOrAdmin && (
+        <TabsContent value="batch-scan" className="space-y-5">
+          <Card>
+            <CardHeader>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <Flame className="h-4 w-4 text-[#F97316]" />
+                    高温断链与极端环境全库在售菜品批量排雷
+                  </CardTitle>
+                  <CardDescription>
+                    融合微生物增殖动力学与双域多模态模型，一键扫描在售菜品在指定温度与暴露时长下的变质与配伍隐患，支持自动批量派发整改单
+                  </CardDescription>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {BATCH_SCENARIOS.map((sc) => (
+                    <Button
+                      key={sc.label}
+                      type="button"
+                      size="sm"
+                      variant={scanTemp === sc.temp && scanHours === sc.hours ? 'default' : 'outline'}
+                      onClick={() => {
+                        setScanTemp(sc.temp)
+                        setScanHours(sc.hours)
+                      }}
+                    >
+                      {sc.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleRunBatchScan} className="space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium">扫描数据域</label>
+                    <Select
+                      value={scanDomain}
+                      onChange={(e) => setScanDomain(e.target.value as DataDomainFilter)}
+                    >
+                      <option value="CN">中方现烹餐饮域 (CN)</option>
+                      <option value="US">进口包装食品域 (US)</option>
+                      <option value="">全域联合扫描</option>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium">指定档口范围</label>
+                    <Select
+                      value={scanStallId}
+                      disabled={user?.role === 'STALL_STAFF'}
+                      onChange={(e) => setScanStallId(e.target.value)}
+                    >
+                      {isAdmin && <option value="">全部在营档口</option>}
+                      {stalls
+                        .filter((s) => !scanDomain || (s.dataDomain || 'CN').toUpperCase() === scanDomain)
+                        .filter((s) => isAdmin || s.id === user?.stallId)
+                        .map((s) => (
+                          <option key={s.id} value={String(s.id)}>
+                            {s.stallName}
+                          </option>
+                        ))}
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium">模拟环境温度 (℃)</label>
+                    <Input
+                      type="number"
+                      min={-20}
+                      max={65}
+                      step={1}
+                      value={scanTemp}
+                      onChange={(e) => setScanTemp(Number(e.target.value))}
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium">暴露存放时长 (h)</label>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={48}
+                      step={0.5}
+                      value={scanHours}
+                      onChange={(e) => setScanHours(Number(e.target.value))}
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium">扫描菜品上限</label>
+                    <Input
+                      type="number"
+                      min={5}
+                      max={60}
+                      value={scanMaxDishes}
+                      onChange={(e) => setScanMaxDishes(Number(e.target.value))}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/20 px-3.5 py-2.5">
+                  <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
+                    <input
+                      type="checkbox"
+                      checked={scanAutoOrder}
+                      onChange={(e) => setScanAutoOrder(e.target.checked)}
+                      className="h-4 w-4 accent-emerald-600"
+                    />
+                    <span>
+                      对达到当前风控策略建档线的中/高危菜品<strong>自动生成待整改工单 (PENDING)</strong>
+                    </span>
+                  </label>
+
+                  <Button type="submit" variant="ai" disabled={scanningBatch}>
+                    <Radar className="h-4 w-4" />
+                    {scanningBatch ? '正在全库智算排雷中...' : '启动批量风险扫描'}
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+
+          {batchResult && (
+            <Card>
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="text-base">
+                      批量排雷扫描结果 ({batchResult.envTemp}℃ · {batchResult.storageHours}h · 生效策略:{' '}
+                      {batchResult.appliedPolicyMode})
+                    </CardTitle>
+                    <CardDescription>
+                      按综合风险评分由高到低排序，高危及冷链敏感菜品可一键单独派单或批量督办
+                    </CardDescription>
+                  </div>
+                  <div className="flex flex-wrap gap-2 text-xs">
+                    <Badge variant="danger">高危 {batchResult.highHazardCount} 道</Badge>
+                    <Badge variant="warn">中隐患 {batchResult.mediumRiskCount} 道</Badge>
+                    <Badge variant="safe">低关注/安全 {batchResult.safeOrLowCount} 道</Badge>
+                    <Badge variant="ai">需复核 {batchResult.needsReviewCount} 道</Badge>
+                    {batchResult.createdWorkOrders > 0 && (
+                      <Badge variant="safe">已派单 {batchResult.createdWorkOrders} 张</Badge>
+                    )}
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-border text-muted-foreground">
+                      <tr>
+                        <th className="py-2 pr-3 font-medium">菜品 / 档口</th>
+                        <th className="py-2 pr-3 font-medium">AI 风险定级</th>
+                        <th className="py-2 pr-3 font-medium">风险分 &amp; 置信度</th>
+                        <th className="py-2 pr-3 font-medium">预测菌落增殖</th>
+                        <th className="py-2 pr-3 font-medium">配伍冲突数</th>
+                        <th className="py-2 text-right font-medium">工单处置</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {batchResult.items.map((it) => (
+                        <tr key={it.dishId} className="hover:bg-muted/40">
+                          <td className="py-2.5 pr-3">
+                            <div className="flex items-center gap-1.5 font-semibold text-foreground">
+                              <DomainTag domain={it.dataDomain} />
+                              <span>{it.dishName}</span>
+                            </div>
+                            <div className="text-muted-foreground">
+                              {it.stallName} · 要求 {it.storageTemp || '常温'}
+                            </div>
+                          </td>
+                          <td className="py-2.5 pr-3">
+                            <div className="flex flex-wrap items-center gap-1">
+                              <RiskBadge level={it.predictedLevel} />
+                              {it.needsHumanReview && <Badge variant="warn">建议复核</Badge>}
+                            </div>
+                          </td>
+                          <td className="py-2.5 pr-3 tabular-nums">
+                            <span className="font-bold text-foreground">{it.riskScore}</span> 分 ·{' '}
+                            <span className="text-muted-foreground">
+                              {(it.confidence * 100).toFixed(0)}%
+                            </span>
+                          </td>
+                          <td className="py-2.5 pr-3 tabular-nums">
+                            {it.deltaLogCfu != null ? (
+                              <span
+                                className={
+                                  it.dangerZoneFlag ? 'font-semibold text-[#DC2626]' : 'text-muted-foreground'
+                                }
+                              >
+                                +{it.deltaLogCfu.toFixed(2)} log CFU
+                              </span>
+                            ) : (
+                              '--'
+                            )}
+                          </td>
+                          <td className="py-2.5 pr-3 tabular-nums">{it.crossRuleCount} 项</td>
+                          <td className="py-2.5 text-right">
+                            {it.workOrderCreated ? (
+                              <Badge variant="safe">已派发工单</Badge>
+                            ) : it.predictedLevel === 'HIGH_HAZARD' || it.predictedLevel === 'MEDIUM_RISK' ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={dispatchingDishId === it.dishId}
+                                onClick={() => void handleDispatchSingleFromScan(it)}
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                                {dispatchingDishId === it.dishId ? '派单中...' : '下发整改单'}
+                              </Button>
+                            ) : (
+                              <span className="text-muted-foreground">无需派单</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </TabsContent>
+      )}
+
+      {/* Tab 1c: Human-in-the-Loop AI Review & Calibration Desk */}
+      <TabsContent value="review" className="space-y-5">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>AI 判准人工采纳率</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold tabular-nums text-[#059669]">
+                {reviewAnalytics
+                  ? `${(reviewAnalytics.feedbackStats.acceptanceRate * 100).toFixed(1)}%`
+                  : '--'}
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                确认判准 {reviewAnalytics?.feedbackStats.accurateCount ?? 0} / 已核验{' '}
+                {reviewAnalytics?.feedbackStats.totalReviewed ?? 0} 单
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>待人工核验高关注队列</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold tabular-nums text-[#6366F1]">
+                {reviewAnalytics?.feedbackStats.uncertainQueueCount ?? 0}
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                含低置信边界样本与未复核高危记录
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>误报偏严人工纠偏</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold tabular-nums text-[#F97316]">
+                {reviewAnalytics?.feedbackStats.falsePositiveCount ?? 0}
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                如已焯水去草酸等工艺豁免场景备案
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>漏报偏松人工补录</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold tabular-nums text-[#EF4444]">
+                {reviewAnalytics?.feedbackStats.falseNegativeCount ?? 0}
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                持续沉淀真实监管样本反哺规则阈值
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+
+        <Card>
+          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle className="text-base">AI 预警人机协同核验与纠偏台账</CardTitle>
+              <CardDescription>
+                对低置信度边界记录及中高危预警执行人工复核确认或纠偏标注，形成“AI 初筛 &rarr; 人工定案”闭环
+              </CardDescription>
+            </div>
+            <DomainFilterBar
+              allowAll
+              compact
+              value={reviewDomain}
+              onChange={setReviewDomain}
+            />
+          </CardHeader>
+          <CardContent>
+            {loadingReview ? (
+              <div className="py-10 text-center text-xs text-muted-foreground">正在加载复核队列...</div>
+            ) : reviewQueue.length === 0 ? (
+              <div className="rounded-xl bg-muted/40 py-10 text-center text-xs text-muted-foreground">
+                当前暂无待复核记录
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-border text-muted-foreground">
+                    <tr>
+                      <th className="py-2 pr-3 font-medium">工单 / 菜品</th>
+                      <th className="py-2 pr-3 font-medium">所属档口</th>
+                      <th className="py-2 pr-3 font-medium">AI 原始判定 &amp; 把握度</th>
+                      <th className="py-2 pr-3 font-medium">人工复核结论</th>
+                      <th className="py-2 text-right font-medium">复核操作</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {reviewQueue.map((item) => (
+                      <tr key={item.inspectionId} className="hover:bg-muted/40">
+                        <td className="py-3 pr-3">
+                          <div className="flex items-center gap-1.5 font-semibold text-foreground">
+                            <span className="font-mono text-muted-foreground">#{item.inspectionId}</span>
+                            <DomainTag domain={item.dataDomain} />
+                            <span>{item.dishName}</span>
+                          </div>
+                          <div className="text-muted-foreground">
+                            风险分 {item.compositeRiskScore} · 工单状态 {item.inspectionStatus}
+                          </div>
+                        </td>
+                        <td className="py-3 pr-3">
+                          <div className="font-medium text-foreground">{item.stallName}</div>
+                          <div className="text-muted-foreground">{item.canteenName}</div>
+                        </td>
+                        <td className="py-3 pr-3">
+                          <div className="flex items-center gap-1.5">
+                            <RiskBadge level={item.mlPredictedLevel} />
+                            <span className="tabular-nums text-muted-foreground">
+                              {((item.mlConfidence ?? 0) * 100).toFixed(0)}%
+                            </span>
+                          </div>
+                        </td>
+                        <td className="max-w-xs py-3 pr-3">
+                          {item.humanVerdict ? (
+                            <div className="space-y-0.5">
+                              <div className="flex items-center gap-1.5">
+                                <Badge
+                                  variant={item.humanVerdict === 'ACCURATE' ? 'safe' : 'warn'}
+                                >
+                                  {VERDICT_LABELS[item.humanVerdict] || item.humanVerdict}
+                                </Badge>
+                                {item.correctedLevel && item.correctedLevel !== item.mlPredictedLevel && (
+                                  <span className="text-[11px] font-semibold">
+                                    &rarr; {item.correctedLevel}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="truncate text-muted-foreground" title={item.reviewNote || ''}>
+                                {item.reviewNote || '--'} ({item.reviewerName || 'admin'})
+                              </div>
+                            </div>
+                          ) : (
+                            <Badge variant="outline">待人工核验</Badge>
+                          )}
+                        </td>
+                        <td className="py-3 text-right">
+                          {isStaffOrAdmin ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={item.humanVerdict ? 'outline' : 'default'}
+                              onClick={() => {
+                                setReviewTarget(item)
+                                setReviewVerdict(item.humanVerdict || 'ACCURATE')
+                                setReviewCorrectedLevel(item.correctedLevel || item.mlPredictedLevel)
+                                setReviewNote(
+                                  item.reviewNote || '现场温控与留样台账核验一致，确认AI风险分级准确',
+                                )
+                              }}
+                            >
+                              <ShieldCheck className="h-3.5 w-3.5" />
+                              {item.humanVerdict ? '重新核验' : '提交核验'}
+                            </Button>
+                          ) : (
+                            <span className="text-muted-foreground">只读</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </CardContent>
         </Card>
       </TabsContent>
@@ -914,6 +1491,76 @@ export function StallInspectionPage() {
               <Button type="submit" disabled={runningAuto}>
                 <Play className="h-4 w-4" />
                 {runningAuto ? '执行中...' : '运行巡检并建档'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Human-in-the-Loop AI Review Feedback Modal */}
+      <Dialog open={Boolean(reviewTarget)} onOpenChange={(o) => !o && setReviewTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              AI 巡检预警人工核验与纠偏 · #{reviewTarget?.inspectionId}
+            </DialogTitle>
+            <DialogDescription>
+              {reviewTarget?.stallName} · {reviewTarget?.dishName}（AI 原判定：{reviewTarget?.mlPredictedLevel}，风险分 {reviewTarget?.compositeRiskScore}）
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSubmitReview} className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold">人工核验结论</label>
+              <Select
+                value={reviewVerdict}
+                onChange={(e) => {
+                  const v = e.target.value as 'ACCURATE' | 'FALSE_POSITIVE' | 'FALSE_NEGATIVE'
+                  setReviewVerdict(v)
+                  if (v === 'ACCURATE' && reviewTarget) {
+                    setReviewCorrectedLevel(reviewTarget.mlPredictedLevel)
+                  } else if (v === 'FALSE_POSITIVE') {
+                    setReviewCorrectedLevel('LOW_RISK')
+                  } else if (v === 'FALSE_NEGATIVE') {
+                    setReviewCorrectedLevel('HIGH_HAZARD')
+                  }
+                }}
+              >
+                <option value="ACCURATE">ACCURATE · 确认 AI 判准（现场核查一致）</option>
+                <option value="FALSE_POSITIVE">FALSE_POSITIVE · 标记误报偏严（工艺已消除隐患）</option>
+                <option value="FALSE_NEGATIVE">FALSE_NEGATIVE · 标记漏报偏松（现场发现隐蔽风险）</option>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold">人工确认的实际风险等级</label>
+              <Select
+                value={reviewCorrectedLevel}
+                onChange={(e) => setReviewCorrectedLevel(e.target.value as InspectionRiskLevel)}
+              >
+                <option value="HIGH_HAZARD">HIGH_HAZARD · 高危警报</option>
+                <option value="MEDIUM_RISK">MEDIUM_RISK · 中度隐患</option>
+                <option value="LOW_RISK">LOW_RISK · 低度关注</option>
+                <option value="SAFE">SAFE · 安全正常</option>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold">现场复核依据与备注说明</label>
+              <Textarea
+                rows={3}
+                value={reviewNote}
+                onChange={(e) => setReviewNote(e.target.value)}
+                placeholder="记录现场快检、留样核查或工艺豁免依据..."
+              />
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setReviewTarget(null)}>
+                取消
+              </Button>
+              <Button type="submit" disabled={submittingReview}>
+                <CheckCircle2 className="h-4 w-4" />
+                {submittingReview ? '保存中...' : '保存人工核验记录'}
               </Button>
             </div>
           </form>

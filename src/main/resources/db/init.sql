@@ -173,6 +173,42 @@ CREATE TABLE IF NOT EXISTS early_warning_bulletin (
     PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='食品安全风险预警通告表';
 
+-- 11. AI 智能风控策略实时热配置表
+CREATE TABLE IF NOT EXISTS sys_ai_policy_config (
+    id BIGINT NOT NULL COMMENT '固定主键ID=1(全局生效策略)',
+    policy_mode VARCHAR(32) NOT NULL DEFAULT 'BALANCED' COMMENT '策略模式: CAMPUS_STRICT, BALANCED, RELAXED_PILOT, CUSTOM',
+    auto_bulletin_threshold DECIMAL(5,2) NOT NULL DEFAULT 80.00 COMMENT '自动签发URGENT紧急通告的风险分数线(50-98)',
+    pending_order_threshold DECIMAL(5,2) NOT NULL DEFAULT 55.00 COMMENT '巡检自动建档为PENDING待整改工单的风险分数线(30-90)',
+    review_confidence_floor DECIMAL(4,3) NOT NULL DEFAULT 0.780 COMMENT '低于该置信度自动标记需人工重点复核(0.50-0.95)',
+    auto_bulletin_enabled TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否开启高危自动异步发布紧急预警通告(1开启, 0关闭)',
+    force_rule_fallback TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否强制切换本地毒理规则引擎(0为AI优先自动降级, 1为强制规则容灾演练)',
+    default_scan_temp DECIMAL(4,1) NOT NULL DEFAULT 32.0 COMMENT '批量情景排雷默认模拟温度(℃)',
+    default_scan_hours DECIMAL(4,1) NOT NULL DEFAULT 4.0 COMMENT '批量情景排雷默认存放时长(小时)',
+    updated_by VARCHAR(64) DEFAULT 'admin' COMMENT '最近修改管理员账号',
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '最近更新时间',
+    PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='AI智能风控策略实时热配置表';
+
+-- 12. AI 巡检结果人工复核与纠偏审计表
+CREATE TABLE IF NOT EXISTS ai_review_feedback (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    inspection_id BIGINT NOT NULL COMMENT '关联巡检工单ID(hazard_inspection_log.id)',
+    dish_id BIGINT DEFAULT NULL COMMENT '关联菜品ID',
+    stall_id BIGINT DEFAULT NULL COMMENT '关联档口ID',
+    ai_predicted_level VARCHAR(20) NOT NULL COMMENT 'AI原始预测等级',
+    ai_risk_score DECIMAL(5,2) DEFAULT NULL COMMENT 'AI原始风险评分',
+    human_verdict VARCHAR(20) NOT NULL COMMENT '人工复核结论: ACCURATE, FALSE_POSITIVE, FALSE_NEGATIVE',
+    corrected_level VARCHAR(20) NOT NULL COMMENT '人工确认的实际风险等级',
+    review_note VARCHAR(500) DEFAULT NULL COMMENT '人工复核与纠偏依据说明',
+    reviewer_id BIGINT DEFAULT NULL COMMENT '复核人用户ID',
+    reviewer_name VARCHAR(64) DEFAULT '系统监管员' COMMENT '复核人姓名或账号',
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '复核时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_review_inspection (inspection_id),
+    KEY idx_review_verdict_time (human_verdict, create_time),
+    KEY idx_review_stall (stall_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='AI巡检结果人工复核与纠偏审计表';
+
 -- ====================================================================
 -- 初始化初始演示数据 (INSERT IGNORE 可重复安全执行)
 -- ====================================================================
@@ -275,3 +311,12 @@ INSERT IGNORE INTO job_position (id, title, department, description, requirement
 VALUES
 (1, '食品安全质量巡检专员', '食品安全质量监管部', '负责食堂档口日常卫生抽检、冷链温控核查与整改闭环复检。', '食品科学与工程或公共卫生相关背景，熟悉 HACCP 与校园餐饮规范。', '6k-9k', '第一学生食堂 / 监管中心'),
 (2, '配料毒理与致敏原审核员', '营养与配料审核组', '审核新增菜品配方投料比例、添加剂合规性及过敏原标签标注。', '具备食品添加剂使用标准 GB 2760 审核经验，严谨细致。', '7k-10k', '健康营养轻食中心');
+
+-- 插入默认 AI 风控策略配置
+INSERT IGNORE INTO sys_ai_policy_config (
+    id, policy_mode, auto_bulletin_threshold, pending_order_threshold,
+    review_confidence_floor, auto_bulletin_enabled, force_rule_fallback,
+    default_scan_temp, default_scan_hours, updated_by
+) VALUES (
+    1, 'BALANCED', 80.00, 55.00, 0.780, 1, 0, 32.0, 4.0, 'admin'
+);

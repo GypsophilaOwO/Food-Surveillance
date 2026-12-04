@@ -86,3 +86,30 @@ export interface StallInspectionCheckDTO {
   daysSinceLast?: number
   violationText?: string
 }
+
+export interface AiPolicyUpdateDTO {
+  policyMode: string
+  autoBulletinThreshold: number
+  pendingOrderThreshold: number
+  reviewConfidenceFloor: number
+  autoBulletinEnabled: number
+  forceRuleFallback: number
+  defaultScanTemp?: number
+  defaultScanHours?: number
+}
+
+export interface BatchRiskScanDTO {
+  dataDomain?: string
+  stallId?: number
+  envTemp: number
+  storageHours: number
+  maxDishes?: number
+  autoCreateWorkOrders?: boolean
+}
+
+export interface AiReviewSubmitDTO {
+  inspectionId: number
+  humanVerdict: 'ACCURATE' | 'FALSE_POSITIVE' | 'FALSE_NEGATIVE'
+  correctedLevel: string
+  reviewNote?: string
+}

@@ -1,0 +1,39 @@
+import { request } from './client'
+import type {
+  AiBusinessAnalyticsVO,
+  AiPolicyConfig,
+  AiPolicyUpdateDTO,
+  AiReviewFeedback,
+  AiReviewQueueItemVO,
+  AiReviewSubmitDTO,
+  BatchRiskScanDTO,
+  BatchRiskScanResultVO,
+} from '@/types'
+
+export const aiGovernanceApi = {
+  getPolicy() {
+    return request.get<AiPolicyConfig>('/ai-governance/policy')
+  },
+
+  updatePolicy(dto: AiPolicyUpdateDTO) {
+    return request.post<AiPolicyConfig>('/ai-governance/policy', dto)
+  },
+
+  getAnalytics(dataDomain?: string) {
+    return request.get<AiBusinessAnalyticsVO>('/ai-governance/analytics', {
+      params: dataDomain ? { dataDomain } : undefined,
+    })
+  },
+
+  runBatchScan(dto: BatchRiskScanDTO) {
+    return request.post<BatchRiskScanResultVO>('/ai-governance/batch-scan', dto)
+  },
+
+  getReviewQueue(params?: { dataDomain?: string; stallId?: number; limit?: number }) {
+    return request.get<AiReviewQueueItemVO[]>('/ai-governance/review-queue', { params })
+  },
+
+  submitReviewFeedback(dto: AiReviewSubmitDTO) {
+    return request.post<AiReviewFeedback>('/ai-governance/review-feedback', dto)
+  },
+}

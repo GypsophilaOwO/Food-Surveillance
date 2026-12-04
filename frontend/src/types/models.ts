@@ -137,3 +137,36 @@ export interface JobPosition {
   location?: string | null
   createTime?: string | null
 }
+
+export type AiPolicyMode = 'CAMPUS_STRICT' | 'BALANCED' | 'RELAXED_PILOT' | 'CUSTOM'
+
+export interface AiPolicyConfig {
+  id: number
+  policyMode: AiPolicyMode | string
+  autoBulletinThreshold: number
+  pendingOrderThreshold: number
+  reviewConfidenceFloor: number
+  autoBulletinEnabled: number
+  forceRuleFallback: number
+  defaultScanTemp?: number
+  defaultScanHours?: number
+  updatedBy?: string | null
+  updateTime?: string | null
+}
+
+export type HumanReviewVerdict = 'ACCURATE' | 'FALSE_POSITIVE' | 'FALSE_NEGATIVE'
+
+export interface AiReviewFeedback {
+  id: number
+  inspectionId: number
+  dishId?: number | null
+  stallId?: number | null
+  aiPredictedLevel: InspectionRiskLevel
+  aiRiskScore?: number | null
+  humanVerdict: HumanReviewVerdict
+  correctedLevel: InspectionRiskLevel
+  reviewNote?: string | null
+  reviewerId?: number | null
+  reviewerName?: string | null
+  createTime?: string | null
+}

@@ -1,0 +1,83 @@
+{
+  "groups": [
+    {
+      "name": "cors",
+      "description": "跨域资源共享 (CORS) 白名单配置"
+    },
+    {
+      "name": "jwt",
+      "description": "JWT 身份认证令牌配置"
+    },
+    {
+      "name": "food-surveillance",
+      "description": "食品安全监测与深度学习推理引擎配置"
+    },
+    {
+      "name": "food-surveillance.ml",
+      "description": "菜品机器学习自动巡检配置"
+    },
+    {
+      "name": "food-surveillance.dl",
+      "description": "PyTorch/FastAPI 深度学习微服务调用配置"
+    },
+    {
+      "name": "file",
+      "description": "本地监管图片上传与存储路径配置"
+    }
+  ],
+  "properties": [
+    {
+      "name": "cors.allowed-origin-patterns",
+      "type": "java.lang.String",
+      "description": "允许跨域访问的来源白名单（逗号分隔，生产部署建议配置具体前端域名）。",
+      "defaultValue": "http://localhost:*,http://127.0.0.1:*"
+    },
+    {
+      "name": "jwt.secret",
+      "type": "java.lang.String",
+      "description": "JWT HMAC-SHA 签名密钥（至少 32 字符，生产部署请通过 JWT_SECRET 环境变量覆盖）。"
+    },
+    {
+      "name": "jwt.expiration",
+      "type": "java.lang.Long",
+      "description": "JWT 令牌过期时长（毫秒，默认 7 天）。",
+      "defaultValue": 604800000
+    },
+    {
+      "name": "food-surveillance.ml.auto-inspect-on-dish-create",
+      "type": "java.lang.Boolean",
+      "description": "新增菜品后是否自动触发一次机器学习隐患巡检。",
+      "defaultValue": true
+    },
+    {
+      "name": "food-surveillance.dl.enabled",
+      "type": "java.lang.Boolean",
+      "description": "是否启用 Python PyTorch/FastAPI 深度学习推理微服务（关闭或不可达时自动降级本地规则引擎）。",
+      "defaultValue": true
+    },
+    {
+      "name": "food-surveillance.dl.base-url",
+      "type": "java.lang.String",
+      "description": "Python 深度学习微服务基础 URL。",
+      "defaultValue": "http://localhost:8000"
+    },
+    {
+      "name": "food-surveillance.dl.timeout-ms",
+      "type": "java.lang.Integer",
+      "description": "调用深度学习微服务的 HTTP 超时时间（毫秒）。",
+      "defaultValue": 2500
+    },
+    {
+      "name": "food-surveillance.dl.internal-token",
+      "type": "java.lang.String",
+      "description": "后端调用深度学习微服务时附加的可选内网鉴权令牌（X-Internal-Token）。",
+      "defaultValue": ""
+    },
+    {
+      "name": "file.upload-path",
+      "type": "java.lang.String",
+      "description": "监管与配料表图片上传落盘目录路径。",
+      "defaultValue": "./uploads/"
+    }
+  ]
+}

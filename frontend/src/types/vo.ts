@@ -376,6 +376,8 @@ export interface PageResultVO<T> {
 
 export interface ExtractedNutritionVO {
   parseMethod?: string
+  nutritionBasis?: string
+  servingSizeRaw?: string
   energyKcal100g?: number | null
   fat100g?: number | null
   saturatedFat100g?: number | null
@@ -477,6 +479,7 @@ export interface DlHealthStatus {
   usFoodModelLoaded?: boolean
   cnFoodModelLoaded?: boolean
   inspectionModelLoaded?: boolean
+  forceRuleFallback?: boolean
   baseUrl?: string
   reason?: string
 }
@@ -507,4 +510,111 @@ export interface OverviewStatsVO {
 export interface FileUploadResult {
   url: string
   filename: string
+}
+
+export interface TopRiskIngredientItem {
+  ingredientId: number
+  ingredientName: string
+  category: string
+  hazardLevel: number
+  commonAllergen: number
+  purineLevel?: string
+  dishCount: number
+  rawUsageCount: number
+}
+
+export interface StallRiskRankItem {
+  stallId: number
+  stallName: string
+  canteenName: string
+  dataDomain?: string
+  hygieneScore?: number
+  safetyGrade?: string
+  totalInspections: number
+  highHazardCount: number
+  mediumRiskCount: number
+  openOrderCount: number
+  rectifiedCount: number
+  avgRiskScore: number
+}
+
+export interface AiBusinessAnalyticsVO {
+  dataDomain: string
+  activePolicy: import('./models').AiPolicyConfig
+  topRiskIngredients: TopRiskIngredientItem[]
+  stallRiskRanking: StallRiskRankItem[]
+  rectificationFunnel: {
+    totalInspections: number
+    pendingCount: number
+    submittedCount: number
+    rejectedCount: number
+    rectifiedCount: number
+    dismissedCount: number
+    closureRate: number
+  }
+  feedbackStats: {
+    totalReviewed: number
+    accurateCount: number
+    falsePositiveCount: number
+    falseNegativeCount: number
+    acceptanceRate: number
+    uncertainQueueCount: number
+  }
+}
+
+export interface BatchRiskScanItemVO {
+  dishId: number
+  dishName: string
+  category?: string
+  storageTemp?: string
+  dataDomain?: string
+  stallId: number
+  stallName: string
+  canteenName?: string
+  predictedLevel: InspectionRiskLevel
+  riskScore: number
+  confidence: number
+  needsHumanReview: boolean
+  deltaLogCfu?: number | null
+  dangerZoneFlag?: boolean | null
+  crossRuleCount: number
+  workOrderCreated: boolean
+  inspectionId?: number | null
+}
+
+export interface BatchRiskScanResultVO {
+  scannedCount: number
+  highHazardCount: number
+  mediumRiskCount: number
+  safeOrLowCount: number
+  needsReviewCount: number
+  createdWorkOrders: number
+  envTemp: number
+  storageHours: number
+  appliedPolicyMode: string
+  items: BatchRiskScanItemVO[]
+}
+
+export interface AiReviewQueueItemVO {
+  inspectionId: number
+  dishId: number
+  dishName: string
+  dishCategory?: string
+  storageTemp?: string
+  dataDomain?: string
+  stallId: number
+  stallName: string
+  canteenName?: string
+  compositeRiskScore: number
+  mlPredictedLevel: InspectionRiskLevel
+  mlConfidence: number
+  inspectionStatus: RectificationStatus
+  rectificationRemark?: string
+  createTime?: string
+  feedbackId?: number | null
+  humanVerdict?: 'ACCURATE' | 'FALSE_POSITIVE' | 'FALSE_NEGATIVE' | null
+  correctedLevel?: InspectionRiskLevel | null
+  reviewNote?: string | null
+  reviewerName?: string | null
+  reviewedTime?: string | null
 }

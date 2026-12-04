@@ -30,6 +30,7 @@ public class MlInferenceEngine {
     private final DlServiceClient dlServiceClient;
 
     private ModelMetricsVO offlineDlMetrics;
+    private volatile boolean forceRuleFallback = false;
 
     private static final String[] CLASSES = {"SAFE", "LOW_RISK", "MEDIUM_RISK", "HIGH_HAZARD"};
     private static final String[] CLASS_DESC = {
@@ -46,6 +47,14 @@ public class MlInferenceEngine {
     @Autowired
     public MlInferenceEngine(DlServiceClient dlServiceClient) {
         this.dlServiceClient = dlServiceClient;
+    }
+
+    public void setForceRuleFallback(boolean forceRuleFallback) {
+        this.forceRuleFallback = forceRuleFallback;
+    }
+
+    public boolean isForceRuleFallback() {
+        return forceRuleFallback;
     }
 
     @PostConstruct
@@ -281,7 +290,6 @@ public class MlInferenceEngine {
         return objectMapper.convertValue(node, Map.class);
     }
 
-    @SuppressWarnings("unchecked")
     private Map<String, Object> convertExplainabilityNode(JsonNode node) {
         Map<String, Object> m = convertMapIfPresent(node);
         return m;
@@ -313,7 +321,7 @@ public class MlInferenceEngine {
             String extraText,
             String dataDomain) {
         String resolvedDomain = resolveFallbackDomain(dataDomain, dishName, extraText);
-        if (dlServiceClient != null) {
+        if (!forceRuleFallback && dlServiceClient != null) {
             MlPredictionResultVO dlResult = dlServiceClient.predictDish(
                     dishName, category, ingredients, featureVector, containsRaw, storageHours, envTemp, extraText, resolvedDomain);
             if (dlResult != null) {
@@ -344,7 +352,7 @@ public class MlInferenceEngine {
      * 调用 PyTorch 餐饮巡检多模态模型（支持 NYC + Chicago 违规语义解析与档口历史风险联合预测）
      */
     public MlPredictionResultVO predictStallInspection(StallInspectionCheckDTO dto) {
-        if (dlServiceClient != null) {
+        if (!forceRuleFallback && dlServiceClient != null) {
             MlPredictionResultVO dlResult = dlServiceClient.predictInspection(dto);
             if (dlResult != null) {
                 return dlResult;
@@ -397,10 +405,19 @@ public class MlInferenceEngine {
     }
 
     public Map<String, Object> getDlServiceHealth() {
-        if (dlServiceClient == null) {
-            return Map.of("status", "LOCAL_ONLY");
+        if (forceRuleFallback) {
+            return Map.of(
+                    "status", "RULE_FALLBACK",
+                    "forceRuleFallback", true,
+                    "reason", "管理员已启用本地毒理规则容灾演练模式"
+            );
         }
-        return dlServiceClient.checkHealth();
+        if (dlServiceClient == null) {
+            return Map.of("status", "LOCAL_ONLY", "forceRuleFallback", false);
+        }
+        Map<String, Object> raw = new LinkedHashMap<>(dlServiceClient.checkHealth());
+        raw.put("forceRuleFallback", false);
+        return raw;
     }
 
     public OcrScanResultVO scanFoodLabelImage(byte[] imageBytes, String filename) {

@@ -179,7 +179,7 @@ def extract_ocr_lines(image_bytes: bytes) -> List[str]:
 def parse_label_lines(
     lines: List[str],
     nutrition_kv: Optional[Dict[str, Any]] = None,
-) -> Dict[str, object]:
+) -> Dict[str, Any]:
     full_text = "\n".join(lines).strip()
     compact_text = " ".join(lines).strip()
 

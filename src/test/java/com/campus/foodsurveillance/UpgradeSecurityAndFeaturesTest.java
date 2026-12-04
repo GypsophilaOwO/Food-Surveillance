@@ -5,6 +5,9 @@ import com.campus.foodsurveillance.aspect.RolePermissionAspect;
 import com.campus.foodsurveillance.common.Result;
 import com.campus.foodsurveillance.context.UserContext;
 import com.campus.foodsurveillance.controller.*;
+import com.campus.foodsurveillance.dto.AiPolicyUpdateDTO;
+import com.campus.foodsurveillance.dto.AiReviewSubmitDTO;
+import com.campus.foodsurveillance.dto.BatchRiskScanDTO;
 import com.campus.foodsurveillance.dto.DishCheckDTO;
 import com.campus.foodsurveillance.dto.DishCreateDTO;
 import com.campus.foodsurveillance.dto.HealthProfileDTO;
@@ -17,6 +20,8 @@ import com.campus.foodsurveillance.exception.ResourceNotFoundException;
 import com.campus.foodsurveillance.event.HighRiskInspectionEvent;
 import com.campus.foodsurveillance.event.HighRiskInspectionEventListener;
 import com.campus.foodsurveillance.interceptor.JwtInterceptor;
+import com.campus.foodsurveillance.mapper.AiPolicyConfigMapper;
+import com.campus.foodsurveillance.mapper.AiReviewFeedbackMapper;
 import com.campus.foodsurveillance.mapper.CanteenStallMapper;
 import com.campus.foodsurveillance.mapper.CrossHazardRuleMapper;
 import com.campus.foodsurveillance.mapper.FoodDishMapper;
@@ -28,6 +33,7 @@ import com.campus.foodsurveillance.ml.DlServiceClient;
 import com.campus.foodsurveillance.ml.MlInferenceEngine;
 import com.campus.foodsurveillance.model.*;
 import com.campus.foodsurveillance.service.*;
+import com.campus.foodsurveillance.service.impl.AiGovernanceServiceImpl;
 import com.campus.foodsurveillance.service.impl.CanteenStallServiceImpl;
 import com.campus.foodsurveillance.service.impl.FoodDishServiceImpl;
 import com.campus.foodsurveillance.service.impl.MlInspectionServiceImpl;
@@ -35,6 +41,7 @@ import com.campus.foodsurveillance.service.impl.PersonalWarningServiceImpl;
 import com.campus.foodsurveillance.service.impl.UserServiceImpl;
 import com.campus.foodsurveillance.util.JwtUtil;
 import com.campus.foodsurveillance.util.RedisUtil;
+import com.campus.foodsurveillance.vo.DishSafetyReportVO;
 import com.campus.foodsurveillance.vo.MlPredictionResultVO;
 import com.campus.foodsurveillance.vo.OcrScanResultVO;
 import com.campus.foodsurveillance.vo.PageResultVO;
@@ -205,9 +212,7 @@ class UpgradeSecurityAndFeaturesTest {
         RolePermissionAspect aspect = new RolePermissionAspect();
 
         DishController dishTarget = new DishController(
-                Mockito.mock(FoodDishService.class),
-                Mockito.mock(DishIngredientRelationService.class),
-                Mockito.mock(FoodIngredientService.class));
+                Mockito.mock(FoodDishService.class));
         AspectJProxyFactory dishFactory = new AspectJProxyFactory(dishTarget);
         dishFactory.addAspect(aspect);
         DishController dishProxy = dishFactory.getProxy();
@@ -435,10 +440,7 @@ class UpgradeSecurityAndFeaturesTest {
     @DisplayName("测试11：STALL_STAFF 跨档口新增或下架菜品应返回 403，本人所属档口允许通过")
     void testStallStaffHorizontalIsolationOnDishes() {
         FoodDishService dishService = Mockito.mock(FoodDishService.class);
-        DishController controller = new DishController(
-                dishService,
-                Mockito.mock(DishIngredientRelationService.class),
-                Mockito.mock(FoodIngredientService.class));
+        DishController controller = new DishController(dishService);
 
         UserContext.setCurrentUserId(4L);
         UserContext.setCurrentUserRole("STALL_STAFF");
@@ -614,5 +616,141 @@ class UpgradeSecurityAndFeaturesTest {
         assertEquals("A", res.getData().getSafetyGrade());
         assertNull(res.getData().getId());
         Mockito.verify(stallService).createAndEvict(any(CanteenStall.class));
+    }
+
+    @Test
+    @DisplayName("测试17：AI 风控策略热更新联动本地规则容灾开关，且非 ADMIN 修改策略返回 403")
+    void testAiGovernancePolicyHotUpdateAndRoleGuard() {
+        AiPolicyConfigMapper policyMapper = Mockito.mock(AiPolicyConfigMapper.class);
+        AiReviewFeedbackMapper feedbackMapper = Mockito.mock(AiReviewFeedbackMapper.class);
+        HazardInspectionLogMapper inspMapper = Mockito.mock(HazardInspectionLogMapper.class);
+        FoodDishMapper dishMapper = Mockito.mock(FoodDishMapper.class);
+        CanteenStallMapper stallMapper = Mockito.mock(CanteenStallMapper.class);
+        UserMapper userMapper = Mockito.mock(UserMapper.class);
+        CrossHazardDetectionService crossService = Mockito.mock(CrossHazardDetectionService.class);
+        MlInferenceEngine mlEngine = new MlInferenceEngine(new DlServiceClient(false, "http://localhost:8000", 200));
+        RedisUtil redisUtil = Mockito.mock(RedisUtil.class);
+        ApplicationEventPublisher publisher = Mockito.mock(ApplicationEventPublisher.class);
+
+        AiGovernanceServiceImpl govService = new AiGovernanceServiceImpl(
+                policyMapper, feedbackMapper, inspMapper, dishMapper, stallMapper,
+                userMapper, crossService, mlEngine, redisUtil, publisher);
+
+        // 待整改分数线高于紧急通告分数线时应拒绝
+        AiPolicyUpdateDTO badDto = new AiPolicyUpdateDTO();
+        badDto.setPolicyMode("CUSTOM");
+        badDto.setPendingOrderThreshold(BigDecimal.valueOf(85.0));
+        badDto.setAutoBulletinThreshold(BigDecimal.valueOf(75.0));
+        badDto.setReviewConfidenceFloor(BigDecimal.valueOf(0.80));
+        badDto.setAutoBulletinEnabled(1);
+        badDto.setForceRuleFallback(0);
+        assertThrows(IllegalArgumentException.class, () -> govService.updatePolicy(badDto));
+
+        // 正常保存严管策略并开启本地规则容灾模式
+        AiPolicyUpdateDTO strictDto = new AiPolicyUpdateDTO();
+        strictDto.setPolicyMode("CAMPUS_STRICT");
+        strictDto.setPendingOrderThreshold(BigDecimal.valueOf(48.0));
+        strictDto.setAutoBulletinThreshold(BigDecimal.valueOf(74.0));
+        strictDto.setReviewConfidenceFloor(BigDecimal.valueOf(0.85));
+        strictDto.setAutoBulletinEnabled(1);
+        strictDto.setForceRuleFallback(1);
+
+        AiPolicyConfig saved = govService.updatePolicy(strictDto);
+        assertEquals("CAMPUS_STRICT", saved.getPolicyMode());
+        assertTrue(mlEngine.isForceRuleFallback());
+        assertEquals("RULE_FALLBACK", mlEngine.getDlServiceHealth().get("status"));
+
+        // AOP 切面验证：STALL_STAFF 无权修改全站 AI 风控策略
+        AiGovernanceController rawCtrl = new AiGovernanceController(govService);
+        AspectJProxyFactory factory = new AspectJProxyFactory(rawCtrl);
+        factory.addAspect(new RolePermissionAspect());
+        AiGovernanceController proxyCtrl = factory.getProxy();
+
+        UserContext.setCurrentUserId(4L);
+        UserContext.setCurrentUserRole("STALL_STAFF");
+        assertEquals(403, proxyCtrl.updatePolicy(strictDto).getCode());
+    }
+
+    @Test
+    @DisplayName("测试18：情景批量排雷与 AI 人工复核支持自动派单并执行 STALL_STAFF 多租户隔离")
+    void testBatchRiskScanAndHumanReviewTenantIsolation() {
+        AiPolicyConfigMapper policyMapper = Mockito.mock(AiPolicyConfigMapper.class);
+        AiReviewFeedbackMapper feedbackMapper = Mockito.mock(AiReviewFeedbackMapper.class);
+        HazardInspectionLogMapper inspMapper = Mockito.mock(HazardInspectionLogMapper.class);
+        FoodDishMapper dishMapper = Mockito.mock(FoodDishMapper.class);
+        CanteenStallMapper stallMapper = Mockito.mock(CanteenStallMapper.class);
+        UserMapper userMapper = Mockito.mock(UserMapper.class);
+        CrossHazardDetectionService crossService = Mockito.mock(CrossHazardDetectionService.class);
+        MlInferenceEngine mlEngine = new MlInferenceEngine();
+        RedisUtil redisUtil = Mockito.mock(RedisUtil.class);
+        ApplicationEventPublisher publisher = Mockito.mock(ApplicationEventPublisher.class);
+
+        AiGovernanceServiceImpl govService = new AiGovernanceServiceImpl(
+                policyMapper, feedbackMapper, inspMapper, dishMapper, stallMapper,
+                userMapper, crossService, mlEngine, redisUtil, publisher);
+
+        // STALL_STAFF (stallId=1) 尝试扫描其他档口 (stallId=2) 应被拒绝
+        UserContext.setCurrentUserId(4L);
+        UserContext.setCurrentUserRole("STALL_STAFF");
+        UserContext.setCurrentStallId(1L);
+
+        BatchRiskScanDTO crossStallScan = new BatchRiskScanDTO();
+        crossStallScan.setStallId(2L);
+        crossStallScan.setEnvTemp(34.0);
+        crossStallScan.setStorageHours(4.0);
+        assertThrows(AccessDeniedException.class, () -> govService.runScenarioBatchScan(crossStallScan));
+
+        // ADMIN 执行高温批量排雷并自动生成工单
+        UserContext.setCurrentUserId(1L);
+        UserContext.setCurrentUserRole("ADMIN");
+        UserContext.setCurrentStallId(null);
+
+        FoodDish salmonDish = FoodDish.builder()
+                .id(5L).stallId(3L).dishName("泰式生鲜三文鱼轻食沙拉").category("凉拌菜")
+                .storageTemp("冷藏2-6℃").dataDomain("CN").status(1).build();
+        Mockito.when(dishMapper.selectList(any())).thenReturn(java.util.List.of(salmonDish));
+        Mockito.when(stallMapper.selectList(any())).thenReturn(java.util.List.of(
+                CanteenStall.builder().id(3L).stallName("轻食沙拉工坊").canteenName("健康轻食中心").build()
+        ));
+
+        DishSafetyReportVO mockReport = DishSafetyReportVO.builder()
+                .dishId(5L)
+                .dishName("泰式生鲜三文鱼轻食沙拉")
+                .crossHazardDetails(java.util.Collections.emptyList())
+                .mlPrediction(MlPredictionResultVO.builder()
+                        .predictedLevel("HIGH_HAZARD")
+                        .riskScore(88.5)
+                        .confidence(0.91)
+                        .needsHumanReview(false)
+                        .build())
+                .build();
+        Mockito.when(crossService.inspectDish(any(DishCheckDTO.class))).thenReturn(mockReport);
+        Mockito.when(inspMapper.selectCount(any())).thenReturn(0L);
+
+        BatchRiskScanDTO adminScan = new BatchRiskScanDTO();
+        adminScan.setDataDomain("CN");
+        adminScan.setEnvTemp(34.0);
+        adminScan.setStorageHours(4.0);
+        adminScan.setAutoCreateWorkOrders(true);
+
+        java.util.Map<String, Object> scanOut = govService.runScenarioBatchScan(adminScan);
+        assertEquals(1, scanOut.get("scannedCount"));
+        assertEquals(1, scanOut.get("highHazardCount"));
+        assertEquals(1, scanOut.get("createdWorkOrders"));
+        Mockito.verify(inspMapper).insert(any(HazardInspectionLog.class));
+        Mockito.verify(publisher).publishEvent(any(HighRiskInspectionEvent.class));
+
+        // STALL_STAFF (stallId=1) 尝试对 stallId=3 的巡检记录提交人工复核应被拒绝
+        UserContext.setCurrentUserId(4L);
+        UserContext.setCurrentUserRole("STALL_STAFF");
+        UserContext.setCurrentStallId(1L);
+        Mockito.when(inspMapper.selectById(99L)).thenReturn(
+                HazardInspectionLog.builder().id(99L).dishId(5L).stallId(3L).mlPredictedLevel("HIGH_HAZARD").build()
+        );
+        AiReviewSubmitDTO reviewDto = new AiReviewSubmitDTO();
+        reviewDto.setInspectionId(99L);
+        reviewDto.setHumanVerdict("ACCURATE");
+        reviewDto.setCorrectedLevel("HIGH_HAZARD");
+        assertThrows(AccessDeniedException.class, () -> govService.submitReviewFeedback(reviewDto));
     }
 }

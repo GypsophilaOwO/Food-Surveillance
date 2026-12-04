@@ -8,6 +8,7 @@
 - **包装配料表拍照 OCR 一键扫雷**：前端上传配料表图片（或生成中文示例图） -> Spring Boot 校验文件头魔数（JPEG/PNG/GIF）、分辨率上限与 5MB 体积并调用 FastAPI -> 本地离线 `RapidOCR` 执行 **90°/270° 双向横拍矫正**与低对比度自适应拉伸复扫，提取配料行与四点坐标框 -> 结合 **GB 28050（每 100g / 每 100mL / 每份自动折算 / 双列表头择优 / 两端对齐空格归一化 / 缺字 NRV 校验）** 解析器与 `BiGRU` 坐标布局标注器抽取结构化营养成分表 -> 融入 `ConText` 否定状态机与 `GB 2760-2024` 词库送入 PyTorch + XGBoost 多模态引擎输出四级风险、NOVA 加工等级与词元注意力解释。
 - **三表/四表真分页联查与大库可扩展架构**：菜品全息溯源（`food_dish + canteen_stall + dish_ingredient_relation + food_ingredient`）、基础菜品检索（`GET /dish/page`）与巡检台账（`GET /ml-inspection/detail-page`）均基于 MyBatis-Plus `PaginationInnerInterceptor` 与复合索引实现物理分页；总览驾驶舱通过 SQL 聚合接口 `GET /ml-inspection/overview-stats` + Redis 60s 缓存直接汇总，支撑千级以上菜品/巡检流水毫秒级加载。
 - **档口巡检智能定级、多租户隔离与四态审批闭环**：基于 NYC DOHMH 与 Chicago 餐饮巡检真实数据集训练跨城市异构融合巡检模型，高危巡检 (`HIGH_HAZARD`) 通过 Spring `@Async` 领域事件监听器 (`HighRiskInspectionEventListener`) 在独立线程池中去重生成 `URGENT` 预警通告；`STALL_STAFF` 账号通过 `sys_user.stall_id` 与 JWT Claims 实现商户级数据隔离，整改工单严格执行 **`PENDING（待整改） -> SUBMITTED（商户提交待复核） -> RECTIFIED / REJECTED / DISMISSED（仅 ADMIN 监管复核结案）`** 权责分离状态机；支持导出 A4 巡检整改报告。
+- **AI 风控策略热治理、情景批量排雷与人机协同复核闭环**：内置 `sys_ai_policy_config` 动态风控策略中心，支持管理员在 `CAMPUS_STRICT`（校园严管）/ `BALANCED`（标准均衡）/ `RELAXED_PILOT`（宽松试运行）三档预设与自定义阈值间热切换，并支持一键切换本地确定性毒理规则兜底 (`forceRuleFallback`)；档口巡检集成**高温/冷链断链情景批量排雷**（Baranyi-Roberts 微生物动力学 + 双域 AI 扫描在售菜品并自动派单）与 **Human-in-the-Loop 存疑复核台**（`ai_review_feedback` 持久化记录 `ACCURATE / FALSE_POSITIVE / FALSE_NEGATIVE` 人工裁定）；食安总览工作台实时联动高危食材暴露排行、档口隐患积压排行、整改漏斗、AI 采纳率及按需调阅的《引擎精度与国标盲测报告》。
 - **全链路安全边界与双中间件优雅降级**：
   - 全库强制 `BCrypt` 强哈希密码校验 + Redis 登录连续失败限流防暴破 + `JwtInterceptor` 登出黑名单 (`jwt:blacklist:<sha256>`) + 环境变量化密钥 `${JWT_SECRET}` 与收敛 CORS 白名单。
   - `@RequireRole` AOP 切面守护管理员 / 档口管理写接口，独立 DTO 参数绑定防 Mass Assignment，个人档案与预警流水内置 IDOR 归属校验 (`UserContext.isSelfOrAdmin`)，档口写操作内置租户归属校验 (`UserContext.canManageStall`)。
@@ -93,7 +94,7 @@ docker compose up --build
 
 ### 方式 B：本地开发运行
 
-前置环境：**JDK 17**、**Maven 3.8+**、**Node.js 18+**、**Python 3.10+**、**MySQL 8+/9.x**（新库导入 `src/main/resources/db/init.sql`，旧库升级可依次执行 `add_dual_domain.sql` 与 `add_p0_security_workflow.sql`）、**Redis**。
+前置环境：**JDK 17**、**Maven 3.8+**、**Node.js 18+**、**Python 3.10+**、**MySQL 8+/9.x**（新库导入 `src/main/resources/db/init.sql`，旧库升级可依次执行 `add_dual_domain.sql`、`add_p0_security_workflow.sql` 与 `add_ai_governance_workflow.sql`）、**Redis**。
 
 ```bash
 # 1. Python PyTorch + RapidOCR 微服务 (端口 8000)

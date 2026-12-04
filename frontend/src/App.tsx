@@ -8,7 +8,6 @@ import { RegisterPage } from '@/pages/auth/RegisterPage'
 import { OverviewPage } from '@/pages/dashboard/OverviewPage'
 import { StallInspectionPage } from '@/pages/inspection/StallInspectionPage'
 import { OperationsManagementPage } from '@/pages/management/OperationsManagementPage'
-import { ModelLabPage } from '@/pages/modellab/ModelLabPage'
 import { CrossHazardPlaygroundPage } from '@/pages/surveillance/CrossHazardPlaygroundPage'
 import { DishTraceabilityPage } from '@/pages/surveillance/DishTraceabilityPage'
 import { PersonalWarningPage } from '@/pages/warning/PersonalWarningPage'
@@ -46,7 +45,7 @@ export function App() {
               <Route path="/dishes" element={<DishTraceabilityPage />} />
               <Route path="/cross-hazard" element={<CrossHazardPlaygroundPage />} />
               <Route path="/inspections" element={<StallInspectionPage />} />
-              <Route path="/model-lab" element={<ModelLabPage />} />
+              <Route path="/model-lab" element={<Navigate to="/" replace />} />
               <Route path="/management" element={<OperationsManagementPage />} />
             </Route>
 

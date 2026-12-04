@@ -7,9 +7,11 @@ import com.campus.foodsurveillance.vo.OcrScanResultVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -73,13 +75,16 @@ public class DlServiceClient {
         return enabled;
     }
 
-    @SuppressWarnings("unchecked")
     public Map<String, Object> checkHealth() {
         if (!enabled) {
             return Map.of("status", "DISABLED", "reason", "food-surveillance.dl.enabled=false");
         }
         try {
-            ResponseEntity<Map> resp = restTemplate.getForEntity(baseUrl + "/health", Map.class);
+            ResponseEntity<Map<String, Object>> resp = restTemplate.exchange(
+                    baseUrl + "/health",
+                    HttpMethod.GET,
+                    null,
+                    new ParameterizedTypeReference<Map<String, Object>>() {});
             if (resp.getStatusCode().is2xxSuccessful() && resp.getBody() != null) {
                 return resp.getBody();
             }

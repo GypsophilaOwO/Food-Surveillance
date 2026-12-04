@@ -1,17 +1,12 @@
 package com.campus.foodsurveillance.controller;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.campus.foodsurveillance.annotation.RequireRole;
 import com.campus.foodsurveillance.common.Result;
 import com.campus.foodsurveillance.context.UserContext;
 import com.campus.foodsurveillance.dto.DishCreateDTO;
 import com.campus.foodsurveillance.vo.PageResultVO;
-import com.campus.foodsurveillance.model.DishIngredientRelation;
 import com.campus.foodsurveillance.model.FoodDish;
-import com.campus.foodsurveillance.model.FoodIngredient;
-import com.campus.foodsurveillance.service.DishIngredientRelationService;
 import com.campus.foodsurveillance.service.FoodDishService;
-import com.campus.foodsurveillance.service.FoodIngredientService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -20,7 +15,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
-import java.util.stream.Collectors;
 
 /**
  * 食品菜品及配方原料管理接口
@@ -32,8 +26,6 @@ import java.util.stream.Collectors;
 public class DishController {
 
     private final FoodDishService dishService;
-    private final DishIngredientRelationService relationService;
-    private final FoodIngredientService ingredientService;
 
     @Operation(summary = "查询食品菜品基础列表", description = "支持按所属商户档口ID及CN/US数据域筛选在售食品")
     @GetMapping("/list")

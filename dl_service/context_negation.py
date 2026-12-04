@@ -17,7 +17,7 @@
 """
 
 import re
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 
 # ---------------------------------------------------------------------------
@@ -281,7 +281,7 @@ def _scan_clause_assertions(clause: str) -> List[Dict[str, object]]:
     return events
 
 
-def analyze_context_assertions(text: str) -> Dict[str, object]:
+def analyze_context_assertions(text: str) -> Dict[str, Any]:
     """
     对完整食品名称、配料表或 OCR 识别文本执行 ConText 作用域解析，返回结构化三态结论。
     当同一实体在文本不同位置既有 "不含X" 又有明确 "含X" 时，采取食安保守原则（PRESENT/MAY_CONTAIN 覆盖 ABSENT）。

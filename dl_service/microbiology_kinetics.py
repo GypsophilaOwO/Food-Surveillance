@@ -18,7 +18,7 @@
 from dataclasses import dataclass
 import math
 import re
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 from scipy.integrate import solve_ivp
@@ -415,7 +415,7 @@ def evaluate_microbial_risk(
     ing_blob: str = "",
     sodium_100g: float = 0.3,
     sugars_100g: float = 3.0,
-) -> Dict[str, object]:
+) -> Dict[str, Any]:
     """
     综合预测微生物学风险评估核心入口：
     输出等温生长增殖量 Δlog10(CFU/g)、比生长速率、滞后期 λ、腐败风险概率分布及 0~12h 生长曲线数据。

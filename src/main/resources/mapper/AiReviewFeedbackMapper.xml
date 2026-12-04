@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.campus.foodsurveillance.mapper.AiReviewFeedbackMapper">
+
+    <!-- 聚合在售菜品中最常关联的风险添加剂、高嘌呤或常见致敏原食材 TOP 榜 -->
+    <select id="selectTopRiskIngredients" resultType="map">
+        SELECT
+            fi.id AS ingredientId,
+            fi.name AS ingredientName,
+            fi.category AS category,
+            fi.hazard_level AS hazardLevel,
+            fi.common_allergen AS commonAllergen,
+            fi.purine_level AS purineLevel,
+            COUNT(DISTINCT d.id) AS dishCount,
+            COALESCE(SUM(CASE WHEN r.is_raw = 1 THEN 1 ELSE 0 END), 0) AS rawUsageCount
+        FROM dish_ingredient_relation r
+        INNER JOIN food_dish d ON r.dish_id = d.id
+        INNER JOIN food_ingredient fi ON r.ingredient_id = fi.id
+        <where>
+            d.status = 1
+            AND (fi.hazard_level &gt;= 1 OR fi.common_allergen = 1 OR fi.purine_level = 'HIGH')
+            <if test="dataDomain != null and dataDomain != ''">
+                AND d.data_domain = #{dataDomain}
+            </if>
+        </where>
+        GROUP BY fi.id, fi.name, fi.category, fi.hazard_level, fi.common_allergen, fi.purine_level
+        ORDER BY dishCount DESC, fi.hazard_level DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 聚合各档口真实巡检风险暴露度、待整改积压与闭环率排行 -->
+    <select id="selectStallRiskRanking" resultType="map">
+        SELECT
+            s.id AS stallId,
+            s.stall_name AS stallName,
+            s.canteen_name AS canteenName,
+            s.data_domain AS dataDomain,
+            s.hygiene_score AS hygieneScore,
+            s.safety_grade AS safetyGrade,
+            COUNT(h.id) AS totalInspections,
+            COALESCE(SUM(CASE WHEN h.ml_predicted_level = 'HIGH_HAZARD' THEN 1 ELSE 0 END), 0) AS highHazardCount,
+            COALESCE(SUM(CASE WHEN h.ml_predicted_level = 'MEDIUM_RISK' THEN 1 ELSE 0 END), 0) AS mediumRiskCount,
+            COALESCE(SUM(CASE WHEN h.inspection_status IN ('PENDING', 'SUBMITTED', 'REJECTED') THEN 1 ELSE 0 END), 0) AS openOrderCount,
+            COALESCE(SUM(CASE WHEN h.inspection_status = 'RECTIFIED' THEN 1 ELSE 0 END), 0) AS rectifiedCount,
+            ROUND(COALESCE(AVG(h.composite_risk_score), 0), 1) AS avgRiskScore
+        FROM canteen_stall s
+        LEFT JOIN hazard_inspection_log h ON s.id = h.stall_id
+        <where>
+            <if test="dataDomain != null and dataDomain != ''">
+                AND s.data_domain = #{dataDomain}
+            </if>
+        </where>
+        GROUP BY s.id, s.stall_name, s.canteen_name, s.data_domain, s.hygiene_score, s.safety_grade
+        ORDER BY highHazardCount DESC, openOrderCount DESC, avgRiskScore DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 汇总人工复核反馈准确率、误报纠偏与漏报补录统计 -->
+    <select id="selectFeedbackSummary" resultType="map">
+        SELECT
+            COUNT(f.id) AS totalReviewed,
+            COALESCE(SUM(CASE WHEN f.human_verdict = 'ACCURATE' THEN 1 ELSE 0 END), 0) AS accurateCount,
+            COALESCE(SUM(CASE WHEN f.human_verdict = 'FALSE_POSITIVE' THEN 1 ELSE 0 END), 0) AS falsePositiveCount,
+            COALESCE(SUM(CASE WHEN f.human_verdict = 'FALSE_NEGATIVE' THEN 1 ELSE 0 END), 0) AS falseNegativeCount
+        FROM ai_review_feedback f
+        LEFT JOIN food_dish d ON f.dish_id = d.id
+        <where>
+            <if test="dataDomain != null and dataDomain != ''">
+                AND d.data_domain = #{dataDomain}
+            </if>
+        </where>
+    </select>
+
+    <select id="countUncertainInspections" resultType="long">
+        SELECT COUNT(*)
+        FROM hazard_inspection_log h
+        INNER JOIN food_dish d ON h.dish_id = d.id
+        LEFT JOIN ai_review_feedback f ON h.id = f.inspection_id
+        WHERE f.id IS NULL
+          AND (h.ml_confidence &lt; #{confidenceFloor} OR h.ml_predicted_level IN ('HIGH_HAZARD', 'MEDIUM_RISK'))
+          <if test="dataDomain != null and dataDomain != ''">
+              AND d.data_domain = #{dataDomain}
+          </if>
+    </select>
+
+    <!-- 查询待人工复核/已复核的高关注或低置信度巡检记录队列 -->
+    <select id="selectReviewQueue" resultType="map">
+        SELECT
+            h.id AS inspectionId,
+            h.dish_id AS dishId,
+            d.dish_name AS dishName,
+            d.category AS dishCategory,
+            d.storage_temp AS storageTemp,
+            d.data_domain AS dataDomain,
+            h.stall_id AS stallId,
+            s.stall_name AS stallName,
+            s.canteen_name AS canteenName,
+            h.composite_risk_score AS compositeRiskScore,
+            h.ml_predicted_level AS mlPredictedLevel,
+            h.ml_confidence AS mlConfidence,
+            h.inspection_status AS inspectionStatus,
+            h.rectification_remark AS rectificationRemark,
+            h.create_time AS createTime,
+            f.id AS feedbackId,
+            f.human_verdict AS humanVerdict,
+            f.corrected_level AS correctedLevel,
+            f.review_note AS reviewNote,
+            f.reviewer_name AS reviewerName,
+            f.create_time AS reviewedTime
+        FROM hazard_inspection_log h
+        INNER JOIN food_dish d ON h.dish_id = d.id
+        INNER JOIN canteen_stall s ON h.stall_id = s.id
+        LEFT JOIN ai_review_feedback f ON h.id = f.inspection_id
+        <where>
+            (h.ml_confidence &lt; #{confidenceFloor}
+             OR h.ml_predicted_level IN ('HIGH_HAZARD', 'MEDIUM_RISK')
+             OR f.id IS NOT NULL)
+            <if test="dataDomain != null and dataDomain != ''">
+                AND d.data_domain = #{dataDomain}
+            </if>
+            <if test="stallId != null">
+                AND h.stall_id = #{stallId}
+            </if>
+        </where>
+        ORDER BY
+            CASE WHEN f.id IS NULL THEN 0 ELSE 1 END ASC,
+            h.ml_confidence ASC,
+            h.composite_risk_score DESC,
+            h.create_time DESC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

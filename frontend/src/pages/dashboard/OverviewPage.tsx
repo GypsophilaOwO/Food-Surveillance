@@ -5,19 +5,24 @@ import {
   ArrowRight,
   BrainCircuit,
   ClipboardCheck,
+  FileBarChart2,
   FlaskConical,
   HeartPulse,
   Megaphone,
+  ShieldCheck,
+  SlidersHorizontal,
   Store,
   UtensilsCrossed,
 } from 'lucide-react'
 import type { EChartsCoreOption } from 'echarts/core'
 import {
+  aiGovernanceApi,
   bulletinApi,
   mlInspectionApi,
   stallApi,
 } from '@/api'
 import { EChartBox } from '@/components/charts/EChartBox'
+import { EngineBenchmarkDialog } from '@/components/charts/EngineBenchmarkDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -25,11 +30,20 @@ import { DomainFilterBar, DomainTag, type DataDomainFilter } from '@/components/
 import { RiskBadge } from '@/components/ui/risk-badge'
 import { formatDateTime, formatPercent } from '@/lib/utils'
 import type {
+  AiBusinessAnalyticsVO,
   CanteenStall,
+  DlHealthStatus,
   EarlyWarningBulletin,
   ModelMetricsVO,
   OverviewStatsVO,
 } from '@/types'
+
+const POLICY_MODE_LABELS: Record<string, string> = {
+  CAMPUS_STRICT: '校园严管模式',
+  BALANCED: '日常均衡模式',
+  RELAXED_PILOT: '低打扰试运行',
+  CUSTOM: '自定义风控策略',
+}
 
 export function OverviewPage() {
   const navigate = useNavigate()
@@ -38,6 +52,9 @@ export function OverviewPage() {
   const [bulletins, setBulletins] = useState<EarlyWarningBulletin[]>([])
   const [overviewStats, setOverviewStats] = useState<OverviewStatsVO | null>(null)
   const [metrics, setMetrics] = useState<ModelMetricsVO | null>(null)
+  const [dlHealth, setDlHealth] = useState<DlHealthStatus | null>(null)
+  const [analytics, setAnalytics] = useState<AiBusinessAnalyticsVO | null>(null)
+  const [benchmarkOpen, setBenchmarkOpen] = useState(false)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -47,12 +64,16 @@ export function OverviewPage() {
       bulletinApi.getActive(),
       mlInspectionApi.getOverviewStats(domainFilter || undefined),
       mlInspectionApi.getModelMetrics(),
+      mlInspectionApi.getDlHealth(),
+      aiGovernanceApi.getAnalytics(domainFilter || undefined),
     ])
-      .then(([sRes, bRes, oRes, mRes]) => {
+      .then(([sRes, bRes, oRes, mRes, hRes, aRes]) => {
         if (sRes.status === 'fulfilled') setStalls(sRes.value)
         if (bRes.status === 'fulfilled') setBulletins(bRes.value)
         if (oRes.status === 'fulfilled') setOverviewStats(oRes.value)
         if (mRes.status === 'fulfilled') setMetrics(mRes.value)
+        if (hRes.status === 'fulfilled') setDlHealth(hRes.value)
+        if (aRes.status === 'fulfilled') setAnalytics(aRes.value)
       })
       .finally(() => setLoading(false))
   }, [domainFilter])
@@ -141,7 +162,7 @@ export function OverviewPage() {
 
   return (
     <div className="space-y-6">
-      {/* Dual-Domain View Isolation Bar */}
+      {/* Dual-Domain View Isolation Bar + Active AI Governance Policy Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <DomainFilterBar
           allowAll
@@ -156,11 +177,33 @@ export function OverviewPage() {
             us: overviewStats?.domainCounts?.usDishes,
           }}
         />
-        <span className="text-xs text-muted-foreground">
-          {overviewStats?.domainCounts
-            ? `现烹中餐窗口 ${overviewStats.domainCounts.cnStalls} 家 (${overviewStats.domainCounts.cnDishes} 道在售) · 进口食品专柜 ${overviewStats.domainCounts.usStalls} 家 (${overviewStats.domainCounts.usDishes} 款商品)`
-            : '支持按现烹中餐窗口与进口包装食品专柜分区域监管'}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          {analytics?.activePolicy && (
+            <button
+              type="button"
+              onClick={() => navigate('/management?tab=ai-policy')}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition hover:border-primary/50"
+              title="点击前往后台调整全站 AI 预警分数线与风控策略"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 text-primary" />
+              <span>
+                当前策略：{POLICY_MODE_LABELS[analytics.activePolicy.policyMode] || analytics.activePolicy.policyMode}
+              </span>
+              <span className="text-muted-foreground">
+                (建档 &ge;{analytics.activePolicy.pendingOrderThreshold}分 · 通告 &ge;{analytics.activePolicy.autoBulletinThreshold}分)
+              </span>
+            </button>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setBenchmarkOpen(true)}
+          >
+            <FileBarChart2 className="h-3.5 w-3.5 text-[#6366F1]" />
+            引擎精度与国标盲测报告
+          </Button>
+        </div>
       </div>
 
       {/* Urgent Global Bulletin Banner */}
@@ -240,9 +283,13 @@ export function OverviewPage() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card
+          className="cursor-pointer transition hover:border-[#6366F1]/60"
+          onClick={() => setBenchmarkOpen(true)}
+          title="点击打开 AI 风险引擎精度验证与国标盲测报告"
+        >
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardDescription>AI 识别准确率</CardDescription>
+            <CardDescription>AI 引擎准确度与人机采纳</CardDescription>
             <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#EEF2FF] text-[#4338CA]">
               <BrainCircuit className="h-4 w-4" />
             </div>
@@ -252,7 +299,11 @@ export function OverviewPage() {
               {metrics?.accuracy ? formatPercent(metrics.accuracy, 2) : '--'}
             </div>
             <p className="mt-1 truncate text-xs text-muted-foreground">
-              综合分辨力指标 {metrics?.rocAuc?.toFixed(4) ?? '--'} · 多模态引擎
+              人工复核采纳率{' '}
+              {analytics?.feedbackStats
+                ? formatPercent(analytics.feedbackStats.acceptanceRate, 1)
+                : '--'}{' '}
+              · 点击查看基准报告
             </p>
           </CardContent>
         </Card>
@@ -341,6 +392,154 @@ export function OverviewPage() {
         </Card>
       </div>
 
+      {/* Real-Time Campus Risk Governance Analytics (Replaces Standalone Academic Lab) */}
+      {analytics && (
+        <div className="grid gap-6 lg:grid-cols-12">
+          <Card className="lg:col-span-4">
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-base">在售菜单高发风险因子 TOP 榜</CardTitle>
+                <Badge variant="warn">配方溯源统计</Badge>
+              </div>
+              <CardDescription>
+                统计全校在售菜品中关联频次最高的致敏原、高嘌呤及限用添加剂
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2 text-xs">
+              {analytics.topRiskIngredients.length === 0 ? (
+                <div className="py-6 text-center text-muted-foreground">暂无高发风险配料统计</div>
+              ) : (
+                analytics.topRiskIngredients.slice(0, 6).map((ing) => (
+                  <div
+                    key={ing.ingredientId}
+                    onClick={() => navigate(`/dishes`)}
+                    className="flex cursor-pointer items-center justify-between rounded-xl border border-border bg-background px-3 py-2 transition hover:border-primary/40"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 font-semibold text-foreground">
+                        <span className="truncate">{ing.ingredientName}</span>
+                        {Number(ing.hazardLevel) >= 2 && <Badge variant="danger">重点管控</Badge>}
+                        {Number(ing.commonAllergen) === 1 && <Badge variant="warn">致敏原</Badge>}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {ing.category}
+                        {Number(ing.rawUsageCount) > 0 ? ` · 生鲜冷食 ${ing.rawUsageCount} 道` : ''}
+                      </div>
+                    </div>
+                    <span className="shrink-0 font-bold tabular-nums text-foreground">
+                      关联 {ing.dishCount} 道菜
+                    </span>
+                  </div>
+                ))
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="lg:col-span-4">
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-base">档口风险暴露与待办积压排行</CardTitle>
+                <Badge variant="ai">巡检精准画像</Badge>
+              </div>
+              <CardDescription>
+                综合高危检出次数、未销号工单与历史风险均分锁定重点督查窗口
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2 text-xs">
+              {analytics.stallRiskRanking.slice(0, 6).map((st) => (
+                <div
+                  key={st.stallId}
+                  onClick={() => navigate('/inspections')}
+                  className="flex cursor-pointer items-center justify-between rounded-xl border border-border bg-background px-3 py-2 transition hover:border-primary/40"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 font-semibold text-foreground">
+                      <DomainTag domain={st.dataDomain} />
+                      <span className="truncate">{st.stallName}</span>
+                    </div>
+                    <div className="text-[11px] text-muted-foreground">
+                      高危 {st.highHazardCount} 次 · 待闭环 {st.openOrderCount} 单
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <div className="font-bold tabular-nums text-[#F97316]">
+                      均分 {st.avgRiskScore}
+                    </div>
+                    <div className="text-[10px] text-muted-foreground">
+                      共 {st.totalInspections} 次抽检
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+
+          <Card className="lg:col-span-4">
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-base">整改闭环漏斗与 AI 复核质量</CardTitle>
+                <Badge variant="safe">
+                  <ShieldCheck className="h-3 w-3" />
+                  闭环率 {formatPercent(analytics.rectificationFunnel.closureRate, 1)}
+                </Badge>
+              </div>
+              <CardDescription>
+                跟踪四态工单流转效率与监管员对 AI 预警结论的现场核验采纳率
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-2">
+                <div className="rounded-xl border border-border bg-muted/20 p-2.5">
+                  <div className="text-muted-foreground">待商户整改 (PENDING)</div>
+                  <div className="mt-0.5 text-lg font-bold tabular-nums text-[#F97316]">
+                    {analytics.rectificationFunnel.pendingCount}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-border bg-muted/20 p-2.5">
+                  <div className="text-muted-foreground">待监管复核 (SUBMITTED)</div>
+                  <div className="mt-0.5 text-lg font-bold tabular-nums text-[#6366F1]">
+                    {analytics.rectificationFunnel.submittedCount}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-border bg-muted/20 p-2.5">
+                  <div className="text-muted-foreground">已复核销号 (RECTIFIED)</div>
+                  <div className="mt-0.5 text-lg font-bold tabular-nums text-[#059669]">
+                    {analytics.rectificationFunnel.rectifiedCount}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-border bg-muted/20 p-2.5">
+                  <div className="text-muted-foreground">驳回重改 (REJECTED)</div>
+                  <div className="mt-0.5 text-lg font-bold tabular-nums text-[#EF4444]">
+                    {analytics.rectificationFunnel.rejectedCount}
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#C7D2FE] bg-[#EEF2FF]/60 p-3 dark:border-indigo-900 dark:bg-indigo-950/30">
+                <div className="flex items-center justify-between font-semibold text-foreground">
+                  <span>AI 人机协同核验采纳率</span>
+                  <span className="text-[#4338CA] dark:text-indigo-300">
+                    {formatPercent(analytics.feedbackStats.acceptanceRate, 1)} ({analytics.feedbackStats.accurateCount}/{analytics.feedbackStats.totalReviewed})
+                  </span>
+                </div>
+                <div className="mt-1 flex items-center justify-between text-[11px] text-muted-foreground">
+                  <span>
+                    误报纠偏 {analytics.feedbackStats.falsePositiveCount} 条 · 待核验队列 {analytics.feedbackStats.uncertainQueueCount} 条
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/inspections?tab=review')}
+                    className="font-semibold text-[#4338CA] hover:underline dark:text-indigo-300"
+                  >
+                    前往复核 &rarr;
+                  </button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
       {/* Pending Inspections Quick Table */}
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
@@ -401,6 +600,13 @@ export function OverviewPage() {
           )}
         </CardContent>
       </Card>
+
+      <EngineBenchmarkDialog
+        open={benchmarkOpen}
+        onOpenChange={setBenchmarkOpen}
+        metrics={metrics}
+        health={dlHealth}
+      />
     </div>
   )
 }

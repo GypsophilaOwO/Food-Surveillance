@@ -12,10 +12,12 @@ import com.campus.foodsurveillance.dto.DishCheckDTO;
 import com.campus.foodsurveillance.dto.StallInspectionCheckDTO;
 import com.campus.foodsurveillance.exception.AccessDeniedException;
 import com.campus.foodsurveillance.exception.ResourceNotFoundException;
+import com.campus.foodsurveillance.mapper.AiPolicyConfigMapper;
 import com.campus.foodsurveillance.mapper.CanteenStallMapper;
 import com.campus.foodsurveillance.mapper.FoodDishMapper;
 import com.campus.foodsurveillance.mapper.HazardInspectionLogMapper;
 import com.campus.foodsurveillance.ml.MlInferenceEngine;
+import com.campus.foodsurveillance.model.AiPolicyConfig;
 import com.campus.foodsurveillance.model.CanteenStall;
 import com.campus.foodsurveillance.model.FoodDish;
 import com.campus.foodsurveillance.model.HazardInspectionLog;
@@ -28,6 +30,7 @@ import com.campus.foodsurveillance.vo.ModelMetricsVO;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -52,6 +55,9 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
     private final ApplicationEventPublisher eventPublisher;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    @Autowired(required = false)
+    private AiPolicyConfigMapper aiPolicyConfigMapper;
+
     @Override
     public DishSafetyReportVO inspectAndLog(DishCheckDTO dto) {
         log.info("开始机器学习智能巡检: dishId={}", dto.getDishId());
@@ -68,7 +74,17 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
             Double confidence = report.getMlPrediction() != null ? report.getMlPrediction().getConfidence() : 0.95;
             Double riskScore = report.getMlPrediction() != null ? report.getMlPrediction().getRiskScore() : 10.0;
 
-            String status = ("HIGH_HAZARD".equals(predictedLevel) || "MEDIUM_RISK".equals(predictedLevel)) ? "PENDING" : "DISMISSED";
+            AiPolicyConfig policy = resolveCurrentPolicy();
+            double pendingThreshold = policy.getPendingOrderThreshold() != null
+                    ? policy.getPendingOrderThreshold().doubleValue() : 55.0;
+            double bulletinThreshold = policy.getAutoBulletinThreshold() != null
+                    ? policy.getAutoBulletinThreshold().doubleValue() : 80.0;
+            boolean bulletinEnabled = policy.getAutoBulletinEnabled() == null || policy.getAutoBulletinEnabled() == 1;
+
+            boolean needPending = "HIGH_HAZARD".equals(predictedLevel)
+                    || "MEDIUM_RISK".equals(predictedLevel)
+                    || riskScore >= pendingThreshold;
+            String status = needPending ? "PENDING" : "DISMISSED";
 
             HazardInspectionLog entity = HazardInspectionLog.builder()
                     .dishId(dto.getDishId())
@@ -78,13 +94,16 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
                     .mlPredictedLevel(predictedLevel)
                     .mlConfidence(BigDecimal.valueOf(confidence))
                     .inspectionStatus(status)
-                    .rectificationRemark(status.equals("PENDING") ? "系统自动标记：存在较高交叉隐患风险，需尽快整改排查" : "自动复核安全")
+                    .rectificationRemark(status.equals("PENDING")
+                            ? String.format("系统自动标记(策略:%s)：风险分 %.1f 触发待整改排查", policy.getPolicyMode(), riskScore)
+                            : "自动复核安全")
                     .createTime(LocalDateTime.now())
                     .build();
             save(entity);
             evictOverviewStatsCaches();
-            log.info("智能巡检记录已保存: dishId={}, level={}, status={}", dto.getDishId(), predictedLevel, status);
-            if ("HIGH_HAZARD".equals(predictedLevel)) {
+            log.info("智能巡检记录已保存: dishId={}, level={}, status={}, policyMode={}",
+                    dto.getDishId(), predictedLevel, status, policy.getPolicyMode());
+            if (bulletinEnabled && ("HIGH_HAZARD".equals(predictedLevel) || riskScore >= bulletinThreshold)) {
                 eventPublisher.publishEvent(new HighRiskInspectionEvent(
                         this,
                         entity.getId(),
@@ -288,6 +307,28 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
         redisUtil.delete(OVERVIEW_STATS_CACHE_KEY);
         redisUtil.delete(OVERVIEW_STATS_CACHE_KEY + ":CN");
         redisUtil.delete(OVERVIEW_STATS_CACHE_KEY + ":US");
+        redisUtil.delete(AiGovernanceServiceImpl.ANALYTICS_CACHE_PREFIX + ":ALL");
+        redisUtil.delete(AiGovernanceServiceImpl.ANALYTICS_CACHE_PREFIX + ":CN");
+        redisUtil.delete(AiGovernanceServiceImpl.ANALYTICS_CACHE_PREFIX + ":US");
+    }
+
+    private AiPolicyConfig resolveCurrentPolicy() {
+        try {
+            Object cached = redisUtil.get(AiGovernanceServiceImpl.POLICY_CACHE_KEY);
+            if (cached instanceof AiPolicyConfig cfg) {
+                return cfg;
+            }
+            if (aiPolicyConfigMapper != null) {
+                AiPolicyConfig dbCfg = aiPolicyConfigMapper.selectById(1L);
+                if (dbCfg != null) {
+                    redisUtil.set(AiGovernanceServiceImpl.POLICY_CACHE_KEY, dbCfg, 300);
+                    return dbCfg;
+                }
+            }
+        } catch (Exception e) {
+            log.debug("读取动态AI策略回退默认配置: {}", e.getMessage());
+        }
+        return AiGovernanceServiceImpl.defaultPolicy();
     }
 
     private long toLong(Object val) {

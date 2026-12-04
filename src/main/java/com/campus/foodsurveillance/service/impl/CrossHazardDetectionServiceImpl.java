@@ -1,6 +1,5 @@
 package com.campus.foodsurveillance.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.campus.foodsurveillance.dto.DishCheckDTO;
 import com.campus.foodsurveillance.dto.MultiDishCrossCheckDTO;
 import com.campus.foodsurveillance.exception.ResourceNotFoundException;

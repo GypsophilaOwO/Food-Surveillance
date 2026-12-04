@@ -1,24 +1,31 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
+  BrainCircuit,
   Briefcase,
+  Cpu,
+  FileBarChart2,
   ImagePlus,
   Megaphone,
   Plus,
   Power,
   ShieldCheck,
+  SlidersHorizontal,
   Store,
   Trash2,
   Wheat,
   XCircle,
 } from 'lucide-react'
 import {
+  aiGovernanceApi,
   bulletinApi,
   fileApi,
   ingredientApi,
   jobPositionApi,
+  mlInspectionApi,
   stallApi,
 } from '@/api'
+import { EngineBenchmarkDialog } from '@/components/charts/EngineBenchmarkDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -33,18 +40,69 @@ import { DomainFilterBar, DomainTag, type DataDomainFilter } from '@/components/
 import { Input } from '@/components/ui/input'
 import { RiskBadge } from '@/components/ui/risk-badge'
 import { Select } from '@/components/ui/select'
+import { Slider } from '@/components/ui/slider'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/context/AuthContext'
 import { notify } from '@/lib/notify'
 import { formatDateTime } from '@/lib/utils'
 import type {
+  AiPolicyConfig,
+  AiPolicyUpdateDTO,
   CanteenStall,
+  DlHealthStatus,
   EarlyWarningBulletin,
   FileUploadResult,
   FoodIngredient,
   JobPosition,
+  ModelMetricsVO,
 } from '@/types'
+
+const POLICY_PRESETS: Array<{
+  mode: string
+  title: string
+  desc: string
+  bulletinThreshold: number
+  pendingThreshold: number
+  confFloor: number
+  autoBulletin: number
+  scanTemp: number
+  scanHours: number
+}> = [
+  {
+    mode: 'CAMPUS_STRICT',
+    title: '校园严管模式（夏季高温 / 考试周）',
+    desc: '下调高危通告与建档门槛，提高低置信度转人工复核标准，严防群体性食安风险',
+    bulletinThreshold: 74,
+    pendingThreshold: 48,
+    confFloor: 0.85,
+    autoBulletin: 1,
+    scanTemp: 34,
+    scanHours: 4,
+  },
+  {
+    mode: 'BALANCED',
+    title: '日常均衡模式（推荐标准配置）',
+    desc: '兼顾高危检出灵敏度与日常运营效率，80 分以上自动签发紧急通告',
+    bulletinThreshold: 80,
+    pendingThreshold: 55,
+    confFloor: 0.78,
+    autoBulletin: 1,
+    scanTemp: 32,
+    scanHours: 4,
+  },
+  {
+    mode: 'RELAXED_PILOT',
+    title: '低打扰试运行模式（新档口接入期）',
+    desc: '仅对极高危样本建档，暂停自动全局通告，全部走人工复核确认后发布',
+    bulletinThreshold: 88,
+    pendingThreshold: 65,
+    confFloor: 0.70,
+    autoBulletin: 0,
+    scanTemp: 28,
+    scanHours: 3,
+  },
+]
 
 const INGREDIENT_CATEGORIES = [
   '原料蔬菜',
@@ -119,12 +177,32 @@ export function OperationsManagementPage() {
   const [uploading, setUploading] = useState(false)
   const [uploadedFile, setUploadedFile] = useState<FileUploadResult | null>(null)
 
+  // AI Policy & Engine Governance
+  const [policyForm, setPolicyForm] = useState<AiPolicyUpdateDTO>({
+    policyMode: 'BALANCED',
+    autoBulletinThreshold: 80,
+    pendingOrderThreshold: 55,
+    reviewConfidenceFloor: 0.78,
+    autoBulletinEnabled: 1,
+    forceRuleFallback: 0,
+    defaultScanTemp: 32,
+    defaultScanHours: 4,
+  })
+  const [policyMeta, setPolicyMeta] = useState<AiPolicyConfig | null>(null)
+  const [savingPolicy, setSavingPolicy] = useState(false)
+  const [dlHealth, setDlHealth] = useState<DlHealthStatus | null>(null)
+  const [modelMetrics, setModelMetrics] = useState<ModelMetricsVO | null>(null)
+  const [benchmarkOpen, setBenchmarkOpen] = useState(false)
+
   const loadAll = useCallback(async () => {
-    const [sRes, iRes, bRes, jRes] = await Promise.allSettled([
+    const [sRes, iRes, bRes, jRes, pRes, hRes, mRes] = await Promise.allSettled([
       stallApi.list(),
       ingredientApi.list(ingCategory || undefined),
       bulletinApi.getActive(),
       jobPositionApi.list(true),
+      aiGovernanceApi.getPolicy(),
+      mlInspectionApi.getDlHealth(),
+      mlInspectionApi.getModelMetrics(),
     ])
     if (sRes.status === 'fulfilled') setStalls(sRes.value)
     if (iRes.status === 'fulfilled') setIngredients(iRes.value)
@@ -135,6 +213,22 @@ export function OperationsManagementPage() {
     } else {
       setJobsUnavailable(true)
     }
+    if (pRes.status === 'fulfilled' && pRes.value) {
+      const p = pRes.value
+      setPolicyMeta(p)
+      setPolicyForm({
+        policyMode: p.policyMode || 'BALANCED',
+        autoBulletinThreshold: Number(p.autoBulletinThreshold ?? 80),
+        pendingOrderThreshold: Number(p.pendingOrderThreshold ?? 55),
+        reviewConfidenceFloor: Number(p.reviewConfidenceFloor ?? 0.78),
+        autoBulletinEnabled: Number(p.autoBulletinEnabled ?? 1),
+        forceRuleFallback: Number(p.forceRuleFallback ?? 0),
+        defaultScanTemp: Number(p.defaultScanTemp ?? 32),
+        defaultScanHours: Number(p.defaultScanHours ?? 4),
+      })
+    }
+    if (hRes.status === 'fulfilled') setDlHealth(hRes.value)
+    if (mRes.status === 'fulfilled') setModelMetrics(mRes.value)
   }, [ingCategory])
 
   useEffect(() => {
@@ -244,6 +338,23 @@ export function OperationsManagementPage() {
     }
   }
 
+  const handleSavePolicy = async (e: FormEvent) => {
+    e.preventDefault()
+    setSavingPolicy(true)
+    try {
+      const saved = await aiGovernanceApi.updatePolicy(policyForm)
+      setPolicyMeta(saved)
+      window.dispatchEvent(new CustomEvent('foodsec:policy-updated'))
+      notify('全站 AI 风控策略已更新生效', {
+        description: `模式: ${saved.policyMode} · 建档 ≥${saved.pendingOrderThreshold}分 · 通告 ≥${saved.autoBulletinThreshold}分`,
+        variant: 'success',
+      })
+      await loadAll()
+    } finally {
+      setSavingPolicy(false)
+    }
+  }
+
   return (
     <Tabs
       value={activeTab}
@@ -270,6 +381,10 @@ export function OperationsManagementPage() {
         <TabsTrigger value="uploads" className="gap-1.5">
           <ImagePlus className="h-4 w-4" />
           证照附件上传
+        </TabsTrigger>
+        <TabsTrigger value="ai-policy" className="gap-1.5">
+          <SlidersHorizontal className="h-4 w-4" />
+          AI 风控策略治理
         </TabsTrigger>
       </TabsList>
 
@@ -600,6 +715,254 @@ export function OperationsManagementPage() {
             )}
           </CardContent>
         </Card>
+      </TabsContent>
+
+      {/* AI Risk Governance & Policy Configuration */}
+      <TabsContent value="ai-policy" className="space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold">全站 AI 智能风控策略与容灾治理中心</h2>
+            <p className="text-xs text-muted-foreground">
+              可视化调节全站巡检建档线、紧急预警通告阈值、低置信度转人工复核标准及本地规则容灾模式，保存后全站实时生效
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant={dlHealth?.status === 'UP' ? 'safe' : 'warn'}>
+              <Cpu className="h-3.5 w-3.5" />
+              {dlHealth?.status === 'UP'
+                ? `深度学习算力在线 (${dlHealth.gpuName || dlHealth.device || 'GPU'})`
+                : dlHealth?.forceRuleFallback
+                  ? '本地毒理规则容灾模式运行中'
+                  : `推理服务状态: ${dlHealth?.status || 'OFFLINE'}`}
+            </Badge>
+            <Button type="button" variant="outline" size="sm" onClick={() => setBenchmarkOpen(true)}>
+              <FileBarChart2 className="h-3.5 w-3.5 text-[#6366F1]" />
+              查看引擎精度与国标盲测白皮书
+            </Button>
+          </div>
+        </div>
+
+        {/* 3 Scenario Presets */}
+        <div className="grid gap-4 md:grid-cols-3">
+          {POLICY_PRESETS.map((preset) => {
+            const active = policyForm.policyMode === preset.mode
+            return (
+              <Card
+                key={preset.mode}
+                onClick={() => {
+                  if (!isAdmin) return
+                  setPolicyForm((prev) => ({
+                    ...prev,
+                    policyMode: preset.mode,
+                    autoBulletinThreshold: preset.bulletinThreshold,
+                    pendingOrderThreshold: preset.pendingThreshold,
+                    reviewConfidenceFloor: preset.confFloor,
+                    autoBulletinEnabled: preset.autoBulletin,
+                    defaultScanTemp: preset.scanTemp,
+                    defaultScanHours: preset.scanHours,
+                  }))
+                }}
+                className={`transition ${isAdmin ? 'cursor-pointer hover:border-primary/60' : ''} ${
+                  active ? 'border-primary bg-[#DCFCE7]/35 dark:bg-emerald-950/25' : ''
+                }`}
+              >
+                <CardHeader className="pb-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge variant={active ? 'safe' : 'outline'}>
+                      {active ? '当前选中方案' : preset.mode}
+                    </Badge>
+                    <BrainCircuit className="h-4 w-4 text-primary" />
+                  </div>
+                  <CardTitle className="pt-1 text-sm">{preset.title}</CardTitle>
+                  <CardDescription>{preset.desc}</CardDescription>
+                </CardHeader>
+                <CardContent className="grid grid-cols-3 gap-2 pt-1 text-xs tabular-nums">
+                  <div className="rounded-lg border border-border bg-card px-2 py-1.5">
+                    <div className="text-[10px] text-muted-foreground">待办建档线</div>
+                    <div className="font-bold">&ge; {preset.pendingThreshold} 分</div>
+                  </div>
+                  <div className="rounded-lg border border-border bg-card px-2 py-1.5">
+                    <div className="text-[10px] text-muted-foreground">紧急通告线</div>
+                    <div className="font-bold text-[#DC2626]">&ge; {preset.bulletinThreshold} 分</div>
+                  </div>
+                  <div className="rounded-lg border border-border bg-card px-2 py-1.5">
+                    <div className="text-[10px] text-muted-foreground">复核置信度</div>
+                    <div className="font-bold text-[#6366F1]">&lt; {(preset.confFloor * 100).toFixed(0)}%</div>
+                  </div>
+                </CardContent>
+              </Card>
+            )
+          })}
+        </div>
+
+        {/* Fine-Grained Sliders + Switches */}
+        <Card>
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <CardTitle className="text-base">风控阈值细粒度校准与容灾开关</CardTitle>
+                <CardDescription>
+                  最近更新人：{policyMeta?.updatedBy || 'admin'} · 更新时间：
+                  {policyMeta?.updateTime ? formatDateTime(policyMeta.updateTime) : '系统默认'}
+                </CardDescription>
+              </div>
+              {!isAdmin && (
+                <Badge variant="warn">当前角色仅可只读查看，修改需监管管理员 (ADMIN)</Badge>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleSavePolicy} className="space-y-6">
+              <div className="grid gap-6 md:grid-cols-3">
+                <div className="space-y-2 rounded-2xl border border-border bg-background p-4">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold">待整改工单自动建档线</span>
+                    <span className="font-bold tabular-nums text-[#F97316]">
+                      &ge; {policyForm.pendingOrderThreshold} 分
+                    </span>
+                  </div>
+                  <Slider
+                    min={35}
+                    max={85}
+                    step={1}
+                    disabled={!isAdmin}
+                    value={[policyForm.pendingOrderThreshold]}
+                    onValueChange={([val]) =>
+                      setPolicyForm((prev) => ({
+                        ...prev,
+                        policyMode: 'CUSTOM',
+                        pendingOrderThreshold: Math.min(val, prev.autoBulletinThreshold),
+                      }))
+                    }
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    菜品抽检或批量排雷风险分达到此阈值时，自动生成 PENDING 待整改巡检单。
+                  </p>
+                </div>
+
+                <div className="space-y-2 rounded-2xl border border-border bg-background p-4">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold">紧急通告自动签发线</span>
+                    <span className="font-bold tabular-nums text-[#DC2626]">
+                      &ge; {policyForm.autoBulletinThreshold} 分
+                    </span>
+                  </div>
+                  <Slider
+                    min={55}
+                    max={95}
+                    step={1}
+                    disabled={!isAdmin}
+                    value={[policyForm.autoBulletinThreshold]}
+                    onValueChange={([val]) =>
+                      setPolicyForm((prev) => ({
+                        ...prev,
+                        policyMode: 'CUSTOM',
+                        autoBulletinThreshold: Math.max(val, prev.pendingOrderThreshold),
+                      }))
+                    }
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    达到此分数线时，后台异步线程池自动去重签发全校 URGENT 紧急预警通告。
+                  </p>
+                </div>
+
+                <div className="space-y-2 rounded-2xl border border-border bg-background p-4">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold">低置信度转人工复核线</span>
+                    <span className="font-bold tabular-nums text-[#6366F1]">
+                      &lt; {(policyForm.reviewConfidenceFloor * 100).toFixed(0)}%
+                    </span>
+                  </div>
+                  <Slider
+                    min={0.55}
+                    max={0.92}
+                    step={0.01}
+                    disabled={!isAdmin}
+                    value={[policyForm.reviewConfidenceFloor]}
+                    onValueChange={([val]) =>
+                      setPolicyForm((prev) => ({
+                        ...prev,
+                        policyMode: 'CUSTOM',
+                        reviewConfidenceFloor: Number(val.toFixed(2)),
+                      }))
+                    }
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    模型预测置信度低于此比例时，自动推送至“档口巡检 &rarr; AI 存疑复核台”由人工核验。
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-background p-4">
+                  <div className="space-y-0.5">
+                    <div className="text-xs font-semibold text-foreground">
+                      高危隐患自动签发全校紧急通告
+                    </div>
+                    <div className="text-[11px] text-muted-foreground">
+                      开启后，检出高危记录将通过异步监听器自动发布紧急预警通告
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={!isAdmin}
+                    variant={policyForm.autoBulletinEnabled === 1 ? 'default' : 'outline'}
+                    onClick={() =>
+                      setPolicyForm((prev) => ({
+                        ...prev,
+                        autoBulletinEnabled: prev.autoBulletinEnabled === 1 ? 0 : 1,
+                      }))
+                    }
+                  >
+                    {policyForm.autoBulletinEnabled === 1 ? '已开启自动通告' : '已暂停自动通告'}
+                  </Button>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-background p-4">
+                  <div className="space-y-0.5">
+                    <div className="text-xs font-semibold text-foreground">
+                      引擎双模切换（AI 多模态优先 / 强制本地规则兜底）
+                    </div>
+                    <div className="text-[11px] text-muted-foreground">
+                      可用于断网容灾演练，开启后全站推理立即切换至确定性本地毒理规则引擎
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={!isAdmin}
+                    variant={policyForm.forceRuleFallback === 1 ? 'destructive' : 'outline'}
+                    onClick={() =>
+                      setPolicyForm((prev) => ({
+                        ...prev,
+                        forceRuleFallback: prev.forceRuleFallback === 1 ? 0 : 1,
+                      }))
+                    }
+                  >
+                    {policyForm.forceRuleFallback === 1 ? '当前：强制本地规则模式' : '当前：AI 智算优先模式'}
+                  </Button>
+                </div>
+              </div>
+
+              {isAdmin && (
+                <div className="flex justify-end">
+                  <Button type="submit" disabled={savingPolicy}>
+                    <ShieldCheck className="h-4 w-4" />
+                    {savingPolicy ? '正在保存并同步全站缓存...' : '保存策略并立即全站生效'}
+                  </Button>
+                </div>
+              )}
+            </form>
+          </CardContent>
+        </Card>
+
+        <EngineBenchmarkDialog
+          open={benchmarkOpen}
+          onOpenChange={setBenchmarkOpen}
+          metrics={modelMetrics}
+          health={dlHealth}
+        />
       </TabsContent>
 
       {/* Dialogs */}
