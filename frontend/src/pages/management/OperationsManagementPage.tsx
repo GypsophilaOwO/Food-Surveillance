@@ -137,15 +137,44 @@ export function OperationsManagementPage() {
   const activeTab = searchParams.get('tab') || 'stalls'
 
   const [stalls, setStalls] = useState<CanteenStall[]>([])
-  const [stallDomain, setStallDomain] = useState<DataDomainFilter>('CN')
+  const [stallDomain, setStallDomain] = useState<DataDomainFilter>(() => {
+    const raw = (searchParams.get('domain') || '').toUpperCase()
+    if (raw === 'US' || raw === 'CN') return raw
+    return 'CN'
+  })
   const [ingredients, setIngredients] = useState<FoodIngredient[]>([])
   const [ingTotal, setIngTotal] = useState(0)
   const [ingPage, setIngPage] = useState(1)
-  const [ingCategory, setIngCategory] = useState('')
-  const [ingKeyword, setIngKeyword] = useState('')
-  const [ingAllergenOnly, setIngAllergenOnly] = useState(false)
-  const [ingMinHazard, setIngMinHazard] = useState('')
+  const [ingCategory, setIngCategory] = useState(() => searchParams.get('category') || '')
+  const [ingKeyword, setIngKeyword] = useState(() => searchParams.get('keyword') || '')
+  const [ingAllergenOnly, setIngAllergenOnly] = useState(() => searchParams.get('allergenOnly') === '1')
+  const [ingMinHazard, setIngMinHazard] = useState(() => searchParams.get('minHazard') || '')
   const [ingLoading, setIngLoading] = useState(false)
+
+  useEffect(() => {
+    const pKw = searchParams.get('keyword')
+    const pCat = searchParams.get('category')
+    const pAlg = searchParams.get('allergenOnly')
+    const pHaz = searchParams.get('minHazard')
+    const pDom = (searchParams.get('domain') || '').toUpperCase()
+    if (pDom === 'CN' || pDom === 'US') setStallDomain(pDom)
+    if (pKw !== null) {
+      setIngKeyword(pKw)
+      setIngPage(1)
+    }
+    if (pCat !== null) {
+      setIngCategory(pCat)
+      setIngPage(1)
+    }
+    if (pAlg !== null) {
+      setIngAllergenOnly(pAlg === '1')
+      setIngPage(1)
+    }
+    if (pHaz !== null) {
+      setIngMinHazard(pHaz)
+      setIngPage(1)
+    }
+  }, [searchParams])
   const [bulletins, setBulletins] = useState<EarlyWarningBulletin[]>([])
   const [jobs, setJobs] = useState<JobPosition[]>([])
   const [jobsUnavailable, setJobsUnavailable] = useState(false)

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ChevronDown,
   ChevronRight,
+  Filter,
   FlaskConical,
   Plus,
   Power,
@@ -10,6 +11,7 @@ import {
   ShieldAlert,
   Store,
   Trash2,
+  X,
 } from 'lucide-react'
 import { crossHazardApi, dishApi, ingredientApi, stallApi } from '@/api'
 import { Badge } from '@/components/ui/badge'
@@ -66,11 +68,31 @@ interface GroupedDish {
 
 const PAGE_SIZE = 6
 
+const CLINICAL_TAG_META: Record<string, { label: string; hint: string }> = {
+  HIGH_SODIUM: { label: '高钠控盐关注', hint: '高血压 / 限钠人群重点留意' },
+  HIGH_PURINE: { label: '高嘌呤痛风风险', hint: '痛风 / 高尿酸血症严控' },
+  ALCOHOL: { label: '含酒精 / 料酒双硫仑', hint: '头孢类 / 甲硝唑用药期严忌' },
+  HIGH_POTASSIUM: { label: '富钾降压药关注', hint: '普利 / 沙坦类降压药留意血钾' },
+  HIGH_SUGAR: { label: '高糖 / 高升糖指数', hint: '控糖 / 糖尿病饮食关注' },
+  VITAMIN_K: { label: '含维生素 K 蔬菜', hint: '华法林抗凝需保持平稳摄入' },
+  CCP_HAZARD: { label: '后厨 CCP 高危红线', hint: '天然毒素 / 生鲜冷链 / 组胺 / 米酵菌酸' },
+  GB_ALLERGEN: { label: 'GB 7718 八大类致敏原', hint: 'A01~A08 强制标注致敏成分' },
+}
+
+function parseDomainParam(raw: string | null, fallback: DataDomainFilter): DataDomainFilter {
+  if (!raw) return fallback
+  const up = raw.toUpperCase()
+  if (up === 'ALL') return ''
+  if (up === 'CN' || up === 'US') return up
+  return fallback
+}
+
 export function DishTraceabilityPage() {
   const { user, isAdmin, isStaffOrAdmin } = useAuth()
   const isStallStaff = isStaffOrAdmin && !isAdmin
   const boundStallId = user?.stallId ?? null
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [rows, setRows] = useState<DishDetailJoinItem[]>([])
   const [totalDishes, setTotalDishes] = useState(0)
   const [stalls, setStalls] = useState<CanteenStall[]>([])
@@ -80,12 +102,36 @@ export function DishTraceabilityPage() {
   const fetchedCcpRef = useRef<Set<number>>(new Set())
   const [loading, setLoading] = useState(true)
 
-  const [dataDomain, setDataDomain] = useState<DataDomainFilter>('CN')
-  const [keyword, setKeyword] = useState('')
-  const [stallFilter, setStallFilter] = useState('')
-  const [categoryFilter, setCategoryFilter] = useState('')
-  const [rawFilter, setRawFilter] = useState('')
+  const [dataDomain, setDataDomain] = useState<DataDomainFilter>(() =>
+    parseDomainParam(searchParams.get('domain'), 'CN'),
+  )
+  const [keyword, setKeyword] = useState(() => searchParams.get('keyword') || '')
+  const [stallFilter, setStallFilter] = useState(() => searchParams.get('stallId') || '')
+  const [categoryFilter, setCategoryFilter] = useState(() => searchParams.get('category') || '')
+  const [rawFilter, setRawFilter] = useState(() => searchParams.get('isRaw') || '')
+  const [ingredientIdFilter, setIngredientIdFilter] = useState(() => searchParams.get('ingredientId') || '')
+  const [ingredientNameLabel, setIngredientNameLabel] = useState(() => searchParams.get('ingredientName') || '')
+  const [clinicalTagFilter, setClinicalTagFilter] = useState(() => (searchParams.get('clinicalTag') || '').toUpperCase())
+  const [activeOnlyFilter, setActiveOnlyFilter] = useState(() => searchParams.get('status') === '1')
   const [page, setPage] = useState(1)
+
+  useEffect(() => {
+    const pDomain = searchParams.get('domain')
+    const pStall = searchParams.get('stallId')
+    const pKw = searchParams.get('keyword')
+    const pIngId = searchParams.get('ingredientId')
+    const pIngName = searchParams.get('ingredientName')
+    const pTag = searchParams.get('clinicalTag')
+    const pStatus = searchParams.get('status')
+    if (pDomain !== null) setDataDomain(parseDomainParam(pDomain, 'CN'))
+    if (pStall !== null) setStallFilter(pStall)
+    if (pKw !== null) setKeyword(pKw)
+    if (pIngId !== null) setIngredientIdFilter(pIngId)
+    if (pIngName !== null) setIngredientNameLabel(pIngName)
+    if (pTag !== null) setClinicalTagFilter(pTag.toUpperCase())
+    if (pStatus !== null) setActiveOnlyFilter(pStatus === '1')
+    if (pDomain || pStall || pKw || pIngId || pTag) setPage(1)
+  }, [searchParams])
 
   const [createOpen, setCreateOpen] = useState(false)
   const [creating, setCreating] = useState(false)
@@ -113,13 +159,16 @@ export function DishTraceabilityPage() {
         category: categoryFilter || undefined,
         isRaw: rawFilter !== '' ? Number(rawFilter) : undefined,
         dataDomain: dataDomain || undefined,
+        ingredientId: ingredientIdFilter ? Number(ingredientIdFilter) : undefined,
+        clinicalTag: clinicalTagFilter || undefined,
+        status: activeOnlyFilter ? 1 : undefined,
       })
       setRows(res.records)
       setTotalDishes(res.total)
     } finally {
       setLoading(false)
     }
-  }, [keyword, stallFilter, categoryFilter, rawFilter, dataDomain])
+  }, [keyword, stallFilter, categoryFilter, rawFilter, dataDomain, ingredientIdFilter, clinicalTagFilter, activeOnlyFilter])
 
   useEffect(() => {
     void fetchDetails(page)
@@ -263,13 +312,11 @@ export function DishTraceabilityPage() {
         <CardContent className="flex flex-col gap-3 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <DomainFilterBar
+              allowAll
               value={dataDomain}
               onChange={(next) => {
                 setDataDomain(next)
-                setKeyword('')
                 setStallFilter('')
-                setCategoryFilter('')
-                setRawFilter('')
                 setPage(1)
               }}
             />
@@ -277,6 +324,46 @@ export function DishTraceabilityPage() {
               当前共匹配 <b className="tabular-nums text-foreground">{totalDishes}</b> 项在管菜品 / 食品档案
             </span>
           </div>
+
+          {(clinicalTagFilter || ingredientIdFilter) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <Filter className="h-3.5 w-3.5 text-primary" />
+                <span className="font-semibold text-foreground">工作台联动筛选：</span>
+                {clinicalTagFilter && (
+                  <Badge variant="ai">
+                    {CLINICAL_TAG_META[clinicalTagFilter]?.label || clinicalTagFilter}
+                    {CLINICAL_TAG_META[clinicalTagFilter]?.hint
+                      ? ` · ${CLINICAL_TAG_META[clinicalTagFilter].hint}`
+                      : ''}
+                  </Badge>
+                )}
+                {ingredientIdFilter && (
+                  <Badge variant="warn">
+                    含指定配料：{ingredientNameLabel || `成分 #${ingredientIdFilter}`}
+                  </Badge>
+                )}
+                {activeOnlyFilter && <Badge variant="safe">仅在售</Badge>}
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-xs"
+                onClick={() => {
+                  setClinicalTagFilter('')
+                  setIngredientIdFilter('')
+                  setIngredientNameLabel('')
+                  setActiveOnlyFilter(false)
+                  setSearchParams({})
+                  setPage(1)
+                }}
+              >
+                <X className="h-3.5 w-3.5" />
+                清除联动筛选
+              </Button>
+            </div>
+          )}
 
           <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
             <div className="relative">
@@ -346,6 +433,11 @@ export function DishTraceabilityPage() {
                 setStallFilter('')
                 setCategoryFilter('')
                 setRawFilter('')
+                setClinicalTagFilter('')
+                setIngredientIdFilter('')
+                setIngredientNameLabel('')
+                setActiveOnlyFilter(false)
+                setSearchParams({})
                 setPage(1)
               }}
             >

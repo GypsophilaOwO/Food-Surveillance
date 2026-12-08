@@ -117,12 +117,36 @@ export function StallInspectionPage() {
   const [dishes, setDishes] = useState<FoodDish[]>([])
   const [loading, setLoading] = useState(true)
 
-  const [dataDomain, setDataDomain] = useState<DataDomainFilter>('CN')
-  const [stallFilter, setStallFilter] = useState('')
-  const [statusFilter, setStatusFilter] = useState('')
-  const [levelFilter, setLevelFilter] = useState('')
-  const [keyword, setKeyword] = useState('')
+  const parseDomain = (raw: string | null): DataDomainFilter => {
+    if (!raw) return 'CN'
+    const up = raw.toUpperCase()
+    if (up === 'ALL') return ''
+    if (up === 'CN' || up === 'US') return up
+    return 'CN'
+  }
+
+  const [dataDomain, setDataDomain] = useState<DataDomainFilter>(() =>
+    parseDomain(searchParams.get('domain')),
+  )
+  const [stallFilter, setStallFilter] = useState(() => searchParams.get('stallId') || '')
+  const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') || '')
+  const [levelFilter, setLevelFilter] = useState(() => searchParams.get('level') || '')
+  const [keyword, setKeyword] = useState(() => searchParams.get('keyword') || '')
   const [page, setPage] = useState(1)
+
+  useEffect(() => {
+    const pDomain = searchParams.get('domain')
+    const pStall = searchParams.get('stallId')
+    const pStatus = searchParams.get('status')
+    const pLevel = searchParams.get('level')
+    const pKw = searchParams.get('keyword')
+    if (pDomain !== null) setDataDomain(parseDomain(pDomain))
+    if (pStall !== null) setStallFilter(pStall)
+    if (pStatus !== null) setStatusFilter(pStatus)
+    if (pLevel !== null) setLevelFilter(pLevel)
+    if (pKw !== null) setKeyword(pKw)
+    if (pDomain || pStall || pStatus || pLevel || pKw) setPage(1)
+  }, [searchParams])
 
   const [rectifyItem, setRectifyItem] = useState<InspectionDetailJoinItem | null>(null)
   const [rectifyStatus, setRectifyStatus] = useState<'SUBMITTED' | 'RECTIFIED' | 'REJECTED' | 'DISMISSED'>('SUBMITTED')
@@ -441,10 +465,10 @@ export function StallInspectionPage() {
         <Card className="no-print">
           <CardContent className="space-y-3 p-4">
             <DomainFilterBar
+              allowAll
               value={dataDomain}
               onChange={(next) => {
                 setDataDomain(next)
-                setKeyword('')
                 setStallFilter('')
                 setPage(1)
               }}
@@ -517,6 +541,12 @@ export function StallInspectionPage() {
                 setStallFilter('')
                 setStatusFilter('')
                 setLevelFilter('')
+                setSearchParams((prev) => {
+                  const next = new URLSearchParams()
+                  const t = prev.get('tab')
+                  if (t) next.set('tab', t)
+                  return next
+                })
                 setPage(1)
               }}
             >

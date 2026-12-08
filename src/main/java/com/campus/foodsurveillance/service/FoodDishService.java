@@ -21,6 +21,7 @@ public interface FoodDishService extends IService<FoodDish> {
 
     PageResultVO<Map<String, Object>> listDishDetailsPage(long page, long size, Long dishId, Long stallId, String category, Integer isRaw, String keyword);
     PageResultVO<Map<String, Object>> listDishDetailsPage(long page, long size, Long dishId, Long stallId, String category, Integer isRaw, String keyword, String dataDomain);
+    PageResultVO<Map<String, Object>> listDishDetailsPage(long page, long size, Long dishId, Long stallId, String category, Integer isRaw, String keyword, String dataDomain, Long ingredientId, String clinicalTag, Integer status);
 
     PageResultVO<FoodDish> listDishesPage(long page, long size, Long stallId, String category, String keyword, Integer status);
     PageResultVO<FoodDish> listDishesPage(long page, long size, Long stallId, String category, String keyword, Integer status, String dataDomain);

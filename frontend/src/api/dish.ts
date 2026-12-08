@@ -14,6 +14,9 @@ export interface DishDetailQuery {
   isRaw?: number
   keyword?: string
   dataDomain?: string
+  ingredientId?: number
+  clinicalTag?: string
+  status?: number
 }
 
 export const dishApi = {

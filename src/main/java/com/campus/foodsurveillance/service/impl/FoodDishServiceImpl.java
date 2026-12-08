@@ -239,11 +239,20 @@ public class FoodDishServiceImpl extends ServiceImpl<FoodDishMapper, FoodDish> i
     @Override
     public PageResultVO<Map<String, Object>> listDishDetailsPage(
             long page, long size, Long dishId, Long stallId, String category, Integer isRaw, String keyword, String dataDomain) {
+        return listDishDetailsPage(page, size, dishId, stallId, category, isRaw, keyword, dataDomain, null, null, null);
+    }
+
+    @Override
+    public PageResultVO<Map<String, Object>> listDishDetailsPage(
+            long page, long size, Long dishId, Long stallId, String category, Integer isRaw, String keyword,
+            String dataDomain, Long ingredientId, String clinicalTag, Integer status) {
         long safePage = Math.max(1L, page);
         long safeSize = Math.min(50L, Math.max(1L, size));
         String normDomain = normalizeDomain(dataDomain);
+        String normTag = (clinicalTag == null || clinicalTag.isBlank()) ? null : clinicalTag.trim().toUpperCase();
         IPage<Long> idPage = foodDishMapper.selectMatchedDishIdsPage(
-                new Page<>(safePage, safeSize), dishId, stallId, category, isRaw, keyword, normDomain);
+                new Page<>(safePage, safeSize), dishId, stallId, category, isRaw, keyword, normDomain,
+                ingredientId, normTag, status);
         List<Long> matchedIds = idPage.getRecords();
         List<Map<String, Object>> details = matchedIds.isEmpty()
                 ? Collections.emptyList()

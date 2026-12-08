@@ -57,7 +57,7 @@ public class DishController {
         return dishService.listDishDetails(dishId, stallId, category, isRaw, keyword, dataDomain);
     }
 
-    @Operation(summary = "真分页多表联查：食品全息档案与原料溯源", description = "MyBatis-Plus 物理分页联查")
+    @Operation(summary = "真分页多表联查：食品全息档案与原料溯源", description = "MyBatis-Plus 物理分页联查，支持按成分ID、临床风控标签(HIGH_SODIUM/HIGH_PURINE/ALCOHOL/HIGH_POTASSIUM/HIGH_SUGAR/VITAMIN_K/CCP_HAZARD/GB_ALLERGEN)精准下钻")
     @GetMapping("/detail-page")
     public Result<PageResultVO<Map<String, Object>>> pageDishDetails(
             @RequestParam(defaultValue = "1") long page,
@@ -67,8 +67,12 @@ public class DishController {
             @RequestParam(required = false) String category,
             @RequestParam(required = false) Integer isRaw,
             @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) String dataDomain) {
-        return Result.success(dishService.listDishDetailsPage(page, size, dishId, stallId, category, isRaw, keyword, dataDomain));
+            @RequestParam(required = false) String dataDomain,
+            @RequestParam(required = false) Long ingredientId,
+            @RequestParam(required = false) String clinicalTag,
+            @RequestParam(required = false) Integer status) {
+        return Result.success(dishService.listDishDetailsPage(
+                page, size, dishId, stallId, category, isRaw, keyword, dataDomain, ingredientId, clinicalTag, status));
     }
 
     @Operation(summary = "真分页查询菜品目录", description = "兼容大数据量点餐勾选与下拉检索（支持按档口、分类、CN/US域、关键字分页）")

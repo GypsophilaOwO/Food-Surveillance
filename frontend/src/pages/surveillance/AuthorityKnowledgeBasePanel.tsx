@@ -28,9 +28,18 @@ import type {
 interface AuthorityKnowledgeBasePanelProps {
   rules: CrossHazardRule[]
   summary: KnowledgeSummaryVO | null
+  initialSubTab?: string
+  initialKeyword?: string
 }
 
 type KnowledgeSubTab = 'cross' | 'guides' | 'additives' | 'drugs'
+
+function normalizeSubTab(raw?: string): KnowledgeSubTab {
+  if (raw === 'cross' || raw === 'guides' || raw === 'additives' || raw === 'drugs') {
+    return raw
+  }
+  return 'cross'
+}
 
 const GUIDE_SEVERITY_LABEL: Record<string, string> = {
   CRITICAL: '极危红线',
@@ -77,16 +86,22 @@ const OVEREXPOSURE_LABEL: Record<string, { label: string; cls: string }> = {
 export function AuthorityKnowledgeBasePanel({
   rules,
   summary,
+  initialSubTab,
+  initialKeyword,
 }: AuthorityKnowledgeBasePanelProps) {
-  const [subTab, setSubTab] = useState<KnowledgeSubTab>('cross')
+  const [subTab, setSubTab] = useState<KnowledgeSubTab>(() => normalizeSubTab(initialSubTab))
 
   // Sub-tab 1: Cross-hazard rules filters
-  const [ruleSearch, setRuleSearch] = useState('')
+  const [ruleSearch, setRuleSearch] = useState(() =>
+    normalizeSubTab(initialSubTab) === 'cross' && initialKeyword ? initialKeyword : '',
+  )
   const [ruleCategory, setRuleCategory] = useState('')
 
   // Sub-tab 2: Single-ingredient natural toxins, pathogens & GB 7718 allergen guides
   const [guidePage, setGuidePage] = useState(1)
-  const [guideKeyword, setGuideKeyword] = useState('')
+  const [guideKeyword, setGuideKeyword] = useState(() =>
+    normalizeSubTab(initialSubTab) === 'guides' && initialKeyword ? initialKeyword : '',
+  )
   const [guideCategory, setGuideCategory] = useState('')
   const [guideSeverity, setGuideSeverity] = useState('')
   const [guides, setGuides] = useState<FoodHazardControlGuide[]>([])
@@ -95,20 +110,43 @@ export function AuthorityKnowledgeBasePanel({
 
   // Sub-tab 3: Additives state
   const [addPage, setAddPage] = useState(1)
-  const [addKeyword, setAddKeyword] = useState('')
+  const [addKeyword, setAddKeyword] = useState(() =>
+    normalizeSubTab(initialSubTab) === 'additives' && initialKeyword ? initialKeyword : '',
+  )
   const [addRiskLevel, setAddRiskLevel] = useState('')
   const [addOverexposure, setAddOverexposure] = useState('')
   const [additives, setAdditives] = useState<FoodAdditiveStandard[]>([])
   const [addTotal, setAddTotal] = useState(0)
   const [addLoading, setAddLoading] = useState(false)
 
-  // Sub-tab 3: Drug-food conflicts state
+  // Sub-tab 4: Drug-food conflicts state
   const [drugPage, setDrugPage] = useState(1)
-  const [drugKeyword, setDrugKeyword] = useState('')
+  const [drugKeyword, setDrugKeyword] = useState(() =>
+    normalizeSubTab(initialSubTab) === 'drugs' && initialKeyword ? initialKeyword : '',
+  )
   const [drugSeverity, setDrugSeverity] = useState('')
   const [drugConflicts, setDrugConflicts] = useState<DrugFoodConflict[]>([])
   const [drugTotal, setDrugTotal] = useState(0)
   const [drugLoading, setDrugLoading] = useState(false)
+
+  useEffect(() => {
+    if (!initialSubTab && !initialKeyword) return
+    const next = normalizeSubTab(initialSubTab)
+    setSubTab(next)
+    if (initialKeyword) {
+      if (next === 'cross') setRuleSearch(initialKeyword)
+      else if (next === 'guides') {
+        setGuideKeyword(initialKeyword)
+        setGuidePage(1)
+      } else if (next === 'additives') {
+        setAddKeyword(initialKeyword)
+        setAddPage(1)
+      } else if (next === 'drugs') {
+        setDrugKeyword(initialKeyword)
+        setDrugPage(1)
+      }
+    }
+  }, [initialSubTab, initialKeyword])
 
   const filteredRules = useMemo(() => {
     const kw = ruleSearch.trim().toLowerCase()

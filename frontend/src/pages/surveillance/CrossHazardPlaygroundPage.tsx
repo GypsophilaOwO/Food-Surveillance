@@ -59,8 +59,23 @@ const SCENARIO_PRESETS = [
 export function CrossHazardPlaygroundPage() {
   const { isStaffOrAdmin } = useAuth()
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const initialDishId = Number(searchParams.get('dishId')) || 1
+  const urlTab = searchParams.get('tab')
+  const initialTab =
+    urlTab === 'single' || urlTab === 'ocr' || urlTab === 'multi' || urlTab === 'rules'
+      ? urlTab
+      : 'single'
+  const [activeTab, setActiveTab] = useState<string>(initialTab)
+  const urlSubTab = searchParams.get('subtab') || undefined
+  const urlKnowledgeKeyword = searchParams.get('keyword') || undefined
+
+  useEffect(() => {
+    const t = searchParams.get('tab')
+    if (t === 'single' || t === 'ocr' || t === 'multi' || t === 'rules') {
+      setActiveTab(t)
+    }
+  }, [searchParams])
 
   const [dishes, setDishes] = useState<FoodDish[]>([])
   const [dishCache, setDishCache] = useState<Record<number, FoodDish>>({})
@@ -355,7 +370,18 @@ export function CrossHazardPlaygroundPage() {
   }, [singleReport?.mlPrediction?.microbialKinetics, storageHours])
 
   return (
-    <Tabs defaultValue="single" className="space-y-5">
+    <Tabs
+      value={activeTab}
+      onValueChange={(next) => {
+        setActiveTab(next)
+        setSearchParams((prev) => {
+          const p = new URLSearchParams(prev)
+          p.set('tab', next)
+          return p
+        })
+      }}
+      className="space-y-5"
+    >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <TabsList>
           <TabsTrigger value="single">食材存放与变质推演</TabsTrigger>
@@ -1013,7 +1039,12 @@ export function CrossHazardPlaygroundPage() {
 
       {/* Mode 3: Multi-Dimensional Authoritative Knowledge Base */}
       <TabsContent value="rules">
-        <AuthorityKnowledgeBasePanel rules={rules} summary={knowledgeSummary} />
+        <AuthorityKnowledgeBasePanel
+          rules={rules}
+          summary={knowledgeSummary}
+          initialSubTab={urlSubTab}
+          initialKeyword={urlKnowledgeKeyword}
+        />
       </TabsContent>
 
       {/* Mode 4: Packaging Label RapidOCR + PyTorch Scanner */}

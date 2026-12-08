@@ -29,15 +29,24 @@ echarts.use([
   CanvasRenderer,
 ])
 
+interface EChartClickParams {
+  name?: string
+  dataIndex?: number
+  data?: unknown
+}
+
 interface EChartBoxProps {
   option: EChartsCoreOption
   className?: string
   height?: number | string
+  onChartClick?: (params: EChartClickParams) => void
 }
 
-export function EChartBox({ option, className, height = 280 }: EChartBoxProps) {
+export function EChartBox({ option, className, height = 280, onChartClick }: EChartBoxProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const chartRef = useRef<echarts.ECharts | null>(null)
+  const clickHandlerRef = useRef(onChartClick)
+  clickHandlerRef.current = onChartClick
   const { theme } = useTheme()
 
   useEffect(() => {
@@ -47,6 +56,13 @@ export function EChartBox({ option, className, height = 280 }: EChartBoxProps) {
     const instance = echarts.init(el, theme === 'dark' ? 'dark' : undefined)
     chartRef.current = instance
     instance.setOption({ backgroundColor: 'transparent', ...option }, { notMerge: true })
+
+    instance.on('click', (params: unknown) => {
+      if (clickHandlerRef.current && params && typeof params === 'object') {
+        const p = params as EChartClickParams
+        clickHandlerRef.current(p)
+      }
+    })
 
     const observer = new ResizeObserver(() => {
       instance.resize()
@@ -64,7 +80,7 @@ export function EChartBox({ option, className, height = 280 }: EChartBoxProps) {
     <div
       ref={containerRef}
       style={{ height: typeof height === 'number' ? `${height}px` : height }}
-      className={cn('w-full', className)}
+      className={cn('w-full', onChartClick && 'cursor-pointer', className)}
     />
   )
 }

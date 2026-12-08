@@ -99,6 +99,40 @@
             <if test="dataDomain != null and dataDomain != ''">
                 AND d.data_domain = #{dataDomain}
             </if>
+            <if test="status != null">
+                AND d.status = #{status}
+            </if>
+            <if test="ingredientId != null">
+                AND r.ingredient_id = #{ingredientId}
+            </if>
+            <if test="clinicalTag != null and clinicalTag != ''">
+                <choose>
+                    <when test="clinicalTag == 'HIGH_SODIUM'">
+                        AND i.clinical_tags LIKE '%高钠%'
+                    </when>
+                    <when test="clinicalTag == 'HIGH_PURINE'">
+                        AND (i.purine_level = 'HIGH' OR i.clinical_tags LIKE '%高嘌呤%')
+                    </when>
+                    <when test="clinicalTag == 'ALCOHOL'">
+                        AND i.clinical_tags LIKE '%含酒精%'
+                    </when>
+                    <when test="clinicalTag == 'HIGH_POTASSIUM'">
+                        AND i.clinical_tags LIKE '%高钾%'
+                    </when>
+                    <when test="clinicalTag == 'HIGH_SUGAR'">
+                        AND (i.glycemic_index = 'HIGH' OR i.clinical_tags LIKE '%高糖%')
+                    </when>
+                    <when test="clinicalTag == 'VITAMIN_K'">
+                        AND i.clinical_tags LIKE '%含维生素K%'
+                    </when>
+                    <when test="clinicalTag == 'CCP_HAZARD'">
+                        AND (i.clinical_tags LIKE '%天然毒素%' OR i.clinical_tags LIKE '%米酵菌酸%' OR i.clinical_tags LIKE '%冷链高危%' OR i.clinical_tags LIKE '%组胺%')
+                    </when>
+                    <when test="clinicalTag == 'GB_ALLERGEN'">
+                        AND i.allergen_code IS NOT NULL
+                    </when>
+                </choose>
+            </if>
         </where>
         ORDER BY d.id ASC
     </select>

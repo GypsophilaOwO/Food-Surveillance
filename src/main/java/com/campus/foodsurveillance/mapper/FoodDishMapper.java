@@ -36,7 +36,10 @@ public interface FoodDishMapper extends BaseMapper<FoodDish> {
             @Param("category") String category,
             @Param("isRaw") Integer isRaw,
             @Param("keyword") String keyword,
-            @Param("dataDomain") String dataDomain
+            @Param("dataDomain") String dataDomain,
+            @Param("ingredientId") Long ingredientId,
+            @Param("clinicalTag") String clinicalTag,
+            @Param("status") Integer status
     );
 
     /**
