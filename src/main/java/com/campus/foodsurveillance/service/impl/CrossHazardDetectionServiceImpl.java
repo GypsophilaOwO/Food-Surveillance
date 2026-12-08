@@ -558,6 +558,16 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
             return;
         }
 
+        String rawExtractedClean = ocrResult.getExtractedText() != null ? ocrResult.getExtractedText() : "";
+        if (ocrResult.getNegatedClaims() != null) {
+            for (String claim : ocrResult.getNegatedClaims()) {
+                if (claim != null && !claim.isBlank()) {
+                    rawExtractedClean = rawExtractedClean.replace(claim, " ");
+                }
+            }
+        }
+        String ocrSearchBlob = (presentBlob + " " + rawExtractedClean).toLowerCase(Locale.ROOT);
+
         List<String> userAllergenHits = new ArrayList<>();
         List<String> userMayContainHits = new ArrayList<>();
         if (profile.getAllergens() != null && !profile.getAllergens().isBlank()) {
@@ -565,19 +575,24 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
             List<String> hints = ocrResult.getMatchedAllergenHints() != null ? ocrResult.getMatchedAllergenHints() : Collections.emptyList();
             List<String> mayContains = ocrResult.getMayContainAllergens() != null ? ocrResult.getMayContainAllergens() : Collections.emptyList();
             for (String rawA : userAllergens) {
-                String ua = rawA.trim();
-                if (ua.isEmpty() || "无".equals(ua)) continue;
+                String ua = rawA.trim()
+                        .replaceAll("^(对|忌吃|忌食|忌|不吃|不能吃|严禁|禁止)+", "")
+                        .replaceAll("(过敏源|致敏原|过敏|不耐受|禁忌)+$", "")
+                        .trim();
+                if (ua.isEmpty() || Set.of("无", "没有", "暂无", "none", "null").contains(ua.toLowerCase(Locale.ROOT))) {
+                    continue;
+                }
                 List<String> expandedAllergens = expandOcrAllergenKeywords(ua);
                 boolean excluded = negatedSet.stream().anyMatch(n ->
                         expandedAllergens.stream().anyMatch(k -> n.contains(k) || k.contains(n)));
                 if (excluded) continue;
                 boolean hitPresent = hints.stream().anyMatch(h -> h != null
-                        && expandedAllergens.stream().anyMatch(k -> h.contains(k) || k.contains(h)))
-                        || expandedAllergens.stream().anyMatch(presentBlob::contains);
+                        && expandedAllergens.stream().anyMatch(k -> h.toLowerCase(Locale.ROOT).contains(k) || k.contains(h.toLowerCase(Locale.ROOT))))
+                        || expandedAllergens.stream().anyMatch(ocrSearchBlob::contains);
                 if (hitPresent) {
                     userAllergenHits.add("配料检出与您的过敏原【" + ua + "】冲突的成分");
                 } else if (mayContains.stream().anyMatch(m -> m != null
-                        && expandedAllergens.stream().anyMatch(k -> m.contains(k) || k.contains(m)))) {
+                        && expandedAllergens.stream().anyMatch(k -> m.toLowerCase(Locale.ROOT).contains(k) || k.contains(m.toLowerCase(Locale.ROOT))))) {
                     userMayContainHits.add("包装提示可能共用产线含微量【" + ua + "】，重度过敏者慎食");
                 }
             }
@@ -676,27 +691,40 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
     }
 
     private List<String> expandOcrAllergenKeywords(String allergen) {
-        if (allergen.contains("海鲜") || allergen.contains("水产")) {
-            return List.of("海鲜", "水产", "海虾", "虾", "蟹", "鱼", "贝", "牡蛎", "鱿鱼", "三文鱼");
+        String low = allergen.toLowerCase(Locale.ROOT);
+        if (low.contains("海鲜") || low.contains("水产")) {
+            return List.of("海鲜", "水产", "海虾", "虾", "蟹", "鱼", "贝", "牡蛎", "生蚝", "鱿鱼", "三文鱼");
         }
-        if (allergen.contains("奶") || allergen.contains("乳")) {
-            return List.of("牛奶", "鲜牛奶", "乳制品", "乳粉", "奶粉", "奶油", "黄油", "奶酪", "芝士", "乳清");
+        if (low.contains("奶") || low.contains("乳")) {
+            return List.of("牛奶", "鲜牛奶", "乳制品", "乳粉", "奶粉", "奶油", "黄油", "奶酪", "芝士", "乳清", "炼乳", "酸奶");
         }
-        if (allergen.contains("小麦") || allergen.contains("麸质")) {
+        if (low.contains("小麦") || low.contains("麸质")) {
             return List.of("小麦", "麸质", "面粉", "麦芽", "大麦", "燕麦");
         }
-        if (allergen.contains("坚果")) {
-            return List.of("坚果", "核桃", "巴旦木", "杏仁", "腰果", "开心果", "松子", "榛子");
+        if (low.contains("坚果") || low.contains("杏仁")) {
+            return List.of("坚果", "核桃", "巴旦木", "杏仁", "扁桃仁", "腰果", "开心果", "松子", "榛子");
         }
-        if (allergen.contains("大豆") || allergen.contains("黄豆")) {
-            return List.of("大豆", "黄豆", "豆腐", "豆浆", "豆干", "大豆卵磷脂", "酱油");
+        if (low.contains("大豆") || low.contains("黄豆")) {
+            return List.of("大豆", "黄豆", "豆腐", "豆浆", "豆干", "腐竹", "大豆卵磷脂", "酱油");
         }
-        if (allergen.contains("蛋")) {
+        if (low.contains("蛋")) {
             return List.of("鸡蛋", "鸭蛋", "蛋黄", "蛋白", "蛋液", "蛋黄酱");
         }
-        if (allergen.contains("花生")) {
-            return List.of("花生", "花生碎", "花生酱");
+        if (low.contains("花生")) {
+            return List.of("花生", "花生碎", "花生酱", "花生油");
         }
-        return List.of(allergen);
+        if (low.contains("芝麻")) {
+            return List.of("芝麻", "麻酱", "麻油");
+        }
+        if (low.contains("芒果")) return List.of("芒果", "杨枝甘露");
+        if (low.contains("猕猴桃") || low.contains("奇异果")) return List.of("猕猴桃", "奇异果");
+        if (low.contains("西红柿") || low.contains("番茄")) return List.of("西红柿", "番茄");
+        if (low.contains("菠萝") || low.contains("凤梨")) return List.of("菠萝", "凤梨");
+        if (low.contains("土豆") || low.contains("马铃薯")) return List.of("土豆", "马铃薯");
+        if (low.contains("香菜") || low.contains("芫荽")) return List.of("香菜", "芫荽");
+        if (low.contains("酒精") || low.equals("酒")) return List.of("酒精", "料酒", "啤酒", "白酒", "黄酒", "红酒", "食用酒精");
+        if (low.contains("味精") || low.contains("谷氨酸钠")) return List.of("味精", "谷氨酸钠", "鸡精", "e621");
+        if (low.contains("亚硫酸")) return List.of("亚硫酸", "二氧化硫", "焦亚硫酸钠", "e220", "e223");
+        return List.of(low);
     }
 }

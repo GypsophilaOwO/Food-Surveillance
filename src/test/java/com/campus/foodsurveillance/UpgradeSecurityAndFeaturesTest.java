@@ -10,6 +10,7 @@ import com.campus.foodsurveillance.dto.AiReviewSubmitDTO;
 import com.campus.foodsurveillance.dto.BatchRiskScanDTO;
 import com.campus.foodsurveillance.dto.DishCheckDTO;
 import com.campus.foodsurveillance.dto.DishCreateDTO;
+import com.campus.foodsurveillance.dto.HealthMemberDTO;
 import com.campus.foodsurveillance.dto.HealthProfileDTO;
 import com.campus.foodsurveillance.dto.LoginDTO;
 import com.campus.foodsurveillance.dto.PersonalCheckDTO;
@@ -1144,5 +1145,92 @@ class UpgradeSecurityAndFeaturesTest {
         assertTrue(service.updateRectification(202L, "REJECTED", "台账不完整退回"));
         assertEquals(0, stall2.getHygieneScore().compareTo(BigDecimal.valueOf(89.0)));
         assertEquals("B", stall2.getSafetyGrade());
+    }
+
+    @Test
+    @DisplayName("测试25：自定义手输过敏原（口语前后缀与别名簇）应精准拦截，且“无”不得误报无蔗糖菜品")
+    void testCustomAllergenNormalizationAliasesAndNoFalsePositiveOnWu() {
+        UserMapper userMapper = Mockito.mock(UserMapper.class);
+        UserHealthProfileService profileService = Mockito.mock(UserHealthProfileService.class);
+        FoodDishMapper dishMapper = Mockito.mock(FoodDishMapper.class);
+        FoodIngredientMapper ingredientMapper = Mockito.mock(FoodIngredientMapper.class);
+        DishIngredientRelationService relationService = Mockito.mock(DishIngredientRelationService.class);
+        CrossHazardDetectionService crossService = Mockito.mock(CrossHazardDetectionService.class);
+        PersonalWarningLogMapper logMapper = Mockito.mock(PersonalWarningLogMapper.class);
+
+        DlServiceClient offlineClient = new DlServiceClient(false, "http://localhost:8000", 300);
+        MlInferenceEngine mlEngine = new MlInferenceEngine(offlineClient);
+        mlEngine.init();
+
+        Mockito.when(userMapper.selectById(3L)).thenReturn(
+                User.builder().id(3L).username("teacher_li").realName("李女士").role("TEACHER").build());
+        Mockito.when(crossService.detectMultiDishCrossHazards(any())).thenReturn(Collections.emptyList());
+
+        PersonalWarningServiceImpl service = new PersonalWarningServiceImpl(
+                userMapper, profileService, dishMapper, ingredientMapper, relationService, crossService, mlEngine);
+        ReflectionTestUtils.setField(service, "baseMapper", logMapper);
+
+        // 场景A：allergens="无" 搭配 "无蔗糖气泡柠檬茶" 不得把“无”当成过敏原误报
+        Mockito.when(profileService.getByUserId(3L)).thenReturn(
+                UserHealthProfile.builder().userId(3L).allergens("无").build());
+        Mockito.when(dishMapper.selectBatchIds(List.of(677L))).thenReturn(
+                List.of(FoodDish.builder().id(677L).dishName("无蔗糖气泡柠檬茶").category("饮品").build()));
+        Mockito.when(relationService.getByDishId(677L)).thenReturn(
+                List.of(DishIngredientRelation.builder().dishId(677L).ingredientId(100L).isRaw(0).build()));
+        Mockito.when(ingredientMapper.selectBatchIds(List.of(100L))).thenReturn(
+                List.of(FoodIngredient.builder().id(100L).name("柠檬/青柠").category("水果与饮品")
+                        .hazardLevel(0).purineLevel("LOW").glycemicIndex("LOW").commonAllergen(0).build()));
+
+        PersonalCheckDTO dtoWu = new PersonalCheckDTO();
+        dtoWu.setUserId(3L);
+        dtoWu.setDishIds(List.of(677L));
+        PersonalWarningResultVO resWu = service.evaluatePersonalWarning(dtoWu);
+        assertTrue(resWu.getMatchedAllergens().isEmpty(), "过敏原填“无”不得误报无蔗糖菜品");
+
+        // 场景B：自定义手输“对芒果过敏, 奇异果, 番茄”应清洗前后缀并按别名准确命中“芒果”和“西红柿”
+        Mockito.when(profileService.getByUserId(3L)).thenReturn(
+                UserHealthProfile.builder().userId(3L).allergens("对芒果过敏, 奇异果, 番茄").build());
+        Mockito.when(dishMapper.selectBatchIds(List.of(676L))).thenReturn(
+                List.of(FoodDish.builder().id(676L).dishName("冰镇杨枝甘露果饮").category("饮品").build()));
+        Mockito.when(relationService.getByDishId(676L)).thenReturn(
+                List.of(DishIngredientRelation.builder().dishId(676L).ingredientId(201L).isRaw(1).build()));
+        Mockito.when(ingredientMapper.selectBatchIds(List.of(201L))).thenReturn(
+                List.of(FoodIngredient.builder().id(201L).name("芒果").category("水果与饮品")
+                        .hazardLevel(1).purineLevel("LOW").glycemicIndex("MEDIUM").commonAllergen(1).build()));
+
+        PersonalCheckDTO dtoMango = new PersonalCheckDTO();
+        dtoMango.setUserId(3L);
+        dtoMango.setDishIds(List.of(676L));
+        PersonalWarningResultVO resMango = service.evaluatePersonalWarning(dtoMango);
+        assertEquals("RED_DANGER", resMango.getWarningLevel());
+        assertTrue(resMango.getMatchedAllergens().stream().anyMatch(s -> s.contains("芒果")),
+                "自定义输入“对芒果过敏”必须精准拦截含芒果菜品");
+    }
+
+    @Test
+    @DisplayName("测试26：普通账号家庭成员档案限制最多 10 份，管理员不受数量限制")
+    void testFamilyMemberLimitForNonAdminAndUnlimitedForAdmin() {
+        UserHealthProfileService profileService = Mockito.mock(UserHealthProfileService.class);
+        UserHealthMemberMapper memberMapper = Mockito.mock(UserHealthMemberMapper.class);
+        UserMapper userMapper = Mockito.mock(UserMapper.class);
+        HealthProfileController controller = new HealthProfileController(profileService, memberMapper, userMapper);
+
+        Mockito.when(memberMapper.selectCount(any())).thenReturn(10L);
+
+        HealthMemberDTO dto = new HealthMemberDTO();
+        dto.setOwnerUserId(2L);
+        dto.setMemberName("第11位成员");
+        dto.setRelation("家庭成员");
+        dto.setAllergens("花生");
+
+        // 普通用户已满 10 份时拦截返回 400
+        UserContext.setCurrentUserId(2L);
+        UserContext.setCurrentUserRole("STUDENT");
+        assertEquals(400, controller.saveMember(dto).getCode());
+
+        // 管理员不受 10 份上限约束，放行返回 200
+        UserContext.setCurrentUserId(1L);
+        UserContext.setCurrentUserRole("ADMIN");
+        assertEquals(200, controller.saveMember(dto).getCode());
     }
 }

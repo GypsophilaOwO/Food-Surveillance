@@ -261,7 +261,15 @@ export function PersonalWarningPage() {
     setDrugPickerOpen(Boolean(nextForm.currentMedications.trim()))
   }
 
+  const MAX_NON_ADMIN_MEMBERS = 10
+
   const startNewMemberProfile = () => {
+    if (!isAdmin && members.length >= MAX_NON_ADMIN_MEMBERS) {
+      notify(`普通账号最多可维护 ${MAX_NON_ADMIN_MEMBERS} 份家庭成员档案，如需新增请先删除不再使用的档案`, {
+        variant: 'warning',
+      })
+      return
+    }
     setActiveMemberId(-1)
     setMemberMeta({ memberName: '', relation: '父母' })
     setProfileForm({ ...EMPTY_PROFILE_FORM })
@@ -536,7 +544,7 @@ export function PersonalWarningPage() {
                     adminUsers.map((u) => (
                       <option key={u.id} value={String(u.id)}>
                         #{u.id} {u.realName || u.username}
-                        {u.hasProfile ? ' · 已建档' : ' · 未建档'}
+                        {u.hasProfile ? ' · 本人已建档' : ' · 本人未建档'}
                         {u.memberCount > 0 ? ` (+${u.memberCount}成员)` : ''}
                       </option>
                     ))
@@ -590,15 +598,23 @@ export function PersonalWarningPage() {
             <button
               type="button"
               onClick={startNewMemberProfile}
+              disabled={!isAdmin && members.length >= MAX_NON_ADMIN_MEMBERS}
+              title={
+                !isAdmin && members.length >= MAX_NON_ADMIN_MEMBERS
+                  ? `普通账号已达 ${MAX_NON_ADMIN_MEMBERS} 份成员档案上限`
+                  : '在当前账号下新增家庭成员或关怀对象健康档案'
+              }
               className={cn(
                 'inline-flex items-center gap-1 rounded-full border border-dashed px-3 py-1 text-xs font-medium transition',
-                activeMemberId === -1
-                  ? 'border-primary bg-primary/10 text-primary'
-                  : 'border-primary/50 text-primary hover:bg-primary/10',
+                !isAdmin && members.length >= MAX_NON_ADMIN_MEMBERS
+                  ? 'cursor-not-allowed border-border text-muted-foreground opacity-60'
+                  : activeMemberId === -1
+                    ? 'border-primary bg-primary/10 text-primary'
+                    : 'border-primary/50 text-primary hover:bg-primary/10',
               )}
             >
               <UserPlus className="h-3.5 w-3.5" />
-              新建成员档案
+              新建成员档案{!isAdmin ? ` (${members.length}/${MAX_NON_ADMIN_MEMBERS})` : ''}
             </button>
           </div>
         </CardContent>
@@ -1195,7 +1211,7 @@ export function PersonalWarningPage() {
                     onChange={(e) =>
                       setProfileForm({ ...profileForm, allergens: e.target.value })
                     }
-                    placeholder="多个致敏原请以逗号隔开，如：海鲜,花生,大豆"
+                    placeholder="可手输任意自定义过敏原并以逗号隔开，如：芒果,猕猴桃,香菜,蚕豆（自动匹配配料、菜名及拍照识图）"
                   />
                   {matchedAllergenCarrierHints.length > 0 && (
                     <div className="space-y-1.5 rounded-xl border border-amber-200/80 bg-amber-50/60 p-3 text-[11px] dark:border-amber-900/60 dark:bg-amber-950/30">

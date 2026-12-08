@@ -37,6 +37,8 @@ import java.util.stream.Collectors;
 @RequestMapping("/health-profile")
 public class HealthProfileController {
 
+    private static final long MAX_MEMBERS_PER_NON_ADMIN = 10L;
+
     private final UserHealthProfileService healthProfileService;
     private final UserHealthMemberMapper memberMapper;
     private final UserMapper userMapper;
@@ -156,6 +158,15 @@ public class HealthProfileController {
             memberMapper.updateById(existing);
             return Result.success("成员健康档案已更新", existing);
         } else {
+            if (!UserContext.isAdmin()) {
+                long existingCount = memberMapper.selectCount(
+                        new LambdaQueryWrapper<UserHealthMember>()
+                                .eq(UserHealthMember::getOwnerUserId, ownerId));
+                if (existingCount >= MAX_MEMBERS_PER_NON_ADMIN) {
+                    return Result.error(400,
+                            "普通账号最多可创建 " + MAX_MEMBERS_PER_NON_ADMIN + " 份家庭成员健康档案，如需新增请先删除不再使用的档案");
+                }
+            }
             UserHealthMember created = UserHealthMember.builder()
                     .ownerUserId(ownerId)
                     .memberName(dto.getMemberName().trim())

@@ -149,11 +149,14 @@ public class PersonalWarningServiceImpl extends ServiceImpl<PersonalWarningLogMa
         }
         List<FoodIngredient> ingredients = ingredientIds.isEmpty() ? Collections.emptyList() : ingredientMapper.selectBatchIds(new ArrayList<>(ingredientIds));
 
-        // 1. 过敏原碰撞检测 (支持食材名称、成分大类及常见致敏原同义词簇联合判定)
+        // 1. 过敏原碰撞检测 (支持食材名称、成分大类、GB 7718 代码、自定义过敏原清洗及同义词簇联合判定)
         Set<String> matchedAllergenSet = new LinkedHashSet<>();
         if (profile != null && profile.getAllergens() != null && !profile.getAllergens().isBlank()) {
             List<String> userAllergenList = Arrays.stream(profile.getAllergens().split("[,，、;；\\s]+"))
-                    .map(String::trim).filter(s -> !s.isEmpty()).collect(Collectors.toList());
+                    .map(this::normalizeCustomAllergen)
+                    .filter(s -> !s.isEmpty())
+                    .distinct()
+                    .collect(Collectors.toList());
 
             for (String allergen : userAllergenList) {
                 List<String> keywords = resolveAllergenKeywords(allergen);
@@ -161,7 +164,10 @@ public class PersonalWarningServiceImpl extends ServiceImpl<PersonalWarningLogMa
                 for (FoodIngredient ing : ingredients) {
                     boolean codeHit = ing.getAllergenCode() != null
                             && targetCodes.contains(ing.getAllergenCode().toUpperCase(Locale.ROOT));
+                    boolean tagHit = ing.getClinicalTags() != null
+                            && matchesAnyKeyword(ing.getClinicalTags(), keywords);
                     if (codeHit
+                            || tagHit
                             || matchesAnyKeyword(ing.getName(), keywords)
                             || matchesAnyKeyword(ing.getCategory(), keywords)) {
                         String codeSuffix = ing.getAllergenCode() != null ? "·" + ing.getAllergenCode() : "";
@@ -523,30 +529,72 @@ public class PersonalWarningServiceImpl extends ServiceImpl<PersonalWarningLogMa
                 .orderByDesc(PersonalWarningLog::getCreateTime));
     }
 
+    private static final Set<String> EMPTY_ALLERGEN_TOKENS = Set.of("无", "没有", "暂无", "未知", "none", "null", "n/a", "-");
+
     private static final Map<String, List<String>> ALLERGEN_SYNONYMS = Map.ofEntries(
-            Map.entry("海鲜", List.of("海鲜", "水产", "海虾", "基围虾", "虾", "蟹", "贝", "鱼", "三文鱼", "刺身", "牡蛎", "蛤")),
+            Map.entry("海鲜", List.of("海鲜", "水产", "海虾", "基围虾", "虾", "蟹", "贝", "鱼", "三文鱼", "刺身", "牡蛎", "生蚝", "蛤", "鱿鱼", "章鱼")),
             Map.entry("水产", List.of("水产", "海鲜", "海虾", "基围虾", "虾", "蟹", "贝", "鱼", "三文鱼", "刺身")),
-            Map.entry("虾", List.of("虾", "海虾", "基围虾", "海鲜")),
+            Map.entry("虾", List.of("虾", "海虾", "基围虾", "虾仁", "虾皮", "海米", "小龙虾", "虾酱")),
+            Map.entry("蟹", List.of("蟹", "螃蟹", "梭子蟹", "大闸蟹", "蟹黄")),
+            Map.entry("贝", List.of("贝", "贝类", "扇贝", "蛤蜊", "生蚝", "牡蛎", "花甲", "干贝", "瑶柱", "蚝油")),
             Map.entry("花生", List.of("花生", "花生碎", "花生酱", "花生油")),
-            Map.entry("坚果", List.of("坚果", "核桃", "杏仁", "腰果", "松子", "榛子", "开心果")),
-            Map.entry("大豆", List.of("大豆", "黄豆", "豆腐", "豆干", "豆浆", "豆制品", "酱油", "毛豆")),
-            Map.entry("豆制品", List.of("豆制品", "大豆", "豆腐", "豆干", "豆浆")),
-            Map.entry("牛奶", List.of("牛奶", "鲜牛奶", "乳制品", "奶油", "黄油", "奶酪", "酸奶")),
-            Map.entry("乳制品", List.of("乳制品", "牛奶", "鲜牛奶", "奶油", "黄油", "奶酪", "酸奶")),
-            Map.entry("奶", List.of("牛奶", "鲜牛奶", "乳制品", "奶茶", "奶酪")),
-            Map.entry("鸡蛋", List.of("鸡蛋", "蛋", "蛋类", "鸭蛋", "蛋黄")),
-            Map.entry("蛋", List.of("蛋", "鸡蛋", "蛋类", "鸭蛋")),
-            Map.entry("小麦", List.of("小麦", "麸质", "面粉", "面条", "面包", "面食")),
-            Map.entry("麸质", List.of("麸质", "小麦", "面粉", "面条", "面包")),
-            Map.entry("芝麻", List.of("芝麻", "麻油", "芝麻酱"))
+            Map.entry("坚果", List.of("坚果", "核桃", "巴旦木", "杏仁", "扁桃仁", "腰果", "松子", "榛子", "开心果")),
+            Map.entry("杏仁", List.of("杏仁", "巴旦木", "扁桃仁")),
+            Map.entry("大豆", List.of("大豆", "黄豆", "豆腐", "豆干", "千张", "腐竹", "豆浆", "豆制品", "酱油", "毛豆", "纳豆", "味噌", "豆瓣酱", "大豆卵磷脂")),
+            Map.entry("豆制品", List.of("豆制品", "大豆", "豆腐", "豆干", "千张", "腐竹", "豆浆", "油豆腐")),
+            Map.entry("牛奶", List.of("牛奶", "鲜牛奶", "乳制品", "奶油", "稀奶油", "淡奶油", "黄油", "奶酪", "芝士", "酸奶", "炼乳", "奶粉", "奶茶", "冰淇淋")),
+            Map.entry("乳制品", List.of("乳制品", "牛奶", "鲜牛奶", "奶油", "黄油", "奶酪", "芝士", "酸奶", "炼乳", "奶粉")),
+            Map.entry("奶", List.of("牛奶", "鲜牛奶", "乳制品", "奶茶", "奶酪", "酸奶", "奶油")),
+            Map.entry("鸡蛋", List.of("鸡蛋", "蛋", "蛋类", "鸭蛋", "皮蛋", "咸鸭蛋", "鹌鹑蛋", "蛋黄", "蛋黄酱", "沙拉酱")),
+            Map.entry("蛋", List.of("蛋", "鸡蛋", "蛋类", "鸭蛋", "鹌鹑蛋", "蛋黄")),
+            Map.entry("小麦", List.of("小麦", "麸质", "面粉", "面条", "拉面", "面包", "吐司", "馒头", "饺子", "馄饨", "意面", "面食")),
+            Map.entry("麸质", List.of("麸质", "小麦", "面粉", "大麦", "燕麦", "麦芽", "面条", "面包", "意面")),
+            Map.entry("芝麻", List.of("芝麻", "黑芝麻", "白芝麻", "麻油", "芝麻酱", "麻酱")),
+            // 常见非八大类自定义过敏原别名簇
+            Map.entry("芒果", List.of("芒果", "杨枝甘露", "芒果汁")),
+            Map.entry("猕猴桃", List.of("猕猴桃", "奇异果")),
+            Map.entry("奇异果", List.of("奇异果", "猕猴桃")),
+            Map.entry("西红柿", List.of("西红柿", "番茄", "番茄酱", "茄汁")),
+            Map.entry("番茄", List.of("番茄", "西红柿", "番茄酱", "茄汁")),
+            Map.entry("菠萝", List.of("菠萝", "凤梨")),
+            Map.entry("凤梨", List.of("凤梨", "菠萝")),
+            Map.entry("土豆", List.of("土豆", "马铃薯", "薯条", "薯片")),
+            Map.entry("马铃薯", List.of("马铃薯", "土豆")),
+            Map.entry("红薯", List.of("红薯", "番薯", "地瓜", "红薯粉")),
+            Map.entry("香菜", List.of("香菜", "芫荽")),
+            Map.entry("酒精", List.of("酒精", "料酒", "黄酒", "啤酒", "白酒", "红酒", "果酒", "酒酿", "醉")),
+            Map.entry("酒", List.of("酒精", "料酒", "黄酒", "啤酒", "白酒", "红酒", "果酒")),
+            Map.entry("味精", List.of("味精", "谷氨酸钠", "鸡精", "e621")),
+            Map.entry("辣椒", List.of("辣椒", "剁椒", "辣椒酱", "豆瓣酱", "辣油")),
+            Map.entry("大蒜", List.of("大蒜", "蒜蓉", "蒜香", "蒜苔", "蒜薹")),
+            Map.entry("亚硫酸盐", List.of("亚硫酸盐", "二氧化硫", "焦亚硫酸钠", "亚硫酸钠", "e220", "e223"))
     );
 
+    private String normalizeCustomAllergen(String raw) {
+        if (raw == null) return "";
+        String cleaned = raw.trim()
+                .replaceAll("^(对|忌吃|忌食|忌|不吃|不能吃|严禁|禁止)+", "")
+                .replaceAll("(过敏源|致敏原|过敏|不耐受|禁忌)+$", "")
+                .trim();
+        if (cleaned.isEmpty() || EMPTY_ALLERGEN_TOKENS.contains(cleaned.toLowerCase(Locale.ROOT))) {
+            return "";
+        }
+        return cleaned;
+    }
+
     private List<String> resolveAllergenKeywords(String allergen) {
-        String normalized = allergen.trim().toLowerCase(Locale.ROOT);
+        String normalized = normalizeCustomAllergen(allergen).toLowerCase(Locale.ROOT);
+        if (normalized.isEmpty()) {
+            return Collections.emptyList();
+        }
         Set<String> result = new LinkedHashSet<>();
         result.add(normalized);
         for (Map.Entry<String, List<String>> entry : ALLERGEN_SYNONYMS.entrySet()) {
-            if (normalized.contains(entry.getKey()) || entry.getKey().contains(normalized)) {
+            String key = entry.getKey();
+            // 仅当长度>=2或完全相等时扩展，避免单字误拉宽无关簇
+            if (normalized.equals(key)
+                    || (key.length() >= 2 && normalized.contains(key))
+                    || (normalized.length() >= 2 && key.contains(normalized))) {
                 entry.getValue().forEach(v -> result.add(v.toLowerCase(Locale.ROOT)));
             }
         }
