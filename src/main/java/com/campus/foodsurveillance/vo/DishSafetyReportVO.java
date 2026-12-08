@@ -1,5 +1,6 @@
 package com.campus.foodsurveillance.vo;
 
+import com.campus.foodsurveillance.model.FoodHazardControlGuide;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -38,7 +39,10 @@ public class DishSafetyReportVO {
     @Schema(description = "命中的相克毒理生化冲突详情")
     private List<CrossHazardDetailVO> crossHazardDetails;
 
-    @Schema(description = "机器学习随机森林预测结果")
+    @Schema(description = "关联命中的单食材天然毒素/致病菌后厨控制红线 (CCP)")
+    private List<FoodHazardControlGuide> matchedHazardGuides;
+
+    @Schema(description = "综合风险智能评估结果")
     private MlPredictionResultVO mlPrediction;
 
     @Schema(description = "综合安全防范与烹饪工艺改进建议", example = "【低度关注】基础合规，建议在食品标签或配料说明中提示特殊敏感体质消费者。")

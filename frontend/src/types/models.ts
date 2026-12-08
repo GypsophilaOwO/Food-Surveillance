@@ -27,6 +27,7 @@ export interface UserHealthProfile {
   allergens?: string | null
   chronicConditions?: string | null
   metabolicTraits?: string | null
+  currentMedications?: string | null
   dietaryPreference?: string | null
   emergencyContact?: string | null
   emergencyPhone?: string | null
@@ -43,6 +44,11 @@ export interface CanteenStall {
   safetyGrade?: 'A' | 'B' | 'C' | string | null
   status?: number | null
   dataDomain?: 'CN' | 'US' | string | null
+  energyKcal?: number | null
+  proteinG?: number | null
+  fatG?: number | null
+  sodiumMg?: number | null
+  sugarG?: number | null
   createTime?: string | null
 }
 
@@ -54,6 +60,9 @@ export interface FoodIngredient {
   purineLevel?: 'LOW' | 'MEDIUM' | 'HIGH' | string | null
   glycemicIndex?: 'LOW' | 'MEDIUM' | 'HIGH' | string | null
   commonAllergen?: number | null
+  allergenCode?: string | null
+  clinicalTags?: string | null
+  additiveENumber?: string | null
   description?: string | null
 }
 
@@ -68,6 +77,11 @@ export interface FoodDish {
   storageTemp?: string | null
   status?: number | null
   dataDomain?: 'CN' | 'US' | string | null
+  energyKcal?: number | null
+  proteinG?: number | null
+  fatG?: number | null
+  sodiumMg?: number | null
+  sugarG?: number | null
   createTime?: string | null
 }
 
@@ -85,10 +99,75 @@ export interface CrossHazardRule {
   ruleName: string
   ingredientAId: number
   ingredientBId: number
+  ingredientAName?: string | null
+  ingredientBName?: string | null
   hazardLevel: RuleHazardLevel
+  ruleCategory?: string | null
   toxicologyMechanism?: string | null
   symptoms?: string | null
   preventiveMeasure?: string | null
+  sourceStandard?: string | null
+}
+
+export interface FoodAdditiveStandard {
+  id: number
+  cnName: string
+  enName?: string | null
+  cnsCode?: string | null
+  insCode?: string | null
+  eNumber?: string | null
+  casNumber?: string | null
+  functionalClass: string
+  riskLevel: 'A' | 'B' | 'C' | string
+  efsaOverexposure: 'high' | 'moderate' | 'no' | 'unknown' | string
+  efsaAdi?: string | null
+  gb2760ScopeCount: number
+  gb2760MaxSummary?: string | null
+  healthWarnings?: string | null
+  dataSources: string
+}
+
+export interface DrugFoodConflict {
+  id: number
+  conflictCode: string
+  drugName: string
+  drugCategory?: string | null
+  foodKeywords: string
+  mechanism: string
+  severity: 'HIGH' | 'MEDIUM' | 'LOW' | string
+  description: string
+  recommendation: string
+  sourceReference: string
+}
+
+export interface FoodHazardControlGuide {
+  id: number
+  hazardCode: string
+  title: string
+  hazardCategory: string
+  riskAgent: string
+  triggerKeywords: string
+  severity: 'CRITICAL' | 'HIGH' | 'MEDIUM' | string
+  triggerCondition: string
+  clinicalSymptoms: string
+  ccpControlMeasure: string
+  hiddenCarriers?: string | null
+  sourceStandard: string
+}
+
+export interface DrugCatalogCategoryVO {
+  category: string
+  drugs: string[]
+}
+
+export interface KnowledgeSummaryVO {
+  crossRuleCount: number
+  additiveCount: number
+  efsaAdiCount: number
+  highExposureCount: number
+  drugConflictCount: number
+  hazardGuideCount?: number
+  sources: string[]
 }
 
 export interface HazardInspectionLog {
@@ -112,8 +191,46 @@ export interface PersonalWarningLog {
   warningLevel: PersonalWarningLevel
   matchedAllergens?: string | null
   matchedCrossHazards?: string | null
+  matchedDrugConflicts?: string | null
   healthAdvice?: string | null
   createTime?: string | null
+}
+
+export interface UserHealthMember {
+  id?: number
+  ownerUserId?: number
+  memberName: string
+  relation: string
+  allergens?: string | null
+  chronicConditions?: string | null
+  metabolicTraits?: string | null
+  currentMedications?: string | null
+  dietaryPreference?: string | null
+  emergencyContact?: string | null
+  emergencyPhone?: string | null
+  updateTime?: string | null
+}
+
+export interface AdminUserProfileSummary {
+  id: number
+  username: string
+  realName?: string | null
+  role: string
+  hasProfile: boolean
+  allergens?: string | null
+  chronicConditions?: string | null
+  currentMedications?: string | null
+  memberCount: number
+}
+
+export interface DiseaseCatalogVO {
+  quickPresets: string[]
+  traitPresets: string[]
+  categories?: Array<{
+    code: string
+    name: string
+    diseases: Array<{ id?: string; name: string; icd10?: string; note?: string; common?: boolean }>
+  }>
 }
 
 export interface EarlyWarningBulletin {

@@ -6,7 +6,9 @@ import type {
 } from './common'
 import type {
   DishIngredientRelation,
+  FoodAdditiveStandard,
   FoodDish,
+  FoodHazardControlGuide,
   FoodIngredient,
   User,
 } from './models'
@@ -83,9 +85,23 @@ export interface CrossHazardDetailVO {
   ingredientAName: string
   ingredientBName: string
   hazardLevel: RuleHazardLevel
+  ruleCategory?: string | null
   toxicologyMechanism?: string | null
   symptoms?: string | null
   preventiveMeasure?: string | null
+  sourceStandard?: string | null
+}
+
+export interface DrugConflictMatchVO {
+  conflictCode: string
+  drugName: string
+  drugCategory?: string | null
+  matchedFoodLabel: string
+  mechanism: string
+  severity: 'HIGH' | 'MEDIUM' | 'LOW' | string
+  description: string
+  recommendation: string
+  sourceReference: string
 }
 
 export interface DishSafetyReportVO {
@@ -97,19 +113,37 @@ export interface DishSafetyReportVO {
   containsRaw: boolean
   crossRuleHitCount: number
   crossHazardDetails: CrossHazardDetailVO[]
+  matchedHazardGuides?: FoodHazardControlGuide[]
   mlPrediction?: MlPredictionResultVO | null
   overallSuggestion?: string | null
+}
+
+export interface MealNutritionSummaryVO {
+  dishCount: number
+  basis: string
+  totalKcal: number
+  totalProteinG: number
+  totalFatG: number
+  totalSodiumMg: number
+  totalSugarG: number
+  sodiumNrvPercent: number
+  sugarWhoPercent: number
+  nutritionAlerts?: string[]
 }
 
 export interface PersonalWarningResultVO {
   userId: number
   userName?: string | null
+  profileLabel?: string | null
   warningLevel: PersonalWarningLevel
   warningBadge?: string | null
   matchedAllergens?: string[]
   matchedChronicRisks?: string[]
   crossDishHazards?: CrossHazardDetailVO[]
+  matchedDrugConflicts?: DrugConflictMatchVO[]
+  medicalDisclaimer?: string | null
   healthAdviceList?: string[]
+  mealNutritionSummary?: MealNutritionSummaryVO | null
   mlEvaluation?: MlPredictionResultVO | null
 }
 
@@ -390,6 +424,17 @@ export interface ExtractedNutritionVO {
   kvEvidence?: Array<{ field: string; value: number; unit: string; line: string }>
 }
 
+export interface OcrPersonalHealthCheckVO {
+  hasProfile: boolean
+  verdict: 'SAFE' | 'CAUTION' | 'AVOID' | 'NO_PROFILE' | string
+  summary: string
+  matchedUserAllergens?: string[]
+  matchedMayContainAllergens?: string[]
+  matchedUserChronicRisks?: string[]
+  matchedUserDrugConflicts?: DrugConflictMatchVO[]
+  medicalDisclaimer?: string | null
+}
+
 export interface OcrScanResultVO {
   imageUrl?: string | null
   ocrLines: string[]
@@ -403,6 +448,9 @@ export interface OcrScanResultVO {
   mayContainAllergens?: string[]
   presentIllegalSubstances?: string[]
   extractedNutrition?: ExtractedNutritionVO | null
+  matchedAdditiveStandards?: FoodAdditiveStandard[]
+  matchedHazardGuides?: FoodHazardControlGuide[]
+  personalHealthCheck?: OcrPersonalHealthCheckVO | null
   mlPrediction?: MlPredictionResultVO | null
 }
 
@@ -416,6 +464,11 @@ export interface DishDetailJoinItem {
   storageTemp?: string | null
   dishStatus?: number | null
   dataDomain?: 'CN' | 'US' | string | null
+  energyKcal?: number | null
+  proteinG?: number | null
+  fatG?: number | null
+  sodiumMg?: number | null
+  sugarG?: number | null
   stallId: number
   stallName?: string | null
   stallDomain?: 'CN' | 'US' | string | null
@@ -435,6 +488,9 @@ export interface DishDetailJoinItem {
   purineLevel?: string | null
   glycemicIndex?: string | null
   commonAllergen?: number | null
+  allergenCode?: string | null
+  clinicalTags?: string | null
+  additiveENumber?: string | null
   ingredientDescription?: string | null
 }
 
@@ -560,6 +616,28 @@ export interface AiBusinessAnalyticsVO {
     acceptanceRate: number
     uncertainQueueCount: number
   }
+  clinicalTagExposure?: {
+    highSodiumDishes?: number
+    highPurineDishes?: number
+    alcoholDishes?: number
+    highPotassiumDishes?: number
+    highSugarDishes?: number
+    vitaminKDishes?: number
+    ccpHazardDishes?: number
+    gbAllergenDishes?: number
+  }
+  stallCcpExposure?: Array<{
+    stallId: number
+    stallName: string
+    dataDomain?: string
+    hygieneScore?: number
+    safetyGrade?: string
+    toxinDishes: number
+    coldChainDishes: number
+    amineBongkrekDishes: number
+    alcoholDrugDishes: number
+    totalActiveDishes: number
+  }>
 }
 
 export interface BatchRiskScanItemVO {

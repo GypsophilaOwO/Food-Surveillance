@@ -43,6 +43,18 @@ public class IngredientCreateDTO {
     @Max(value = 1, message = "常见致敏原标记只能为0或1")
     private Integer commonAllergen;
 
+    @Schema(description = "GB 7718-2025 致敏原代码 (A01~A08)", example = "A07")
+    @Size(max = 16, message = "致敏原代码不能超过16个字符")
+    private String allergenCode;
+
+    @Schema(description = "临床与代谢风控标签 (逗号分隔)", example = "高钠,含维生素K")
+    @Size(max = 200, message = "风控标签不能超过200个字符")
+    private String clinicalTags;
+
+    @Schema(description = "关联国标/国际添加剂E编码", example = "E202")
+    @Size(max = 32, message = "添加剂编码不能超过32个字符")
+    private String additiveENumber;
+
     @Schema(description = "毒理生化机制说明")
     @Size(max = 500, message = "成分说明不能超过500个字符")
     private String description;

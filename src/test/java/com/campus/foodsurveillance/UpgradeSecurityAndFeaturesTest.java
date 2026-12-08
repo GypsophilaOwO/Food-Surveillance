@@ -24,10 +24,14 @@ import com.campus.foodsurveillance.mapper.AiPolicyConfigMapper;
 import com.campus.foodsurveillance.mapper.AiReviewFeedbackMapper;
 import com.campus.foodsurveillance.mapper.CanteenStallMapper;
 import com.campus.foodsurveillance.mapper.CrossHazardRuleMapper;
+import com.campus.foodsurveillance.mapper.DrugFoodConflictMapper;
+import com.campus.foodsurveillance.mapper.FoodAdditiveStandardMapper;
 import com.campus.foodsurveillance.mapper.FoodDishMapper;
+import com.campus.foodsurveillance.mapper.FoodHazardControlGuideMapper;
 import com.campus.foodsurveillance.mapper.FoodIngredientMapper;
 import com.campus.foodsurveillance.mapper.HazardInspectionLogMapper;
 import com.campus.foodsurveillance.mapper.PersonalWarningLogMapper;
+import com.campus.foodsurveillance.mapper.UserHealthMemberMapper;
 import com.campus.foodsurveillance.mapper.UserMapper;
 import com.campus.foodsurveillance.ml.DlServiceClient;
 import com.campus.foodsurveillance.ml.MlInferenceEngine;
@@ -35,6 +39,7 @@ import com.campus.foodsurveillance.model.*;
 import com.campus.foodsurveillance.service.*;
 import com.campus.foodsurveillance.service.impl.AiGovernanceServiceImpl;
 import com.campus.foodsurveillance.service.impl.CanteenStallServiceImpl;
+import com.campus.foodsurveillance.service.impl.CrossHazardDetectionServiceImpl;
 import com.campus.foodsurveillance.service.impl.FoodDishServiceImpl;
 import com.campus.foodsurveillance.service.impl.MlInspectionServiceImpl;
 import com.campus.foodsurveillance.service.impl.PersonalWarningServiceImpl;
@@ -319,7 +324,7 @@ class UpgradeSecurityAndFeaturesTest {
                 .thenReturn(List.of(Map.of("inspectionId", 101L, "dishName", "麻婆豆腐")));
 
         MlInspectionServiceImpl service = new MlInspectionServiceImpl(
-                crossService, dishMapper, stallMapper, mlEngine, inspMapper, redisUtil, publisher);
+                crossService, dishMapper, stallMapper, mlEngine, inspMapper, redisUtil, publisher, null);
         ReflectionTestUtils.setField(service, "baseMapper", inspMapper);
 
         Map<String, Object> stats = service.getOverviewStats();
@@ -471,7 +476,8 @@ class UpgradeSecurityAndFeaturesTest {
                 Mockito.mock(MlInferenceEngine.class),
                 inspMapper,
                 redisUtil,
-                Mockito.mock(ApplicationEventPublisher.class));
+                Mockito.mock(ApplicationEventPublisher.class),
+                null);
         ReflectionTestUtils.setField(service, "baseMapper", inspMapper);
 
         HazardInspectionLog stall1Log = HazardInspectionLog.builder()
@@ -752,5 +758,391 @@ class UpgradeSecurityAndFeaturesTest {
         reviewDto.setHumanVerdict("ACCURATE");
         reviewDto.setCorrectedLevel("HIGH_HAZARD");
         assertThrows(AccessDeniedException.class, () -> govService.submitReviewFeedback(reviewDto));
+    }
+
+    @Test
+    @DisplayName("测试19：NMPA 临床药食冲突实时联动——左氧氟沙星×鲜牛奶触发黄灯留意，华法林×菠菜触发橙色警惕并附医学免责声明")
+    void testNmpaDrugFoodConflictRealTimeLinkage() {
+        UserMapper userMapper = Mockito.mock(UserMapper.class);
+        UserHealthProfileService healthProfileService = Mockito.mock(UserHealthProfileService.class);
+        FoodDishMapper dishMapper = Mockito.mock(FoodDishMapper.class);
+        FoodIngredientMapper ingredientMapper = Mockito.mock(FoodIngredientMapper.class);
+        DishIngredientRelationService relationService = Mockito.mock(DishIngredientRelationService.class);
+        CrossHazardDetectionService crossService = Mockito.mock(CrossHazardDetectionService.class);
+        PersonalWarningLogMapper logMapper = Mockito.mock(PersonalWarningLogMapper.class);
+        DrugFoodConflictMapper drugMapper = Mockito.mock(DrugFoodConflictMapper.class);
+
+        DlServiceClient offlineClient = new DlServiceClient(false, "http://localhost:8000", 300);
+        MlInferenceEngine mlEngine = new MlInferenceEngine(offlineClient);
+        mlEngine.init();
+
+        Mockito.when(userMapper.selectById(2L)).thenReturn(
+                User.builder().id(2L).username("student_zhang").realName("张同学").role("STUDENT").build());
+        Mockito.when(crossService.detectMultiDishCrossHazards(any())).thenReturn(Collections.emptyList());
+
+        DrugFoodConflict levoConflict = DrugFoodConflict.builder()
+                .id(1L).conflictCode("DF_015").drugName("左氧氟沙星").drugCategory("抗菌药物")
+                .foodKeywords("牛奶、酸奶、乳制品、钙片")
+                .mechanism("螯合阻碍吸收").severity("MEDIUM")
+                .description("乳制品中钙镁离子与喹诺酮类药物螯合降低吸收。")
+                .recommendation("服药与饮用乳制品应至少间隔 2 小时。")
+                .sourceReference("NMPA 左氧氟沙星片说明书")
+                .build();
+        DrugFoodConflict warfarinConflict = DrugFoodConflict.builder()
+                .id(2L).conflictCode("DF_001").drugName("华法林").drugCategory("抗凝血药")
+                .foodKeywords("菠菜、西兰花、羽衣甘蓝")
+                .mechanism("药效拮抗(维生素K)").severity("HIGH")
+                .description("富含维生素K的深绿叶菜会拮抗华法林抗凝效果。")
+                .recommendation("避免突然大量进食深绿叶菜并定期监测 INR。")
+                .sourceReference("NMPA 华法林钠片说明书")
+                .build();
+
+        PersonalWarningServiceImpl service = new PersonalWarningServiceImpl(
+                userMapper, healthProfileService, dishMapper, ingredientMapper,
+                relationService, crossService, mlEngine, drugMapper);
+        ReflectionTestUtils.setField(service, "baseMapper", logMapper);
+
+        // 场景A：左氧氟沙星 × 鲜牛奶 (MEDIUM -> YELLOW_CARE)
+        Mockito.when(healthProfileService.getByUserId(2L)).thenReturn(
+                UserHealthProfile.builder().userId(2L).currentMedications("左氧氟沙星").build());
+        Mockito.when(drugMapper.selectList(any())).thenReturn(List.of(levoConflict));
+        Mockito.when(dishMapper.selectBatchIds(List.of(10L))).thenReturn(
+                List.of(FoodDish.builder().id(10L).dishName("温热鲜奶杯").category("饮品").build()));
+        Mockito.when(relationService.getByDishId(10L)).thenReturn(
+                List.of(DishIngredientRelation.builder().dishId(10L).ingredientId(10L).isRaw(0).build()));
+        Mockito.when(ingredientMapper.selectBatchIds(List.of(10L))).thenReturn(
+                List.of(FoodIngredient.builder().id(10L).name("鲜牛奶").category("乳制品")
+                        .hazardLevel(0).purineLevel("LOW").glycemicIndex("LOW").commonAllergen(0).build()));
+
+        PersonalCheckDTO dtoMilk = new PersonalCheckDTO();
+        dtoMilk.setUserId(2L);
+        dtoMilk.setDishIds(List.of(10L));
+        PersonalWarningResultVO milkRes = service.evaluatePersonalWarning(dtoMilk);
+
+        assertEquals("YELLOW_CARE", milkRes.getWarningLevel());
+        assertNotNull(milkRes.getMatchedDrugConflicts());
+        assertEquals(1, milkRes.getMatchedDrugConflicts().size());
+        assertEquals("左氧氟沙星", milkRes.getMatchedDrugConflicts().get(0).getDrugName());
+        assertNotNull(milkRes.getMedicalDisclaimer());
+        assertTrue(milkRes.getMedicalDisclaimer().contains("切勿自行停药"));
+
+        // 场景B：华法林 × 菠菜烧豆干 (HIGH -> ORANGE_WARN)
+        Mockito.when(healthProfileService.getByUserId(2L)).thenReturn(
+                UserHealthProfile.builder().userId(2L).currentMedications("华法林").build());
+        Mockito.when(drugMapper.selectList(any())).thenReturn(List.of(warfarinConflict));
+        Mockito.when(dishMapper.selectBatchIds(List.of(11L))).thenReturn(
+                List.of(FoodDish.builder().id(11L).dishName("菠菜烧豆干").category("热炒").build()));
+        Mockito.when(relationService.getByDishId(11L)).thenReturn(
+                List.of(DishIngredientRelation.builder().dishId(11L).ingredientId(11L).isRaw(0).build()));
+        Mockito.when(ingredientMapper.selectBatchIds(List.of(11L))).thenReturn(
+                List.of(FoodIngredient.builder().id(11L).name("菠菜").category("蔬菜")
+                        .hazardLevel(0).purineLevel("LOW").glycemicIndex("LOW").commonAllergen(0).build()));
+
+        PersonalCheckDTO dtoSpinach = new PersonalCheckDTO();
+        dtoSpinach.setUserId(2L);
+        dtoSpinach.setDishIds(List.of(11L));
+        PersonalWarningResultVO spinachRes = service.evaluatePersonalWarning(dtoSpinach);
+
+        assertEquals("ORANGE_WARN", spinachRes.getWarningLevel());
+        assertEquals(1, spinachRes.getMatchedDrugConflicts().size());
+        assertEquals("HIGH", spinachRes.getMatchedDrugConflicts().get(0).getSeverity());
+        assertNotNull(spinachRes.getMedicalDisclaimer());
+        ArgumentCaptor<PersonalWarningLog> logCaptor = ArgumentCaptor.forClass(PersonalWarningLog.class);
+        Mockito.verify(logMapper, Mockito.times(2)).insert(logCaptor.capture());
+        assertNotNull(logCaptor.getValue().getMatchedDrugConflicts());
+        assertTrue(logCaptor.getValue().getMatchedDrugConflicts().contains("华法林"));
+    }
+
+    @Test
+    @DisplayName("测试20：单品天然毒素与后厨 CCP 防控红线应按菜品原料自动精准匹配")
+    void testKitchenCcpHazardGuideMatching() {
+        FoodDishMapper dishMapper = Mockito.mock(FoodDishMapper.class);
+        FoodIngredientMapper ingredientMapper = Mockito.mock(FoodIngredientMapper.class);
+        CrossHazardRuleMapper crossRuleMapper = Mockito.mock(CrossHazardRuleMapper.class);
+        DishIngredientRelationService relationService = Mockito.mock(DishIngredientRelationService.class);
+        CanteenStallService stallService = Mockito.mock(CanteenStallService.class);
+        FileStorageService fileStorageService = Mockito.mock(FileStorageService.class);
+        FoodHazardControlGuideMapper guideMapper = Mockito.mock(FoodHazardControlGuideMapper.class);
+
+        DlServiceClient offlineClient = new DlServiceClient(false, "http://localhost:8000", 300);
+        MlInferenceEngine mlEngine = new MlInferenceEngine(offlineClient);
+        mlEngine.init();
+
+        FoodDish beansDish = FoodDish.builder()
+                .id(4L).stallId(1L).dishName("干煸四季豆肉沫").category("热炒")
+                .cookingMethod("爆炒").storageTemp("保温>60℃").dataDomain("CN").status(1).build();
+        Mockito.when(dishMapper.selectById(4L)).thenReturn(beansDish);
+        Mockito.when(stallService.getById(1L)).thenReturn(
+                CanteenStall.builder().id(1L).stallName("川湘家常热炒档").hygieneScore(BigDecimal.valueOf(92)).build());
+        Mockito.when(relationService.getByDishId(4L)).thenReturn(
+                List.of(DishIngredientRelation.builder().dishId(4L).ingredientId(20L).isRaw(0).build()));
+        Mockito.when(ingredientMapper.selectBatchIds(List.of(20L))).thenReturn(
+                List.of(FoodIngredient.builder().id(20L).name("四季豆").category("蔬菜")
+                        .hazardLevel(2).purineLevel("LOW").glycemicIndex("LOW").commonAllergen(0).build()));
+        Mockito.when(crossRuleMapper.selectList(any())).thenReturn(Collections.emptyList());
+
+        FoodHazardControlGuide beansGuide = FoodHazardControlGuide.builder()
+                .id(1L).hazardCode("FHC_001").title("四季豆/扁豆未彻底煮熟中毒")
+                .hazardCategory("天然毒素").riskAgent("植物血凝素与皂苷")
+                .triggerKeywords("四季豆、扁豆、豆角、芸豆、刀豆").severity("CRITICAL")
+                .ccpControlMeasure("沸水焯透或持续焖煮至中心温度≥100℃且持续≥10分钟。")
+                .sourceStandard("GB 31654-2021 / CFSA").build();
+        FoodHazardControlGuide potatoGuide = FoodHazardControlGuide.builder()
+                .id(2L).hazardCode("FHC_002").title("发芽变绿马铃薯龙葵碱中毒")
+                .hazardCategory("天然毒素").riskAgent("龙葵碱")
+                .triggerKeywords("土豆、马铃薯").severity("HIGH")
+                .ccpControlMeasure("严禁采购发芽发青土豆。").sourceStandard("CFSA").build();
+        Mockito.when(guideMapper.selectList(any())).thenReturn(List.of(beansGuide, potatoGuide));
+
+        CrossHazardDetectionServiceImpl service = new CrossHazardDetectionServiceImpl(
+                dishMapper, ingredientMapper, crossRuleMapper, relationService,
+                stallService, mlEngine, fileStorageService, guideMapper);
+
+        List<FoodHazardControlGuide> matched = service.matchHazardGuidesForDish(4L);
+        assertEquals(1, matched.size());
+        assertEquals("FHC_001", matched.get(0).getHazardCode());
+
+        DishCheckDTO dto = new DishCheckDTO();
+        dto.setDishId(4L);
+        dto.setCurrentStorageHours(1.5);
+        dto.setCurrentEnvTemp(25.0);
+        DishSafetyReportVO report = service.inspectDish(dto);
+        assertNotNull(report.getMatchedHazardGuides());
+        assertEquals(1, report.getMatchedHazardGuides().size());
+        assertEquals("FHC_001", report.getMatchedHazardGuides().get(0).getHazardCode());
+    }
+
+    @Test
+    @DisplayName("测试21：成分特征库扩展字段（GB 7718 致敏原代码与临床风控标签）应联动高血压高钠与料酒双硫仑预警")
+    void testEnrichedIngredientAllergenCodeAndClinicalTagsLinkage() {
+        UserMapper userMapper = Mockito.mock(UserMapper.class);
+        UserHealthProfileService healthProfileService = Mockito.mock(UserHealthProfileService.class);
+        FoodDishMapper dishMapper = Mockito.mock(FoodDishMapper.class);
+        FoodIngredientMapper ingredientMapper = Mockito.mock(FoodIngredientMapper.class);
+        DishIngredientRelationService relationService = Mockito.mock(DishIngredientRelationService.class);
+        CrossHazardDetectionService crossService = Mockito.mock(CrossHazardDetectionService.class);
+        PersonalWarningLogMapper logMapper = Mockito.mock(PersonalWarningLogMapper.class);
+        DrugFoodConflictMapper drugMapper = Mockito.mock(DrugFoodConflictMapper.class);
+
+        DlServiceClient offlineClient = new DlServiceClient(false, "http://localhost:8000", 300);
+        MlInferenceEngine mlEngine = new MlInferenceEngine(offlineClient);
+        mlEngine.init();
+
+        Mockito.when(userMapper.selectById(3L)).thenReturn(
+                User.builder().id(3L).username("teacher_li").realName("李女士").role("TEACHER").build());
+        Mockito.when(healthProfileService.getByUserId(3L)).thenReturn(
+                UserHealthProfile.builder()
+                        .userId(3L)
+                        .allergens("坚果")
+                        .chronicConditions("高血压")
+                        .currentMedications("头孢克肟")
+                        .build());
+        Mockito.when(dishMapper.selectBatchIds(List.of(20L))).thenReturn(
+                List.of(FoodDish.builder().id(20L).dishName("醉香巴旦木鸡丁").category("热炒").build()));
+        Mockito.when(relationService.getByDishId(20L)).thenReturn(List.of(
+                DishIngredientRelation.builder().dishId(20L).ingredientId(101L).isRaw(0).build(),
+                DishIngredientRelation.builder().dishId(20L).ingredientId(102L).isRaw(0).build()));
+        Mockito.when(ingredientMapper.selectBatchIds(any())).thenReturn(List.of(
+                FoodIngredient.builder()
+                        .id(101L).name("巴旦木/扁桃仁").category("坚果谷物")
+                        .commonAllergen(1).allergenCode("A08").clinicalTags("树坚果强致敏原,高脂")
+                        .hazardLevel(1).purineLevel("LOW").glycemicIndex("LOW").build(),
+                FoodIngredient.builder()
+                        .id(102L).name("料酒/黄酒调味").category("调味品与油脂")
+                        .commonAllergen(0).clinicalTags("含酒精,双硫仑禁忌,高钠")
+                        .hazardLevel(1).purineLevel("LOW").glycemicIndex("LOW").build()));
+        Mockito.when(crossService.detectMultiDishCrossHazards(any())).thenReturn(Collections.emptyList());
+        Mockito.when(drugMapper.selectList(any())).thenReturn(List.of(
+                DrugFoodConflict.builder()
+                        .id(9L).conflictCode("DF_010").drugName("头孢克肟").drugCategory("抗菌药物")
+                        .foodKeywords("酒精、白酒、啤酒").mechanism("双硫仑样反应").severity("HIGH")
+                        .description("头孢类与含酒精食物同食可引起严重双硫仑样反应。")
+                        .recommendation("用药期间及停药后7日内严禁摄入含酒精食物。")
+                        .sourceReference("NMPA 头孢克肟说明书").build()));
+
+        PersonalWarningServiceImpl service = new PersonalWarningServiceImpl(
+                userMapper, healthProfileService, dishMapper, ingredientMapper,
+                relationService, crossService, mlEngine, drugMapper);
+        ReflectionTestUtils.setField(service, "baseMapper", logMapper);
+
+        PersonalCheckDTO dto = new PersonalCheckDTO();
+        dto.setUserId(3L);
+        dto.setDishIds(List.of(20L));
+        PersonalWarningResultVO res = service.evaluatePersonalWarning(dto);
+
+        assertEquals("RED_DANGER", res.getWarningLevel());
+        assertTrue(res.getMatchedAllergens().stream().anyMatch(s -> s.contains("A08")),
+                "A08 坚果致敏原代码应精确触发坚果过敏拦截");
+        assertTrue(res.getMatchedChronicRisks().stream().anyMatch(s -> s.contains("高钠")),
+                "高钠临床标签应触发高血压慢病警示");
+        assertEquals(1, res.getMatchedDrugConflicts().size(),
+                "含酒精临床标签应触发头孢克肟双硫仑药食冲突");
+    }
+
+    @Test
+    @DisplayName("测试22：配料表 OCR 三库反查与个人健康档案避雷应自动排除 ConText 否定项并命中 GB 2760 添加剂与药食提示")
+    void testOcrAuthorityAdditiveLookupAndPersonalHealthVerdict() {
+        FoodAdditiveStandardMapper addMapper = Mockito.mock(FoodAdditiveStandardMapper.class);
+        FoodHazardControlGuideMapper guideMapper = Mockito.mock(FoodHazardControlGuideMapper.class);
+        UserHealthProfileService profileService = Mockito.mock(UserHealthProfileService.class);
+        DrugFoodConflictMapper drugMapper = Mockito.mock(DrugFoodConflictMapper.class);
+
+        Mockito.when(addMapper.selectList(any())).thenReturn(List.of(
+                FoodAdditiveStandard.builder()
+                        .id(1L).cnName("亚硝酸钠").eNumber("E250").functionalClass("护色剂 / 防腐剂")
+                        .riskLevel("C").efsaOverexposure("high").efsaAdi("ADI 0.1 mg/kg bw/day")
+                        .gb2760MaxSummary("腌腊肉制品类: ≤0.15g/kg").build()));
+        Mockito.when(guideMapper.selectList(any())).thenReturn(Collections.emptyList());
+        Mockito.when(profileService.getByUserId(2L)).thenReturn(
+                UserHealthProfile.builder()
+                        .userId(2L).allergens("花生").currentMedications("左氧氟沙星").build());
+        Mockito.when(drugMapper.selectList(any())).thenReturn(List.of(
+                DrugFoodConflict.builder()
+                        .id(1L).conflictCode("DF_015").drugName("左氧氟沙星")
+                        .foodKeywords("牛奶、鲜牛奶、乳制品").mechanism("螯合阻碍吸收")
+                        .severity("MEDIUM").description("钙离子螯合降低吸收")
+                        .recommendation("间隔2小时服用").sourceReference("NMPA").build()));
+
+        CrossHazardDetectionServiceImpl service = new CrossHazardDetectionServiceImpl(
+                Mockito.mock(FoodDishMapper.class),
+                Mockito.mock(FoodIngredientMapper.class),
+                Mockito.mock(CrossHazardRuleMapper.class),
+                Mockito.mock(DishIngredientRelationService.class),
+                Mockito.mock(CanteenStallService.class),
+                Mockito.mock(MlInferenceEngine.class),
+                Mockito.mock(FileStorageService.class),
+                guideMapper, addMapper, profileService, drugMapper);
+
+        UserContext.setCurrentUserId(2L);
+        UserContext.setCurrentUserRole("STUDENT");
+
+        OcrScanResultVO ocr = OcrScanResultVO.builder()
+                .detectedIngredients(List.of("鲜牛奶", "亚硝酸钠"))
+                .highConcernAdditives(List.of("亚硝酸钠"))
+                .matchedAllergenHints(List.of("牛奶/乳制品"))
+                .negatedAllergens(List.of("花生"))
+                .negatedAdditives(Collections.emptyList())
+                .build();
+
+        service.enrichOcrWithAuthorityAndPersonalProfile(ocr);
+        assertEquals(1, ocr.getMatchedAdditiveStandards().size());
+        assertEquals("E250", ocr.getMatchedAdditiveStandards().get(0).getENumber());
+        assertNotNull(ocr.getPersonalHealthCheck());
+        assertEquals("CAUTION", ocr.getPersonalHealthCheck().get("verdict"),
+                "否定声明的花生不应误触发 AVOID，左氧氟沙星×鲜牛奶应触发 CAUTION");
+    }
+
+    @Test
+    @DisplayName("测试23：空健康档案防误保存校验、同账号多成员评估与单餐定量控钠汇总")
+    void testMultiMemberProfileEvaluationAndEmptyProfileGuard() {
+        UserHealthProfileService profileService = Mockito.mock(UserHealthProfileService.class);
+        HealthProfileController controller = new HealthProfileController(profileService);
+
+        UserContext.setCurrentUserId(1L);
+        UserContext.setCurrentUserRole("ADMIN");
+        HealthProfileDTO emptyDto = new HealthProfileDTO();
+        emptyDto.setUserId(1L);
+        emptyDto.setAllergens(" ");
+        assertEquals(400, controller.saveOrUpdate(emptyDto).getCode(), "全空白健康档案应被拦截返回 400");
+
+        // 多成员档案 + 单餐定量营养汇总测试
+        UserMapper userMapper = Mockito.mock(UserMapper.class);
+        FoodDishMapper dishMapper = Mockito.mock(FoodDishMapper.class);
+        FoodIngredientMapper ingredientMapper = Mockito.mock(FoodIngredientMapper.class);
+        DishIngredientRelationService relationService = Mockito.mock(DishIngredientRelationService.class);
+        CrossHazardDetectionService crossService = Mockito.mock(CrossHazardDetectionService.class);
+        PersonalWarningLogMapper logMapper = Mockito.mock(PersonalWarningLogMapper.class);
+        DrugFoodConflictMapper drugMapper = Mockito.mock(DrugFoodConflictMapper.class);
+        UserHealthMemberMapper memberMapper = Mockito.mock(UserHealthMemberMapper.class);
+
+        DlServiceClient offlineClient = new DlServiceClient(false, "http://localhost:8000", 300);
+        MlInferenceEngine mlEngine = new MlInferenceEngine(offlineClient);
+        mlEngine.init();
+
+        Mockito.when(userMapper.selectById(2L)).thenReturn(
+                User.builder().id(2L).username("student_zhang").realName("张同学").role("STUDENT").build());
+        Mockito.when(memberMapper.selectById(10L)).thenReturn(
+                UserHealthMember.builder()
+                        .id(10L).ownerUserId(2L).memberName("张爸爸").relation("父母")
+                        .chronicConditions("高血压").currentMedications("华法林").build());
+        Mockito.when(dishMapper.selectBatchIds(List.of(2L))).thenReturn(List.of(
+                FoodDish.builder().id(2L).dishName("菠菜烧豆干").category("热炒").dataDomain("CN")
+                        .energyKcal(BigDecimal.valueOf(112.0)).proteinG(BigDecimal.valueOf(8.4))
+                        .fatG(BigDecimal.valueOf(5.6)).sodiumMg(BigDecimal.valueOf(680.0))
+                        .sugarG(BigDecimal.valueOf(1.2)).build()));
+        Mockito.when(relationService.getByDishId(2L)).thenReturn(
+                List.of(DishIngredientRelation.builder().dishId(2L).ingredientId(1L).isRaw(0).build()));
+        Mockito.when(ingredientMapper.selectBatchIds(List.of(1L))).thenReturn(
+                List.of(FoodIngredient.builder().id(1L).name("菠菜").category("原料蔬菜")
+                        .hazardLevel(0).purineLevel("LOW").glycemicIndex("LOW")
+                        .clinicalTags("高草酸,含维生素K,高钾").build()));
+        Mockito.when(crossService.detectMultiDishCrossHazards(any())).thenReturn(Collections.emptyList());
+        Mockito.when(drugMapper.selectList(any())).thenReturn(List.of(
+                DrugFoodConflict.builder().id(1L).conflictCode("DF_001").drugName("华法林")
+                        .foodKeywords("菠菜、西兰花").mechanism("药效拮抗").severity("HIGH")
+                        .description("维生素K拮抗抗凝").recommendation("保持摄入稳定").sourceReference("NMPA").build()));
+
+        PersonalWarningServiceImpl service = new PersonalWarningServiceImpl(
+                userMapper, profileService, dishMapper, ingredientMapper,
+                relationService, crossService, mlEngine, drugMapper, memberMapper);
+        ReflectionTestUtils.setField(service, "baseMapper", logMapper);
+
+        PersonalCheckDTO dto = new PersonalCheckDTO();
+        dto.setUserId(2L);
+        dto.setMemberId(10L);
+        dto.setDishIds(List.of(2L));
+
+        PersonalWarningResultVO res = service.evaluatePersonalWarning(dto);
+        assertEquals("ORANGE_WARN", res.getWarningLevel());
+        assertTrue(res.getProfileLabel().contains("张爸爸"));
+        assertNotNull(res.getMealNutritionSummary());
+        assertEquals(1360.0, ((Number) res.getMealNutritionSummary().get("totalSodiumMg")).doubleValue());
+        assertTrue(res.getHealthAdviceList().stream().anyMatch(s -> s.contains("定量控钠提醒")));
+    }
+
+    @Test
+    @DisplayName("测试24：巡检复核通过应动态回分并触发档口评级升级，复核驳回则自动扣分")
+    void testStallHygieneScoreDynamicLinkageOnInspectionAndRectification() {
+        HazardInspectionLogMapper inspMapper = Mockito.mock(HazardInspectionLogMapper.class);
+        CanteenStallMapper stallMapper = Mockito.mock(CanteenStallMapper.class);
+        RedisUtil redisUtil = Mockito.mock(RedisUtil.class);
+
+        MlInspectionServiceImpl service = new MlInspectionServiceImpl(
+                Mockito.mock(CrossHazardDetectionService.class),
+                Mockito.mock(FoodDishMapper.class),
+                stallMapper,
+                Mockito.mock(MlInferenceEngine.class),
+                inspMapper,
+                redisUtil,
+                Mockito.mock(ApplicationEventPublisher.class),
+                null);
+        ReflectionTestUtils.setField(service, "baseMapper", inspMapper);
+
+        CanteenStall stall2 = CanteenStall.builder()
+                .id(2L).stallName("潮汕海鲜砂锅粥档")
+                .hygieneScore(BigDecimal.valueOf(88.0)).safetyGrade("B").build();
+        HazardInspectionLog highLog = HazardInspectionLog.builder()
+                .id(201L).stallId(2L).mlPredictedLevel("HIGH_HAZARD")
+                .inspectionStatus("SUBMITTED").build();
+
+        Mockito.when(inspMapper.selectById(201L)).thenReturn(highLog);
+        Mockito.when(inspMapper.updateById(any(HazardInspectionLog.class))).thenReturn(1);
+        Mockito.when(stallMapper.selectById(2L)).thenReturn(stall2);
+
+        UserContext.setCurrentUserId(1L);
+        UserContext.setCurrentUserRole("ADMIN");
+
+        assertTrue(service.updateRectification(201L, "RECTIFIED", "现场核验合格"));
+        assertEquals(0, stall2.getHygieneScore().compareTo(BigDecimal.valueOf(90.0)));
+        assertEquals("A", stall2.getSafetyGrade(), "88.0 + 2.0 达 90.0 后应自动升为 A 级");
+
+        // 再模拟一条驳回工单扣 1.0 分 -> 89.0 (B 级)
+        HazardInspectionLog pendingLog = HazardInspectionLog.builder()
+                .id(202L).stallId(2L).mlPredictedLevel("MEDIUM_RISK")
+                .inspectionStatus("SUBMITTED").build();
+        Mockito.when(inspMapper.selectById(202L)).thenReturn(pendingLog);
+        assertTrue(service.updateRectification(202L, "REJECTED", "台账不完整退回"));
+        assertEquals(0, stall2.getHygieneScore().compareTo(BigDecimal.valueOf(89.0)));
+        assertEquals("B", stall2.getSafetyGrade());
     }
 }

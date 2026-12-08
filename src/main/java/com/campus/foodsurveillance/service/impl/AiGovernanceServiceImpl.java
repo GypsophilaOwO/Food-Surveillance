@@ -53,7 +53,7 @@ import java.util.Set;
 public class AiGovernanceServiceImpl implements AiGovernanceService {
 
     public static final String POLICY_CACHE_KEY = "ai:governance:policy";
-    public static final String ANALYTICS_CACHE_PREFIX = "ai:governance:analytics";
+    public static final String ANALYTICS_CACHE_PREFIX = "ai:governance:analytics:v2";
     private static final Set<String> VALID_MODES = Set.of("CAMPUS_STRICT", "BALANCED", "RELAXED_PILOT", "CUSTOM");
     private static final Set<String> VALID_VERDICTS = Set.of("ACCURATE", "FALSE_POSITIVE", "FALSE_NEGATIVE");
     private static final Set<String> VALID_LEVELS = Set.of("SAFE", "LOW_RISK", "MEDIUM_RISK", "HIGH_HAZARD");
@@ -211,6 +211,9 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
         feedbackStats.put("acceptanceRate", acceptanceRate);
         feedbackStats.put("uncertainQueueCount", uncertainQueueCount);
 
+        Map<String, Object> clinicalTagExposure = feedbackMapper.selectClinicalTagExposure(normDomain);
+        List<Map<String, Object>> stallCcpExposure = feedbackMapper.selectStallCcpExposure(normDomain, 6);
+
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("dataDomain", normDomain != null ? normDomain : "ALL");
         payload.put("activePolicy", policy);
@@ -218,6 +221,8 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
         payload.put("stallRiskRanking", stallRanking != null ? stallRanking : Collections.emptyList());
         payload.put("rectificationFunnel", funnel);
         payload.put("feedbackStats", feedbackStats);
+        payload.put("clinicalTagExposure", clinicalTagExposure != null ? clinicalTagExposure : Collections.emptyMap());
+        payload.put("stallCcpExposure", stallCcpExposure != null ? stallCcpExposure : Collections.emptyList());
 
         redisUtil.set(cacheKey, payload, 60);
         return payload;

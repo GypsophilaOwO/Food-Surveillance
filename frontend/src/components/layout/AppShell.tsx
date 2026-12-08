@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Activity,
   BellRing,
+  ChevronDown,
   ClipboardCheck,
   Database,
   FlaskConical,
@@ -14,6 +15,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   ShieldCheck,
+  SlidersHorizontal,
   Sun,
   UtensilsCrossed,
   X,
@@ -57,7 +59,9 @@ export function AppShell() {
   const navigate = useNavigate()
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [dlHealth, setDlHealth] = useState<DlHealthStatus | null>(null)
+  const userMenuRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     const refreshHealth = () => {
@@ -71,16 +75,48 @@ export function AppShell() {
     return () => window.removeEventListener('foodsec:policy-updated', refreshHealth)
   }, [])
 
+  useEffect(() => {
+    if (!userMenuOpen) return
+    const handlePointerDown = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false)
+      }
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setUserMenuOpen(false)
+    }
+    document.addEventListener('mousedown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [userMenuOpen])
+
   const currentNav = NAV_ITEMS.find((item) =>
     item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to),
   )
 
   const handleLogout = () => {
+    setUserMenuOpen(false)
     logout()
     navigate('/login')
   }
 
   const dlOnline = dlHealth?.status === 'UP'
+  const hasCuda = Boolean(dlHealth?.cudaAvailable)
+  const hardwareLabel = hasCuda
+    ? dlHealth?.gpuName || 'CUDA GPU'
+    : dlHealth?.gpuName && dlHealth.gpuName !== 'CPU'
+      ? dlHealth.gpuName
+      : 'CPU 本地计算'
+  const runtimeModeLabel = !dlOnline
+    ? dlHealth?.forceRuleFallback
+      ? '本地毒理规则容灾模式'
+      : '离线自动降级规则底座'
+    : hasCuda
+      ? '服务端 GPU 加速实时推理'
+      : '服务端 CPU 实时推理'
 
   const SidebarInner = (
     <div className="flex h-full flex-col justify-between bg-card px-3 py-4">
@@ -194,8 +230,8 @@ export function AppShell() {
               className="mt-1 truncate text-[11px] text-muted-foreground"
               title={
                 dlOnline
-                  ? `硬件算力：${dlHealth?.gpuName || dlHealth?.device || 'CUDA GPU'} 实时推理加速`
-                  : '深度学习服务离线时自动启用本地食安规则兜底'
+                  ? `服务端算力：${hardwareLabel} · ${runtimeModeLabel}`
+                  : '深度学习服务离线或开启容灾时自动启用本地食安规则兜底'
               }
             >
               {dlOnline
@@ -208,7 +244,7 @@ export function AppShell() {
             className="flex justify-center"
             title={
               dlOnline
-                ? `AI 智能引擎在线 (${dlHealth?.gpuName || dlHealth?.device || 'GPU'})`
+                ? `AI 智能引擎在线 (${hardwareLabel})`
                 : '本地食安规则兜底模式'
             }
           >
@@ -225,20 +261,6 @@ export function AppShell() {
             </span>
           </div>
         )}
-
-        <Button
-          type="button"
-          variant="ghost"
-          className={cn(
-            'w-full justify-start text-muted-foreground hover:text-destructive',
-            collapsed && 'justify-center px-0',
-          )}
-          onClick={handleLogout}
-          title="退出登录"
-        >
-          <LogOut className="h-4 w-4 shrink-0" />
-          {!collapsed && <span>退出登录</span>}
-        </Button>
       </div>
     </div>
   )
@@ -297,11 +319,6 @@ export function AppShell() {
                     ? 'border-emerald-200 bg-emerald-50/90 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200'
                     : 'border-amber-200 bg-amber-50/90 text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200',
                 )}
-                title={
-                  dlOnline
-                    ? `算力底座：${dlHealth?.gpuName || dlHealth?.device || 'PyTorch GPU'} · 实时推理加速中`
-                    : 'AI 微服务暂不可用，已自动切换至本地食安规则库'
-                }
               >
                 <span className="relative flex h-2 w-2">
                   {dlOnline && (
@@ -317,24 +334,25 @@ export function AppShell() {
                 <span>{dlOnline ? 'AI 智能引擎在线' : '规则引擎备援中'}</span>
               </div>
 
-              <div className="pointer-events-none invisible absolute right-0 top-full z-40 mt-2 w-64 translate-y-1 rounded-xl border border-border bg-card p-3 text-[11px] opacity-0 shadow-lg transition-all group-hover:visible group-hover:translate-y-0 group-hover:opacity-100">
+              <div className="pointer-events-none invisible absolute right-0 top-full z-40 mt-2 w-72 translate-y-1 rounded-xl border border-border bg-card p-3 text-[11px] opacity-0 shadow-lg transition-all group-hover:visible group-hover:translate-y-0 group-hover:opacity-100">
                 <div className="font-semibold text-foreground">实时计算引擎详情</div>
-                <div className="mt-1 space-y-1 text-muted-foreground">
+                <div className="mt-1.5 space-y-1 text-muted-foreground">
                   <div>
                     运行状态：
-                    <span className={dlOnline ? 'font-medium text-emerald-600' : 'font-medium text-amber-600'}>
-                      {dlOnline ? 'GPU 加速实时推理' : dlHealth?.status || '离线降级'}
+                    <span className={dlOnline ? 'font-medium text-emerald-600 dark:text-emerald-400' : 'font-medium text-amber-600 dark:text-amber-400'}>
+                      {runtimeModeLabel}
                     </span>
                   </div>
                   {dlOnline && (
                     <div>
-                      加速硬件：
-                      <span className="font-mono text-foreground">
-                        {dlHealth?.gpuName || dlHealth?.device || 'CUDA Device'}
-                      </span>
+                      服务端算力：
+                      <span className="font-mono text-foreground">{hardwareLabel}</span>
                     </div>
                   )}
                   <div>服务能力：现烹中餐 &amp; 进口食品双域评估</div>
+                  <div className="pt-0.5 text-[10px] opacity-80">
+                    动态探测推理服务所在主机硬件（支持 CUDA GPU / 纯 CPU 自动适配）
+                  </div>
                 </div>
               </div>
             </div>
@@ -364,18 +382,92 @@ export function AppShell() {
             </Button>
 
             {user ? (
-              <div className="flex items-center gap-2 rounded-full border border-border bg-background px-2.5 py-1">
-                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-secondary text-xs font-bold text-secondary-foreground">
-                  {(user.realName || user.username || 'U').slice(0, 1).toUpperCase()}
-                </div>
-                <div className="hidden md:block leading-tight">
-                  <div className="text-xs font-semibold">
-                    {user.realName || user.username}
+              <div ref={userMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setUserMenuOpen((prev) => !prev)}
+                  aria-expanded={userMenuOpen}
+                  aria-haspopup="menu"
+                  className="flex items-center gap-2 rounded-full border border-border bg-background px-2.5 py-1 text-left transition hover:border-primary/50 hover:bg-muted/50"
+                >
+                  <div className="flex h-6 w-6 items-center justify-center rounded-full bg-secondary text-xs font-bold text-secondary-foreground">
+                    {(user.realName || user.username || 'U').slice(0, 1).toUpperCase()}
                   </div>
-                  <div className="text-[10px] text-muted-foreground">
-                    {ROLE_LABELS[user.role] || user.role}
+                  <div className="hidden md:block leading-tight">
+                    <div className="text-xs font-semibold">
+                      {user.realName || user.username}
+                    </div>
+                    <div className="text-[10px] text-muted-foreground">
+                      {ROLE_LABELS[user.role] || user.role}
+                    </div>
                   </div>
-                </div>
+                  <ChevronDown
+                    className={cn(
+                      'h-3.5 w-3.5 text-muted-foreground transition-transform duration-150',
+                      userMenuOpen && 'rotate-180',
+                    )}
+                  />
+                </button>
+
+                {userMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-full z-50 mt-2 w-56 rounded-2xl border border-border bg-card p-1.5 shadow-xl"
+                  >
+                    <div className="border-b border-border px-3 py-2">
+                      <div className="truncate text-xs font-semibold text-foreground">
+                        {user.realName || user.username}
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                        <span className="font-mono">@{user.username}</span>
+                        <span>·</span>
+                        <span>{ROLE_LABELS[user.role] || user.role}</span>
+                      </div>
+                    </div>
+
+                    <div className="py-1">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setUserMenuOpen(false)
+                          navigate('/personal-warning')
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs text-foreground transition hover:bg-muted/70"
+                      >
+                        <HeartPulse className="h-3.5 w-3.5 text-primary" />
+                        <span>个人健康与点餐档案</span>
+                      </button>
+
+                      {user.role === 'ADMIN' && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setUserMenuOpen(false)
+                            navigate('/management?tab=ai-policy')
+                          }}
+                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs text-foreground transition hover:bg-muted/70"
+                        >
+                          <SlidersHorizontal className="h-3.5 w-3.5 text-indigo-500" />
+                          <span>AI 风控策略设置</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="border-t border-border pt-1">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleLogout}
+                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-destructive transition hover:bg-destructive/10"
+                      >
+                        <LogOut className="h-3.5 w-3.5" />
+                        <span>退出登录</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               <Button size="sm" onClick={() => navigate('/login')}>

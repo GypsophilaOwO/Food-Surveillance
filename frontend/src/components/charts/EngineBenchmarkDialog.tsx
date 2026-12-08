@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { BrainCircuit, CheckCircle2, Cpu, Globe2, Layers, ShieldCheck } from 'lucide-react'
+import { BrainCircuit, CheckCircle2, Globe2, Layers, ShieldCheck } from 'lucide-react'
 import type { EChartsCoreOption } from 'echarts/core'
 import { EChartBox } from '@/components/charts/EChartBox'
 import { ProbabilityBars } from '@/components/charts/ProbabilityBars'
@@ -150,15 +150,8 @@ export function EngineBenchmarkDialog({
               <BrainCircuit className="h-3.5 w-3.5" />
               双域食安智算引擎验收白皮书
             </Badge>
-            {health && (
-              <Badge variant={health.status === 'UP' ? 'safe' : 'warn'}>
-                <Cpu className="h-3 w-3" />
-                {health.status === 'UP'
-                  ? `实时算力在线 · ${health.gpuName || health.device || 'GPU'}`
-                  : health.forceRuleFallback
-                    ? '当前已切换本地毒理规则容灾模式'
-                    : `引擎状态: ${health.status}`}
-              </Badge>
+            {health?.forceRuleFallback && (
+              <Badge variant="warn">当前已切换本地毒理规则容灾模式</Badge>
             )}
           </div>
           <DialogTitle className="pt-1">

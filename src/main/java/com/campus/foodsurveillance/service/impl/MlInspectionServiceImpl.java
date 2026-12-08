@@ -30,10 +30,10 @@ import com.campus.foodsurveillance.vo.ModelMetricsVO;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
@@ -53,10 +53,8 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
     private final HazardInspectionLogMapper hazardInspectionLogMapper;
     private final RedisUtil redisUtil;
     private final ApplicationEventPublisher eventPublisher;
+    private final AiPolicyConfigMapper aiPolicyConfigMapper;
     private final ObjectMapper objectMapper = new ObjectMapper();
-
-    @Autowired(required = false)
-    private AiPolicyConfigMapper aiPolicyConfigMapper;
 
     @Override
     public DishSafetyReportVO inspectAndLog(DishCheckDTO dto) {
@@ -100,6 +98,10 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
                     .createTime(LocalDateTime.now())
                     .build();
             save(entity);
+            if ("PENDING".equals(status)) {
+                double deduct = "HIGH_HAZARD".equals(predictedLevel) ? -3.0 : -1.5;
+                adjustStallHygieneScore(entity.getStallId(), deduct, "检出" + predictedLevel + "待整改隐患");
+            }
             evictOverviewStatsCaches();
             log.info("智能巡检记录已保存: dishId={}, level={}, status={}, policyMode={}",
                     dto.getDishId(), predictedLevel, status, policy.getPolicyMode());
@@ -178,9 +180,18 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
             throw new AccessDeniedException("当前角色无权更新隐患整改状态");
         }
 
+        String previousStatus = logItem.getInspectionStatus();
         logItem.setInspectionStatus(targetStatus);
         logItem.setRectificationRemark(remark);
         boolean updated = updateById(logItem);
+        if (updated) {
+            if ("RECTIFIED".equals(targetStatus) && !"RECTIFIED".equalsIgnoreCase(previousStatus)) {
+                double credit = "HIGH_HAZARD".equalsIgnoreCase(logItem.getMlPredictedLevel()) ? 2.0 : 1.5;
+                adjustStallHygieneScore(logItem.getStallId(), credit, "隐患整改复核销号回分");
+            } else if ("REJECTED".equals(targetStatus) && !"REJECTED".equalsIgnoreCase(previousStatus)) {
+                adjustStallHygieneScore(logItem.getStallId(), -1.0, "隐患整改复核驳回扣分");
+            }
+        }
         evictOverviewStatsCaches();
         log.info("隐患整改状态更新完成: inspectionId={}, status={}, updated={}", inspectionId, targetStatus, updated);
         return updated;
@@ -303,10 +314,39 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
         return ("CN".equals(up) || "US".equals(up)) ? up : null;
     }
 
+    private void adjustStallHygieneScore(Long stallId, double delta, String reason) {
+        if (stallId == null || stallMapper == null) {
+            return;
+        }
+        try {
+            CanteenStall stall = stallMapper.selectById(stallId);
+            if (stall == null) {
+                return;
+            }
+            double current = stall.getHygieneScore() != null ? stall.getHygieneScore().doubleValue() : 90.0;
+            double next = Math.max(60.0, Math.min(99.0, current + delta));
+            BigDecimal nextScore = BigDecimal.valueOf(next).setScale(1, RoundingMode.HALF_UP);
+            String nextGrade = next >= 90.0 ? "A" : (next >= 80.0 ? "B" : "C");
+            stall.setHygieneScore(nextScore);
+            stall.setSafetyGrade(nextGrade);
+            stallMapper.updateById(stall);
+            redisUtil.delete("stall:list");
+            redisUtil.delete("stall:list:CN");
+            redisUtil.delete("stall:list:US");
+            log.info("档口卫生评分已动态联动更新: stallId={}, {} -> {} ({}), reason={}",
+                    stallId, current, nextScore, nextGrade, reason);
+        } catch (Exception e) {
+            log.warn("档口卫生评分联动更新跳过: stallId={}, error={}", stallId, e.getMessage());
+        }
+    }
+
     private void evictOverviewStatsCaches() {
         redisUtil.delete(OVERVIEW_STATS_CACHE_KEY);
         redisUtil.delete(OVERVIEW_STATS_CACHE_KEY + ":CN");
         redisUtil.delete(OVERVIEW_STATS_CACHE_KEY + ":US");
+        redisUtil.delete("stall:list");
+        redisUtil.delete("stall:list:CN");
+        redisUtil.delete("stall:list:US");
         redisUtil.delete(AiGovernanceServiceImpl.ANALYTICS_CACHE_PREFIX + ":ALL");
         redisUtil.delete(AiGovernanceServiceImpl.ANALYTICS_CACHE_PREFIX + ":CN");
         redisUtil.delete(AiGovernanceServiceImpl.ANALYTICS_CACHE_PREFIX + ":US");

@@ -1,6 +1,7 @@
 package com.campus.foodsurveillance.model;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -34,8 +35,11 @@ public class CrossHazardRule {
     @Schema(description = "前体成分B ID", example = "2")
     private Long ingredientBId;
 
-    @Schema(description = "相克危险等级 (LOW, MEDIUM, HIGH, CRITICAL)", example = "MEDIUM")
+    @Schema(description = "相克危险等级 (LOW, MEDIUM, HIGH, CRITICAL)", example = "HIGH")
     private String hazardLevel;
+
+    @Schema(description = "规则分类 (化学毒理/国标叠加/法规警示/膳食代谢)", example = "化学毒理")
+    private String ruleCategory;
 
     @Schema(description = "生化毒理学反应机制及产物转化说明")
     private String toxicologyMechanism;
@@ -45,4 +49,15 @@ public class CrossHazardRule {
 
     @Schema(description = "预防与烹饪加工处置建议 (如焯水、控制添加量)")
     private String preventiveMeasure;
+
+    @Schema(description = "权威法规标准或科学评估出处")
+    private String sourceStandard;
+
+    @TableField(exist = false)
+    @Schema(description = "成分A名称（查询装配）")
+    private String ingredientAName;
+
+    @TableField(exist = false)
+    @Schema(description = "成分B名称（查询装配）")
+    private String ingredientBName;
 }

@@ -1,23 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import type { EChartsCoreOption } from 'echarts/core'
 import {
   Activity,
   AlertTriangle,
-  BookOpen,
   ClipboardPlus,
   Flame,
+  HeartPulse,
   ImagePlus,
+  Pill,
   Play,
+  Printer,
   RotateCcw,
   ScanSearch,
   Search,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Thermometer,
   Timer,
 } from 'lucide-react'
 import { aiGovernanceApi, crossHazardApi, dishApi, mlInspectionApi } from '@/api'
+import { AuthorityKnowledgeBasePanel } from './AuthorityKnowledgeBasePanel'
 import { EChartBox } from '@/components/charts/EChartBox'
 import { ProbabilityBars } from '@/components/charts/ProbabilityBars'
 import { RiskGaugeChart } from '@/components/charts/RiskGaugeChart'
@@ -42,6 +46,7 @@ import type {
   CrossHazardRule,
   DishSafetyReportVO,
   FoodDish,
+  KnowledgeSummaryVO,
   OcrScanResultVO,
 } from '@/types'
 
@@ -53,6 +58,7 @@ const SCENARIO_PRESETS = [
 
 export function CrossHazardPlaygroundPage() {
   const { isStaffOrAdmin } = useAuth()
+  const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const initialDishId = Number(searchParams.get('dishId')) || 1
 
@@ -66,13 +72,14 @@ export function CrossHazardPlaygroundPage() {
   const [multiDishes, setMultiDishes] = useState<FoodDish[]>([])
   const [multiTotal, setMultiTotal] = useState(0)
   const [rules, setRules] = useState<CrossHazardRule[]>([])
+  const [knowledgeSummary, setKnowledgeSummary] = useState<KnowledgeSummaryVO | null>(null)
   const [selectedDishId, setSelectedDishId] = useState<number>(initialDishId)
   const [storageHours, setStorageHours] = useState<number>(1.5)
   const [envTemp, setEnvTemp] = useState<number>(25)
   const [runningSingle, setRunningSingle] = useState(false)
   const [singleReport, setSingleReport] = useState<DishSafetyReportVO | null>(null)
 
-  const [multiIds, setMultiIds] = useState<number[]>([3, 4])
+  const [multiIds, setMultiIds] = useState<number[]>([])
   const [runningMulti, setRunningMulti] = useState(false)
   const [multiHazards, setMultiHazards] = useState<CrossHazardDetailVO[] | null>(null)
 
@@ -134,6 +141,10 @@ export function CrossHazardPlaygroundPage() {
     crossHazardApi
       .listRules()
       .then((res) => setRules(res))
+      .catch(() => {})
+    crossHazardApi
+      .getKnowledgeSummary()
+      .then((res) => setKnowledgeSummary(res))
       .catch(() => {})
     if (searchParams.get('dishId')) {
       dishApi
@@ -308,7 +319,7 @@ export function CrossHazardPlaygroundPage() {
       },
       series: [
         {
-          name: 'Baranyi-Rosso 生长曲线',
+          name: '细菌滋生预测趋势',
           type: 'line',
           smooth: true,
           showSymbol: false,
@@ -353,7 +364,14 @@ export function CrossHazardPlaygroundPage() {
             配料表拍照识图
           </TabsTrigger>
           <TabsTrigger value="multi">同餐搭配禁忌排查</TabsTrigger>
-          <TabsTrigger value="rules">食材相克知识库 ({rules.length})</TabsTrigger>
+          <TabsTrigger value="rules">
+            权威毒理与法规知识库 (
+            {(knowledgeSummary?.crossRuleCount ?? rules.length) +
+              (knowledgeSummary?.hazardGuideCount ?? 0) +
+              (knowledgeSummary?.additiveCount ?? 0) +
+              (knowledgeSummary?.drugConflictCount ?? 0)}
+            )
+          </TabsTrigger>
         </TabsList>
         <div className="flex flex-wrap items-center gap-2">
           {singleReport?.mlPrediction?.routedDomain && (
@@ -399,19 +417,6 @@ export function CrossHazardPlaygroundPage() {
                     {singleReport?.containsRaw ? ' · 含生鲜冷食成分' : ''}
                   </CardDescription>
                 </div>
-
-                {isStaffOrAdmin && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={runningSingle}
-                    onClick={() => runSingleInspect(selectedDishId, storageHours, envTemp, true)}
-                  >
-                    <ClipboardPlus className="h-4 w-4" />
-                    写入巡检监管台账
-                  </Button>
-                )}
               </CardHeader>
 
               <CardContent className="space-y-5">
@@ -623,8 +628,82 @@ export function CrossHazardPlaygroundPage() {
                             {rule.preventiveMeasure}
                           </p>
                         )}
+                        {rule.sourceStandard && (
+                          <p className="mt-1 text-[11px] text-muted-foreground">
+                            <strong>权威出处：</strong>
+                            {rule.sourceStandard}
+                          </p>
+                        )}
                       </div>
                     ))}
+                  </div>
+                )}
+
+                {/* Matched Single-Ingredient Natural Toxins, Pathogens & Kitchen CCP Redlines */}
+                {(singleReport?.matchedHazardGuides?.length ?? 0) > 0 && (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                      <ShieldAlert className="h-4 w-4 text-rose-500" />
+                      后厨加工与储存控制红线 · 高危食材防控指引 (
+                      {singleReport!.matchedHazardGuides!.length})
+                    </div>
+                    <div className="grid gap-2.5 md:grid-cols-2">
+                      {singleReport!.matchedHazardGuides!.map((guide) => (
+                        <div
+                          key={guide.id ?? guide.hazardCode}
+                          className="flex flex-col justify-between rounded-2xl border border-rose-200/80 bg-rose-50/45 p-3.5 text-xs dark:border-rose-900/70 dark:bg-rose-950/20"
+                        >
+                          <div className="space-y-1.5">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div className="space-y-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <Badge variant="outline" className="text-[10px]">
+                                    {guide.hazardCategory}
+                                  </Badge>
+                                  <span className="font-mono text-[10px] text-muted-foreground">
+                                    {guide.hazardCode}
+                                  </span>
+                                </div>
+                                <div className="text-sm font-semibold text-foreground">
+                                  {guide.title}
+                                </div>
+                              </div>
+                              <RiskBadge
+                                level={guide.severity}
+                                labelOverride={
+                                  guide.severity === 'CRITICAL'
+                                    ? '极危红线'
+                                    : guide.severity === 'HIGH'
+                                      ? '高危防控'
+                                      : '中度留意'
+                                }
+                              />
+                            </div>
+                            <p className="text-muted-foreground">
+                              <strong className="text-foreground">风险因子：</strong>
+                              {guide.riskAgent}
+                            </p>
+                            <p className="text-muted-foreground">
+                              <strong className="text-foreground">触发条件：</strong>
+                              {guide.triggerCondition}
+                            </p>
+                            <p className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1.5 font-medium text-[#14532D] dark:text-emerald-300">
+                              <strong>关键控制点 (CCP)：</strong>
+                              {guide.ccpControlMeasure}
+                            </p>
+                            {guide.hiddenCarriers && (
+                              <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                                <strong>隐性载体提示：</strong>
+                                {guide.hiddenCarriers}
+                              </p>
+                            )}
+                          </div>
+                          <p className="mt-2 border-t border-border/60 pt-1.5 text-[10px] text-muted-foreground">
+                            权威出处：{guide.sourceStandard}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </CardContent>
@@ -635,9 +714,15 @@ export function CrossHazardPlaygroundPage() {
           <div className="lg:col-span-4">
             <Card className="sticky top-20">
               <CardHeader>
-                <CardTitle className="text-base">储存条件与环境温度模拟</CardTitle>
+                <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base">
+                  <span>储存条件与环境温度模拟</span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    {runningSingle ? '推演中...' : '实时联动'}
+                  </span>
+                </CardTitle>
                 <CardDescription>
-                  拖动温度与存放时间，实时查看变质趋势与食安风险等级变化
+                  拖动温度或存放时长滑块，系统自动实时推演微生物变质趋势与食安风险等级变化
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
@@ -756,11 +841,11 @@ export function CrossHazardPlaygroundPage() {
                   </div>
                 </div>
 
-                <div className="flex gap-2 pt-1">
+                <div className="flex flex-wrap gap-2 pt-1">
                   <Button
                     type="button"
                     variant="outline"
-                    className="flex-1"
+                    className="shrink-0 px-3.5 text-xs"
                     onClick={() => {
                       setStorageHours(1.5)
                       setEnvTemp(25)
@@ -770,15 +855,27 @@ export function CrossHazardPlaygroundPage() {
                     <RotateCcw className="h-3.5 w-3.5" />
                     重置
                   </Button>
-                  <Button
-                    type="button"
-                    className="flex-[2]"
-                    disabled={runningSingle}
-                    onClick={() => runSingleInspect(selectedDishId, storageHours, envTemp, false)}
-                  >
-                    <Play className="h-3.5 w-3.5" />
-                    {runningSingle ? '分析评估中...' : '开始智能检测'}
-                  </Button>
+                  {isStaffOrAdmin ? (
+                    <Button
+                      type="button"
+                      className="min-w-0 flex-1 px-3 text-xs"
+                      disabled={runningSingle}
+                      onClick={() => runSingleInspect(selectedDishId, storageHours, envTemp, true)}
+                    >
+                      <ClipboardPlus className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">{runningSingle ? '建档中...' : '写入巡检台账'}</span>
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      className="min-w-0 flex-1 px-3 text-xs"
+                      disabled={runningSingle || !singleReport}
+                      onClick={() => window.print()}
+                    >
+                      <Printer className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">打印 / 导出评估单</span>
+                    </Button>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -792,7 +889,7 @@ export function CrossHazardPlaygroundPage() {
           <CardHeader>
             <CardTitle>同餐搭配禁忌排查</CardTitle>
             <CardDescription>
-              勾选 2 道及以上同餐食用的菜品或食品（例如测试“海鲜基围虾砂锅粥”+“干煸四季豆肉沫”）
+              勾选 2 道及以上同餐食用的菜品或食品，系统将两两交叉比对全部原料并匹配权威毒理与国标法规
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -900,6 +997,11 @@ export function CrossHazardPlaygroundPage() {
                       {hz.preventiveMeasure && (
                         <p className="mt-1 font-medium text-foreground">建议：{hz.preventiveMeasure}</p>
                       )}
+                      {hz.sourceStandard && (
+                        <p className="mt-1 text-[11px] text-muted-foreground">
+                          权威出处：{hz.sourceStandard}
+                        </p>
+                      )}
                     </div>
                   ))
                 )}
@@ -909,33 +1011,9 @@ export function CrossHazardPlaygroundPage() {
         </Card>
       </TabsContent>
 
-      {/* Mode 3: Built-in Toxicology Knowledge Base */}
+      {/* Mode 3: Multi-Dimensional Authoritative Knowledge Base */}
       <TabsContent value="rules">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <BookOpen className="h-4 w-4 text-primary" />
-              食品毒理交叉相克知识规则库
-            </CardTitle>
-            <CardDescription>系统内置全量成分相克机制、临床症状与烹调防控标准</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-3 md:grid-cols-2">
-            {rules.map((r) => (
-              <div key={r.id} className="rounded-2xl border border-border bg-background p-4 text-xs">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="font-semibold text-sm text-foreground">{r.ruleName}</div>
-                  <RiskBadge level={r.hazardLevel} />
-                </div>
-                {r.toxicologyMechanism && (
-                  <p className="mt-2 text-muted-foreground">{r.toxicologyMechanism}</p>
-                )}
-                {r.preventiveMeasure && (
-                  <p className="mt-1.5 font-medium text-primary">防控：{r.preventiveMeasure}</p>
-                )}
-              </div>
-            ))}
-          </CardContent>
-        </Card>
+        <AuthorityKnowledgeBasePanel rules={rules} summary={knowledgeSummary} />
       </TabsContent>
 
       {/* Mode 4: Packaging Label RapidOCR + PyTorch Scanner */}
@@ -1061,6 +1139,111 @@ export function CrossHazardPlaygroundPage() {
                   </div>
                 ) : (
                   <>
+                    {/* [P0-2] Personal Health Profile Verdict Banner */}
+                    {ocrResult.personalHealthCheck && (
+                      <div
+                        className={cn(
+                          'space-y-2 rounded-2xl border p-3.5 text-xs',
+                          ocrResult.personalHealthCheck.verdict === 'AVOID'
+                            ? 'border-red-300 bg-red-50/80 text-red-900 dark:border-red-800 dark:bg-red-950/50 dark:text-red-100'
+                            : ocrResult.personalHealthCheck.verdict === 'CAUTION'
+                              ? 'border-amber-300 bg-amber-50/80 text-amber-900 dark:border-amber-800 dark:bg-amber-950/45 dark:text-amber-100'
+                              : ocrResult.personalHealthCheck.verdict === 'SAFE'
+                                ? 'border-emerald-300 bg-emerald-50/75 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100'
+                                : 'border-border bg-muted/40 text-muted-foreground',
+                        )}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="flex items-center gap-1.5 font-semibold">
+                            <HeartPulse className="h-4 w-4" />
+                            个人健康档案实时避雷核查
+                          </span>
+                          <Badge
+                            variant={
+                              ocrResult.personalHealthCheck.verdict === 'AVOID'
+                                ? 'danger'
+                                : ocrResult.personalHealthCheck.verdict === 'CAUTION'
+                                  ? 'warn'
+                                  : ocrResult.personalHealthCheck.verdict === 'SAFE'
+                                    ? 'safe'
+                                    : 'outline'
+                            }
+                          >
+                            {ocrResult.personalHealthCheck.verdict === 'AVOID'
+                              ? '不建议食用'
+                              : ocrResult.personalHealthCheck.verdict === 'CAUTION'
+                                ? '注意控量 / 间隔服药'
+                                : ocrResult.personalHealthCheck.verdict === 'SAFE'
+                                  ? '符合您的健康档案'
+                                  : '尚未建档'}
+                          </Badge>
+                        </div>
+                        <p>{ocrResult.personalHealthCheck.summary}</p>
+                        {!ocrResult.personalHealthCheck.hasProfile && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 text-xs"
+                            onClick={() => navigate('/personal-warning')}
+                          >
+                            前往建立个人健康档案 &rarr;
+                          </Button>
+                        )}
+                        {(ocrResult.personalHealthCheck.matchedUserAllergens?.length ?? 0) > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {ocrResult.personalHealthCheck.matchedUserAllergens!.map((item, idx) => (
+                              <Badge key={idx} variant="danger">
+                                {item}
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+                        {(ocrResult.personalHealthCheck.matchedMayContainAllergens?.length ?? 0) > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {ocrResult.personalHealthCheck.matchedMayContainAllergens!.map((item, idx) => (
+                              <Badge key={idx} variant="warn">
+                                {item}
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+                        {(ocrResult.personalHealthCheck.matchedUserChronicRisks?.length ?? 0) > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {ocrResult.personalHealthCheck.matchedUserChronicRisks!.map((item, idx) => (
+                              <Badge key={idx} variant="warn">
+                                {item}
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+                        {(ocrResult.personalHealthCheck.matchedUserDrugConflicts?.length ?? 0) > 0 && (
+                          <div className="space-y-1.5 pt-1">
+                            {ocrResult.personalHealthCheck.matchedUserDrugConflicts!.map((dc) => (
+                              <div
+                                key={dc.conflictCode}
+                                className="rounded-xl border border-indigo-300/70 bg-indigo-50/70 px-2.5 py-2 text-foreground dark:border-indigo-800 dark:bg-indigo-950/50"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-1 font-semibold">
+                                  <span className="flex items-center gap-1">
+                                    <Pill className="h-3.5 w-3.5 text-indigo-500" />
+                                    {dc.drugName} × {dc.matchedFoodLabel} ({dc.mechanism})
+                                  </span>
+                                  <RiskBadge level={dc.severity} labelOverride={dc.severity === 'HIGH' ? '高危冲突' : '中度关注'} />
+                                </div>
+                                <p className="mt-0.5 text-[11px] text-muted-foreground">{dc.recommendation}</p>
+                              </div>
+                            ))}
+                            {ocrResult.personalHealthCheck.medicalDisclaimer && (
+                              <p className="text-[10px] opacity-80">
+                                {ocrResult.personalHealthCheck.medicalDisclaimer}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     <div className="space-y-2 rounded-xl border border-border bg-background p-3.5 text-xs">
                       {(ocrResult.presentIllegalSubstances?.length ?? 0) > 0 && (
                         <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-destructive/40 bg-destructive/10 px-2.5 py-1.5">
@@ -1118,6 +1301,90 @@ export function CrossHazardPlaygroundPage() {
                       </div>
                     </div>
 
+                    {/* [P0-2] GB 2760 & EFSA Additive Standards Reverse-Lookup */}
+                    {(ocrResult.matchedAdditiveStandards?.length ?? 0) > 0 && (
+                      <div className="space-y-2 rounded-xl border border-border bg-background p-3.5 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-foreground">
+                            GB 2760 &amp; EFSA 权威添加剂毒理限量反查 ({ocrResult.matchedAdditiveStandards!.length})
+                          </span>
+                          <Badge variant="ai">关联 309 种国标/EFSA 库</Badge>
+                        </div>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          {ocrResult.matchedAdditiveStandards!.map((std) => (
+                            <div
+                              key={std.id}
+                              className="rounded-xl border border-border/80 bg-muted/20 p-2.5 space-y-1"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-1">
+                                <div className="flex items-center gap-1.5 font-semibold text-foreground">
+                                  <span>{std.cnName}</span>
+                                  {std.eNumber && (
+                                    <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 font-mono text-[10px] text-indigo-600 dark:text-indigo-300">
+                                      {std.eNumber}
+                                    </span>
+                                  )}
+                                </div>
+                                <Badge
+                                  variant={
+                                    std.riskLevel === 'C'
+                                      ? 'danger'
+                                      : std.riskLevel === 'B'
+                                        ? 'warn'
+                                        : 'safe'
+                                  }
+                                >
+                                  GB {std.riskLevel}级
+                                </Badge>
+                              </div>
+                              <div className="text-[11px] text-muted-foreground">
+                                功能：{std.functionalClass}
+                                {std.efsaOverexposure === 'high' ? ' · EFSA 高过暴露' : std.efsaOverexposure === 'moderate' ? ' · EFSA 中等过暴露' : ''}
+                              </div>
+                              {std.efsaAdi && (
+                                <div className="text-[11px] font-medium text-indigo-700 dark:text-indigo-300">
+                                  毒理基准：{std.efsaAdi}
+                                </div>
+                              )}
+                              {std.gb2760MaxSummary && (
+                                <div className="line-clamp-2 text-[10px] text-muted-foreground">
+                                  国标限量：{std.gb2760MaxSummary}
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* [P0-2] Matched CCP & GB 7718 Allergen Guides */}
+                    {(ocrResult.matchedHazardGuides?.length ?? 0) > 0 && (
+                      <div className="space-y-2 rounded-xl border border-rose-200/70 bg-rose-50/35 p-3.5 text-xs dark:border-rose-900/60 dark:bg-rose-950/20">
+                        <div className="flex items-center gap-1.5 font-semibold text-foreground">
+                          <ShieldAlert className="h-4 w-4 text-rose-500" />
+                          命中高危成分与 GB 7718 致敏防控提示 ({ocrResult.matchedHazardGuides!.length})
+                        </div>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          {ocrResult.matchedHazardGuides!.map((g) => (
+                            <div key={g.id ?? g.hazardCode} className="rounded-xl border border-border/70 bg-background/80 p-2.5 space-y-1">
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="font-semibold text-foreground">{g.title}</span>
+                                <Badge variant="outline" className="text-[10px]">{g.hazardCategory}</Badge>
+                              </div>
+                              <p className="text-[11px] text-[#14532D] dark:text-emerald-300">
+                                防控要点：{g.ccpControlMeasure}
+                              </p>
+                              {g.hiddenCarriers && (
+                                <p className="text-[10px] text-amber-700 dark:text-amber-300">
+                                  隐性载体：{g.hiddenCarriers}
+                                </p>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     {ocrResult.extractedNutrition && (
                       <div className="space-y-2.5 rounded-xl border border-border bg-background p-3.5 text-xs">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1131,7 +1398,7 @@ export function CrossHazardPlaygroundPage() {
                               </Badge>
                             )}
                             <Badge variant={ocrResult.extractedNutrition.parseMethod?.includes('实测') ? 'safe' : 'outline'}>
-                              {ocrResult.extractedNutrition.parseMethod || '表格坐标 + BiGRU 联合抽取'}
+                              {ocrResult.extractedNutrition.parseMethod || '智能营养表结构化解析'}
                             </Badge>
                           </div>
                         </div>
@@ -1165,7 +1432,7 @@ export function CrossHazardPlaygroundPage() {
                           <div className="rounded-2xl border border-border bg-background/60 p-3">
                             <RiskGaugeChart
                               score={ocrResult.mlPrediction.riskScore}
-                              title={`置信度 ${((ocrResult.mlPrediction.confidence ?? 0) * 100).toFixed(1)}%`}
+                              title={`评估参考把握度 ${((ocrResult.mlPrediction.confidence ?? 0) * 100).toFixed(1)}%`}
                               height={200}
                             />
                           </div>

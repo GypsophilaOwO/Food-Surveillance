@@ -362,19 +362,31 @@ def infer_food_matrix_factors(
     else:
         profile = PATHOGEN_PROFILES["bacillus_cereus_mixed"]
 
-    # 估计基质 pH：剔除苯甲酸钠/山梨酸钾/磷酸盐/氨基酸等化学名词中的“酸”字与常规误伤，仅对真实食用酸性基质降 pH
+    # 估计基质 pH：区分强酸性发酵/纯果蔬汁(pH≈4.55~4.65)与“蛋白缓冲复合热菜”(如番茄炒鸡蛋/番茄牛腩/糖醋肉 pH≈5.6~5.9)
     acid_probe_text = re.sub(
         r"(?:苯甲酸钠|苯甲酸|山梨酸钾|山梨酸|脱氢乙酸钠|脱氢乙酸|三聚磷酸钠|焦磷酸钠|六偏磷酸钠|磷酸|亚硝酸钠|亚硝酸盐|硝酸钠|焦亚硫酸钠|谷氨酸钠|呈味核苷酸|抗坏血酸|脂肪酸|氨基酸|叶酸|草酸|尿酸|benzoate|benzoic|sorbate|sorbic|dehydroacetate|phosphate|nitrite|nitrate|sulfite|glutamate|ascorbic)",
         " ",
         text,
     )
-    matrix_ph = 6.5
-    if any(k in acid_probe_text for k in (
+    has_protein_buffer = any(k in text for k in (
+        "鸡蛋", "蛋", "猪肉", "牛肉", "羊肉", "鸡肉", "鸭肉", "肉", "排骨", "里脊", "牛腩",
+        "鱼", "虾", "蟹", "贝", "海鲜", "豆腐", "豆干", "内脏", "猪肝",
+        "egg", "pork", "beef", "chicken", "meat", "fish", "shrimp", "tofu",
+    ))
+    has_strong_acid = any(k in acid_probe_text for k in (
         "食醋", "陈醋", "米醋", "白醋", "果醋", "老醋", "醋", "柠檬", "泡菜", "酸菜",
-        "酸汤", "酸梅", "酸奶", "酸角", "山楂", "百香果", "乳酸", "番茄",
-        "vinegar", "lemon", "pickle", "kimchi", "sauerkraut", "yogurt", "tomato", "citric", "lactic",
-    )):
-        matrix_ph = 4.65
+        "酸汤", "酸梅", "酸奶", "酸角", "山楂", "百香果", "乳酸",
+        "vinegar", "lemon", "pickle", "kimchi", "sauerkraut", "yogurt", "citric", "lactic",
+    ))
+    has_tomato_acid = any(k in acid_probe_text for k in ("番茄", "西红柿", "tomato"))
+
+    matrix_ph = 6.5
+    if has_strong_acid:
+        # 酸菜鱼、糖醋排骨等蛋白缓冲熟菜 pH 显著高于纯醋/纯泡菜，不能落到 4.65 假性灭活区
+        matrix_ph = 5.45 if (has_protein_buffer and cat_group not in ("beverages", "sauces_condiments")) else 4.65
+    elif has_tomato_acid:
+        # 纯番茄酱/番茄汁呈弱酸性(pH≈4.65)，而番茄炒鸡蛋/番茄牛腩受鸡蛋(pH 7.4~8.2)与肉类蛋白缓冲后实测 pH≈5.85
+        matrix_ph = 5.85 if (has_protein_buffer or cat_group == "prepared_meals") else 4.65
     elif cat_group == "beverages":
         matrix_ph = 4.9 if any(k in text for k in ("茶", "tea")) else 4.2
     elif cat_group == "dairy":

@@ -44,6 +44,9 @@ public class PersonalWarningLog {
     @Schema(description = "成分交叉冲突清单 (JSON描述)")
     private String matchedCrossHazards;
 
+    @Schema(description = "命中的 NMPA 药食相互作用详情 (JSON描述)")
+    private String matchedDrugConflicts;
+
     @Schema(description = "专属健康防范建议与急救指导", example = "如不慎误食请立即使用抗过敏应急药物并迅速就医")
     private String healthAdvice;
 

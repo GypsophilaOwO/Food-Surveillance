@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS user_health_profile (
     allergens VARCHAR(500) COMMENT '过敏原清单(逗号隔开): 花生,海鲜,牛奶,大豆,芒果等',
     chronic_conditions VARCHAR(500) COMMENT '慢性健康/代谢指标: 高尿酸/痛风,糖尿病,高血压',
     metabolic_traits VARCHAR(500) COMMENT '代谢特质: 乳糖不耐受,蚕豆病(G6PD缺乏症)',
+    current_medications VARCHAR(500) COMMENT '当前常用药物(逗号分隔，关联NMPA药食冲突库)',
     dietary_preference VARCHAR(255) COMMENT '饮食偏好: 清淡,低糖,低嘌呤',
     emergency_contact VARCHAR(50) COMMENT '紧急联系人',
     emergency_phone VARCHAR(20) COMMENT '紧急联系电话',
@@ -71,11 +72,14 @@ CREATE TABLE IF NOT EXISTS canteen_stall (
 CREATE TABLE IF NOT EXISTS food_ingredient (
     id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     name VARCHAR(100) NOT NULL COMMENT '成分/添加剂名称',
-    category VARCHAR(50) NOT NULL COMMENT '分类: 原料蔬菜, 水产海鲜, 肉禽蛋类, 豆制品, 食品添加剂, 坚果谷物, 乳制品',
+    category VARCHAR(50) NOT NULL COMMENT '分类: 原料蔬菜, 水果与饮品, 水产海鲜, 肉禽蛋类, 豆制品, 乳制品, 坚果谷物, 调味品与油脂, 食品添加剂',
     hazard_level INT DEFAULT 0 COMMENT '基础隐患等级: 0安全, 1微敏, 2需关注, 3高危',
     purine_level VARCHAR(20) DEFAULT 'LOW' COMMENT '嘌呤等级: LOW, MEDIUM, HIGH',
     glycemic_index VARCHAR(20) DEFAULT 'LOW' COMMENT '升糖指数: LOW, MEDIUM, HIGH',
     common_allergen INT DEFAULT 0 COMMENT '是否常见过敏原: 1是, 0否',
+    allergen_code VARCHAR(16) NULL COMMENT 'GB 7718-2025 强制致敏原代码(A01~A08)',
+    clinical_tags VARCHAR(200) NULL COMMENT '临床与代谢风控标签(逗号分隔)',
+    additive_e_number VARCHAR(32) NULL COMMENT '关联国标/国际添加剂E编码',
     description VARCHAR(500) COMMENT '毒理生化特征与摄入指引',
     PRIMARY KEY (id),
     UNIQUE KEY uk_ingredient_name (name)
@@ -93,6 +97,11 @@ CREATE TABLE IF NOT EXISTS food_dish (
     storage_temp VARCHAR(50) DEFAULT '常温' COMMENT '保存环境要求: 常温, 低温冷藏2-6℃, 恒温热藏>60℃',
     status INT DEFAULT 1 COMMENT '状态: 1在售, 0下架整顿',
     data_domain VARCHAR(16) NOT NULL DEFAULT 'CN' COMMENT '数据域: CN(中方餐饮), US(美方OFF原生)',
+    energy_kcal DECIMAL(7,1) NULL COMMENT '参考热量(kcal/100g)',
+    protein_g DECIMAL(6,1) NULL COMMENT '参考蛋白质(g/100g)',
+    fat_g DECIMAL(6,1) NULL COMMENT '参考脂肪(g/100g)',
+    sodium_mg DECIMAL(7,1) NULL COMMENT '参考钠含量(mg/100g)',
+    sugar_g DECIMAL(6,1) NULL COMMENT '参考糖含量(g/100g)',
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     PRIMARY KEY (id),
     KEY idx_dish_domain_status (data_domain, status, id),
@@ -114,18 +123,77 @@ CREATE TABLE IF NOT EXISTS dish_ingredient_relation (
     KEY idx_ingredient (ingredient_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='食品配方成分关联表';
 
--- 7. 成分交叉危险规则库 (核心生化毒理与配伍禁忌规则)
+-- 7. 成分交叉危险规则库 (核心生化毒理与法规标准规则)
 CREATE TABLE IF NOT EXISTS cross_hazard_rule (
     id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     rule_name VARCHAR(150) NOT NULL COMMENT '规则标题',
     ingredient_a_id BIGINT NOT NULL COMMENT '成分A ID',
     ingredient_b_id BIGINT NOT NULL COMMENT '成分B ID',
     hazard_level VARCHAR(20) NOT NULL COMMENT '危险严重度: LOW, MEDIUM, HIGH, CRITICAL',
+    rule_category VARCHAR(64) NOT NULL DEFAULT '化学毒理' COMMENT '规则分类(化学毒理/国标叠加/法规警示/膳食代谢)',
     toxicology_mechanism TEXT COMMENT '毒理生化交叉反应机理',
     symptoms VARCHAR(255) COMMENT '临床中毒与不良反应',
     preventive_measure VARCHAR(255) COMMENT '预防整改与安全控制对策',
+    source_standard VARCHAR(300) DEFAULT NULL COMMENT '权威法规标准或科学评估出处',
     PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='成分交叉检测规则库';
+
+-- 7B. 权威食品添加剂标准与毒理参考库 (GB 2760-2024 + Open Food Facts + EFSA OpenFoodTox 3.0)
+CREATE TABLE IF NOT EXISTS food_additive_standard (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    cn_name VARCHAR(100) NOT NULL COMMENT '中文标准名称',
+    en_name VARCHAR(150) DEFAULT '' COMMENT '英文标准名称',
+    cns_code VARCHAR(32) DEFAULT '' COMMENT '中国编码 CNS',
+    ins_code VARCHAR(32) DEFAULT '' COMMENT '国际编码 INS',
+    e_number VARCHAR(32) DEFAULT '' COMMENT '欧盟 E 编码',
+    cas_number VARCHAR(64) DEFAULT '' COMMENT '化学文摘号 CAS (EFSA OpenFoodTox)',
+    functional_class VARCHAR(128) NOT NULL DEFAULT '食品添加剂' COMMENT '功能分类',
+    risk_level VARCHAR(8) NOT NULL DEFAULT 'A' COMMENT 'GB 2760 风险关注级: A/B/C',
+    efsa_overexposure VARCHAR(20) NOT NULL DEFAULT 'unknown' COMMENT 'EFSA 过暴露风险: high/moderate/no/unknown',
+    efsa_adi VARCHAR(128) DEFAULT '' COMMENT 'EFSA OpenFoodTox 3.0 每日容许摄入量 ADI/TDI',
+    gb2760_scope_count INT NOT NULL DEFAULT 0 COMMENT 'GB 2760-2024 允许食品分类条款数',
+    gb2760_max_summary VARCHAR(450) DEFAULT '' COMMENT 'GB 2760-2024 典型使用限量摘录',
+    health_warnings VARCHAR(255) DEFAULT '' COMMENT '特殊人群健康警示',
+    data_sources VARCHAR(255) NOT NULL COMMENT '数据融合来源',
+    UNIQUE KEY uk_additive_cn_name (cn_name),
+    INDEX idx_additive_risk (risk_level, efsa_overexposure),
+    INDEX idx_additive_func (functional_class)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='权威食品添加剂标准与毒理库(GB 2760/OFF/EFSA)';
+
+-- 7C. NMPA 临床药物-食物相互作用知识库
+CREATE TABLE IF NOT EXISTS drug_food_conflict (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    conflict_code VARCHAR(32) NOT NULL COMMENT '冲突编号 (DFC0001...)',
+    drug_name VARCHAR(100) NOT NULL COMMENT '常用药品通用名',
+    drug_category VARCHAR(64) NOT NULL DEFAULT '临床常用药' COMMENT '药品临床系统分类',
+    food_keywords VARCHAR(400) NOT NULL COMMENT '触发食物与配料关键词',
+    mechanism VARCHAR(120) NOT NULL COMMENT '药理/代谢作用机制',
+    severity VARCHAR(20) NOT NULL DEFAULT 'MEDIUM' COMMENT '严重程度: HIGH/MEDIUM/LOW',
+    description TEXT NOT NULL COMMENT '相互作用风险描述',
+    recommendation TEXT NOT NULL COMMENT '临床用药与膳食建议',
+    source_reference VARCHAR(255) NOT NULL COMMENT 'NMPA 药品说明书/权威指南来源',
+    UNIQUE KEY uk_dfc_code (conflict_code),
+    INDEX idx_dfc_severity (severity),
+    INDEX idx_dfc_drug (drug_name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='NMPA 临床药食相互作用知识库';
+
+-- 7D. 高危食材天然毒素、食源性致病菌及 GB 7718 强制致敏原防控指南库
+CREATE TABLE IF NOT EXISTS food_hazard_control_guide (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    hazard_code VARCHAR(32) NOT NULL COMMENT '风险指南编码',
+    title VARCHAR(160) NOT NULL COMMENT '风险防控标题',
+    hazard_category VARCHAR(48) NOT NULL COMMENT '分类: 天然毒素/食源性致病菌/生物胺与腐败/GB 7718 强制致敏原',
+    risk_agent VARCHAR(140) NOT NULL COMMENT '致病因子/毒素/致敏物质',
+    trigger_keywords VARCHAR(450) NOT NULL COMMENT '关联触发食材与菜品关键词(顿号分隔)',
+    severity VARCHAR(20) NOT NULL DEFAULT 'HIGH' COMMENT '严重等级: CRITICAL/HIGH/MEDIUM',
+    trigger_condition VARCHAR(350) NOT NULL COMMENT '高发诱因与危险工况',
+    clinical_symptoms VARCHAR(350) NOT NULL COMMENT '典型临床症状与危害',
+    ccp_control_measure TEXT NOT NULL COMMENT '后厨关键控制点(CCP)与消费防控红线',
+    hidden_carriers VARCHAR(350) DEFAULT '' COMMENT '常见高发菜品或隐形载体食物',
+    source_standard VARCHAR(255) NOT NULL COMMENT '权威法规标准与官方手册出处',
+    UNIQUE KEY uk_fhc_code (hazard_code),
+    INDEX idx_fhc_cat_sev (hazard_category, severity)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='高危食材天然毒素、食源性致病菌及GB7718致敏原防控指南库';
 
 -- 8. 食品安全隐患智能排查巡检日志
 CREATE TABLE IF NOT EXISTS hazard_inspection_log (
@@ -154,6 +222,7 @@ CREATE TABLE IF NOT EXISTS personal_warning_log (
     warning_level VARCHAR(20) NOT NULL COMMENT '预警级别: GREEN_SAFE, YELLOW_CARE, ORANGE_WARN, RED_DANGER',
     matched_allergens VARCHAR(255) COMMENT '命中就餐者过敏原',
     matched_cross_hazards TEXT COMMENT '命中的成分交叉隐患详情',
+    matched_drug_conflicts TEXT COMMENT '命中的NMPA药食冲突明细(JSON)',
     health_advice TEXT COMMENT '个性化饮食营养防范建议',
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '预警记录时间',
     PRIMARY KEY (id),
@@ -208,6 +277,24 @@ CREATE TABLE IF NOT EXISTS ai_review_feedback (
     KEY idx_review_verdict_time (human_verdict, create_time),
     KEY idx_review_stall (stall_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='AI巡检结果人工复核与纠偏审计表';
+
+-- 16. 同账号多成员/家庭关怀健康档案表
+CREATE TABLE IF NOT EXISTS user_health_member (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '家庭成员健康档案主键ID',
+    owner_user_id BIGINT NOT NULL COMMENT '所属账号用户ID (sys_user.id)',
+    member_name VARCHAR(50) NOT NULL COMMENT '成员姓名/称呼',
+    relation VARCHAR(30) NOT NULL DEFAULT '家庭成员' COMMENT '关系 (本人/父母/配偶/子女/关怀对象)',
+    allergens VARCHAR(255) COMMENT '常见过敏原清单 (逗号分隔)',
+    chronic_conditions VARCHAR(255) COMMENT '慢性代谢病指标 (逗号分隔)',
+    metabolic_traits VARCHAR(255) COMMENT '遗传与特异代谢特质',
+    current_medications VARCHAR(500) COMMENT '近期/长期服用药物 (NMPA 药食冲突联动)',
+    dietary_preference VARCHAR(255) COMMENT '饮食偏好与忌口要求',
+    emergency_contact VARCHAR(50) COMMENT '紧急联系人姓名',
+    emergency_phone VARCHAR(20) COMMENT '紧急联系电话',
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '最后更新时间',
+    PRIMARY KEY (id),
+    KEY idx_member_owner (owner_user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='同账号多成员/家庭关怀健康档案表';
 
 -- ====================================================================
 -- 初始化初始演示数据 (INSERT IGNORE 可重复安全执行)
@@ -277,28 +364,19 @@ VALUES
 (10, 7, 7, '主料(80%)', 250.0, 0), -- 奶茶: 鲜牛奶
 (11, 7, 10, '甜味调配', 30.0, 0);  -- 奶茶: 果糖浆
 
--- 插入成分交叉危险规则库 (食品生化与毒理学真实规则)
-INSERT IGNORE INTO cross_hazard_rule (id, rule_name, ingredient_a_id, ingredient_b_id, hazard_level, toxicology_mechanism, symptoms, preventive_measure)
+-- 插入基础权威成分交叉规则 (完整 12 条交叉规则 + 309 条国标/EFSA添加剂 + 64 条NMPA药食冲突请执行 upgrade_authoritative_knowledge_base.sql)
+INSERT IGNORE INTO cross_hazard_rule (id, rule_name, ingredient_a_id, ingredient_b_id, hazard_level, rule_category, toxicology_mechanism, symptoms, preventive_measure, source_standard)
 VALUES
-(1, '高草酸与高钙食材直接混炒结石沉淀阻碍吸收', 1, 2, 'MEDIUM',
- '菠菜中富含的高浓度草酸与豆干中游离钙离子在消化道结合生成难溶性草酸钙沉淀，降低钙吸收率并增加泌尿系结石发病率。',
- '胃肠腹胀不适、钙质吸收障碍、长期大量可能促发泌尿系统草酸钙微结晶',
- '烹调前务必将菠菜沸水焯烫30秒以上以去除80%以上草酸，或分锅间隔出餐。'),
-
-(2, '富含仲胺海鲜原料与亚硝酸盐反应生成强致癌物亚硝胺', 3, 4, 'HIGH',
- '海虾等水产中富含二甲胺等仲胺类前体物质，在酸性消化液及加热条件下极易与亚硝酸盐发生亚硝化反应生成强致癌化合物N-亚硝基二甲胺(NDMA)。',
- '消化道刺激、长期累积具有强肝毒性及显著致癌风险',
- '严禁将加工肉制品腌制防腐料(亚硝酸盐)与海鲜同锅混炒或同槽贮存。'),
-
-(3, '生鲜水产冷食温控超时微生物与腐败胺交叉激增', 11, 3, 'HIGH',
- '生鲜海产品未受高温灭菌，在常温(>15℃)环境下组胺生成菌迅速繁殖，蛋白质降解生成生物胺(组胺/尸胺)，产生变质毒性。',
- '面部潮红、心悸头痛、急性组胺中毒伴严重恶心腹泻',
- '必须严格低温冷藏(2-6℃)并在2小时内食用完毕，严禁室温裸露摆台。'),
-
-(4, '四季豆未熟化皂苷与防腐剂交叉代谢肝肾负担', 5, 4, 'CRITICAL',
- '四季豆未烧熟煮透时所含凝集素使红细胞凝集，皂苷强烈刺激消化道，若再叠加防腐剂残留，毒素吸收速率加快。',
- '剧烈恶心、呕吐、阵发性腹痛、水样便，重者脱水休克',
- '干煸或小炒四季豆必须确保翻炒焖煮至少15分钟以上，彻底消除生味。');
+(1, '富含仲胺水产与亚硝酸盐反应生成致癌 N-亚硝胺 (NDMA)', 3, 4, 'HIGH', '化学毒理',
+ '海虾等水产富含二甲胺、三甲胺等仲胺/叔胺前体物质，在酸性胃液或高温烹调条件下与亚硝酸钠发生亚硝化反应，生成具基因毒性及强致癌性的 N-亚硝基二甲胺 (NDMA)。',
+ '长期高频暴露增加消化道与肝脏肿瘤风险（EFSA 评估显示暴露边界 MOE 低于 10,000 安全基准）',
+ '严禁将含亚硝酸盐护色防腐剂的加工肉制品与海鲜水产同锅混炒或同槽贮存；烹调肉制品应控制火候并避免焦糊。',
+ 'EFSA CONTAM Panel (2023) Scientific Opinion on N-Nitrosamines in Food · EFSA OpenFoodTox 3.0'),
+(9, '动物内脏与甲壳海虾双重极高嘌呤叠加禁忌', 9, 3, 'HIGH', '膳食代谢',
+ '国家卫健委 WS/T 560-2017 明确将动物内脏（肝脏等）与带甲壳海产品均列为高尿酸血症及痛风患者应避免食用的极高嘌呤食物，同餐叠加导致外源性嘌呤摄入骤增。',
+ '血尿酸水平急剧飙升，极易诱发急性痛风性关节炎发作及尿酸盐肾结晶沉积',
+ '高尿酸/痛风人群应严格避免同餐食用内脏与海虾；食堂窗口可标注低嘌呤替代菜品并提倡焯水弃汤工艺。',
+ '国家卫健委行业标准 WS/T 560-2017《高尿酸血症与痛风患者膳食指导》');
 
 -- 插入初始食品安全通报
 INSERT IGNORE INTO early_warning_bulletin (id, title, level, publisher, content, target_stall_id, status)

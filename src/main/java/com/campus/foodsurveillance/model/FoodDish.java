@@ -54,6 +54,21 @@ public class FoodDish {
     @Schema(description = "数据域分区 (CN:中方餐饮, US:美方OFF原生食品)", example = "CN")
     private String dataDomain;
 
+    @Schema(description = "参考热量 (kcal/100g)", example = "118.0")
+    private BigDecimal energyKcal;
+
+    @Schema(description = "参考蛋白质 (g/100g)", example = "6.2")
+    private BigDecimal proteinG;
+
+    @Schema(description = "参考脂肪 (g/100g)", example = "7.8")
+    private BigDecimal fatG;
+
+    @Schema(description = "参考钠含量 (mg/100g)", example = "385.0")
+    private BigDecimal sodiumMg;
+
+    @Schema(description = "参考糖含量 (g/100g)", example = "3.8")
+    private BigDecimal sugarG;
+
     @Schema(description = "创建建档时间")
     private LocalDateTime createTime;
 }

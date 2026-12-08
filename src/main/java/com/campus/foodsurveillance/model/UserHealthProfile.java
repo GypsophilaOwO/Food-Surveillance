@@ -38,6 +38,9 @@ public class UserHealthProfile {
     @Schema(description = "代谢遗传特质 (乳糖不耐受, 蚕豆病G6PD缺乏症等)", example = "乳糖不耐受")
     private String metabolicTraits;
 
+    @Schema(description = "当前常用药物(逗号分隔，用于联动NMPA药食冲突实时预警)", example = "左氧氟沙星,卡托普利")
+    private String currentMedications;
+
     @Schema(description = "饮食偏好或禁忌要求", example = "低糖,低嘌呤,避免冷鲜")
     private String dietaryPreference;
 

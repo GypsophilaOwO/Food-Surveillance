@@ -27,6 +27,10 @@ public class HealthProfileDTO {
     @Size(max = 500, message = "代谢特质不能超过500个字符")
     private String metabolicTraits;
 
+    @Schema(description = "当前常用药物(逗号分隔)", example = "左氧氟沙星,卡托普利")
+    @Size(max = 500, message = "常用药物不能超过500个字符")
+    private String currentMedications;
+
     @Schema(description = "饮食偏好或防范要求", example = "低糖,低嘌呤,避免冷鲜")
     @Size(max = 255, message = "饮食偏好不能超过255个字符")
     private String dietaryPreference;

@@ -2,9 +2,11 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   AlertOctagon,
   Check,
+  ChevronDown,
   History,
   HeartPulse,
-  Phone,
+  Info,
+  Pill,
   Plus,
   Printer,
   Save,
@@ -14,8 +16,10 @@ import {
   Sparkles,
   Trash2,
   UserCheck,
+  UserPlus,
+  Users,
 } from 'lucide-react'
-import { dishApi, healthProfileApi, stallApi, warningApi } from '@/api'
+import { crossHazardApi, dishApi, healthProfileApi, stallApi, warningApi } from '@/api'
 import { ProbabilityBars } from '@/components/charts/ProbabilityBars'
 import { RiskGaugeChart } from '@/components/charts/RiskGaugeChart'
 import { Badge } from '@/components/ui/badge'
@@ -31,27 +35,55 @@ import { useAuth } from '@/context/AuthContext'
 import { notify } from '@/lib/notify'
 import { cn, formatDateTime, formatDishPrice } from '@/lib/utils'
 import type {
+  AdminUserProfileSummary,
   CanteenStall,
+  DiseaseCatalogVO,
+  DrugCatalogCategoryVO,
+  DrugConflictMatchVO,
   FoodDish,
+  FoodHazardControlGuide,
   PersonalWarningLog,
   PersonalWarningResultVO,
+  UserHealthMember,
 } from '@/types'
 
 const ALLERGEN_PRESETS = ['海鲜', '花生', '大豆', '牛奶', '鸡蛋', '坚果', '小麦麸质', '芝麻']
 const DISH_PAGE_SIZE = 10
 const DISH_CATEGORIES = ['热炒', '凉拌菜', '汤煲', '面点主食', '饮品', '预制即食', '熟食肉禽', '乳制品', '烘烤零食', '酱料调味']
+const RELATION_OPTIONS = ['父母', '配偶', '子女', '本人', '关怀对象', '家庭成员']
 
-const TARGET_USER_PRESETS = [
-  { id: 2, label: '张先生 · 过敏体质关注档案' },
-  { id: 3, label: '李女士 · 高尿酸健康关注档案' },
-]
+const EMPTY_PROFILE_FORM = {
+  allergens: '',
+  chronicConditions: '',
+  metabolicTraits: '',
+  currentMedications: '',
+  dietaryPreference: '',
+  emergencyContact: '',
+  emergencyPhone: '',
+}
+
+function parseDrugConflictsLog(raw?: string | null): DrugConflictMatchVO[] {
+  if (!raw || raw === '无') return []
+  try {
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
 
 export function PersonalWarningPage() {
   const { user, isAdmin } = useAuth()
-  const [targetUserId, setTargetUserId] = useState<number>(() => {
-    if (user && user.role !== 'ADMIN') return user.id
-    return 2
-  })
+  const [targetUserId, setTargetUserId] = useState<number>(() => user?.id ?? 1)
+  const [adminUsers, setAdminUsers] = useState<AdminUserProfileSummary[]>([])
+  const [members, setMembers] = useState<UserHealthMember[]>([])
+  // null: 当前用户本人主档案; >0: 选中家庭成员档案 ID; -1: 正在新建家庭成员档案
+  const [activeMemberId, setActiveMemberId] = useState<number | null>(null)
+  const [memberMeta, setMemberMeta] = useState({ memberName: '', relation: '父母' })
+  const [hasSavedPrimaryProfile, setHasSavedPrimaryProfile] = useState(false)
+  const [activeTab, setActiveTab] = useState<'evaluate' | 'profile' | 'history'>('evaluate')
+  const [diseaseCatalog, setDiseaseCatalog] = useState<DiseaseCatalogVO | null>(null)
+  const [diseaseDetailOpen, setDiseaseDetailOpen] = useState(false)
 
   const [dishes, setDishes] = useState<FoodDish[]>([])
   const [dishCache, setDishCache] = useState<Record<number, FoodDish>>({})
@@ -63,19 +95,18 @@ export function PersonalWarningPage() {
   const [dishStallFilter, setDishStallFilter] = useState('')
   const [dishLoading, setDishLoading] = useState(false)
   const [stalls, setStalls] = useState<CanteenStall[]>([])
-  const [selectedDishIds, setSelectedDishIds] = useState<number[]>([3, 1])
+  const [selectedDishIds, setSelectedDishIds] = useState<number[]>([])
   const [evaluating, setEvaluating] = useState(false)
   const [result, setResult] = useState<PersonalWarningResultVO | null>(null)
   const [history, setHistory] = useState<PersonalWarningLog[]>([])
 
-  const [profileForm, setProfileForm] = useState({
-    allergens: '',
-    chronicConditions: '',
-    metabolicTraits: '',
-    dietaryPreference: '',
-    emergencyContact: '',
-    emergencyPhone: '',
-  })
+  const [profileForm, setProfileForm] = useState({ ...EMPTY_PROFILE_FORM })
+  const [primaryProfileSnapshot, setPrimaryProfileSnapshot] = useState({ ...EMPTY_PROFILE_FORM })
+  const [drugCatalog, setDrugCatalog] = useState<DrugCatalogCategoryVO[]>([])
+  const [drugPickerOpen, setDrugPickerOpen] = useState(false)
+  const [activeDrugCat, setActiveDrugCat] = useState('')
+  const [drugSearch, setDrugSearch] = useState('')
+  const [allergenGuides, setAllergenGuides] = useState<FoodHazardControlGuide[]>([])
   const [savingProfile, setSavingProfile] = useState(false)
   const [printedAt, setPrintedAt] = useState('')
 
@@ -89,7 +120,28 @@ export function PersonalWarningPage() {
       .list()
       .then((sList) => setStalls(sList))
       .catch(() => {})
-  }, [])
+    crossHazardApi
+      .getDrugCatalog()
+      .then((cat) => {
+        setDrugCatalog(cat || [])
+        if (cat && cat.length > 0) setActiveDrugCat(cat[0].category)
+      })
+      .catch(() => {})
+    crossHazardApi
+      .pageHazardGuides({ hazardCategory: 'GB 7718 强制致敏原', size: 12 })
+      .then((res) => setAllergenGuides(res.records || []))
+      .catch(() => {})
+    healthProfileApi
+      .getDiseaseCatalog()
+      .then((cat) => setDiseaseCatalog(cat))
+      .catch(() => {})
+    if (isAdmin) {
+      healthProfileApi
+        .listAdminUsers()
+        .then((uList) => setAdminUsers(uList || []))
+        .catch(() => {})
+    }
+  }, [isAdmin])
 
   useEffect(() => {
     setDishLoading(true)
@@ -119,39 +171,103 @@ export function PersonalWarningPage() {
       .finally(() => setDishLoading(false))
   }, [dishPage, dishKeyword, dishCategoryFilter, dishStallFilter, dishDomain])
 
-  const loadUserHealthAndHistory = async (uid: number) => {
-    const [pRes, hRes] = await Promise.allSettled([
+  const loadUserHealthAndHistory = async (uid: number, preserveMemberId?: number | null) => {
+    const [pRes, hRes, mRes] = await Promise.allSettled([
       healthProfileApi.getByUserId(uid),
       warningApi.getHistory(uid),
+      healthProfileApi.listMembers(uid),
     ])
+    let loadedPrimary = { ...EMPTY_PROFILE_FORM }
     if (pRes.status === 'fulfilled' && pRes.value) {
       const p = pRes.value
-      setProfileForm({
+      loadedPrimary = {
         allergens: p.allergens || '',
         chronicConditions: p.chronicConditions || '',
         metabolicTraits: p.metabolicTraits || '',
+        currentMedications: p.currentMedications || '',
         dietaryPreference: p.dietaryPreference || '',
         emergencyContact: p.emergencyContact || '',
         emergencyPhone: p.emergencyPhone || '',
-      })
+      }
+      setHasSavedPrimaryProfile(true)
     } else {
-      setProfileForm({
-        allergens: '',
-        chronicConditions: '',
-        metabolicTraits: '',
-        dietaryPreference: '',
-        emergencyContact: '',
-        emergencyPhone: '',
-      })
+      setHasSavedPrimaryProfile(false)
     }
+    setPrimaryProfileSnapshot(loadedPrimary)
+
+    const loadedMembers = mRes.status === 'fulfilled' && Array.isArray(mRes.value) ? mRes.value : []
+    setMembers(loadedMembers)
+
+    const targetMember =
+      preserveMemberId && preserveMemberId > 0
+        ? loadedMembers.find((m) => m.id === preserveMemberId)
+        : undefined
+
+    if (targetMember && targetMember.id) {
+      setActiveMemberId(targetMember.id)
+      setMemberMeta({
+        memberName: targetMember.memberName || '',
+        relation: targetMember.relation || '家庭成员',
+      })
+      const nextForm = {
+        allergens: targetMember.allergens || '',
+        chronicConditions: targetMember.chronicConditions || '',
+        metabolicTraits: targetMember.metabolicTraits || '',
+        currentMedications: targetMember.currentMedications || '',
+        dietaryPreference: targetMember.dietaryPreference || '',
+        emergencyContact: targetMember.emergencyContact || '',
+        emergencyPhone: targetMember.emergencyPhone || '',
+      }
+      setProfileForm(nextForm)
+      setDrugPickerOpen(Boolean(nextForm.currentMedications.trim()))
+    } else {
+      setActiveMemberId(null)
+      setMemberMeta({ memberName: '', relation: '父母' })
+      setProfileForm(loadedPrimary)
+      setDrugPickerOpen(Boolean(loadedPrimary.currentMedications.trim()))
+    }
+
     if (hRes.status === 'fulfilled') {
       setHistory(hRes.value)
     }
   }
 
   useEffect(() => {
-    void loadUserHealthAndHistory(targetUserId)
+    setResult(null)
+    void loadUserHealthAndHistory(targetUserId, null)
   }, [targetUserId])
+
+  const selectPrimaryProfile = () => {
+    setActiveMemberId(null)
+    setMemberMeta({ memberName: '', relation: '父母' })
+    setProfileForm({ ...primaryProfileSnapshot })
+    setDrugPickerOpen(Boolean(primaryProfileSnapshot.currentMedications.trim()))
+  }
+
+  const selectMemberProfile = (m: UserHealthMember) => {
+    if (!m.id) return
+    setActiveMemberId(m.id)
+    setMemberMeta({ memberName: m.memberName, relation: m.relation || '家庭成员' })
+    const nextForm = {
+      allergens: m.allergens || '',
+      chronicConditions: m.chronicConditions || '',
+      metabolicTraits: m.metabolicTraits || '',
+      currentMedications: m.currentMedications || '',
+      dietaryPreference: m.dietaryPreference || '',
+      emergencyContact: m.emergencyContact || '',
+      emergencyPhone: m.emergencyPhone || '',
+    }
+    setProfileForm(nextForm)
+    setDrugPickerOpen(Boolean(nextForm.currentMedications.trim()))
+  }
+
+  const startNewMemberProfile = () => {
+    setActiveMemberId(-1)
+    setMemberMeta({ memberName: '', relation: '父母' })
+    setProfileForm({ ...EMPTY_PROFILE_FORM })
+    setDrugPickerOpen(false)
+    setActiveTab('profile')
+  }
 
   const stallMap = useMemo(() => {
     const map = new Map<number, CanteenStall>()
@@ -168,6 +284,13 @@ export function PersonalWarningPage() {
   }
 
   const handleEvaluate = async () => {
+    if (activeMemberId === -1) {
+      notify('请先在“健康与致敏原档案”页签保存正在新建的成员档案，或切换回已有档案后再评估', {
+        variant: 'warning',
+      })
+      setActiveTab('profile')
+      return
+    }
     if (selectedDishIds.length === 0) {
       notify('请先在左侧选择至少 1 道菜品', { variant: 'warning' })
       return
@@ -176,6 +299,7 @@ export function PersonalWarningPage() {
     try {
       const vo = await warningApi.evaluate({
         userId: targetUserId,
+        memberId: activeMemberId && activeMemberId > 0 ? activeMemberId : undefined,
         dishIds: selectedDishIds,
       })
       setResult(vo)
@@ -195,30 +319,158 @@ export function PersonalWarningPage() {
     }
   }
 
+  const allergenTags = useMemo(
+    () =>
+      profileForm.allergens
+        .split(/[,，、;；\s]+/)
+        .map((s) => s.trim())
+        .filter((s) => Boolean(s) && s !== '无'),
+    [profileForm.allergens],
+  )
+
+  const medicationTags = useMemo(
+    () =>
+      profileForm.currentMedications
+        .split(/[,，、;；\s]+/)
+        .map((s) => s.trim())
+        .filter((s) => Boolean(s) && s !== '无'),
+    [profileForm.currentMedications],
+  )
+
+  const toggleMedicationTag = (drug: string) => {
+    const exists = medicationTags.includes(drug)
+    const next = exists
+      ? medicationTags.filter((i) => i !== drug)
+      : [...medicationTags, drug]
+    setProfileForm((prev) => ({ ...prev, currentMedications: next.join(',') }))
+  }
+
+  const matchedAllergenCarrierHints = useMemo(() => {
+    if (allergenTags.length === 0 || allergenGuides.length === 0) return []
+    return allergenGuides.filter((g) => {
+      const hay = `${g.title} ${g.riskAgent} ${g.triggerKeywords}`
+      return allergenTags.some((tag) => {
+        if (tag === '海鲜') return hay.includes('甲壳') || hay.includes('鱼类')
+        if (tag === '小麦麸质') return hay.includes('麸质') || hay.includes('小麦')
+        return hay.includes(tag)
+      })
+    })
+  }, [allergenTags, allergenGuides])
+
+  const filteredCatalogDrugs = useMemo(() => {
+    const kw = drugSearch.trim().toLowerCase()
+    if (kw) {
+      return drugCatalog
+        .flatMap((c) => c.drugs)
+        .filter((d) => d.toLowerCase().includes(kw))
+    }
+    const found = drugCatalog.find((c) => c.category === activeDrugCat)
+    return found ? found.drugs : []
+  }, [drugCatalog, activeDrugCat, drugSearch])
+
+  const chronicTags = useMemo(
+    () =>
+      profileForm.chronicConditions
+        .split(/[,，、;；\s]+/)
+        .map((s) => s.trim())
+        .filter((s) => Boolean(s) && s !== '无'),
+    [profileForm.chronicConditions],
+  )
+
+  const traitTags = useMemo(
+    () =>
+      profileForm.metabolicTraits
+        .split(/[,，、;；\s]+/)
+        .map((s) => s.trim())
+        .filter((s) => Boolean(s) && s !== '无'),
+    [profileForm.metabolicTraits],
+  )
+
+  const toggleChronicTag = (tag: string) => {
+    const exists = chronicTags.includes(tag)
+    const next = exists ? chronicTags.filter((i) => i !== tag) : [...chronicTags, tag]
+    setProfileForm((prev) => ({ ...prev, chronicConditions: next.join(',') }))
+  }
+
+  const toggleTraitTag = (tag: string) => {
+    const exists = traitTags.includes(tag)
+    const next = exists ? traitTags.filter((i) => i !== tag) : [...traitTags, tag]
+    setProfileForm((prev) => ({ ...prev, metabolicTraits: next.join(',') }))
+  }
+
   const toggleAllergenTag = (tag: string) => {
-    const list = profileForm.allergens
-      .split(/[,，\s]+/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-    const exists = list.includes(tag)
-    const next = exists ? list.filter((i) => i !== tag) : [...list, tag]
+    const exists = allergenTags.includes(tag)
+    const next = exists ? allergenTags.filter((i) => i !== tag) : [...allergenTags, tag]
     setProfileForm((prev) => ({ ...prev, allergens: next.join(',') }))
   }
 
   const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault()
+    const hasAnyField = Object.values(profileForm).some(
+      (v) => v && v.trim() !== '' && v.trim() !== '无',
+    )
+    if (!hasAnyField) {
+      notify('请至少勾选或填写一项过敏原、慢病、用药或饮食偏好后再保存', {
+        variant: 'warning',
+      })
+      return
+    }
+    if (activeMemberId !== null && !memberMeta.memberName.trim()) {
+      notify('请先填写家庭成员姓名或称呼（如：张爸爸、宝宝）', { variant: 'warning' })
+      return
+    }
     setSavingProfile(true)
     try {
-      await healthProfileApi.save({
-        userId: targetUserId,
-        ...profileForm,
-      })
-      notify('健康档案已保存', {
-        description: '点餐预警评估将实时应用最新代谢与过敏原规则',
-        variant: 'success',
-      })
+      if (activeMemberId === null) {
+        await healthProfileApi.save({
+          userId: targetUserId,
+          ...profileForm,
+        })
+        notify('本人健康档案已保存', {
+          description: '点餐预警与拍照识图将实时应用最新过敏原、慢病及用药规则',
+          variant: 'success',
+        })
+        await loadUserHealthAndHistory(targetUserId, null)
+      } else {
+        const savedMember = await healthProfileApi.saveMember({
+          id: activeMemberId > 0 ? activeMemberId : undefined,
+          ownerUserId: targetUserId,
+          memberName: memberMeta.memberName.trim(),
+          relation: memberMeta.relation || '家庭成员',
+          ...profileForm,
+        })
+        notify(activeMemberId > 0 ? '家庭成员档案已更新' : '家庭成员档案创建成功', {
+          description: `${savedMember.memberName} (${savedMember.relation}) 已加入顶部切换栏`,
+          variant: 'success',
+        })
+        await loadUserHealthAndHistory(targetUserId, savedMember.id ?? null)
+      }
+      if (isAdmin) {
+        healthProfileApi
+          .listAdminUsers()
+          .then((uList) => setAdminUsers(uList || []))
+          .catch(() => {})
+      }
     } finally {
       setSavingProfile(false)
+    }
+  }
+
+  const handleDeleteCurrentProfile = async () => {
+    if (activeMemberId === null) {
+      await healthProfileApi.remove(targetUserId)
+      notify('本人健康档案已清空', { variant: 'success' })
+      await loadUserHealthAndHistory(targetUserId, null)
+    } else if (activeMemberId > 0) {
+      await healthProfileApi.deleteMember(activeMemberId)
+      notify('已删除该家庭成员档案', { variant: 'success' })
+      await loadUserHealthAndHistory(targetUserId, null)
+    }
+    if (isAdmin) {
+      healthProfileApi
+        .listAdminUsers()
+        .then((uList) => setAdminUsers(uList || []))
+        .catch(() => {})
     }
   }
 
@@ -237,51 +489,125 @@ export function PersonalWarningPage() {
 
   return (
     <div className="space-y-6">
-      {/* User Health Context Switcher */}
+      {/* User Health Context Switcher + Same-Account Family Members Bar */}
       <Card className="no-print">
-        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-secondary text-secondary-foreground">
-              <UserCheck className="h-5 w-5" />
+        <CardContent className="space-y-3 p-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-secondary text-secondary-foreground">
+                <UserCheck className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                  <span>
+                    {activeMemberId === -1
+                      ? '正在新建家庭成员健康档案'
+                      : activeMemberId && activeMemberId > 0
+                        ? `当前成员档案 · ${memberMeta.memberName} (${memberMeta.relation})`
+                        : `当前档案视角 · 用户 ID #${targetUserId} (本人主档案)`}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <span>过敏原：{profileForm.allergens || '暂未登记'}</span>
+                  <span>·</span>
+                  <span>
+                    慢病/代谢：{profileForm.chronicConditions || '无'} / {profileForm.metabolicTraits || '无'}
+                  </span>
+                  {medicationTags.length > 0 && (
+                    <>
+                      <span>·</span>
+                      <span className="font-medium text-indigo-600 dark:text-indigo-300">
+                        常用药：{medicationTags.join('、')}
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
             </div>
-            <div>
-              <div className="text-sm font-semibold">
-                当前档案视角 · 用户 ID #{targetUserId}
-              </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <span>过敏原：{profileForm.allergens || '暂未登记'}</span>
-                <span>·</span>
-                <span>慢病/代谢：{profileForm.chronicConditions || '无'} / {profileForm.metabolicTraits || '无'}</span>
-              </div>
+
+            <div className="flex items-center gap-2">
+              {isAdmin || !user ? (
+                <Select
+                  className="w-full sm:w-80"
+                  value={String(targetUserId)}
+                  onChange={(e) => setTargetUserId(Number(e.target.value))}
+                >
+                  {adminUsers.length > 0 ? (
+                    adminUsers.map((u) => (
+                      <option key={u.id} value={String(u.id)}>
+                        #{u.id} {u.realName || u.username}
+                        {u.hasProfile ? ' · 已建档' : ' · 未建档'}
+                        {u.memberCount > 0 ? ` (+${u.memberCount}成员)` : ''}
+                      </option>
+                    ))
+                  ) : (
+                    user && (
+                      <option value={String(user.id)}>
+                        当前登录 ({user.realName || user.username} · #{user.id})
+                      </option>
+                    )
+                  )}
+                </Select>
+              ) : (
+                <Badge variant="safe">已绑定本人账号 ({user.realName || user.username})</Badge>
+              )}
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {(isAdmin || !user) ? (
-              <Select
-                className="w-full sm:w-80"
-                value={String(targetUserId)}
-                onChange={(e) => setTargetUserId(Number(e.target.value))}
-              >
-                {user && (
-                  <option value={String(user.id)}>
-                    当前登录 ({user.realName || user.username} · #{user.id})
-                  </option>
+          {/* Multi-member switcher pills */}
+          <div className="flex flex-wrap items-center gap-2 border-t border-border/70 pt-2.5 text-xs">
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+              <Users className="h-3.5 w-3.5" />
+              名下健康档案切换：
+            </span>
+            <button
+              type="button"
+              onClick={selectPrimaryProfile}
+              className={cn(
+                'rounded-full border px-3 py-1 text-xs font-medium transition',
+                activeMemberId === null
+                  ? 'border-primary bg-primary text-primary-foreground shadow-sm'
+                  : 'border-border bg-background text-muted-foreground hover:border-primary/50 hover:text-foreground',
+              )}
+            >
+              本人主档案{hasSavedPrimaryProfile ? ' ✓' : ' (未填)'}
+            </button>
+            {members.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => selectMemberProfile(m)}
+                className={cn(
+                  'rounded-full border px-3 py-1 text-xs font-medium transition',
+                  activeMemberId === m.id
+                    ? 'border-indigo-500 bg-indigo-600 text-white shadow-sm'
+                    : 'border-border bg-background text-muted-foreground hover:border-indigo-400 hover:text-foreground',
                 )}
-                {TARGET_USER_PRESETS.filter((u) => u.id !== user?.id).map((u) => (
-                  <option key={u.id} value={String(u.id)}>
-                    {u.label}
-                  </option>
-                ))}
-              </Select>
-            ) : (
-              <Badge variant="safe">已绑定本人档案 ({user.realName || user.username})</Badge>
-            )}
+              >
+                {m.memberName} · {m.relation}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={startNewMemberProfile}
+              className={cn(
+                'inline-flex items-center gap-1 rounded-full border border-dashed px-3 py-1 text-xs font-medium transition',
+                activeMemberId === -1
+                  ? 'border-primary bg-primary/10 text-primary'
+                  : 'border-primary/50 text-primary hover:bg-primary/10',
+              )}
+            >
+              <UserPlus className="h-3.5 w-3.5" />
+              新建成员档案
+            </button>
           </div>
         </CardContent>
       </Card>
 
-      <Tabs defaultValue="evaluate">
+      <Tabs
+        value={activeTab}
+        onValueChange={(v) => setActiveTab(v as 'evaluate' | 'profile' | 'history')}
+      >
         <TabsList className="no-print">
           <TabsTrigger value="evaluate" className="gap-1.5">
             <HeartPulse className="h-4 w-4" />
@@ -427,8 +753,10 @@ export function PersonalWarningPage() {
                       </div>
 
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5 text-[11px] text-muted-foreground">
-                        <span>
+                        <span className="truncate">
                           {dish.cookingMethod || '常规'} · {dish.storageTemp || '常温'}
+                          {dish.energyKcal != null ? ` · ${Math.round(dish.energyKcal)}kcal` : ''}
+                          {dish.sodiumMg != null && dish.sodiumMg >= 400 ? ` · 钠${Math.round(dish.sodiumMg)}mg` : ''}
                         </span>
                         <span
                           className="tabular-nums font-semibold text-foreground"
@@ -460,11 +788,11 @@ export function PersonalWarningPage() {
               <div className="hidden print-only-block mb-2 border-b border-gray-300 pb-2">
                 <h1 className="text-lg font-bold">FoodSurveillance 个人餐饮安全与避雷评估报告</h1>
                 <p className="text-xs text-gray-600">
-                  评估对象：{result?.userName || `用户 #${targetUserId}`} · 导出时间：{printedAt || '--'}
+                  评估对象：{result?.profileLabel || result?.userName || `用户 #${targetUserId}`} · 导出时间：{printedAt || '--'}
                   {profileForm.emergencyContact ? ` · 紧急联系人：${profileForm.emergencyContact} (${profileForm.emergencyPhone || '--'})` : ''}
                 </p>
                 <p className="mt-0.5 text-xs text-gray-600">
-                  已登记过敏原：{profileForm.allergens || '无'} · 慢病/代谢特质：{profileForm.chronicConditions || '无'} / {profileForm.metabolicTraits || '无'}
+                  已登记过敏原：{profileForm.allergens || '无'} · 慢病/代谢特质：{profileForm.chronicConditions || '无'} / {profileForm.metabolicTraits || '无'} · 常用药：{profileForm.currentMedications || '无'}
                 </p>
               </div>
               <Card className="sticky top-20 print-card print:static">
@@ -543,6 +871,11 @@ export function PersonalWarningPage() {
                           </div>
                           <RiskBadge level={result.warningLevel} />
                         </div>
+                        {result.profileLabel && (
+                          <div className="mt-1 text-[11px] font-medium opacity-85">
+                            评估对象：{result.profileLabel}
+                          </div>
+                        )}
                         {result.mlEvaluation?.levelDescription && (
                           <p className="mt-1 text-xs opacity-90">
                             {result.mlEvaluation.levelDescription}
@@ -550,14 +883,76 @@ export function PersonalWarningPage() {
                         )}
                       </div>
 
-                      {/* Semi-circle Gauge */}
+                      {/* Risk Gauge (unified with CrossHazardPlaygroundPage) */}
                       {result.mlEvaluation && (
-                        <div className="print-avoid-break">
+                        <div className="rounded-2xl border border-border bg-background/60 p-4 print-avoid-break">
                           <RiskGaugeChart
                             score={result.mlEvaluation.riskScore}
-                            title={`模型置信度 ${((result.mlEvaluation.confidence ?? 0) * 100).toFixed(1)}%`}
-                            height={175}
+                            title={`综合评估把握度 ${((result.mlEvaluation.confidence ?? 0) * 100).toFixed(1)}%`}
+                            height={216}
                           />
+                        </div>
+                      )}
+
+                      {/* [P0-1] Quantitative Single-Meal Nutrition & Sodium/Sugar NRV Summary */}
+                      {result.mealNutritionSummary && (
+                        <div className="space-y-2 rounded-xl border border-border bg-background p-3 text-xs print-avoid-break">
+                          <div className="flex flex-wrap items-center justify-between gap-1">
+                            <span className="font-semibold text-foreground">本餐定量营养与控钠/控糖参考</span>
+                            <span className="text-[10px] text-muted-foreground">
+                              {result.mealNutritionSummary.basis}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                            <div className="rounded-lg border border-border/70 bg-muted/20 px-2 py-1.5">
+                              <div className="text-[10px] text-muted-foreground">总热量</div>
+                              <div className="font-bold tabular-nums text-foreground">
+                                {Math.round(result.mealNutritionSummary.totalKcal)} kcal
+                              </div>
+                            </div>
+                            <div className="rounded-lg border border-border/70 bg-muted/20 px-2 py-1.5">
+                              <div className="text-[10px] text-muted-foreground">蛋白质</div>
+                              <div className="font-bold tabular-nums text-foreground">
+                                {result.mealNutritionSummary.totalProteinG.toFixed(1)} g
+                              </div>
+                            </div>
+                            <div className="rounded-lg border border-border/70 bg-muted/20 px-2 py-1.5">
+                              <div className="text-[10px] text-muted-foreground">脂肪</div>
+                              <div className="font-bold tabular-nums text-foreground">
+                                {result.mealNutritionSummary.totalFatG.toFixed(1)} g
+                              </div>
+                            </div>
+                            <div
+                              className={cn(
+                                'rounded-lg border px-2 py-1.5',
+                                result.mealNutritionSummary.sodiumNrvPercent >= 60
+                                  ? 'border-orange-300 bg-orange-50/60 dark:border-orange-800 dark:bg-orange-950/35'
+                                  : 'border-border/70 bg-muted/20',
+                              )}
+                            >
+                              <div className="text-[10px] text-muted-foreground">
+                                估算钠 ({result.mealNutritionSummary.sodiumNrvPercent}% NRV)
+                              </div>
+                              <div className="font-bold tabular-nums text-foreground">
+                                {Math.round(result.mealNutritionSummary.totalSodiumMg)} mg
+                              </div>
+                            </div>
+                            <div
+                              className={cn(
+                                'rounded-lg border px-2 py-1.5',
+                                result.mealNutritionSummary.sugarWhoPercent >= 100
+                                  ? 'border-amber-300 bg-amber-50/60 dark:border-amber-800 dark:bg-amber-950/35'
+                                  : 'border-border/70 bg-muted/20',
+                              )}
+                            >
+                              <div className="text-[10px] text-muted-foreground">
+                                估算糖 ({result.mealNutritionSummary.sugarWhoPercent}% WHO)
+                              </div>
+                              <div className="font-bold tabular-nums text-foreground">
+                                {result.mealNutritionSummary.totalSugarG.toFixed(1)} g
+                              </div>
+                            </div>
+                          </div>
                         </div>
                       )}
 
@@ -583,6 +978,45 @@ export function PersonalWarningPage() {
                                   {c}
                                 </Badge>
                               ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* NMPA Drug-Food Interaction Alerts */}
+                      {(result.matchedDrugConflicts?.length ?? 0) > 0 && (
+                        <div className="space-y-2 print-avoid-break">
+                          <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+                            <Pill className="h-3.5 w-3.5" />
+                            临床用药与本餐食材冲突 ({result.matchedDrugConflicts!.length})
+                          </div>
+                          {result.matchedDrugConflicts!.map((dc) => (
+                            <div
+                              key={dc.conflictCode}
+                              className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 text-xs dark:border-indigo-900 dark:bg-indigo-950/40"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
+                                <span className="text-foreground">
+                                  {dc.drugName} × {dc.matchedFoodLabel}
+                                  <span className="ml-1.5 font-normal text-muted-foreground">
+                                    ({dc.mechanism})
+                                  </span>
+                                </span>
+                                <RiskBadge level={dc.severity} />
+                              </div>
+                              <p className="mt-1 text-muted-foreground">{dc.description}</p>
+                              <p className="mt-1 font-medium text-[#14532D] dark:text-emerald-300">
+                                膳食与服药建议：{dc.recommendation}
+                              </p>
+                              <p className="mt-1 text-[10px] text-muted-foreground">
+                                出处：{dc.sourceReference}
+                              </p>
+                            </div>
+                          ))}
+                          {result.medicalDisclaimer && (
+                            <div className="flex items-start gap-1.5 rounded-lg border border-border/80 bg-muted/40 px-2.5 py-2 text-[11px] text-muted-foreground">
+                              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                              <span>{result.medicalDisclaimer}</span>
                             </div>
                           )}
                         </div>
@@ -652,20 +1086,92 @@ export function PersonalWarningPage() {
         <TabsContent value="profile">
           <Card>
             <CardHeader>
-              <CardTitle>个性化健康与代谢档案配置</CardTitle>
-              <CardDescription>
-                维护消费者致敏原清单、高尿酸/血糖等慢病特质与紧急联系人信息
-              </CardDescription>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <CardTitle>
+                    {activeMemberId === -1
+                      ? '新建家庭成员 / 关怀对象健康档案'
+                      : activeMemberId && activeMemberId > 0
+                        ? `编辑成员健康档案 · ${memberMeta.memberName}`
+                        : '个性化健康与代谢档案配置 (本人主档案)'}
+                  </CardTitle>
+                  <CardDescription>
+                    支持维护本人及多位家庭成员的致敏原、ICD-10 慢病指标、NMPA 常用药与紧急联系人
+                  </CardDescription>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {activeMemberId !== null && (
+                    <Button type="button" variant="outline" size="sm" onClick={selectPrimaryProfile}>
+                      返回本人主档案
+                    </Button>
+                  )}
+                  {((activeMemberId === null && hasSavedPrimaryProfile) ||
+                    (activeMemberId !== null && activeMemberId > 0)) && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="text-destructive hover:text-destructive"
+                      onClick={() => void handleDeleteCurrentProfile()}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      {activeMemberId === null ? '清空当前档案' : '删除此成员'}
+                    </Button>
+                  )}
+                </div>
+              </div>
             </CardHeader>
             <CardContent>
               <form onSubmit={handleSaveProfile} className="space-y-5">
+                {activeMemberId !== null && (
+                  <div className="grid gap-4 rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-4 dark:border-indigo-900/60 dark:bg-indigo-950/25 md:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold">成员姓名 / 称呼 *</label>
+                      <Input
+                        required
+                        value={memberMeta.memberName}
+                        onChange={(e) =>
+                          setMemberMeta((prev) => ({ ...prev, memberName: e.target.value }))
+                        }
+                        placeholder="例如：张爸爸、宝宝、王奶奶"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold">与账号关系</label>
+                      <Select
+                        value={memberMeta.relation}
+                        onChange={(e) =>
+                          setMemberMeta((prev) => ({ ...prev, relation: e.target.value }))
+                        }
+                      >
+                        {RELATION_OPTIONS.map((rel) => (
+                          <option key={rel} value={rel}>
+                            {rel}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                  </div>
+                )}
+
                 <div className="space-y-2">
-                  <label className="text-xs font-semibold text-foreground">
-                    常见致敏原快捷勾选
-                  </label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-semibold text-foreground">
+                      常见致敏原快捷勾选
+                    </label>
+                    {allergenTags.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setProfileForm((prev) => ({ ...prev, allergens: '' }))}
+                        className="text-[11px] text-muted-foreground transition hover:text-destructive"
+                      >
+                        清空已选 ({allergenTags.length})
+                      </button>
+                    )}
+                  </div>
                   <div className="flex flex-wrap gap-2">
                     {ALLERGEN_PRESETS.map((tag) => {
-                      const active = profileForm.allergens.includes(tag)
+                      const active = allergenTags.includes(tag)
                       return (
                         <button
                           key={tag}
@@ -691,21 +1197,164 @@ export function PersonalWarningPage() {
                     }
                     placeholder="多个致敏原请以逗号隔开，如：海鲜,花生,大豆"
                   />
+                  {matchedAllergenCarrierHints.length > 0 && (
+                    <div className="space-y-1.5 rounded-xl border border-amber-200/80 bg-amber-50/60 p-3 text-[11px] dark:border-amber-900/60 dark:bg-amber-950/30">
+                      <div className="flex items-center gap-1.5 font-semibold text-amber-800 dark:text-amber-300">
+                        <Info className="h-3.5 w-3.5 shrink-0" />
+                        GB 7718-2025 隐形致敏载体提示（点餐请重点留意以下衍生食物）
+                      </div>
+                      <div className="space-y-1 text-muted-foreground">
+                        {matchedAllergenCarrierHints.map((g) => (
+                          <div key={g.hazardCode}>
+                            <span className="font-medium text-foreground">{g.riskAgent}：</span>
+                            <span>{g.hiddenCarriers || g.triggerKeywords}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="grid gap-4 md:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold">慢性代谢病指标</label>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-semibold">慢性代谢病指标 (ICD-10 快捷勾选)</label>
+                      <div className="flex items-center gap-2 text-[11px]">
+                        {(diseaseCatalog?.categories?.length ?? 0) > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setDiseaseDetailOpen((v) => !v)}
+                            className="text-primary hover:underline"
+                          >
+                            {diseaseDetailOpen ? '收起完整目录' : '展开全部慢病'}
+                          </button>
+                        )}
+                        {chronicTags.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setProfileForm((prev) => ({ ...prev, chronicConditions: '' }))
+                            }
+                            className="text-muted-foreground hover:text-destructive"
+                          >
+                            清空
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(
+                        diseaseCatalog?.quickPresets ?? [
+                          '高血压',
+                          '2型糖尿病',
+                          '痛风/高尿酸',
+                          '高脂血症',
+                          '慢性肾病',
+                          '肾结石',
+                          '脂肪肝',
+                          '胃溃疡/慢性胃炎',
+                          '甲亢',
+                          '哮喘',
+                        ]
+                      ).map((tag) => {
+                        const active = chronicTags.includes(tag)
+                        return (
+                          <button
+                            key={tag}
+                            type="button"
+                            onClick={() => toggleChronicTag(tag)}
+                            className={cn(
+                              'rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition',
+                              active
+                                ? 'border-orange-500 bg-orange-500/15 text-orange-800 dark:text-orange-200'
+                                : 'border-border bg-card text-muted-foreground hover:border-orange-400',
+                            )}
+                          >
+                            {active ? '✓ ' : '+ '}
+                            {tag}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    {diseaseDetailOpen && diseaseCatalog?.categories && (
+                      <div className="max-h-44 space-y-2 overflow-y-auto rounded-xl border border-border bg-muted/20 p-2.5 text-[11px]">
+                        {diseaseCatalog.categories.map((cat) => (
+                          <div key={cat.code} className="space-y-1">
+                            <div className="font-semibold text-foreground">{cat.name}</div>
+                            <div className="flex flex-wrap gap-1">
+                              {cat.diseases.map((d) => {
+                                const active = chronicTags.includes(d.name)
+                                return (
+                                  <button
+                                    key={d.name}
+                                    type="button"
+                                    onClick={() => toggleChronicTag(d.name)}
+                                    title={d.note || d.icd10}
+                                    className={cn(
+                                      'rounded-md border px-2 py-0.5 text-[11px] transition',
+                                      active
+                                        ? 'border-orange-500 bg-orange-500/15 text-orange-800 dark:text-orange-200'
+                                        : 'border-border bg-background text-muted-foreground hover:border-orange-400',
+                                    )}
+                                  >
+                                    {d.name}
+                                  </button>
+                                )
+                              })}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     <Input
                       value={profileForm.chronicConditions}
                       onChange={(e) =>
                         setProfileForm({ ...profileForm, chronicConditions: e.target.value })
                       }
-                      placeholder="如：高尿酸/痛风, 高血糖/糖尿病, 高血压"
+                      placeholder="如：高血压, 2型糖尿病, 痛风/高尿酸"
                     />
                   </div>
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold">遗传与特异代谢特质</label>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-semibold">遗传与特异代谢特质</label>
+                      {traitTags.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setProfileForm((prev) => ({ ...prev, metabolicTraits: '' }))}
+                          className="text-[11px] text-muted-foreground hover:text-destructive"
+                        >
+                          清空
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(
+                        diseaseCatalog?.traitPresets ?? [
+                          '乳糖不耐受',
+                          '蚕豆病(G6PD缺乏症)',
+                          '苯丙酮尿症(PKU)',
+                          '麸质不耐受(乳糜泻)',
+                        ]
+                      ).map((tag) => {
+                        const active = traitTags.includes(tag)
+                        return (
+                          <button
+                            key={tag}
+                            type="button"
+                            onClick={() => toggleTraitTag(tag)}
+                            className={cn(
+                              'rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition',
+                              active
+                                ? 'border-rose-500 bg-rose-500/15 text-rose-800 dark:text-rose-200'
+                                : 'border-border bg-card text-muted-foreground hover:border-rose-400',
+                            )}
+                          >
+                            {active ? '✓ ' : '+ '}
+                            {tag}
+                          </button>
+                        )
+                      })}
+                    </div>
                     <Input
                       value={profileForm.metabolicTraits}
                       onChange={(e) =>
@@ -727,6 +1376,118 @@ export function PersonalWarningPage() {
                   />
                 </div>
 
+                {/* Collapsible NMPA Current Medications Picker */}
+                <div className="rounded-2xl border border-border bg-background/50">
+                  <button
+                    type="button"
+                    onClick={() => setDrugPickerOpen((v) => !v)}
+                    className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Pill className="h-4 w-4 text-indigo-500" />
+                      <span className="text-xs font-semibold text-foreground">
+                        近期 / 长期服用药物（选填 · 联动 NMPA 药食禁忌实时预警）
+                      </span>
+                      {medicationTags.length > 0 && (
+                        <Badge variant="ai" className="text-[10px]">
+                          已登记 {medicationTags.length} 种
+                        </Badge>
+                      )}
+                    </div>
+                    <ChevronDown
+                      className={cn(
+                        'h-4 w-4 text-muted-foreground transition-transform',
+                        drugPickerOpen && 'rotate-180',
+                      )}
+                    />
+                  </button>
+
+                  {drugPickerOpen && (
+                    <div className="space-y-3 border-t border-border px-4 py-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="relative min-w-[200px] flex-1">
+                          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                          <Input
+                            value={drugSearch}
+                            onChange={(e) => setDrugSearch(e.target.value)}
+                            placeholder="搜索常用药名（如：左氧氟沙星、头孢克洛、卡托普利、华法林）..."
+                            className="h-8 pl-8 text-xs"
+                          />
+                        </div>
+                        {medicationTags.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setProfileForm((prev) => ({ ...prev, currentMedications: '' }))
+                            }
+                            className="text-[11px] text-muted-foreground transition hover:text-destructive"
+                          >
+                            清空已选药物 ({medicationTags.length})
+                          </button>
+                        )}
+                      </div>
+
+                      {!drugSearch.trim() && drugCatalog.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {drugCatalog.map((group) => (
+                            <button
+                              key={group.category}
+                              type="button"
+                              onClick={() => setActiveDrugCat(group.category)}
+                              className={cn(
+                                'rounded-lg px-2.5 py-1 text-[11px] font-medium transition',
+                                activeDrugCat === group.category
+                                  ? 'bg-primary text-primary-foreground'
+                                  : 'bg-muted/70 text-muted-foreground hover:text-foreground',
+                              )}
+                            >
+                              {group.category} ({group.drugs.length})
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {filteredCatalogDrugs.map((drug) => {
+                          const active = medicationTags.includes(drug)
+                          return (
+                            <button
+                              key={drug}
+                              type="button"
+                              onClick={() => toggleMedicationTag(drug)}
+                              className={cn(
+                                'rounded-full border px-2.5 py-1 text-xs font-medium transition',
+                                active
+                                  ? 'border-indigo-500 bg-indigo-500/15 text-indigo-700 dark:text-indigo-200'
+                                  : 'border-border bg-card text-muted-foreground hover:border-indigo-400',
+                              )}
+                            >
+                              {active ? '✓ ' : '+ '}
+                              {drug}
+                            </button>
+                          )
+                        })}
+                        {filteredCatalogDrugs.length === 0 && (
+                          <span className="text-[11px] text-muted-foreground">
+                            未匹配到内置 NMPA 冲突库药品，也可直接在下方输入框手动填写
+                          </span>
+                        )}
+                      </div>
+
+                      <Input
+                        value={profileForm.currentMedications}
+                        onChange={(e) =>
+                          setProfileForm({ ...profileForm, currentMedications: e.target.value })
+                        }
+                        placeholder="未服药请留空；多个药品用逗号隔开，如：左氧氟沙星,卡托普利"
+                      />
+                      <p className="text-[11px] text-muted-foreground">
+                        依据 NMPA 药品说明书与中国临床药学共识建立，仅作膳食间隔与避雷参考，切勿自行停药。
+                      </p>
+                    </div>
+                  )}
+                </div>
+
                 <div className="grid gap-4 md:grid-cols-2">
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold">紧急联系人姓名</label>
@@ -739,10 +1500,7 @@ export function PersonalWarningPage() {
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="flex items-center gap-1 text-xs font-semibold">
-                      <Phone className="h-3.5 w-3.5" />
-                      紧急联系电话
-                    </label>
+                    <label className="text-xs font-semibold">紧急联系电话</label>
                     <Input
                       value={profileForm.emergencyPhone}
                       onChange={(e) =>
@@ -755,7 +1513,13 @@ export function PersonalWarningPage() {
 
                 <Button type="submit" disabled={savingProfile}>
                   <Save className="h-4 w-4" />
-                  {savingProfile ? '正在保存...' : '保存个人健康档案'}
+                  {savingProfile
+                    ? '正在保存...'
+                    : activeMemberId === -1
+                      ? '创建成员健康档案'
+                      : activeMemberId && activeMemberId > 0
+                        ? '保存成员健康档案'
+                        : '保存个人健康档案'}
                 </Button>
               </form>
             </CardContent>
@@ -792,11 +1556,28 @@ export function PersonalWarningPage() {
                           {formatDateTime(log.createTime)}
                         </span>
                       </div>
-                      {log.matchedAllergens && (
+                      {log.matchedAllergens && log.matchedAllergens !== '无' && (
                         <div className="mt-2 text-xs text-[#991B1B] dark:text-red-300">
                           命中致敏原：{log.matchedAllergens}
                         </div>
                       )}
+                      {(() => {
+                        const dcList = parseDrugConflictsLog(log.matchedDrugConflicts)
+                        if (dcList.length === 0) return null
+                        return (
+                          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+                            <span className="inline-flex items-center gap-1 font-semibold text-indigo-700 dark:text-indigo-300">
+                              <Pill className="h-3.5 w-3.5" />
+                              命中临床药食冲突：
+                            </span>
+                            {dcList.map((dc) => (
+                              <Badge key={dc.conflictCode} variant="ai">
+                                {dc.drugName} × {dc.matchedFoodLabel} ({dc.mechanism})
+                              </Badge>
+                            ))}
+                          </div>
+                        )
+                      })()}
                       {log.healthAdvice && (
                         <p className="mt-1.5 text-xs text-muted-foreground">{log.healthAdvice}</p>
                       )}

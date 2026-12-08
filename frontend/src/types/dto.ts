@@ -18,6 +18,21 @@ export interface HealthProfileDTO {
   allergens?: string
   chronicConditions?: string
   metabolicTraits?: string
+  currentMedications?: string
+  dietaryPreference?: string
+  emergencyContact?: string
+  emergencyPhone?: string
+}
+
+export interface HealthMemberDTO {
+  id?: number
+  ownerUserId?: number
+  memberName: string
+  relation?: string
+  allergens?: string
+  chronicConditions?: string
+  metabolicTraits?: string
+  currentMedications?: string
   dietaryPreference?: string
   emergencyContact?: string
   emergencyPhone?: string
@@ -25,6 +40,7 @@ export interface HealthProfileDTO {
 
 export interface PersonalCheckDTO {
   userId: number
+  memberId?: number
   dishIds: number[]
 }
 

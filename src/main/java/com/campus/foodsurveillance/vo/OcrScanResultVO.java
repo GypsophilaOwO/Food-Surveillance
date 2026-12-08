@@ -1,5 +1,7 @@
 package com.campus.foodsurveillance.vo;
 
+import com.campus.foodsurveillance.model.FoodAdditiveStandard;
+import com.campus.foodsurveillance.model.FoodHazardControlGuide;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -54,4 +56,13 @@ public class OcrScanResultVO {
 
     @Schema(description = "ConText 识别出的违规非法添加物/高危污染物清单")
     private List<String> presentIllegalSubstances;
+
+    @Schema(description = "反查权威 GB 2760 & EFSA 添加剂毒理限量库命中的标准详情")
+    private List<FoodAdditiveStandard> matchedAdditiveStandards;
+
+    @Schema(description = "匹配的高危食材天然毒素/致病菌/GB 7718 隐性致敏防控指南")
+    private List<FoodHazardControlGuide> matchedHazardGuides;
+
+    @Schema(description = "联动当前登录用户健康档案（致敏原/慢病/常用药）的个性化避雷结论")
+    private Map<String, Object> personalHealthCheck;
 }

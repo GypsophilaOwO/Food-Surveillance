@@ -47,6 +47,7 @@ public class UserHealthProfileServiceImpl extends ServiceImpl<UserHealthProfileM
                     .allergens(dto.getAllergens())
                     .chronicConditions(dto.getChronicConditions())
                     .metabolicTraits(dto.getMetabolicTraits())
+                    .currentMedications(dto.getCurrentMedications())
                     .dietaryPreference(dto.getDietaryPreference())
                     .emergencyContact(dto.getEmergencyContact())
                     .emergencyPhone(dto.getEmergencyPhone())
@@ -58,6 +59,7 @@ public class UserHealthProfileServiceImpl extends ServiceImpl<UserHealthProfileM
             profile.setAllergens(dto.getAllergens());
             profile.setChronicConditions(dto.getChronicConditions());
             profile.setMetabolicTraits(dto.getMetabolicTraits());
+            profile.setCurrentMedications(dto.getCurrentMedications());
             profile.setDietaryPreference(dto.getDietaryPreference());
             profile.setEmergencyContact(dto.getEmergencyContact());
             profile.setEmergencyPhone(dto.getEmergencyPhone());
@@ -67,5 +69,17 @@ public class UserHealthProfileServiceImpl extends ServiceImpl<UserHealthProfileM
         }
         redisUtil.delete("health-profile:user:" + dto.getUserId());
         return profile;
+    }
+
+    @Override
+    public boolean deleteByUserId(Long userId) {
+        if (userId == null) {
+            return false;
+        }
+        boolean removed = remove(new LambdaQueryWrapper<UserHealthProfile>()
+                .eq(UserHealthProfile::getUserId, userId));
+        redisUtil.delete("health-profile:user:" + userId);
+        log.info("清空用户健康档案: userId={}, removed={}", userId, removed);
+        return removed;
     }
 }

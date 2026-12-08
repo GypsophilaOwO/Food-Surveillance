@@ -1,11 +1,19 @@
 import { request } from './client'
-import type { FoodIngredient } from '@/types'
+import type { FoodIngredient, PageResultVO } from '@/types'
 
 export const ingredientApi = {
   list: (category?: string) =>
     request.get<FoodIngredient[]>('/ingredient/list', {
       params: category ? { category } : undefined,
     }),
+  page: (params: {
+    page?: number
+    size?: number
+    category?: string
+    keyword?: string
+    commonAllergen?: number
+    minHazardLevel?: number
+  }) => request.get<PageResultVO<FoodIngredient>>('/ingredient/page', { params }),
   getById: (id: number) => request.get<FoodIngredient>(`/ingredient/${id}`),
   create: (ingredient: FoodIngredient) =>
     request.post<FoodIngredient>('/ingredient/create', ingredient),

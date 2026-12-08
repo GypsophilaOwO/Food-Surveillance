@@ -19,6 +19,11 @@
             d.storage_temp AS storageTemp,
             d.status AS dishStatus,
             d.data_domain AS dataDomain,
+            d.energy_kcal AS energyKcal,
+            d.protein_g AS proteinG,
+            d.fat_g AS fatG,
+            d.sodium_mg AS sodiumMg,
+            d.sugar_g AS sugarG,
             s.id AS stallId,
             s.stall_name AS stallName,
             s.data_domain AS stallDomain,
@@ -38,6 +43,9 @@
             i.purine_level AS purineLevel,
             i.glycemic_index AS glycemicIndex,
             i.common_allergen AS commonAllergen,
+            i.allergen_code AS allergenCode,
+            i.clinical_tags AS clinicalTags,
+            i.additive_e_number AS additiveENumber,
             i.description AS ingredientDescription
         FROM food_dish d
         INNER JOIN canteen_stall s ON d.stall_id = s.id
@@ -106,6 +114,11 @@
             d.storage_temp AS storageTemp,
             d.status AS dishStatus,
             d.data_domain AS dataDomain,
+            d.energy_kcal AS energyKcal,
+            d.protein_g AS proteinG,
+            d.fat_g AS fatG,
+            d.sodium_mg AS sodiumMg,
+            d.sugar_g AS sugarG,
             s.id AS stallId,
             s.stall_name AS stallName,
             s.data_domain AS stallDomain,
@@ -125,6 +138,9 @@
             i.purine_level AS purineLevel,
             i.glycemic_index AS glycemicIndex,
             i.common_allergen AS commonAllergen,
+            i.allergen_code AS allergenCode,
+            i.clinical_tags AS clinicalTags,
+            i.additive_e_number AS additiveENumber,
             i.description AS ingredientDescription
         FROM food_dish d
         INNER JOIN canteen_stall s ON d.stall_id = s.id

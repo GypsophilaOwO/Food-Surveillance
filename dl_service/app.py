@@ -45,10 +45,10 @@ ARTIFACTS_DIR = os.path.join(BASE_DIR, "artifacts")
 
 CLASS_NAMES = ["SAFE", "LOW_RISK", "MEDIUM_RISK", "HIGH_HAZARD"]
 CLASS_DESC = {
-    "SAFE": "【绿色安全】多模态深度模型、机理动力学与配料断言评估正常，未见明显隐患",
-    "LOW_RISK": "【低度关注】存在轻度加工/配料风险或轻微微生物增殖提示，建议关注标签",
-    "MEDIUM_RISK": "【中度隐患】存在较高添加剂/营养负荷或温控存储增殖风险，建议整改排查",
-    "HIGH_HAZARD": "【高危警报】检测到高危毒理冲突、极高致病菌增殖风险或严重巡检隐患，请立即拦截整改！",
+    "SAFE": "【安全可控】菜品配料构成、温控储存与综合排查均处于安全区间，未发现明显食安隐患",
+    "LOW_RISK": "【低度关注】存在轻度加工配料或常规储存提醒，建议敏感人群留意配料说明",
+    "MEDIUM_RISK": "【中度隐患】存在较高的成分交叉、添加剂负荷或存放变质风险，建议谨慎搭配或及时核查",
+    "HIGH_HAZARD": "【高危预警】检出高风险毒理冲突、变质滋菌隐患或严重食安问题，建议避免食用并及时处置",
 }
 
 ALLERGEN_ZH = {
@@ -511,7 +511,12 @@ def _infer_inspection_internal(req: InspectionPredictRequest) -> dict:
         "criticalProbability": round(min(1.0, max(0.0, calibrated_crit)), 4),
         "classProbabilities": {CLASS_NAMES[i]: round(float(probs[i]), 4) for i in range(4)},
         "featureAttentions": feat_attn_map,
-        "tokenAttentions": format_token_attentions(tokens, tok_attn.tolist(), top_k=8),
+        "tokenAttentions": format_token_attentions(
+            tokens,
+            tok_attn.tolist(),
+            top_k=8,
+            candidate_terms=[req.dishName or "", req.storageTemp or ""],
+        ),
         "externalHazardProb": ext_res["externalHazardProb"],
         "externalHazardCategory": ext_res["hazardCategory"],
         "externalHazardCategoryZh": ext_res["hazardCategoryZh"],
@@ -767,10 +772,15 @@ def _infer_dish_internal(req: DishPredictRequest) -> dict:
     merged_probs = merged_probs / merged_probs.sum()
     best_idx = int(np.argmax(merged_probs))
 
-    final_score = float(
+    prob_score = float(
         merged_probs[0] * 12.0 + merged_probs[1] * 36.0 + merged_probs[2] * 66.0 + merged_probs[3] * 94.0
     )
-    final_score = 0.65 * final_score + 0.35 * score_pred
+    blended_score = 0.65 * prob_score + 0.35 * score_pred
+    # 当动态微生物增殖、交叉毒理冲突或过敏原风险把综合概率显著抬升时，禁止静态配方回归头把高危分下拉至错位区间
+    if bio_intensity > 0.05 or max_sev >= 3 or allergen_match > 0 or violation_hints:
+        final_score = max(blended_score, prob_score)
+    else:
+        final_score = blended_score
     if illegal_list:
         final_score = max(final_score, 86.0)
     elif ext_res.get("flagged") and float(ext_res.get("externalHazardProb", 0.0)) >= 0.84 and str(ext_res.get("hazardCategory") or "") in ACUTE_HIGH_EXTERNAL_CATEGORIES:
@@ -821,7 +831,12 @@ def _infer_dish_internal(req: DishPredictRequest) -> dict:
         "riskScore": round(min(100.0, max(0.0, final_score)), 1),
         "classProbabilities": {CLASS_NAMES[i]: round(float(merged_probs[i]), 4) for i in range(4)},
         "featureAttentions": feat_attn_map,
-        "tokenAttentions": format_token_attentions(tokens, tok_attn.tolist(), top_k=8),
+        "tokenAttentions": format_token_attentions(
+            tokens,
+            tok_attn.tolist(),
+            top_k=8,
+            candidate_terms=[req.category or "", *ingredients, *(str(req.extraText or "").split())],
+        ),
         "predictedAllergens": allergen_map,
         "novaProcessingLevel": int(np.argmax(nova_probs)) + 1,
         "routedDomain": routed_domain,
@@ -1010,7 +1025,7 @@ def get_metrics():
     return {
         "modelName": "MultimodalFTTransformer + MiniLM + XGBoost Stacking (CN+US+Inspection)",
         "version": "4.0.0-PretrainedStacking",
-        "framework": f"PyTorch {torch.__version__} + MiniLM + XGBoost + FastAPI ({'CUDA RTX 4060' if torch.cuda.is_available() else 'CPU'})",
+        "framework": f"PyTorch {torch.__version__} + MiniLM + XGBoost + FastAPI ({torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CPU'})",
         "accuracy": us_payload.get("accuracy", 0.9029),
         "macroF1": us_payload.get("macroF1", 0.9074),
         "rocAuc": us_payload.get("rocAuc", 0.9858),

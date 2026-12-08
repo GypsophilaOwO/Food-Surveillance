@@ -4,6 +4,7 @@ import com.campus.foodsurveillance.dto.DishCheckDTO;
 import com.campus.foodsurveillance.dto.MultiDishCrossCheckDTO;
 import com.campus.foodsurveillance.ml.MlFeatureVector;
 import com.campus.foodsurveillance.model.CrossHazardRule;
+import com.campus.foodsurveillance.model.FoodHazardControlGuide;
 import com.campus.foodsurveillance.vo.CrossHazardDetailVO;
 import com.campus.foodsurveillance.vo.DishSafetyReportVO;
 import com.campus.foodsurveillance.vo.OcrScanResultVO;
@@ -26,6 +27,11 @@ public interface CrossHazardDetectionService {
      * 提取成分集合的交叉规则命中与特征抽取
      */
     List<CrossHazardRule> findCrossRules(List<Long> ingredientIds);
+
+    /**
+     * 匹配菜品关联的单食材天然毒素/食源性致病菌后厨控制红线 (CCP)
+     */
+    List<FoodHazardControlGuide> matchHazardGuidesForDish(Long dishId);
 
     /**
      * 构建标准特征向量

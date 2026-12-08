@@ -722,9 +722,9 @@ def extract_nutrition_kv_from_boxes(
     ) if k in kv]
 
     parse_method = (
-        "OCR坐标表格 + BiGRU布局模型"
+        "营养表坐标与版面联合实测抽取"
         if (used_tagger and len(core_fields) > len(tagger_kv))
-        else ("BiGRU布局模型实测抽取" if used_tagger else ("OCR坐标表格实测抽取" if core_fields else "未检出营养表(品类均值回退)"))
+        else ("智能版面实测抽取" if used_tagger else ("营养表坐标实测抽取" if core_fields else "未检出营养表(品类均值回退)"))
     )
 
     out_dict: Dict[str, Any] = {

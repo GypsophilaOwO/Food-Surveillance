@@ -3,12 +3,12 @@ import { useSearchParams } from 'react-router-dom'
 import {
   BrainCircuit,
   Briefcase,
-  Cpu,
   FileBarChart2,
   ImagePlus,
   Megaphone,
   Plus,
   Power,
+  Search,
   ShieldCheck,
   SlidersHorizontal,
   Store,
@@ -38,6 +38,7 @@ import {
 } from '@/components/ui/dialog'
 import { DomainFilterBar, DomainTag, type DataDomainFilter } from '@/components/ui/domain-switcher'
 import { Input } from '@/components/ui/input'
+import { PaginationBar } from '@/components/ui/pagination'
 import { RiskBadge } from '@/components/ui/risk-badge'
 import { Select } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
@@ -106,13 +107,29 @@ const POLICY_PRESETS: Array<{
 
 const INGREDIENT_CATEGORIES = [
   '原料蔬菜',
-  '水产海鲜',
+  '水果与饮品',
   '肉禽蛋类',
-  '豆制品',
-  '食品添加剂',
+  '水产海鲜',
   '坚果谷物',
+  '豆制品',
   '乳制品',
+  '调味品与油脂',
+  '食品添加剂',
 ]
+
+const GB7718_ALLERGEN_OPTIONS = [
+  { code: '', label: '无 / 非八大类强制致敏原' },
+  { code: 'A01', label: 'A01 · 含麸质谷物' },
+  { code: 'A02', label: 'A02 · 甲壳纲类 (虾/蟹)' },
+  { code: 'A03', label: 'A03 · 蛋类及蛋制品' },
+  { code: 'A04', label: 'A04 · 鱼类及鱼制品' },
+  { code: 'A05', label: 'A05 · 花生及花生制品' },
+  { code: 'A06', label: 'A06 · 大豆及大豆制品' },
+  { code: 'A07', label: 'A07 · 乳及乳制品' },
+  { code: 'A08', label: 'A08 · 坚果及其果仁' },
+]
+
+const ING_PAGE_SIZE = 15
 
 export function OperationsManagementPage() {
   const { isAdmin, isStaffOrAdmin } = useAuth()
@@ -122,7 +139,13 @@ export function OperationsManagementPage() {
   const [stalls, setStalls] = useState<CanteenStall[]>([])
   const [stallDomain, setStallDomain] = useState<DataDomainFilter>('CN')
   const [ingredients, setIngredients] = useState<FoodIngredient[]>([])
+  const [ingTotal, setIngTotal] = useState(0)
+  const [ingPage, setIngPage] = useState(1)
   const [ingCategory, setIngCategory] = useState('')
+  const [ingKeyword, setIngKeyword] = useState('')
+  const [ingAllergenOnly, setIngAllergenOnly] = useState(false)
+  const [ingMinHazard, setIngMinHazard] = useState('')
+  const [ingLoading, setIngLoading] = useState(false)
   const [bulletins, setBulletins] = useState<EarlyWarningBulletin[]>([])
   const [jobs, setJobs] = useState<JobPosition[]>([])
   const [jobsUnavailable, setJobsUnavailable] = useState(false)
@@ -149,6 +172,9 @@ export function OperationsManagementPage() {
     purineLevel: 'LOW',
     glycemicIndex: 'LOW',
     commonAllergen: 0,
+    allergenCode: '',
+    clinicalTags: '',
+    additiveENumber: '',
     description: '',
   })
 
@@ -194,10 +220,29 @@ export function OperationsManagementPage() {
   const [modelMetrics, setModelMetrics] = useState<ModelMetricsVO | null>(null)
   const [benchmarkOpen, setBenchmarkOpen] = useState(false)
 
+  const loadIngredients = useCallback(async () => {
+    setIngLoading(true)
+    try {
+      const res = await ingredientApi.page({
+        page: ingPage,
+        size: ING_PAGE_SIZE,
+        category: ingCategory || undefined,
+        keyword: ingKeyword.trim() || undefined,
+        commonAllergen: ingAllergenOnly ? 1 : undefined,
+        minHazardLevel: ingMinHazard !== '' ? Number(ingMinHazard) : undefined,
+      })
+      setIngredients(res.records || [])
+      setIngTotal(res.total || 0)
+    } catch {
+      // ignore transient error
+    } finally {
+      setIngLoading(false)
+    }
+  }, [ingPage, ingCategory, ingKeyword, ingAllergenOnly, ingMinHazard])
+
   const loadAll = useCallback(async () => {
-    const [sRes, iRes, bRes, jRes, pRes, hRes, mRes] = await Promise.allSettled([
+    const [sRes, bRes, jRes, pRes, hRes, mRes] = await Promise.allSettled([
       stallApi.list(),
-      ingredientApi.list(ingCategory || undefined),
       bulletinApi.getActive(),
       jobPositionApi.list(true),
       aiGovernanceApi.getPolicy(),
@@ -205,7 +250,6 @@ export function OperationsManagementPage() {
       mlInspectionApi.getModelMetrics(),
     ])
     if (sRes.status === 'fulfilled') setStalls(sRes.value)
-    if (iRes.status === 'fulfilled') setIngredients(iRes.value)
     if (bRes.status === 'fulfilled') setBulletins(bRes.value)
     if (jRes.status === 'fulfilled') {
       setJobs(jRes.value)
@@ -229,11 +273,15 @@ export function OperationsManagementPage() {
     }
     if (hRes.status === 'fulfilled') setDlHealth(hRes.value)
     if (mRes.status === 'fulfilled') setModelMetrics(mRes.value)
-  }, [ingCategory])
+  }, [])
 
   useEffect(() => {
     void loadAll()
   }, [loadAll])
+
+  useEffect(() => {
+    void loadIngredients()
+  }, [loadIngredients])
 
   const handleCreateStall = async (e: FormEvent) => {
     e.preventDefault()
@@ -265,9 +313,12 @@ export function OperationsManagementPage() {
       purineLevel: 'LOW',
       glycemicIndex: 'LOW',
       commonAllergen: 0,
+      allergenCode: '',
+      clinicalTags: '',
+      additiveENumber: '',
       description: '',
     })
-    await loadAll()
+    await loadIngredients()
   }
 
   const handlePublishBulletin = async (e: FormEvent) => {
@@ -368,7 +419,7 @@ export function OperationsManagementPage() {
         </TabsTrigger>
         <TabsTrigger value="ingredients" className="gap-1.5">
           <Wheat className="h-4 w-4" />
-          成分特征库 ({ingredients.length})
+          成分特征库 ({ingTotal})
         </TabsTrigger>
         <TabsTrigger value="bulletins" className="gap-1.5">
           <Megaphone className="h-4 w-4" />
@@ -474,20 +525,60 @@ export function OperationsManagementPage() {
 
       {/* Ingredients */}
       <TabsContent value="ingredients" className="space-y-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-[220px] flex-1 sm:w-64 sm:flex-none">
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+              <Input
+                value={ingKeyword}
+                onChange={(e) => {
+                  setIngKeyword(e.target.value)
+                  setIngPage(1)
+                }}
+                placeholder="搜索成分名、E编码 (如 E250)、标签 (高钾/含酒精)..."
+                className="h-9 pl-8 text-xs"
+              />
+            </div>
             <Select
-              className="w-48"
+              className="h-9 w-40 text-xs"
               value={ingCategory}
-              onChange={(e) => setIngCategory(e.target.value)}
+              onChange={(e) => {
+                setIngCategory(e.target.value)
+                setIngPage(1)
+              }}
             >
-              <option value="">全部成分大类</option>
+              <option value="">全部成分大类 (9类)</option>
               {INGREDIENT_CATEGORIES.map((c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>
               ))}
             </Select>
+            <Select
+              className="h-9 w-36 text-xs"
+              value={ingMinHazard}
+              onChange={(e) => {
+                setIngMinHazard(e.target.value)
+                setIngPage(1)
+              }}
+            >
+              <option value="">全部隐患等级</option>
+              <option value="1">Lv.1 及以上</option>
+              <option value="2">Lv.2 需警惕+</option>
+              <option value="3">Lv.3 高危毒理</option>
+            </Select>
+            <Button
+              type="button"
+              size="sm"
+              variant={ingAllergenOnly ? 'default' : 'outline'}
+              className="h-9 text-xs"
+              onClick={() => {
+                setIngAllergenOnly((prev) => !prev)
+                setIngPage(1)
+              }}
+            >
+              仅看常见致敏原
+            </Button>
           </div>
           {isStaffOrAdmin && (
             <Button type="button" onClick={() => setIngModal(true)}>
@@ -498,45 +589,111 @@ export function OperationsManagementPage() {
         </div>
 
         <Card>
-          <CardContent className="overflow-x-auto pt-5">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-border text-muted-foreground">
-                <tr>
-                  <th className="py-2.5 pr-3 font-medium">成分名称</th>
-                  <th className="py-2.5 pr-3 font-medium">分类</th>
-                  <th className="py-2.5 pr-3 font-medium">隐患等级</th>
-                  <th className="py-2.5 pr-3 font-medium">嘌呤 / 升糖</th>
-                  <th className="py-2.5 pr-3 font-medium">致敏原</th>
-                  <th className="py-2.5 font-medium">毒理与摄入参考</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {ingredients.map((ing) => (
-                  <tr key={ing.id} className="hover:bg-muted/40">
-                    <td className="py-2.5 pr-3 font-semibold text-foreground">{ing.name}</td>
-                    <td className="py-2.5 pr-3 text-muted-foreground">{ing.category}</td>
-                    <td className="py-2.5 pr-3">
-                      <Badge variant={(ing.hazardLevel ?? 0) >= 2 ? 'danger' : 'outline'}>
-                        Lv.{ing.hazardLevel ?? 0}
-                      </Badge>
-                    </td>
-                    <td className="py-2.5 pr-3">
-                      嘌呤:{ing.purineLevel || 'LOW'} · GI:{ing.glycemicIndex || 'LOW'}
-                    </td>
-                    <td className="py-2.5 pr-3">
-                      {ing.commonAllergen === 1 ? (
-                        <Badge variant="danger">常见致敏原</Badge>
-                      ) : (
-                        <span className="text-muted-foreground">否</span>
-                      )}
-                    </td>
-                    <td className="max-w-md py-2.5 text-muted-foreground">
-                      {ing.description || '--'}
-                    </td>
+          <CardContent className="space-y-4 overflow-x-auto pt-5">
+            {ingLoading ? (
+              <div className="py-10 text-center text-xs text-muted-foreground">
+                正在加载食品成分与添加剂特征库...
+              </div>
+            ) : (
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-border text-muted-foreground">
+                  <tr>
+                    <th className="py-2.5 pr-3 font-medium">成分 / E编码</th>
+                    <th className="py-2.5 pr-3 font-medium">分类</th>
+                    <th className="py-2.5 pr-3 font-medium">隐患等级</th>
+                    <th className="py-2.5 pr-3 font-medium">嘌呤 / 升糖 / 临床风控标签</th>
+                    <th className="py-2.5 pr-3 font-medium">GB 7718 致敏原</th>
+                    <th className="py-2.5 font-medium">毒理与摄入参考</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {ingredients.map((ing) => (
+                    <tr key={ing.id} className="hover:bg-muted/40">
+                      <td className="py-2.5 pr-3">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-semibold text-foreground">{ing.name}</span>
+                          {ing.additiveENumber && (
+                            <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-600 dark:text-indigo-300">
+                              {ing.additiveENumber}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap py-2.5 pr-3">
+                        <Badge variant="outline" className="text-[10px]">
+                          {ing.category}
+                        </Badge>
+                      </td>
+                      <td className="whitespace-nowrap py-2.5 pr-3">
+                        <Badge
+                          variant={
+                            (ing.hazardLevel ?? 0) >= 2
+                              ? 'danger'
+                              : (ing.hazardLevel ?? 0) === 1
+                                ? 'warn'
+                                : 'outline'
+                          }
+                        >
+                          Lv.{ing.hazardLevel ?? 0}
+                        </Badge>
+                      </td>
+                      <td className="py-2.5 pr-3">
+                        <div className="text-[11px] text-muted-foreground">
+                          嘌呤:{ing.purineLevel || 'LOW'} · GI:{ing.glycemicIndex || 'LOW'}
+                        </div>
+                        {ing.clinicalTags && (
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {ing.clinicalTags
+                              .split(/[,，、]/)
+                              .filter(Boolean)
+                              .slice(0, 4)
+                              .map((tag) => (
+                                <span
+                                  key={tag}
+                                  className="rounded-md border border-border/80 bg-muted/60 px-1.5 py-0.5 text-[10px] text-foreground/85"
+                                >
+                                  {tag.trim()}
+                                </span>
+                              ))}
+                          </div>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap py-2.5 pr-3">
+                        {ing.commonAllergen === 1 ? (
+                          <div className="flex flex-wrap items-center gap-1">
+                            <Badge variant="danger">致敏原</Badge>
+                            {ing.allergenCode && (
+                              <Badge variant="outline" className="font-mono text-[10px]">
+                                {ing.allergenCode}
+                              </Badge>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-muted-foreground">否</span>
+                        )}
+                      </td>
+                      <td className="max-w-md py-2.5 text-muted-foreground">
+                        {ing.description || '--'}
+                      </td>
+                    </tr>
+                  ))}
+                  {ingredients.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="py-10 text-center text-xs text-muted-foreground">
+                        未检索到匹配的成分或添加剂记录
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            )}
+
+            <PaginationBar
+              page={ingPage}
+              pageSize={ING_PAGE_SIZE}
+              total={ingTotal}
+              onPageChange={setIngPage}
+            />
           </CardContent>
         </Card>
       </TabsContent>
@@ -727,14 +884,9 @@ export function OperationsManagementPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={dlHealth?.status === 'UP' ? 'safe' : 'warn'}>
-              <Cpu className="h-3.5 w-3.5" />
-              {dlHealth?.status === 'UP'
-                ? `深度学习算力在线 (${dlHealth.gpuName || dlHealth.device || 'GPU'})`
-                : dlHealth?.forceRuleFallback
-                  ? '本地毒理规则容灾模式运行中'
-                  : `推理服务状态: ${dlHealth?.status || 'OFFLINE'}`}
-            </Badge>
+            {dlHealth?.forceRuleFallback && (
+              <Badge variant="warn">本地毒理规则容灾模式运行中</Badge>
+            )}
             <Button type="button" variant="outline" size="sm" onClick={() => setBenchmarkOpen(true)}>
               <FileBarChart2 className="h-3.5 w-3.5 text-[#6366F1]" />
               查看引擎精度与国标盲测白皮书
@@ -1098,6 +1250,34 @@ export function OperationsManagementPage() {
                 <option value="1">常见致敏原</option>
               </Select>
             </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Select
+                value={ingForm.allergenCode || ''}
+                onChange={(e) =>
+                  setIngForm({
+                    ...ingForm,
+                    allergenCode: e.target.value,
+                    commonAllergen: e.target.value ? 1 : ingForm.commonAllergen,
+                  })
+                }
+              >
+                {GB7718_ALLERGEN_OPTIONS.map((opt) => (
+                  <option key={opt.code || 'none'} value={opt.code}>
+                    {opt.label}
+                  </option>
+                ))}
+              </Select>
+              <Input
+                placeholder="添加剂国际编码 (选填，如 E202)"
+                value={ingForm.additiveENumber || ''}
+                onChange={(e) => setIngForm({ ...ingForm, additiveENumber: e.target.value })}
+              />
+            </div>
+            <Input
+              placeholder="临床与代谢风控标签 (逗号分隔，如 高钠,高钾,含酒精)"
+              value={ingForm.clinicalTags || ''}
+              onChange={(e) => setIngForm({ ...ingForm, clinicalTags: e.target.value })}
+            />
             <Textarea
               placeholder="毒理生化机制与摄入说明..."
               value={ingForm.description || ''}

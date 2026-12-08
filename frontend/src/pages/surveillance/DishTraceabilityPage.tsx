@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   ChevronDown,
@@ -7,10 +7,11 @@ import {
   Plus,
   Power,
   Search,
+  ShieldAlert,
   Store,
   Trash2,
 } from 'lucide-react'
-import { dishApi, ingredientApi, stallApi } from '@/api'
+import { crossHazardApi, dishApi, ingredientApi, stallApi } from '@/api'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -33,6 +34,7 @@ import type {
   CanteenStall,
   DishDetailJoinItem,
   DishIngredientItemDTO,
+  FoodHazardControlGuide,
   FoodIngredient,
 } from '@/types'
 
@@ -46,6 +48,11 @@ interface GroupedDish {
   storageTemp?: string | null
   dishStatus?: number | null
   dataDomain?: string | null
+  energyKcal?: number | null
+  proteinG?: number | null
+  fatG?: number | null
+  sodiumMg?: number | null
+  sugarG?: number | null
   stallId: number
   stallName?: string | null
   stallDomain?: string | null
@@ -69,6 +76,8 @@ export function DishTraceabilityPage() {
   const [stalls, setStalls] = useState<CanteenStall[]>([])
   const [allIngredients, setAllIngredients] = useState<FoodIngredient[]>([])
   const [expanded, setExpanded] = useState<Record<number, boolean>>({})
+  const [ccpGuidesByDish, setCcpGuidesByDish] = useState<Record<number, FoodHazardControlGuide[]>>({})
+  const fetchedCcpRef = useRef<Set<number>>(new Set())
   const [loading, setLoading] = useState(true)
 
   const [dataDomain, setDataDomain] = useState<DataDomainFilter>('CN')
@@ -148,6 +157,11 @@ export function DishTraceabilityPage() {
           storageTemp: row.storageTemp,
           dishStatus: row.dishStatus,
           dataDomain: row.dataDomain,
+          energyKcal: row.energyKcal,
+          proteinG: row.proteinG,
+          fatG: row.fatG,
+          sodiumMg: row.sodiumMg,
+          sugarG: row.sugarG,
           stallId: row.stallId,
           stallName: row.stallName,
           stallDomain: row.stallDomain,
@@ -166,6 +180,35 @@ export function DishTraceabilityPage() {
     }
     return Array.from(map.values())
   }, [rows])
+
+  useEffect(() => {
+    const pendingIds = groupedDishes
+      .map((d) => d.dishId)
+      .filter((id) => !fetchedCcpRef.current.has(id))
+    if (pendingIds.length === 0) return
+    pendingIds.forEach((id) => fetchedCcpRef.current.add(id))
+    let cancelled = false
+    Promise.allSettled(
+      pendingIds.map(async (id) => ({
+        dishId: id,
+        guides: await crossHazardApi.matchHazardGuides(id),
+      })),
+    ).then((results) => {
+      if (cancelled) return
+      const updates: Record<number, FoodHazardControlGuide[]> = {}
+      for (const res of results) {
+        if (res.status === 'fulfilled') {
+          updates[res.value.dishId] = res.value.guides || []
+        }
+      }
+      if (Object.keys(updates).length > 0) {
+        setCcpGuidesByDish((prev) => ({ ...prev, ...updates }))
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [groupedDishes])
 
   const handleToggleStatus = async (dish: GroupedDish) => {
     const nextStatus = dish.dishStatus === 0 ? 1 : 0
@@ -355,6 +398,7 @@ export function DishTraceabilityPage() {
             groupedDishes.map((dish) => {
               const isOpen = expanded[dish.dishId] ?? true
               const hasRaw = dish.ingredients.some((i) => i.isRaw === 1)
+              const dishGuides = ccpGuidesByDish[dish.dishId] || []
               return (
                 <div
                   key={dish.dishId}
@@ -386,6 +430,12 @@ export function DishTraceabilityPage() {
                             {dish.dishStatus === 0 ? '已下架整顿' : '在售'}
                           </Badge>
                           {hasRaw && <Badge variant="warn">含生鲜原料</Badge>}
+                          {dishGuides.length > 0 && (
+                            <Badge variant="danger" className="gap-1">
+                              <ShieldAlert className="h-3 w-3" />
+                              防控红线 {dishGuides.length}
+                            </Badge>
+                          )}
                           <RiskBadge level={dish.safetyGrade} />
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
@@ -396,6 +446,11 @@ export function DishTraceabilityPage() {
                           <span>
                             工艺：{dish.cookingMethod || '--'} · 存放：{dish.storageTemp || '--'}（限 {dish.shelfLifeHours ?? '--'}h）
                           </span>
+                          {dish.energyKcal != null && (
+                            <span className="tabular-nums text-foreground/80">
+                              每100g参考：{Math.round(dish.energyKcal)} kcal · 蛋白 {dish.proteinG ?? 0}g · 钠 {Math.round(dish.sodiumMg ?? 0)}mg · 糖 {dish.sugarG ?? 0}g
+                            </span>
+                          )}
                         </div>
                       </div>
                     </button>
@@ -455,7 +510,14 @@ export function DishTraceabilityPage() {
                               {dish.ingredients.map((ing, idx) => (
                                 <tr key={`${dish.dishId}-${ing.ingredientId}-${idx}`}>
                                   <td className="py-2 pr-3 font-semibold text-foreground">
-                                    {ing.ingredientName}
+                                    <div className="flex flex-wrap items-center gap-1">
+                                      <span>{ing.ingredientName}</span>
+                                      {ing.additiveENumber && (
+                                        <span className="rounded bg-indigo-500/15 px-1 py-0.5 font-mono text-[10px] font-medium text-indigo-600 dark:text-indigo-300">
+                                          {ing.additiveENumber}
+                                        </span>
+                                      )}
+                                    </div>
                                   </td>
                                   <td className="py-2 pr-3 text-muted-foreground">
                                     {ing.ingredientCategory}
@@ -474,11 +536,29 @@ export function DishTraceabilityPage() {
                                     </div>
                                   </td>
                                   <td className="py-2 pr-3 text-muted-foreground">
-                                    嘌呤:{ing.purineLevel || 'LOW'} · GI:{ing.glycemicIndex || 'LOW'}
-                                    {ing.commonAllergen === 1 && (
-                                      <Badge variant="danger" className="ml-1.5 px-1.5 py-0 text-[10px]">
-                                        致敏原
-                                      </Badge>
+                                    <div>
+                                      嘌呤:{ing.purineLevel || 'LOW'} · GI:{ing.glycemicIndex || 'LOW'}
+                                      {ing.commonAllergen === 1 && (
+                                        <Badge variant="danger" className="ml-1.5 px-1.5 py-0 text-[10px]">
+                                          致敏原{ing.allergenCode ? `·${ing.allergenCode}` : ''}
+                                        </Badge>
+                                      )}
+                                    </div>
+                                    {ing.clinicalTags && (
+                                      <div className="mt-1 flex flex-wrap gap-1">
+                                        {ing.clinicalTags
+                                          .split(/[,，、]/)
+                                          .filter(Boolean)
+                                          .slice(0, 3)
+                                          .map((tag) => (
+                                            <span
+                                              key={tag}
+                                              className="rounded border border-border/80 bg-muted/60 px-1 py-0 text-[10px] text-foreground/80"
+                                            >
+                                              {tag.trim()}
+                                            </span>
+                                          ))}
+                                      </div>
                                     )}
                                   </td>
                                   <td className="max-w-md py-2 text-muted-foreground">
@@ -488,6 +568,51 @@ export function DishTraceabilityPage() {
                               ))}
                             </tbody>
                           </table>
+                        </div>
+                      )}
+
+                      {dishGuides.length > 0 && (
+                        <div className="mt-3 space-y-2 border-t border-border/70 pt-3">
+                          <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                            <ShieldAlert className="h-3.5 w-3.5 text-rose-500" />
+                            关联后厨加工与致病菌防控红线 (CCP · {dishGuides.length})
+                          </div>
+                          <div className="grid gap-2 md:grid-cols-2">
+                            {dishGuides.map((guide) => (
+                              <div
+                                key={guide.id ?? guide.hazardCode}
+                                className="rounded-xl border border-rose-200/70 bg-rose-50/40 px-3 py-2 text-xs dark:border-rose-900/60 dark:bg-rose-950/20"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="font-semibold text-foreground">
+                                      {guide.title}
+                                    </span>
+                                    <Badge variant="outline" className="text-[10px]">
+                                      {guide.hazardCategory}
+                                    </Badge>
+                                  </div>
+                                  <RiskBadge
+                                    level={guide.severity}
+                                    labelOverride={
+                                      guide.severity === 'CRITICAL'
+                                        ? '极危红线'
+                                        : guide.severity === 'HIGH'
+                                          ? '高危防控'
+                                          : '中度留意'
+                                    }
+                                  />
+                                </div>
+                                <p className="mt-1 leading-relaxed text-[#14532D] dark:text-emerald-300">
+                                  <strong>关键控制点 (CCP)：</strong>
+                                  {guide.ccpControlMeasure}
+                                </p>
+                                <p className="mt-1 text-[10px] text-muted-foreground">
+                                  标准依据：{guide.sourceStandard}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
                         </div>
                       )}
                     </div>
@@ -652,7 +777,8 @@ export function DishTraceabilityPage() {
                       >
                         {allIngredients.map((ing) => (
                           <option key={ing.id} value={String(ing.id)}>
-                            {ing.name} ({ing.category})
+                            [{ing.category}] {ing.name}
+                            {ing.additiveENumber ? ` (${ing.additiveENumber})` : ''}
                           </option>
                         ))}
                       </Select>

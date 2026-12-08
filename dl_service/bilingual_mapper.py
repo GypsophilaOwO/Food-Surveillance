@@ -8,7 +8,8 @@
 
 import json
 import os
-from typing import Dict, List
+import re
+from typing import Dict, List, Optional
 
 _AUTO_DICT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "cn_en_auto_dict.json")
 try:
@@ -468,6 +469,61 @@ EN_TOKEN_ZH_HINTS: Dict[str, str] = {
     "listeria": "李斯特菌",
     "aflatoxin": "黄曲霉毒素",
     "mycotoxin": "真菌毒素",
+    "stir": "爆炒/热炒",
+    "fried": "炒制/油炸",
+    "fry": "炒制",
+    "deep": "油炸工艺",
+    "steamed": "蒸煮工艺",
+    "boiled": "水煮工艺",
+    "stewed": "慢炖工艺",
+    "slow": "慢炖工艺",
+    "braised": "红烧/卤制",
+    "soup": "汤煲",
+    "porridge": "粥品",
+    "tomato": "西红柿",
+    "tomatoes": "西红柿",
+    "chicken": "鸡肉",
+    "beef": "牛肉",
+    "duck": "鸭肉",
+    "lamb": "羊肉",
+    "liver": "动物内脏",
+    "chili": "辣椒",
+    "pepper": "胡椒/辣椒",
+    "garlic": "大蒜",
+    "ginger": "生姜",
+    "onion": "洋葱",
+    "vinegar": "食醋",
+    "sauce": "调味酱",
+    "broth": "浓汤",
+    "noodles": "面食",
+    "rice": "大米",
+    "water": "水",
+    "tea": "茶饮",
+    "cocoa": "可可",
+    "chocolate": "巧克力",
+    "butter": "黄油",
+    "corn": "玉米",
+    "potato": "土豆",
+    "carrot": "胡萝卜",
+    "mushroom": "菌菇",
+    "pickled": "腌渍蔬菜",
+    "fermented": "发酵制品",
+    "cured": "腌腊制品",
+    "ham": "火腿",
+    "sucrose": "蔗糖",
+    "glucose": "葡萄糖",
+    "maltodextrin": "麦芽糊精",
+    "citric": "柠檬酸",
+    "acid": "酸度调节剂",
+    "benzoate": "苯甲酸盐",
+    "sorbate": "山梨酸盐",
+    "lecithin": "卵磷脂",
+    "starch": "淀粉",
+    "yeast": "酵母",
+    "spices": "香辛料",
+    "hotpot": "火锅底料",
+    "soda": "碳酸饮料",
+    "cola": "可乐饮品",
     "pesticide": "农药残留",
     "pesticides": "农药残留",
     "chlorpyrifos": "毒死蜱",
@@ -525,10 +581,16 @@ def translate_food_text(dish_name: str, category: str, ingredients: List[str], e
             if not is_only_negated:
                 matched_en.append(en)
 
-    # 补充《中国食物成分表》官方中英对照词条（最多追加 6 项，避免稀释高危词权重）
+    # 补充《中国食物成分表》官方中英对照词条（跳过已被精选词典覆盖及被否定的词条，避免如 "鸡蛋->chicken, egg" 误译噪声）
     auto_hits = 0
     for zh, en in AUTO_CN_EN_ITEMS:
+        if zh in ZH_TO_EN_FOOD_DICT:
+            continue
         if zh in source:
+            zh_l = zh.lower()
+            is_only_negated = any(neg in zh_l or zh_l in neg for neg in negated_zh_markers)
+            if is_only_negated:
+                continue
             matched_en.append(en)
             auto_hits += 1
             if auto_hits >= 6:
@@ -647,19 +709,185 @@ def _resolve_token_zh_hint(tok: str) -> str:
     return EN_TOKEN_ZH_HINTS.get(tok, tok)
 
 
-def format_token_attentions(tokens: List[str], weights: List[float], top_k: int = 8) -> List[Dict[str, object]]:
+_STOP_ATTENTION_TOKENS = {
+    "<pad>", "<unk>", "dish", "food", "foods", "cooked", "product", "products",
+    "prepared", "with", "and", "the", "for", "from", "that", "this", "are", "was",
+    "not", "has", "have", "can", "may", "item", "style", "made", "based", "added",
+    "containing", "contains", "other", "all", "one", "per", "less", "more", "than",
+    "of", "in", "on", "to", "at", "by", "or", "as", "is", "be", "routine",
+    "recorded", "during", "no", "evaluation", "stored", "room", "drink", "meal",
+    "kitchen", "surface", "contact", "properly", "used", "using",
+}
+
+_CN_SYNONYM_GROUPS = [
+    ("爆炒工艺", {"爆炒", "热炒", "stir", "fried", "fry"}),
+    ("慢炖工艺", {"慢炖", "slow", "stewed"}),
+    ("蒸煮工艺", {"蒸煮", "steamed", "boiled"}),
+    ("凉拌/生食", {"凉拌", "salad", "cold"}),
+    ("油炸工艺", {"油炸", "deep"}),
+    ("汤煲/粥品", {"汤煲", "soup", "porridge"}),
+    ("鸡蛋", {"鸡蛋", "egg", "eggs", "蛋类"}),
+    ("西红柿", {"西红柿", "番茄", "tomato", "tomatoes"}),
+    ("海虾", {"海虾", "基围虾", "shrimp", "prawns", "crustaceans"}),
+    ("三文鱼", {"三文鱼", "三文鱼刺身", "salmon"}),
+    ("水产海鲜", {"海鲜", "水产", "seafood", "fish", "shellfish", "molluscs"}),
+    ("菠菜", {"菠菜", "spinach"}),
+    ("豆腐/豆干", {"豆腐", "豆干", "tofu"}),
+    ("大豆制品", {"大豆", "soy", "soybeans"}),
+    ("四季豆", {"四季豆", "扁豆", "beans", "green", "flat"}),
+    ("花生", {"花生", "花生碎", "peanut", "peanuts"}),
+    ("牛奶/乳制品", {"鲜牛奶", "牛奶", "乳制品", "milk", "dairy"}),
+    ("猪肉", {"猪肉", "pork"}),
+    ("牛肉", {"牛肉", "beef"}),
+    ("鸡肉", {"鸡肉", "chicken"}),
+    ("动物内脏", {"猪肝", "动物内脏", "liver"}),
+    ("腌腊肉类", {"火腿", "腊肠", "培根", "bacon", "ham", "sausage", "cured"}),
+    ("亚硝酸钠", {"亚硝酸钠", "亚硝酸盐", "nitrite", "e250"}),
+    ("苯甲酸钠", {"苯甲酸钠", "benzoate", "e211"}),
+    ("山梨酸钾", {"山梨酸钾", "sorbate", "e202"}),
+    ("日落黄", {"日落黄", "e110"}),
+    ("食用油", {"植物油", "食用油", "大豆油", "oil"}),
+    ("食盐/钠", {"食盐", "食用盐", "salt", "sodium"}),
+    ("糖/果糖浆", {"白砂糖", "蔗糖", "果糖浆", "精制高果糖浆", "sugar", "fructose", "syrup", "sucrose"}),
+]
+
+
+def _has_cjk(text: str) -> bool:
+    return any("\u4e00" <= ch <= "\u9fff" for ch in text)
+
+
+def _is_noise_token(tok: str) -> bool:
+    low = tok.strip().lower()
+    if not low or len(low) <= 1 or low in _STOP_ATTENTION_TOKENS:
+        return True
+    # Filter pure numbers, decimals, temperatures (e.g. "60", "2-6", "100%")
+    if re.fullmatch(r"[\d.,%°℃+\-<>~/:]+", low):
+        return True
+    return False
+
+
+_KNOWN_ZH_TERMS: set = (
+    set(ZH_TO_EN_FOOD_DICT.keys())
+    | set(ZH_TO_EN_INSPECTION_DICT.keys())
+    | {k for k, _ in AUTO_CN_EN_ITEMS}
+    | {
+        "保温", "热藏", "常温", "冷藏", "冷冻", "生鲜", "冷食", "热炒", "爆炒",
+        "慢炖", "凉拌", "油炸", "蒸煮", "汤煲", "饮品", "肉沫", "猪肝", "豆干",
+        "砂锅", "沙拉", "奶茶", "烤肠", "腌肉", "海鲜", "水产", "添加剂", "防腐剂",
+        "色素", "甜味剂", "高糖", "高盐", "高钠", "高嘌呤", "致敏原", "过敏原",
+    }
+)
+
+
+def format_token_attentions(
+    tokens: List[str],
+    weights: List[float],
+    top_k: int = 8,
+    candidate_terms: Optional[List[str]] = None,
+) -> List[Dict[str, object]]:
+    has_cjk_stream = any(_has_cjk(t) for t in tokens if t)
+    token_set_lower = {str(t).strip().lower() for t in tokens if t}
+
+    clean_candidates: List[str] = []
+    if candidate_terms:
+        for ct in candidate_terms:
+            raw_s = str(ct or "").strip()
+            for part in re.split(r"[/／]", raw_s):
+                s = re.sub(r"[<>≤≥~]?\d+(?:\.\d+)?[℃°CcFf%]*", "", part).strip()
+                s = re.sub(r"\([^)]*\)|（[^）]*）", "", s).strip()
+                if s and len(s) >= 2 and _has_cjk(s) and s not in clean_candidates:
+                    clean_candidates.append(s)
+
+    # Build canonical lookup for CN deduplication (prefer exact Chinese token present in stream)
+    syn_map: Dict[str, str] = {}
+    if has_cjk_stream:
+        for default_label, members in _CN_SYNONYM_GROUPS:
+            chosen = default_label
+            for m in members:
+                if _has_cjk(m) and (m in clean_candidates or m.lower() in token_set_lower):
+                    chosen = m
+                    break
+            for m in members:
+                syn_map[m.lower()] = chosen
+
     agg: Dict[str, float] = {}
-    for tok, w in zip(tokens, weights):
-        if tok in ("<pad>", "<unk>") or len(tok) <= 1:
+    hint_map: Dict[str, str] = {}
+
+    for raw_tok, w in zip(tokens, weights):
+        tok = str(raw_tok or "").strip()
+        if "/" in tok and _has_cjk(tok):
+            tok = tok.split("/", 1)[0].strip()
+        if _is_noise_token(tok):
             continue
-        agg[tok] = agg.get(tok, 0.0) + float(w)
+        low = tok.lower()
+
+        if tok.startswith("neg_") or tok.startswith("uncertain_") or tok == "may_contain_traces":
+            zh_label = _resolve_token_zh_hint(tok)
+            disp_key = zh_label if has_cjk_stream else tok
+            agg[disp_key] = agg.get(disp_key, 0.0) + float(w)
+            hint_map[disp_key] = "" if has_cjk_stream else zh_label
+            continue
+
+        if has_cjk_stream:
+            if low in syn_map:
+                disp_key = syn_map[low]
+                agg[disp_key] = agg.get(disp_key, 0.0) + float(w)
+                hint_map.setdefault(disp_key, "")
+            elif _has_cjk(tok):
+                # Fold 2-char CJK tokenizer sub-fragments (e.g. "西红"/"红柿" -> "西红柿") into their full ingredient/term
+                folded_target = None
+                if len(tok) == 2:
+                    for full in clean_candidates:
+                        if len(full) > 2 and tok in full:
+                            folded_target = syn_map.get(full.lower(), full)
+                            break
+                if folded_target:
+                    agg[folded_target] = agg.get(folded_target, 0.0) + float(w)
+                    hint_map.setdefault(folded_target, "")
+                else:
+                    agg[tok] = agg.get(tok, 0.0) + float(w)
+                    hint_map.setdefault(tok, "")
+            elif low in EN_TOKEN_ZH_HINTS:
+                zh_label = EN_TOKEN_ZH_HINTS[low]
+                agg[zh_label] = agg.get(zh_label, 0.0) + float(w)
+                hint_map.setdefault(zh_label, "")
+            elif re.fullmatch(r"e\d{3,4}[a-z]?", low):
+                up = low.upper()
+                agg[up] = agg.get(up, 0.0) + float(w)
+                hint_map.setdefault(up, EN_TOKEN_ZH_HINTS.get(low, ""))
+        else:
+            agg[low] = agg.get(low, 0.0) + float(w)
+            hint_map.setdefault(low, _resolve_token_zh_hint(low))
+
+    if has_cjk_stream and agg:
+        # Step 1: Absorb any remaining 2-char CJK substring into a longer CJK token already in agg
+        longer_cjk = [k for k in agg.keys() if _has_cjk(k) and len(k) > 2]
+        for sub in list(agg.keys()):
+            if _has_cjk(sub) and len(sub) == 2:
+                parent = next((p for p in longer_cjk if sub in p), None)
+                if parent:
+                    agg[parent] += agg.pop(sub)
+                    hint_map.pop(sub, None)
+
+        # Step 2: Drop broken cross-boundary CJK 2-gram fragments (e.g. "茄炒", "炒鸡" from "番茄炒鸡蛋")
+        valid_terms = _KNOWN_ZH_TERMS | set(clean_candidates) | set(syn_map.values())
+        cleaned_agg = {
+            k: v for k, v in agg.items()
+            if not (_has_cjk(k) and len(k) == 2 and k not in valid_terms)
+        }
+        if cleaned_agg:
+            agg = cleaned_agg
+
     ranked = sorted(agg.items(), key=lambda x: x[1], reverse=True)[:top_k]
     total = sum(v for _, v in ranked) or 1.0
-    return [
-        {
+    result = []
+    for tok, w in ranked:
+        hint = hint_map.get(tok, "")
+        if hint.lower() == tok.lower():
+            hint = ""
+        result.append({
             "token": tok,
-            "zhHint": _resolve_token_zh_hint(tok),
+            "zhHint": hint,
             "weight": round(w / total, 4),
-        }
-        for tok, w in ranked
-    ]
+        })
+    return result

@@ -3,6 +3,7 @@ package com.campus.foodsurveillance.controller;
 import com.campus.foodsurveillance.common.Result;
 import com.campus.foodsurveillance.context.UserContext;
 import com.campus.foodsurveillance.dto.PersonalCheckDTO;
+import com.campus.foodsurveillance.exception.AccessDeniedException;
 import com.campus.foodsurveillance.exception.ResourceNotFoundException;
 import com.campus.foodsurveillance.model.PersonalWarningLog;
 import com.campus.foodsurveillance.service.PersonalWarningService;
@@ -41,6 +42,8 @@ public class PersonalWarningController {
             return Result.success("个性化预警评估完成", vo);
         } catch (ResourceNotFoundException e) {
             throw e;
+        } catch (AccessDeniedException e) {
+            return Result.error(403, e.getMessage());
         } catch (Exception e) {
             return Result.error(e.getMessage());
         }

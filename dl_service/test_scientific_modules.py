@@ -66,6 +66,16 @@ def test_predictive_microbiology():
     )
     assert marinated_shrimp["matrixPh"] > 5.0, f"Chemical substring wrongly dropped pH: {marinated_shrimp}"
     assert marinated_shrimp["muMaxPerHour"] > 0.5 and marinated_shrimp["deltaLogCfu"] > 1.5
+
+    # 6. 回归验证: 番茄炒鸡蛋受鸡蛋蛋白缓冲(pH≈5.85)，4C/12h与25C/1.5h保持安全，35C/6h必须检出高温腐败风险
+    egg_cold = evaluate_microbial_risk("prepared_meals", False, 12.0, 4.0, "爆炒", "番茄炒鸡蛋，西红柿，鸡蛋")
+    egg_fresh = evaluate_microbial_risk("prepared_meals", False, 1.5, 25.0, "爆炒", "番茄炒鸡蛋，西红柿，鸡蛋")
+    egg_hot = evaluate_microbial_risk("prepared_meals", False, 6.0, 35.0, "爆炒", "番茄炒鸡蛋，西红柿，鸡蛋")
+    tomato_sauce = evaluate_microbial_risk("sauces_condiments", False, 6.0, 35.0, "", "纯番茄酱，西红柿")
+    assert egg_cold["matrixPh"] >= 5.7 and egg_cold["deltaLogCfu"] < 0.05
+    assert egg_fresh["deltaLogCfu"] < 0.15 and egg_fresh["dangerZoneFlag"] is False
+    assert egg_hot["deltaLogCfu"] > 2.0 and egg_hot["dangerZoneFlag"] is True
+    assert tomato_sauce["matrixPh"] <= 4.7
     print("[PASS] Predictive Microbiology (Baranyi 1994 ODE + 2017 B-line + Rosso Gamma)")
 
 

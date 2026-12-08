@@ -132,4 +132,53 @@
         LIMIT #{limit}
     </select>
 
+    <!-- [P2-5] 统计在售菜单中各类临床/药食/致敏原风控标签覆盖菜品数 -->
+    <select id="selectClinicalTagExposure" resultType="map">
+        SELECT
+            COUNT(DISTINCT CASE WHEN fi.clinical_tags LIKE '%高钠%' THEN d.id END) AS highSodiumDishes,
+            COUNT(DISTINCT CASE WHEN fi.purine_level = 'HIGH' OR fi.clinical_tags LIKE '%高嘌呤%' THEN d.id END) AS highPurineDishes,
+            COUNT(DISTINCT CASE WHEN fi.clinical_tags LIKE '%含酒精%' THEN d.id END) AS alcoholDishes,
+            COUNT(DISTINCT CASE WHEN fi.clinical_tags LIKE '%高钾%' THEN d.id END) AS highPotassiumDishes,
+            COUNT(DISTINCT CASE WHEN fi.glycemic_index = 'HIGH' OR fi.clinical_tags LIKE '%高糖%' THEN d.id END) AS highSugarDishes,
+            COUNT(DISTINCT CASE WHEN fi.clinical_tags LIKE '%含维生素K%' THEN d.id END) AS vitaminKDishes,
+            COUNT(DISTINCT CASE WHEN fi.clinical_tags LIKE '%天然毒素%' OR fi.clinical_tags LIKE '%米酵菌酸%' OR fi.clinical_tags LIKE '%冷链高危%' OR fi.clinical_tags LIKE '%组胺%' THEN d.id END) AS ccpHazardDishes,
+            COUNT(DISTINCT CASE WHEN fi.allergen_code IS NOT NULL THEN d.id END) AS gbAllergenDishes
+        FROM food_dish d
+        INNER JOIN dish_ingredient_relation r ON d.id = r.dish_id
+        INNER JOIN food_ingredient fi ON r.ingredient_id = fi.id
+        <where>
+            d.status = 1
+            <if test="dataDomain != null and dataDomain != ''">
+                AND d.data_domain = #{dataDomain}
+            </if>
+        </where>
+    </select>
+
+    <!-- [P2-5] 统计各档口涉及后厨 CCP 红线（天然毒素/冷链生食/组胺/米酵菌酸/亚硝酸盐）在售菜品排行 -->
+    <select id="selectStallCcpExposure" resultType="map">
+        SELECT
+            s.id AS stallId,
+            s.stall_name AS stallName,
+            s.data_domain AS dataDomain,
+            s.hygiene_score AS hygieneScore,
+            s.safety_grade AS safetyGrade,
+            COUNT(DISTINCT CASE WHEN fi.clinical_tags LIKE '%天然毒素%' THEN d.id END) AS toxinDishes,
+            COUNT(DISTINCT CASE WHEN r.is_raw = 1 OR fi.clinical_tags LIKE '%冷链高危%' OR fi.clinical_tags LIKE '%诺如%' OR fi.clinical_tags LIKE '%弧菌%' THEN d.id END) AS coldChainDishes,
+            COUNT(DISTINCT CASE WHEN fi.clinical_tags LIKE '%组胺%' OR fi.clinical_tags LIKE '%米酵菌酸%' THEN d.id END) AS amineBongkrekDishes,
+            COUNT(DISTINCT CASE WHEN fi.clinical_tags LIKE '%含酒精%' THEN d.id END) AS alcoholDrugDishes,
+            COUNT(DISTINCT d.id) AS totalActiveDishes
+        FROM canteen_stall s
+        INNER JOIN food_dish d ON s.id = d.stall_id AND d.status = 1
+        INNER JOIN dish_ingredient_relation r ON d.id = r.dish_id
+        INNER JOIN food_ingredient fi ON r.ingredient_id = fi.id
+        <where>
+            <if test="dataDomain != null and dataDomain != ''">
+                AND s.data_domain = #{dataDomain}
+            </if>
+        </where>
+        GROUP BY s.id, s.stall_name, s.data_domain, s.hygiene_score, s.safety_grade
+        ORDER BY (toxinDishes + coldChainDishes + amineBongkrekDishes) DESC, alcoholDrugDishes DESC
+        LIMIT #{limit}
+    </select>
+
 </mapper>

@@ -29,4 +29,8 @@ public interface AiReviewFeedbackMapper extends BaseMapper<AiReviewFeedback> {
             @Param("confidenceFloor") BigDecimal confidenceFloor,
             @Param("limit") int limit
     );
+
+    Map<String, Object> selectClinicalTagExposure(@Param("dataDomain") String dataDomain);
+
+    List<Map<String, Object>> selectStallCcpExposure(@Param("dataDomain") String dataDomain, @Param("limit") int limit);
 }

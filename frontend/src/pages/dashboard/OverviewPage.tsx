@@ -9,6 +9,7 @@ import {
   FlaskConical,
   HeartPulse,
   Megaphone,
+  ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
   Store,
@@ -535,6 +536,106 @@ export function OverviewPage() {
                   </button>
                 </div>
               </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* Clinical Risk Tags & Stall Kitchen CCP Redline Cockpit Row */}
+      {analytics && (analytics.clinicalTagExposure || (analytics.stallCcpExposure?.length ?? 0) > 0) && (
+        <div className="grid gap-6 lg:grid-cols-12">
+          <Card className="lg:col-span-6">
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between gap-2">
+                <CardTitle className="flex items-center gap-1.5 text-base">
+                  <HeartPulse className="h-4 w-4 text-primary" />
+                  在售菜单临床与药食风险标签分布
+                </CardTitle>
+                <Badge variant="outline">222 成分特征库联动</Badge>
+              </div>
+              <CardDescription>
+                统计全库在售菜品中涉及高钠、高嘌呤、含酒精/料酒、富钾及 GB 7718 八大类致敏原的菜品覆盖数
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-4">
+                {[
+                  { label: '高钠控盐关注', count: analytics.clinicalTagExposure?.highSodiumDishes ?? 0, hint: '高血压/限钠', cls: 'text-[#F97316]' },
+                  { label: '高嘌呤痛风', count: analytics.clinicalTagExposure?.highPurineDishes ?? 0, hint: '痛风/高尿酸', cls: 'text-rose-600 dark:text-rose-400' },
+                  { label: '含酒/料酒双硫仑', count: analytics.clinicalTagExposure?.alcoholDishes ?? 0, hint: '头孢类严忌', cls: 'text-red-600 dark:text-red-400' },
+                  { label: '富钾降压药关注', count: analytics.clinicalTagExposure?.highPotassiumDishes ?? 0, hint: '普利/沙坦类', cls: 'text-indigo-600 dark:text-indigo-300' },
+                  { label: '高糖 / 高GI', count: analytics.clinicalTagExposure?.highSugarDishes ?? 0, hint: '控糖/糖尿病', cls: 'text-amber-600 dark:text-amber-300' },
+                  { label: '含维生素K', count: analytics.clinicalTagExposure?.vitaminKDishes ?? 0, hint: '华法林平稳摄入', cls: 'text-emerald-600 dark:text-emerald-300' },
+                  { label: '后厨 CCP 高危', count: analytics.clinicalTagExposure?.ccpHazardDishes ?? 0, hint: '毒素/冷链/组胺', cls: 'text-rose-600 dark:text-rose-400' },
+                  { label: 'GB 7718 致敏原', count: analytics.clinicalTagExposure?.gbAllergenDishes ?? 0, hint: 'A01~A08 强制类', cls: 'text-[#6366F1]' },
+                ].map((item) => (
+                  <div
+                    key={item.label}
+                    onClick={() => navigate('/management?tab=ingredients')}
+                    className="cursor-pointer rounded-xl border border-border bg-background/70 p-2.5 transition hover:border-primary/50"
+                  >
+                    <div className="truncate font-medium text-foreground">{item.label}</div>
+                    <div className={`mt-1 text-lg font-bold tabular-nums ${item.cls}`}>
+                      {item.count}
+                      <span className="ml-0.5 text-[10px] font-normal text-muted-foreground">道</span>
+                    </div>
+                    <div className="mt-0.5 truncate text-[10px] text-muted-foreground">{item.hint}</div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="lg:col-span-6">
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between gap-2">
+                <CardTitle className="flex items-center gap-1.5 text-base">
+                  <ShieldAlert className="h-4 w-4 text-rose-500" />
+                  各档口后厨 CCP 红线与动态卫生评分
+                </CardTitle>
+                <Badge variant="safe">巡检整改自动联调</Badge>
+              </div>
+              <CardDescription>
+                高危待整改工单自动扣减档口卫生分，复核销号后自动回分并实时刷新 A/B/C 评级
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2 text-xs">
+              {(analytics.stallCcpExposure ?? []).length === 0 ? (
+                <div className="py-6 text-center text-muted-foreground">暂无档口 CCP 红线统计</div>
+              ) : (
+                (analytics.stallCcpExposure ?? []).slice(0, 5).map((st) => (
+                  <div
+                    key={st.stallId}
+                    onClick={() => navigate('/dishes')}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background px-3 py-2 transition hover:border-primary/40 cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5 font-semibold text-foreground">
+                        <DomainTag domain={st.dataDomain} />
+                        <span className="truncate">{st.stallName}</span>
+                        <RiskBadge level={st.safetyGrade} />
+                      </div>
+                      <div className="mt-1 flex flex-wrap gap-1.5 text-[10px] text-muted-foreground">
+                        <span>天然毒素 {st.toxinDishes} 道</span>
+                        <span>·</span>
+                        <span>生鲜冷链 {st.coldChainDishes} 道</span>
+                        <span>·</span>
+                        <span>组胺/米酵 {st.amineBongkrekDishes} 道</span>
+                        <span>·</span>
+                        <span>含酒药食 {st.alcoholDrugDishes} 道</span>
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className="font-bold tabular-nums text-foreground">
+                        {st.hygieneScore ?? '--'} 分
+                      </div>
+                      <div className="text-[10px] text-muted-foreground">
+                        在售 {st.totalActiveDishes} 道
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
             </CardContent>
           </Card>
         </div>
