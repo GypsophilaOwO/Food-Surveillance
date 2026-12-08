@@ -18,6 +18,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app.py bilingual_mapper.py calibration.py context_negation.py dl_models.py hazard_auditor.py microbiology_kinetics.py ocr_analyzer.py ocr_kv_extractor.py semantic_encoder.py ./
 COPY data/cn_en_auto_dict.json ./data/cn_en_auto_dict.json
+COPY data/external/gb2760_ref ./data/external/gb2760_ref
 COPY artifacts ./artifacts
 
 EXPOSE 8000

@@ -10,9 +10,10 @@ RUN mvn package -DskipTests -B
 FROM eclipse-temurin:17-jre
 WORKDIR /app
 
-RUN mkdir -p /app/uploads /app/logs /app/dl_service/artifacts
+RUN mkdir -p /app/uploads /app/logs /app/dl_service/artifacts /app/dl_service/data/external/gb2760_ref
 COPY --from=builder /build/target/*.jar app.jar
 COPY dl_service/artifacts/*.json /app/dl_service/artifacts/
+COPY dl_service/data/external/gb2760_ref/common_diseases.json /app/dl_service/data/external/gb2760_ref/common_diseases.json
 
 EXPOSE 8088
 

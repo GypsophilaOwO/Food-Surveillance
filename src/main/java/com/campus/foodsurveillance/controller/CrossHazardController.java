@@ -99,7 +99,7 @@ public class CrossHazardController {
         return Result.success(rules);
     }
 
-    @Operation(summary = "权威食安知识库总览统计", description = "汇总成分交叉法规库、GB 2760/OFF/EFSA 添加剂毒理库及 NMPA 药食冲突库规模与出处")
+    @Operation(summary = "权威食安知识库总览统计", description = "汇总成分交叉法规库(29)、高危食材/致病菌/GB 7718 防控库(26)、GB 2760/OFF/EFSA 添加剂毒理库(309)及 NMPA 药食冲突库(64)规模与出处")
     @GetMapping("/knowledge-summary")
     @SuppressWarnings("unchecked")
     public Result<Map<String, Object>> getKnowledgeSummary() {

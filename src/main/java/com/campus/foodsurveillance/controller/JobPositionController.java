@@ -15,7 +15,7 @@ import org.springframework.validation.annotation.Validated;
 
 import java.util.List;
 
-@Tag(name = "工作岗位管理", description = "岗位列表查询、管理员新增与删除岗位")
+@Tag(name = "11. 工作岗位管理", description = "岗位列表查询、管理员新增与删除岗位")
 @RestController
 @RequestMapping("/job-position")
 @RequiredArgsConstructor

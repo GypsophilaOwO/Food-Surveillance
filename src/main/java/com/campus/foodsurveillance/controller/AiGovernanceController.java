@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.Map;
 
-@Tag(name = "9. AI风控策略与业务风险治理", description = "全站AI预警阈值热配置、全校风险因子统计、情景批量排雷与人工复核纠偏闭环")
+@Tag(name = "10. AI风控策略与业务风险治理", description = "全站AI预警阈值热配置、全站风险因子与后厨CCP暴露统计、情景批量排雷与人工复核纠偏闭环")
 @RestController
 @RequestMapping("/ai-governance")
 @RequiredArgsConstructor
@@ -43,7 +43,7 @@ public class AiGovernanceController {
         return Result.success("AI风控策略已更新并实时生效", aiGovernanceService.updatePolicy(dto));
     }
 
-    @Operation(summary = "全校食安风险业务聚合分析", description = "实时统计在售菜单高发风险成分、档口风险暴露排行、整改闭环漏斗及人机复核采纳率")
+    @Operation(summary = "全站食安风险业务聚合分析", description = "实时统计在售菜单高发风险成分、档口风险暴露排行、临床/药食标签分布、档口后厨CCP红线覆盖、整改闭环漏斗及人机复核采纳率")
     @GetMapping("/analytics")
     public Result<Map<String, Object>> getAnalytics(@RequestParam(required = false) String dataDomain) {
         return Result.success(aiGovernanceService.getBusinessAnalytics(dataDomain));

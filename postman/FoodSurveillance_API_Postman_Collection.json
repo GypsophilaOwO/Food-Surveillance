@@ -2,13 +2,18 @@
   "info": {
     "_postman_id": "c1f7b892-e421-4d32-9c9e-food-surveillance-2026",
     "name": "食品安全隐患识别与个性化预警系统 (FoodSurveillance)",
-    "description": "基于成分交叉检测的食品安全隐患识别与个性化预警系统 API 接口测试集合\n适用环境: IntelliJ IDEA 2026.1.3 + MySQL 9.4 + Postman\nBase URL: http://localhost:8088/api",
+    "description": "FoodSurveillance 食安智能溯源与 AI 预警平台全量 API 集合 (v2.0)\n覆盖认证鉴权、同账号多成员健康档案、ICD-10 慢病与 NMPA 药食目录、222 成分特征库分页、428 条多维权威毒理/后厨 CCP 知识库、OCR 避雷与 AI 风控治理\nBase URL: http://localhost:8088/api",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     {
       "key": "baseUrl",
       "value": "http://localhost:8088/api",
+      "type": "string"
+    },
+    {
+      "key": "jwtToken",
+      "value": "",
       "type": "string"
     }
   ],
@@ -17,7 +22,19 @@
       "name": "1. 用户认证与权限管理 (Auth)",
       "item": [
         {
-          "name": "1.1 用户登录 - 管理员",
+          "name": "1.1 用户登录 - 管理员 (自动写入 jwtToken)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body && body.data && body.data.token) { pm.collectionVariables.set('jwtToken', body.data.token); }"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [
@@ -80,9 +97,16 @@
           }
         },
         {
-          "name": "1.4 查询用户个人信息",
+          "name": "1.4 查询用户个人信息 (需本人或 ADMIN Token)",
           "request": {
             "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}",
+                "type": "text"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/auth/user/2",
               "host": ["{{baseUrl}}"],
@@ -118,6 +142,24 @@
               "path": ["auth", "info"]
             }
           }
+        },
+        {
+          "name": "1.7 主动退出登录并注销 Token (Redis 黑名单)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "logout"]
+            }
+          }
         }
       ]
     },
@@ -125,9 +167,16 @@
       "name": "2. 用户个性化健康档案 (Health Profile)",
       "item": [
         {
-          "name": "2.1 查询用户健康与体质档案",
+          "name": "2.1 查询用户本人主健康档案 (需本人或 ADMIN Token)",
           "request": {
             "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}",
+                "type": "text"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/health-profile/2",
               "host": ["{{baseUrl}}"],
@@ -136,18 +185,23 @@
           }
         },
         {
-          "name": "2.2 保存/更新个性化健康档案 (过敏原/痛风/乳糖不耐受)",
+          "name": "2.2 保存/更新本人主健康档案 (含过敏原/慢病/NMPA 常用药)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}",
+                "type": "text"
               }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"userId\": 2,\n  \"allergens\": \"海鲜,花生,大豆,芒果\",\n  \"chronicConditions\": \"高尿酸/痛风\",\n  \"metabolicTraits\": \"乳糖不耐受\",\n  \"dietaryPreference\": \"低糖,低嘌呤,避免冷鲜\",\n  \"emergencyContact\": \"张先生(父亲)\",\n  \"emergencyPhone\": \"13811112222\"\n}"
+              "raw": "{\n  \"userId\": 2,\n  \"allergens\": \"海鲜,花生,大豆,芒果\",\n  \"chronicConditions\": \"高尿酸/痛风\",\n  \"metabolicTraits\": \"乳糖不耐受\",\n  \"currentMedications\": \"别嘌醇\",\n  \"dietaryPreference\": \"低糖,低嘌呤,避免冷鲜\",\n  \"emergencyContact\": \"张先生(父亲)\",\n  \"emergencyPhone\": \"13811112222\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/health-profile/save",
@@ -173,13 +227,18 @@
           }
         },
         {
-          "name": "3.2 新增餐饮商户/档口",
+          "name": "3.2 新增餐饮商户/档口 (仅 ADMIN)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}",
+                "type": "text"
               }
             ],
             "body": {
@@ -194,7 +253,7 @@
           }
         },
         {
-          "name": "3.3 查询食品成分与添加剂特征库",
+          "name": "3.3 查询食品成分与添加剂特征库 (全量 222 条)",
           "request": {
             "method": "GET",
             "url": {
@@ -205,18 +264,23 @@
           }
         },
         {
-          "name": "3.4 新增食品添加剂成分",
+          "name": "3.4 新增食品成分/添加剂 (含 GB 7718 致敏码/临床标签/E编码)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}",
+                "type": "text"
               }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"山梨酸钾\",\n  \"category\": \"食品添加剂\",\n  \"hazardLevel\": 1,\n  \"purineLevel\": \"LOW\",\n  \"glycemicIndex\": \"LOW\",\n  \"commonAllergen\": 0,\n  \"description\": \"常用酸性防腐剂，过量叠加易对消化道粘膜产生刺激\"\n}"
+              "raw": "{\n  \"name\": \"山梨酸钾\",\n  \"category\": \"食品添加剂\",\n  \"hazardLevel\": 1,\n  \"purineLevel\": \"LOW\",\n  \"glycemicIndex\": \"LOW\",\n  \"commonAllergen\": 0,\n  \"allergenCode\": null,\n  \"clinicalTags\": \"防腐剂叠加关注\",\n  \"additiveENumber\": \"E202\",\n  \"description\": \"常用酸性防腐剂，依据 GB 2760-2024 同功能防腐剂混用比例之和不得超过 1\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/ingredient/create",
@@ -253,13 +317,18 @@
           }
         },
         {
-          "name": "4.3 创建新食品并关联成分配方",
+          "name": "4.3 创建新食品并关联成分配方 (ADMIN 或绑定档口店长)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}",
+                "type": "text"
               }
             ],
             "body": {
@@ -286,6 +355,38 @@
                   "key": "keyword",
                   "value": "菠菜"
                 }
+              ]
+            }
+          }
+        },
+        {
+          "name": "4.5 物理分页查询基础食品清单 (支持 CN/US 双域隔离)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/dish/page?page=1&size=10&dataDomain=CN",
+              "host": ["{{baseUrl}}"],
+              "path": ["dish", "page"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "10" },
+                { "key": "dataDomain", "value": "CN" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "4.6 两段式物理分页 - 全息配方、营养与特征标签溯源",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/dish/detail-page?page=1&size=6&dataDomain=CN",
+              "host": ["{{baseUrl}}"],
+              "path": ["dish", "detail-page"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "6" },
+                { "key": "dataDomain", "value": "CN" }
               ]
             }
           }
@@ -361,6 +462,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}",
+                "type": "text"
               }
             ],
             "body": {
@@ -382,6 +488,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}",
+                "type": "text"
               }
             ],
             "body": {
@@ -403,6 +514,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}",
+                "type": "text"
               }
             ],
             "body": {
@@ -417,9 +533,16 @@
           }
         },
         {
-          "name": "6.4 查询用户历史饮食预警记录",
+          "name": "6.4 查询用户历史饮食预警记录 (需本人或 ADMIN Token)",
           "request": {
             "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}",
+                "type": "text"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/warning/history/2",
               "host": ["{{baseUrl}}"],
@@ -444,13 +567,18 @@
           }
         },
         {
-          "name": "7.2 智能巡检并归档记录 (测试生鲜三文鱼高温超时场景)",
+          "name": "7.2 智能巡检并归档记录 (测试生鲜三文鱼高温超时场景 - 联动扣档口卫生分)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}",
+                "type": "text"
               }
             ],
             "body": {
@@ -476,18 +604,23 @@
           }
         },
         {
-          "name": "7.4 商户提交整改处理反馈",
+          "name": "7.4 整改提交与监管复核四态闭环 (商户传 SUBMITTED / ADMIN 复核传 RECTIFIED 或 REJECTED，自动联动档口卫生分)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}",
+                "type": "text"
               }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"inspectionId\": 1,\n  \"status\": \"RECTIFIED\",\n  \"remark\": \"已将生鲜三文鱼转移至专用冷柜并在2小时内销毁过期品，配方调整完成\"\n}"
+              "raw": "{\n  \"inspectionId\": 1,\n  \"status\": \"RECTIFIED\",\n  \"remark\": \"监管现场核验：生鲜三文鱼冷柜温控已校准至 3.2℃ 且留样合规，复核通过销号\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/ml-inspection/rectify",
@@ -512,6 +645,48 @@
               ]
             }
           }
+        },
+        {
+          "name": "7.6 物理分页多表联查 - 按整改状态与数据域查询工单 (如 SUBMITTED 待复核)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/ml-inspection/detail-page?page=1&size=10&status=SUBMITTED&dataDomain=CN",
+              "host": ["{{baseUrl}}"],
+              "path": ["ml-inspection", "detail-page"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "10" },
+                { "key": "status", "value": "SUBMITTED" },
+                { "key": "dataDomain", "value": "CN" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "7.7 总览聚合统计指标 (支持 CN/US 双域筛选)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/ml-inspection/overview-stats?dataDomain=CN",
+              "host": ["{{baseUrl}}"],
+              "path": ["ml-inspection", "overview-stats"],
+              "query": [
+                { "key": "dataDomain", "value": "CN" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "7.8 检测 Python PyTorch 推理服务健康状态",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/ml-inspection/dl-health",
+              "host": ["{{baseUrl}}"],
+              "path": ["ml-inspection", "dl-health"]
+            }
+          }
         }
       ]
     },
@@ -530,13 +705,18 @@
           }
         },
         {
-          "name": "8.2 发布食品安全紧急通报",
+          "name": "8.2 发布食品安全紧急通报 (仅 ADMIN)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}",
+                "type": "text"
               }
             ],
             "body": {
@@ -700,9 +880,16 @@
       "name": "10. 文件管理",
       "item": [
         {
-          "name": "10.1 上传图片 (JPG/JPEG/PNG/GIF，最大5MB)",
+          "name": "10.1 上传图片 (JPG/JPEG/PNG/GIF，最大5MB，需登录)",
           "request": {
             "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}",
+                "type": "text"
+              }
+            ],
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -713,6 +900,242 @@
               "raw": "{{baseUrl}}/files/upload",
               "host": ["{{baseUrl}}"],
               "path": ["files", "upload"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. 多维权威知识库与 222 成分特征库 (v2.0)",
+      "item": [
+        {
+          "name": "11.1 获取权威知识库汇总统计 (428 条)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/cross-hazard/knowledge-summary",
+              "host": ["{{baseUrl}}"],
+              "path": ["cross-hazard", "knowledge-summary"]
+            }
+          }
+        },
+        {
+          "name": "11.2 分页检索 GB 2760 & EFSA 添加剂毒理限量库 (309 种)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/cross-hazard/additives?page=1&size=12&riskLevel=C",
+              "host": ["{{baseUrl}}"],
+              "path": ["cross-hazard", "additives"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "12" },
+                { "key": "riskLevel", "value": "C" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "11.3 分页检索 NMPA 临床药食冲突库 (64 条)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/cross-hazard/drug-conflicts?page=1&size=12&severity=HIGH",
+              "host": ["{{baseUrl}}"],
+              "path": ["cross-hazard", "drug-conflicts"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "12" },
+                { "key": "severity", "value": "HIGH" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "11.4 获取 NMPA 10 大临床系统药品分组目录 (57 种)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/cross-hazard/drug-catalog",
+              "host": ["{{baseUrl}}"],
+              "path": ["cross-hazard", "drug-catalog"]
+            }
+          }
+        },
+        {
+          "name": "11.5 分页检索高危食材天然毒素与后厨 CCP 防控指南 (26 条)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/cross-hazard/hazard-guides?page=1&size=12",
+              "host": ["{{baseUrl}}"],
+              "path": ["cross-hazard", "hazard-guides"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "12" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "11.6 按菜品 ID 自动匹配后厨 CCP 控制红线",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/cross-hazard/hazard-guides/match?dishId=4",
+              "host": ["{{baseUrl}}"],
+              "path": ["cross-hazard", "hazard-guides", "match"],
+              "query": [
+                { "key": "dishId", "value": "4" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "11.7 分页多维检索 222 条规范成分特征库 (支持 E编码/临床标签)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/ingredient/page?page=1&size=15&keyword=高钠",
+              "host": ["{{baseUrl}}"],
+              "path": ["ingredient", "page"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "15" },
+                { "key": "keyword", "value": "高钠" }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "12. 多成员健康档案与 ICD-10 慢病目录 (v2.0)",
+      "item": [
+        {
+          "name": "12.1 获取 ICD-10 标准慢病与特异代谢目录",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health-profile/disease-catalog",
+              "host": ["{{baseUrl}}"],
+              "path": ["health-profile", "disease-catalog"]
+            }
+          }
+        },
+        {
+          "name": "12.2 查询同账号家庭成员健康档案列表",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}", "type": "text" }],
+            "url": {
+              "raw": "{{baseUrl}}/health-profile/members?userId=2",
+              "host": ["{{baseUrl}}"],
+              "path": ["health-profile", "members"],
+              "query": [{ "key": "userId", "value": "2" }]
+            }
+          }
+        },
+        {
+          "name": "12.3 新增/更新家庭成员档案 (普通用户限 10 份, 管理员不限)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ownerUserId\": 2,\n  \"memberName\": \"张妈妈\",\n  \"relation\": \"父母\",\n  \"allergens\": \"对芒果过敏,花生\",\n  \"chronicConditions\": \"高血压,2型糖尿病\",\n  \"currentMedications\": \"卡托普利,左氧氟沙星\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/health-profile/member/save",
+              "host": ["{{baseUrl}}"],
+              "path": ["health-profile", "member", "save"]
+            }
+          }
+        },
+        {
+          "name": "12.4 管理员获取全站注册用户与建档摘要",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}", "type": "text" }],
+            "url": {
+              "raw": "{{baseUrl}}/health-profile/admin/users",
+              "host": ["{{baseUrl}}"],
+              "path": ["health-profile", "admin", "users"]
+            }
+          }
+        },
+        {
+          "name": "12.5 按指定家庭成员档案评估餐盘风险与定量营养 (含药食冲突)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": 2,\n  \"memberId\": 1,\n  \"dishIds\": [2, 676]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/warning/evaluate",
+              "host": ["{{baseUrl}}"],
+              "path": ["warning", "evaluate"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "13. AI 风控治理、驾驶舱画像与 OCR 避雷 (v2.0)",
+      "item": [
+        {
+          "name": "13.1 获取总览驾驶舱业务分析 (含临床标签分布与档口 CCP 红线)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/ai-governance/analytics",
+              "host": ["{{baseUrl}}"],
+              "path": ["ai-governance", "analytics"]
+            }
+          }
+        },
+        {
+          "name": "13.2 获取当前生效 AI 风控策略",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/ai-governance/policy",
+              "host": ["{{baseUrl}}"],
+              "path": ["ai-governance", "policy"]
+            }
+          }
+        },
+        {
+          "name": "13.3 包装配料表 OCR 识图 (联动 309 添加剂库 + 个人健康档案避雷)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}", "type": "text" }],
+            "body": {
+              "mode": "formdata",
+              "formdata": [{ "key": "file", "type": "file", "src": "" }]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/cross-hazard/scan-label-image",
+              "host": ["{{baseUrl}}"],
+              "path": ["cross-hazard", "scan-label-image"]
             }
           }
         }

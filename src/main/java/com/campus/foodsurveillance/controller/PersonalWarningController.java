@@ -20,7 +20,7 @@ import java.util.List;
 /**
  * 消费者个性化饮食食品安全预警接口
  */
-@Tag(name = "7. 消费者个性化饮食预警", description = "结合过敏原、基础疾病、多食品成分交叉及机器学习推断的四级红绿灯预警")
+@Tag(name = "7. 消费者个性化饮食预警", description = "结合本人/家庭成员档案、GB 7718 与自定义过敏原清洗、ICD-10 慢病、NMPA 64 条临床药食冲突、多菜交叉与单餐定量营养估算的四级预警")
 @RestController
 @RequestMapping("/warning")
 @RequiredArgsConstructor
@@ -28,7 +28,7 @@ public class PersonalWarningController {
 
     private final PersonalWarningService personalWarningService;
 
-    @Operation(summary = "个性化预警综合评估", description = "输入消费者ID与选购菜品，仅本人或 ADMIN 可触发评估")
+    @Operation(summary = "个性化预警综合评估", description = "输入消费者ID、可选家庭成员ID(memberId)与选购菜品，输出四级预警、NMPA 药食冲突及单餐热量/钠/糖定量汇总（仅本人或 ADMIN 可触发）")
     @PostMapping("/evaluate")
     public Result<PersonalWarningResultVO> evaluate(@Valid @RequestBody PersonalCheckDTO dto) {
         if (dto.getUserId() == null || dto.getDishIds() == null || dto.getDishIds().isEmpty()) {

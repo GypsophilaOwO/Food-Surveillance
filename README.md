@@ -1,18 +1,34 @@
 # FoodSurveillance · 食安智能溯源与 AI 预警平台
 
-面向高校食堂、连锁餐饮监管场景构建的全栈食品安全监测与个性化避雷系统，后端基于 **Spring Boot 3 + MyBatis-Plus + MySQL + Redis**，智能研判服务基于 **FastAPI + PyTorch (`MultimodalFTTransformer`) + RapidOCR (ONNX Runtime)**，前端基于 **React 19 + TypeScript + Tailwind CSS + ECharts**。
+面向高校食堂、连锁餐饮监管及日常膳食避雷场景构建的全栈食品安全监测与个性化预警系统。后端基于 **Spring Boot 3 + MyBatis-Plus + MySQL + Redis**，智能研判服务基于 **FastAPI + PyTorch (`MultimodalFTTransformer`) + XGBoost + RapidOCR (ONNX Runtime)**，前端基于 **React 19 + TypeScript + Tailwind CSS + ECharts**。
 
 ## 1. 核心功能与技术架构
 
-- **个人健康档案与餐盘四级预警 (`RED / ORANGE / YELLOW / GREEN`)**：融合致敏原分类及同义词簇扩展（例如 `海鲜 -> 水产海鲜 / 海虾 / 基围虾 / 蟹 / 贝`）、慢病代谢指标（高尿酸痛风嘌呤、糖尿病 GI、乳糖/蚕豆病特质）、多菜品成分笛卡尔积相克检测与 PyTorch 风险评估，支持导出 A4 打印/PDF 个性化避雷报告。
-- **包装配料表拍照 OCR 一键扫雷**：前端上传配料表图片（或生成中文示例图） -> Spring Boot 校验文件头魔数（JPEG/PNG/GIF）、分辨率上限与 5MB 体积并调用 FastAPI -> 本地离线 `RapidOCR` 执行 **90°/270° 双向横拍矫正**与低对比度自适应拉伸复扫，提取配料行与四点坐标框 -> 结合 **GB 28050（每 100g / 每 100mL / 每份自动折算 / 双列表头择优 / 两端对齐空格归一化 / 缺字 NRV 校验）** 解析器与 `BiGRU` 坐标布局标注器抽取结构化营养成分表 -> 融入 `ConText` 否定状态机与 `GB 2760-2024` 词库送入 PyTorch + XGBoost 多模态引擎输出四级风险、NOVA 加工等级与词元注意力解释。
-- **三表/四表真分页联查与大库可扩展架构**：菜品全息溯源（`food_dish + canteen_stall + dish_ingredient_relation + food_ingredient`）、基础菜品检索（`GET /dish/page`）与巡检台账（`GET /ml-inspection/detail-page`）均基于 MyBatis-Plus `PaginationInnerInterceptor` 与复合索引实现物理分页；总览驾驶舱通过 SQL 聚合接口 `GET /ml-inspection/overview-stats` + Redis 60s 缓存直接汇总，支撑千级以上菜品/巡检流水毫秒级加载。
-- **档口巡检智能定级、多租户隔离与四态审批闭环**：基于 NYC DOHMH 与 Chicago 餐饮巡检真实数据集训练跨城市异构融合巡检模型，高危巡检 (`HIGH_HAZARD`) 通过 Spring `@Async` 领域事件监听器 (`HighRiskInspectionEventListener`) 在独立线程池中去重生成 `URGENT` 预警通告；`STALL_STAFF` 账号通过 `sys_user.stall_id` 与 JWT Claims 实现商户级数据隔离，整改工单严格执行 **`PENDING（待整改） -> SUBMITTED（商户提交待复核） -> RECTIFIED / REJECTED / DISMISSED（仅 ADMIN 监管复核结案）`** 权责分离状态机；支持导出 A4 巡检整改报告。
-- **AI 风控策略热治理、情景批量排雷与人机协同复核闭环**：内置 `sys_ai_policy_config` 动态风控策略中心，支持管理员在 `CAMPUS_STRICT`（校园严管）/ `BALANCED`（标准均衡）/ `RELAXED_PILOT`（宽松试运行）三档预设与自定义阈值间热切换，并支持一键切换本地确定性毒理规则兜底 (`forceRuleFallback`)；档口巡检集成**高温/冷链断链情景批量排雷**（Baranyi-Roberts 微生物动力学 + 双域 AI 扫描在售菜品并自动派单）与 **Human-in-the-Loop 存疑复核台**（`ai_review_feedback` 持久化记录 `ACCURATE / FALSE_POSITIVE / FALSE_NEGATIVE` 人工裁定）；食安总览工作台实时联动高危食材暴露排行、档口隐患积压排行、整改漏斗、AI 采纳率及按需调阅的《引擎精度与国标盲测报告》。
+- **同账号多成员个人健康档案与餐盘四级预警 (`RED / ORANGE / YELLOW / GREEN`)**：
+  - **多成员档案管理**：每个账号支持维护 **1 份本人主档案**（`user_health_profile`）及名下多份**家庭成员/关怀对象档案**（`user_health_member`，普通用户最多 10 份、管理员不限），支持一键新建、切换、编辑与删除，并内置空档案提交防误操作校验；管理员下拉框实时读取全站注册用户与建档/成员状态。
+  - **过敏原 + ICD-10 慢病 + NMPA 临床药食三重碰撞**：
+    - 支持 GB 7718-2025 八大类强制致敏原代码（`A01~A08`）与隐性载体提示，支持任意手打自定义过敏原（自动清洗口语前后缀如 `对芒果过敏 -> 芒果`，过滤 `无` 防止误报，并扩展芒果/猕猴桃/番茄/香菜/酒精/味精/亚硫酸盐等别名簇）；
+    - 对接基于 ICD-10 与国家慢病防治指南的 7 大系统慢病目录（`common_diseases.json`），一键勾选高血压、糖尿病、痛风/高尿酸、高血脂、慢性肾病、肾结石、甲亢、胃溃疡、脂肪肝、哮喘、孕期/哺乳及遗传代谢特质；
+    - 接入 **NMPA 64 条临床药物-食物相互作用规则**（覆盖 10 大临床系统 57 种高频药品），服药与餐盘食材冲突时自动按临床等级触发 `ORANGE_WARN`（如华法林×菠菜、头孢类×料酒/啤酒、他汀/地平×西柚）或 `YELLOW_CARE` 间隔服药提醒（如左氧氟沙星/左甲状腺素×牛奶），并附医学免责声明与历史流水落库。
+  - **单餐定量营养与控钠/控糖估算**：基于全库 240 道菜品的真实参考营养值，按标准餐份实时汇总餐盘总热量、蛋白、脂肪、估算钠（含 GB 28050 2000mg NRV 占比）与估算糖（含 WHO 25g 上限占比），支持导出 A4 打印/PDF 个性化避雷报告。
+- **多维权威食安毒理与法规知识库（共 428 条）**：
+  - **成分交叉毒理与法规规则（29 条）**：全部锚定 GB 2760-2024、EFSA（2019/2023）、EU (EC) 1333/2008、FDA 与 WS/T 560-2017，覆盖亚硝胺生成、磷酸盐同功能叠加限量、脱氢乙酸钠 2025 烘焙禁令、偶氮色素×苯甲酸钠法定警示、苯甲酸钠×维C/柠檬脱羧生苯、亚硫酸盐叠加与啤酒×海鲜/内脏急性痛风禁忌。
+  - **高危食材天然毒素、致病菌后厨 CCP 与 GB 7718 致敏防控库（26 条）**：覆盖 8 条 GB 7718-2025 强制致敏原隐性载体 + 18 条单品天然毒素/致病菌/生物胺后厨关键控制点（四季豆植物血凝素、湿米粉/黑木耳米酵菌酸、生鲜副溶血弧菌、冷链李斯特菌、隔夜米面蜡样芽孢杆菌、青皮鱼组胺等），并在**单菜智能检测**与**菜品溯源档案**中自动匹配推送控制红线。
+  - **GB 2760 & EFSA 添加剂毒理限量库（309 种）**：融合 GB 2760-2024、Open Food Facts 与 EFSA OpenFoodTox 3.0，收录 A/B/C 风险分级、国际 E 编码、CNS/CAS 编码、EFSA ADI 基准值与高过暴露标注。
+  - **NMPA 临床药食相互作用库（64 条）**：覆盖 10 大临床系统，支持知识库检索及点餐/OCR 实时联动。
+- **222 条规范成分特征库与 240 道全息配方溯源**：
+  - `food_ingredient` 扩充至 **222 条**（划分 9 大规范分类：`原料蔬菜`、`水果与饮品`、`肉禽蛋类`、`水产海鲜`、`坚果谷物`、`豆制品`、`乳制品`、`调味品与油脂`、`食品添加剂`），包含 50 条 GB 7718 致敏代码、70 种关联 E 编码合规添加剂及 100% 覆盖的临床风控标签，支持 `GET /api/ingredient/page` 多维分页检索。
+  - `food_dish` 全部 240 道菜品（CN 120 + US 120）完成营养字段补齐与 **1,475 条**精准配方校准；菜品全息溯源（`GET /dish/detail-page`）、基础菜品检索（`GET /dish/page`）与巡检台账（`GET /ml-inspection/detail-page`）均采用 MyBatis-Plus 物理分页并支持前端输入页码直接跳转。
+- **包装配料表拍照 OCR 一键避雷**：
+  - 前端上传配料表图片（或生成中文示例图） -> Spring Boot 校验文件头魔数（JPEG/PNG/GIF）、分辨率上限与 5MB 体积并调用 FastAPI -> 本地离线 `RapidOCR` 执行 **90°/270° 双向横拍矫正**与低对比度自适应拉伸复扫，结合 **GB 28050（每 100g / 每 100mL / 每份自动折算 / 双列表头择优 / 缺字 NRV 校验）** 与坐标布局标注抽取结构化营养表 -> 融入 `ConText` 否定状态机排除“不含/零添加”误报 -> 后端自动**反查 309 种国标/EFSA 添加剂限量详情 + 匹配 26 条防控指南 + 联动当前登录用户健康档案**输出“我能不能吃”一键结论。
+- **微生物变质推演、档口动态评分与四态审批闭环**：
+  - 基于 Baranyi-Roberts (1994/2017) + Rosso Gamma 预测微生物动力学模型，区分蛋白缓冲微酸热菜（如番茄炒鸡蛋 `pH 5.85`）与纯高酸酱汁，在 `0~12h × -5~45℃` 区间平滑推演菌落增殖与风险演变；词元注意力解释自动去重斜杠复合词并屏蔽噪声数字。
+  - 基于 NYC DOHMH + Chicago 跨城市融合巡检模型，高危巡检 (`HIGH_HAZARD`) 通过 Spring `@Async` 领域事件监听器去重生成 `URGENT` 通告；整改工单严格执行 **`PENDING -> SUBMITTED -> RECTIFIED / REJECTED / DISMISSED`** 权责分离闭环，并**自动联动档口卫生评分与 A/B/C 评级**（高/中危待整改自动扣 `3.0/1.5` 分、复核销号回 `2.0/1.5` 分、复核驳回扣 `1.0` 分）。
+  - 食安总览工作台实时联动高危风险配料排行、档口风险暴露排行、整改漏斗、AI 复核采纳率，以及**在售菜单临床/药食风险标签分布**与**各档口后厨 CCP 红线覆盖看板**；内置 `sys_ai_policy_config` 策略热治理、高温情景批量排雷与人机协同复核台。
 - **全链路安全边界与双中间件优雅降级**：
   - 全库强制 `BCrypt` 强哈希密码校验 + Redis 登录连续失败限流防暴破 + `JwtInterceptor` 登出黑名单 (`jwt:blacklist:<sha256>`) + 环境变量化密钥 `${JWT_SECRET}` 与收敛 CORS 白名单。
-  - `@RequireRole` AOP 切面守护管理员 / 档口管理写接口，独立 DTO 参数绑定防 Mass Assignment，个人档案与预警流水内置 IDOR 归属校验 (`UserContext.isSelfOrAdmin`)，档口写操作内置租户归属校验 (`UserContext.canManageStall`)。
-  - **双中间件容错降级**：`DlServiceClient` 采用 JDK `HttpClient` 连接池、`Semaphore(32)` 并发舱壁与可选 `X-Internal-Token` 内网鉴权（Python 服务不可用时平滑降级至本地 `ToxicologyRuleEngine`）；`RedisUtil` 全方法内置异常捕获与数据库回源降级，Redis 闪断不拖垮核心业务。
+  - `@RequireRole` AOP 切面守护管理员 / 档口管理写接口，独立 DTO 参数绑定防 Mass Assignment，个人主/成员档案与预警流水内置 IDOR 归属校验 (`UserContext.isSelfOrAdmin`)，档口写操作内置多租户归属校验 (`UserContext.canManageStall`)。
+  - `DlServiceClient` 采用 JDK `HttpClient` 连接池、`Semaphore(32)` 并发舱壁与可选 `X-Internal-Token` 内网鉴权（Python 服务不可用时平滑降级至本地 `ToxicologyRuleEngine`）；`RedisUtil` 全方法内置异常捕获与数据库回源降级。
 
 ## 2. 真实数据集说明与模型评测结果
 
@@ -21,7 +37,8 @@
 - `dl_service/data/off_food_clean.csv`（120,000 条）：源自 Open Food Facts 全量归档中严格限定 `countries_en` 含 `United States` 且中英文文本纯净（`ascii_ratio >= 0.90`）的纯美方商品样本，独立训练美方专家权重 [`food_us_ft.pt`](dl_service/artifacts/food_us_ft.pt)，不受中餐与欧洲非英语样本干扰。
 - `dl_service/data/chinese_food_clean.csv`（120,101 条）：由《中国食物成分表》标准食物营养数据（1,677 条）、食物血糖生成指数 GI（259 条）、Ta-da Recipes 以及下厨房大规模中餐菜谱融合构建，独立训练中方专家权重 [`food_cn_ft.pt`](dl_service/artifacts/food_cn_ft.pt)，并自动沉淀 1,601 条中英标准食材词条至 `dl_service/data/cn_en_auto_dict.json`。
 - `dl_service/data/inspection_unified_clean.csv`（139,998 条）：源自美国纽约市卫生局 (NYC DOHMH, 70,076 条) 与芝加哥市政府 (Chicago Food Inspections, 69,922 条) 公开餐饮巡检记录。**客观边界与本土规范校准**：由于开源语料不含完整国抽原始现场流水，档口巡检底座由 NYC + Chicago 多模态模型支撑，并叠加基于《餐饮服务食品安全操作规范》与市监国抽高频不合格项的 ConText 否定保护规则库（覆盖留样不足 125g/未满 48h、生熟砧板混用、四季豆未烧熟煮透、玻璃/钢丝球异物、发霉馊味胀袋、复用餐饮具阴离子合成洗涤剂/大肠菌群超标、过氧化值/酸价超标）与 [`dl_service/bilingual_mapper.py`](dl_service/bilingual_mapper.py) 双语映射，9 项高校食堂与国抽专项用例（6 项高危 + 3 项合规/未检出对照）实测通过率 **`9/9 (100%)`**。
-- **MySQL 双域隔离演示库**：通过 `data_domain`（`CN` / `US`）字段与索引在库表和前端彻底隔离——**中方餐饮域 (`CN`)** 包含 8 家中式特色档口、120 道纯净中餐代表菜（每口 15 道）及 1,200 条巡检记录（人民币 `¥` 标价）；**美方原生域 (`US`)** 包含 6 家细分进口商超与冷链专柜、120 款来自 `off_food_clean.csv` 的纯 `United States` 原生商品记录（每柜 20 款）及 1,200 条进口专柜与冷链巡检记录（美元 `$` 标价）；运行时通过 FastAPI **Domain Router** 自动派发至 `US` 或 `CN` 独立模型推理。
+- **权威知识库外部数据源**（`dl_service/data/external/`）：融合 Open Food Facts Additives、EFSA OpenFoodTox 3.0 (Zenodo 19388272)、GB 2760-2024（FoodAudit-AG 校准图谱）、GB 7718-2025 强制致敏原标准、FDA Bad Bug Book / CFSA、ICD-10 慢病目录与 NMPA 药品说明书药食冲突库。
+- **MySQL 双域隔离业务库**：通过 `data_domain`（`CN` / `US`）字段与索引在库表和前端彻底隔离——**中方餐饮域 (`CN`)** 包含 8 家中式特色档口、120 道校准中餐菜品及 1,200+ 条巡检记录（人民币 `¥` 标价）；**美方原生域 (`US`)** 包含 6 家细分进口商超与冷链专柜、120 款来自 `off_food_clean.csv` 的纯 `United States` 原生商品及 1,200 条进口专柜巡检记录（美元 `$` 标价）；运行时通过 FastAPI **Domain Router** 自动派发至 `US` 或 `CN` 独立模型推理。
 
 ### 双域隔离 + 异构 Stacking 多引擎基准评测（独立测试集实测）
 
@@ -47,7 +64,7 @@
 
 - 辅助多任务与可信校准（双域独立实测）：**US 域** NOVA 准确率 **0.9788** / 8 类致敏原 Macro-AUC **0.9966**（Macro-F1 **0.9435**）、ECE **0.00264**、类条件保形覆盖率 **0.9829**；**CN 域** NOVA 准确率 **0.9785** / 8 类致敏原 Macro-AUC **0.9994**（Macro-F1 **0.9826**）、ECE **0.00175**、类条件保形覆盖率 **0.9936**。
 - 外部真实风险盲测跃升（[external_audit_upgraded.json](dl_service/artifacts/external_audit_upgraded.json)）：**SemEval-2025 Task 9**（997 条）总风险召回率由基线 `0.90%` 提升至 **`95.69%`**（中高危召回 `95.49%`，物理异物 `foreign bodies` 高危直出率由 `0.0%` 提升至 **`90.09%`**，感官腐败 `organoleptic aspects` 召回 `100%` / 高危率 `80.0%`，未声明致敏原 F1 `0.8799`）；**Global Incidents (RASFF/FOODAKAI)**（1,050 条）双引擎捕获率由 `14.38%` 提升至 **`84.29%`**（致病菌/兽药残留/非法染色/`spoilage` 腐败失控均达 **`100%`**）；**GB 2760-2024** B/C 级风险添加剂覆盖率由 `56.96%` 提升至 **`100%`**（`79/79`），硼砂/吊白块/苏丹红/亚硝酸钠/氯霉素/毒死蜱等 8 类恶性非法添加与高毒污染物全部精准定级 **`HIGH_HAZARD`**；**FoodGuardBench**（650 条平衡集）不安全检出率由 `1.43%` 提升至 **`90.86%`**（安全样本误报率 `7.00%`，分数区分度 `21.68`）。
-- 包装营养表 OCR KV 抽取与国内 GB 28050 专项评测（[ocr_kv_metrics.json](dl_service/artifacts/ocr_kv_metrics.json)）：BiGRU 坐标布局序列标注器 Token 准确率 **`0.9518`**、实体 F1 **`0.8544`**（Recall `0.9596`），5% 容差内准确率：脂肪 `92.49%`、热量 `91.76%`、钠 `85.38%`；60 张真实 OpenFoodFacts 包装图端到端命中 **`59/60`**；**GB 28050 六类国内典型包装端到端压测**（每 100g / 每 100mL 零糖 / 每份 30g 自动折算每 100g / 双列 `每100g | 每份` 择优 / 横拍 90° 双向旋转矫正 / 微暗低对比两端对齐空格）实测通过 **`6/6`（30/30 核心营养字段 5% 容差内准确率 `100%`）**。
+- 包装营养表 OCR KV 抽取与国内 GB 28050 专项评测（[ocr_kv_metrics.json](dl_service/artifacts/ocr_kv_metrics.json)）：坐标布局序列标注器 Token 准确率 **`0.9518`**、实体 F1 **`0.8544`**（Recall `0.9596`），5% 容差内准确率：脂肪 `92.49%`、热量 `91.76%`、钠 `85.38%`；60 张真实 OpenFoodFacts 包装图端到端命中 **`59/60`**；**GB 28050 六类国内典型包装端到端压测**实测通过 **`6/6`（30/30 核心营养字段 5% 容差内准确率 `100%`）**。
 
 ### 跨城市域自适应消融实验（严格 95% 评估 / 5% 校准划分，无标签泄漏）
 
@@ -70,19 +87,19 @@
 | Backend `/dish/detail-page`（两段式物理分页） | c=8, n=40 | 402.2 | 18.62 ms | 10.89 ms | 52.12 / 52.57 ms |
 | Backend `/cross-hazard/inspect-dish`（全链路 PyTorch AI 检测） | c=8, n=24 | 51.2 | 152.21 ms | 102.97 ms | 304.89 / 305.40 ms |
 
-- 实测安全探针结果：未登录访问 `/health-profile/{id}` -> HTTP `401`；学生跨账号访问他人档案 -> `code=403`；学生调用 `/stall/1/status` -> `code=403`；调用 `/auth/logout` 后再用同一 JWT 访问 `/auth/info` -> HTTP `401`（`当前登录凭证已注销，请重新登录`）。
+- 实测安全探针结果：未登录访问 `/health-profile/{id}` -> HTTP `401`；学生跨账号访问他人档案或成员档案 -> `code=403`；学生调用 `/stall/1/status` -> `code=403`；普通账号新建超过 10 份成员档案 -> `code=400`；调用 `/auth/logout` 后再用同一 JWT 访问 `/auth/info` -> HTTP `401`。
 
 ## 4. 快速启动指南
 
 ### 0. 下载并解压深度学习模型权重包（从 GitHub 克隆/下载源码后必看）
 
-为避免大体积二进制权重超出 GitHub 单文件 `100 MB` 限制、保持源码仓库轻量，训练权重与数据集均在 `.gitignore` 中排除（源码仓约 `700 KB`）。如需运行完整的 PyTorch / XGBoost / MiniLM / OCR AI 研判功能：
+为避免大体积二进制权重超出 GitHub 单文件 `100 MB` 限制、保持源码仓库轻量，训练权重与数据集均在 `.gitignore` 中排除。如需运行完整的 PyTorch / XGBoost / MiniLM / OCR AI 研判功能：
 
 1. 前往本仓库右侧 **Releases** 下载模型包 **`foodsurveillance-dl-models-v1.0.zip`**。
-2. 将压缩包直接解压到**项目根目录**（`FoodSurveillance/`），解压后会自动就位以下运行期所需文件（无需下载数百 MB 的训练期向量缓存 `emb_*.npz` 与训练 CSV）：
-   - `dl_service/artifacts/*.pt`、`*.ubj`、`*.joblib`（中美双域 `MultimodalFTTransformer`、跨城市巡检融合模型、`XGBoost`、营养表布局标注 `BiGRU` 与非法添加探针）
+2. 将压缩包直接解压到**项目根目录**（`FoodSurveillance/`），解压后会自动就位以下运行期所需文件：
+   - `dl_service/artifacts/*.pt`、`*.ubj`、`*.joblib`（中美双域 `MultimodalFTTransformer`、跨城市巡检融合模型、`XGBoost`、营养表布局标注器与非法添加探针）
    - `dl_service/artifacts/pretrained_minilm/`（`paraphrase-multilingual-MiniLM-L12-v2` 双语语义编码骨干）
-   - `dl_service/data/external/gb2760_ref/`（`gb2760_risk.csv`、`additive_synonyms.csv` 国标 B/C 级风险添加剂参考表）
+   - `dl_service/data/external/gb2760_ref/`（`gb2760_risk.csv`、`additive_synonyms.csv`、`allergens.json`、`common_diseases.json`、`common_drugs.json`、`drug_food_conflicts.json`）
 
 ### 方式 A：Docker Compose 一键编排
 
@@ -90,11 +107,21 @@
 docker compose up --build
 ```
 
-启动后访问前端页面 `http://localhost:5173`，后端 API 默认暴露在 `http://localhost:8088/api`，PyTorch 推理服务暴露在 `http://localhost:8000`。
+启动后访问前端页面 `http://localhost:5173`，后端 API 默认暴露在 `http://localhost:8088/api`（Swagger UI: `http://localhost:8088/api/swagger-ui.html`，配套全量 Postman 集合见 [`postman/FoodSurveillance_API_Postman_Collection.json`](postman/FoodSurveillance_API_Postman_Collection.json)），PyTorch 推理服务暴露在 `http://localhost:8000`（FastAPI Docs: `http://localhost:8000/docs`）。`docker-compose.yml` 首次初始化会自动导入基础库与权威添加剂/药食/CCP 防控知识库；如需导入全部 240 道 CN/US 双域校准菜品与 222 条成分，启动后执行下方 `ingest_dual_domain_data.py` 与后两份 SQL 即可。
 
 ### 方式 B：本地开发运行
 
-前置环境：**JDK 17**、**Maven 3.8+**、**Node.js 18+**、**Python 3.10+**、**MySQL 8+/9.x**（新库导入 `src/main/resources/db/init.sql`，旧库升级可依次执行 `add_dual_domain.sql`、`add_p0_security_workflow.sql` 与 `add_ai_governance_workflow.sql`）、**Redis**。
+前置环境：**JDK 17**、**Maven 3.8+**、**Node.js 18+**、**Python 3.10+**、**MySQL 8+/9.x**、**Redis**。
+
+- **数据库初始化与增量迁移**（脚本位于 `src/main/resources/db/`，均幂等可重入）：
+  1. 新库先导入 `init.sql` 建表与基础种子；
+  2. 执行权威知识库与实用防控升级脚本：
+     - `upgrade_authoritative_knowledge_base.sql`（309 添加剂 + 64 药食冲突 + 交叉规则）
+     - `upgrade_practical_enhancements.sql`（26 条高危食材/致病菌/GB 7718 防控指南 + 10 大药品系统分类）
+  3. *(可选，导入全量 240 道 CN/US 双域菜品与 222 成分特征库)* 先运行 `python dl_service/ingest_dual_domain_data.py`，再依次执行：
+     - `upgrade_ingredient_library.sql`（222 条规范成分特征库 + 9 大分类 + 致敏代码/临床标签/E 编码）
+     - `upgrade_p0_p2_comprehensive.sql`（240 道菜品营养与 1,475 条配方校准 + 29 条交叉规则 + 多成员档案表 + 多档口审批样本）
+  *(若从早期版本升级，先依次补跑 `add_dual_domain.sql`、`add_p0_security_workflow.sql`、`add_ai_governance_workflow.sql`。)*
 
 ```bash
 # 1. Python PyTorch + RapidOCR 微服务 (端口 8000)
@@ -113,9 +140,27 @@ npm install && npm run dev
 ### 自动化验证与复现压测
 
 ```bash
+# 后端 46 项单元与 Spring Boot 集成测试 (需 JDK 17)
 mvn test
+
+# Python 预测微生物学 / ConText / 保形校准 / GB 28050 科学引擎回归测试
+python dl_service/test_scientific_modules.py
 cd dl_service && python test_service.py
+
+# 前端 TypeScript 严格校验与生产构建
+cd frontend && npm run build
+
+# 接口性能基准压测
 python scripts/benchmark_suite.py
 ```
 
-内置演示账号（密码均为 `123456`）：`admin`（监管管理员）、`student_zhang`（海鲜/花生过敏学生）、`teacher_li`（高尿酸教师）、`stall_wang`（档口店长）。
+### 内置演示账号（密码均为 `123456`）
+
+| 账号 | 角色 | 说明 |
+| --- | --- | --- |
+| `admin` | `ADMIN` | 系统监管管理员（全域视图、四态复核结案、AI 策略热治理、不限成员档案额度） |
+| `student_zhang` | `STUDENT` | 敏感受限人群（海鲜/花生/大豆/芒果过敏 + 高尿酸，名下含家庭成员「张爸爸」心血管用药档案） |
+| `teacher_li` | `TEACHER` | 慢病忌口人群（高尿酸/痛风 + 轻度高血压） |
+| `stall_wang` | `STALL_STAFF` | 第一餐饮美食品鉴区 · 川湘家常热炒档店长（绑定 1 号档口） |
+| `stall_chen` | `STALL_STAFF` | 特色海鲜风味街 · 潮汕海鲜砂锅粥档店长（绑定 2 号档口） |
+| `stall_lin` | `STALL_STAFF` | 健康营养轻食中心 · 轻食沙拉与风味工坊店长（绑定 3 号档口） |

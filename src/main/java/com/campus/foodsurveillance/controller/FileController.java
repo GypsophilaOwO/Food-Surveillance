@@ -18,7 +18,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.util.Map;
 
 @Slf4j
-@Tag(name = "文件管理", description = "图片上传与本地文件访问")
+@Tag(name = "12. 文件管理", description = "图片上传、文件头魔数/分辨率安全校验与本地文件访问")
 @RestController
 @RequestMapping("/files")
 @RequiredArgsConstructor

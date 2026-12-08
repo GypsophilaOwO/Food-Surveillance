@@ -364,7 +364,7 @@ VALUES
 (10, 7, 7, '主料(80%)', 250.0, 0), -- 奶茶: 鲜牛奶
 (11, 7, 10, '甜味调配', 30.0, 0);  -- 奶茶: 果糖浆
 
--- 插入基础权威成分交叉规则 (完整 12 条交叉规则 + 309 条国标/EFSA添加剂 + 64 条NMPA药食冲突请执行 upgrade_authoritative_knowledge_base.sql)
+-- 插入基础权威成分交叉规则 (完整 428 条权威知识库 + 222 条成分特征库 + 240 道校准菜品请按 README 顺序执行增量升级脚本)
 INSERT IGNORE INTO cross_hazard_rule (id, rule_name, ingredient_a_id, ingredient_b_id, hazard_level, rule_category, toxicology_mechanism, symptoms, preventive_measure, source_standard)
 VALUES
 (1, '富含仲胺水产与亚硝酸盐反应生成致癌 N-亚硝胺 (NDMA)', 3, 4, 'HIGH', '化学毒理',
