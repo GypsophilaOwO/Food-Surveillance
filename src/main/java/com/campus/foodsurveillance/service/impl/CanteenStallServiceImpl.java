@@ -4,21 +4,33 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.campus.foodsurveillance.mapper.CanteenStallMapper;
 import com.campus.foodsurveillance.model.CanteenStall;
+import com.campus.foodsurveillance.search.SmartSearchService;
 import com.campus.foodsurveillance.service.CanteenStallService;
 import com.campus.foodsurveillance.util.RedisUtil;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class CanteenStallServiceImpl extends ServiceImpl<CanteenStallMapper, CanteenStall> implements CanteenStallService {
 
     private final RedisUtil redisUtil;
+    private final SmartSearchService smartSearchService;
     private static final String CACHE_KEY = "stall:list";
+
+    public CanteenStallServiceImpl(RedisUtil redisUtil) {
+        this(redisUtil, null);
+    }
+
+    @Autowired
+    public CanteenStallServiceImpl(RedisUtil redisUtil, @Nullable SmartSearchService smartSearchService) {
+        this.redisUtil = redisUtil;
+        this.smartSearchService = smartSearchService;
+    }
 
     @Override
     public List<CanteenStall> listCached() {
@@ -77,5 +89,8 @@ public class CanteenStallServiceImpl extends ServiceImpl<CanteenStallMapper, Can
         redisUtil.delete("inspection:overview:stats");
         redisUtil.delete("inspection:overview:stats:CN");
         redisUtil.delete("inspection:overview:stats:US");
+        if (smartSearchService != null) {
+            smartSearchService.evictIndex();
+        }
     }
 }

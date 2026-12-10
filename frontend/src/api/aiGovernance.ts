@@ -8,6 +8,7 @@ import type {
   AiReviewSubmitDTO,
   BatchRiskScanDTO,
   BatchRiskScanResultVO,
+  PageResultVO,
 } from '@/types'
 
 export const aiGovernanceApi = {
@@ -31,6 +32,19 @@ export const aiGovernanceApi = {
 
   getReviewQueue(params?: { dataDomain?: string; stallId?: number; limit?: number }) {
     return request.get<AiReviewQueueItemVO[]>('/ai-governance/review-queue', { params })
+  },
+
+  getReviewQueuePage(params?: {
+    page?: number
+    size?: number
+    dataDomain?: string
+    stallId?: number
+    reviewStatus?: string
+    keyword?: string
+  }) {
+    return request.get<PageResultVO<AiReviewQueueItemVO>>('/ai-governance/review-queue-page', {
+      params,
+    })
   },
 
   submitReviewFeedback(dto: AiReviewSubmitDTO) {

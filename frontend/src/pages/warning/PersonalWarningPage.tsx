@@ -30,6 +30,7 @@ import { Input } from '@/components/ui/input'
 import { PaginationBar } from '@/components/ui/pagination'
 import { RiskBadge } from '@/components/ui/risk-badge'
 import { Select } from '@/components/ui/select'
+import { SmartSearchInput } from '@/components/ui/smart-search-input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAuth } from '@/context/AuthContext'
 import { notify } from '@/lib/notify'
@@ -655,6 +656,7 @@ export function PersonalWarningPage() {
               </div>
 
               <DomainFilterBar
+                allowAll
                 compact
                 value={dishDomain}
                 onChange={(next) => {
@@ -666,20 +668,39 @@ export function PersonalWarningPage() {
                 }}
               />
 
-              <div className="grid gap-2.5 sm:grid-cols-4">
-                <div className="relative sm:col-span-2">
-                  <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    value={dishKeyword}
-                    onChange={(e) => {
-                      setDishKeyword(e.target.value)
+              <div className="grid gap-2.5 sm:grid-cols-12">
+                <SmartSearchInput
+                  scope="dish"
+                  dataDomain={dishDomain}
+                  className="sm:col-span-5"
+                  inputClassName="text-xs"
+                  value={dishKeyword}
+                  onChange={(next) => {
+                    setDishKeyword(next)
+                    setDishPage(1)
+                  }}
+                  onSelectSuggestion={(item) => {
+                    if (
+                      (item.dataDomain === 'CN' || item.dataDomain === 'US') &&
+                      dishDomain &&
+                      dishDomain !== item.dataDomain
+                    ) {
+                      setDishDomain(item.dataDomain)
+                      setDishStallFilter('')
+                    }
+                    if (item.entityType === 'STALL' && item.id) {
+                      setDishKeyword('')
+                      setDishStallFilter(String(item.id))
                       setDishPage(1)
-                    }}
-                    placeholder="搜索菜品名称 / 分类..."
-                    className="pl-9 text-xs"
-                  />
-                </div>
+                    } else {
+                      setDishKeyword(item.fillValue)
+                      setDishPage(1)
+                    }
+                  }}
+                  placeholder="搜菜名 / 俗称 / 跳字 / 拼音"
+                />
                 <Select
+                  className="sm:col-span-3 text-xs"
                   value={dishCategoryFilter}
                   onChange={(e) => {
                     setDishCategoryFilter(e.target.value)
@@ -694,6 +715,7 @@ export function PersonalWarningPage() {
                   ))}
                 </Select>
                 <Select
+                  className="sm:col-span-4 text-xs"
                   value={dishStallFilter}
                   onChange={(e) => {
                     setDishStallFilter(e.target.value)
@@ -716,8 +738,26 @@ export function PersonalWarningPage() {
                   正在检索备选菜品...
                 </div>
               ) : dishes.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-border py-12 text-center text-xs text-muted-foreground">
-                  未找到匹配的菜品，请调整关键词或筛选条件
+                <div className="space-y-3 rounded-2xl border border-dashed border-border py-12 text-center text-xs text-muted-foreground">
+                  <div>
+                    {dishDomain
+                      ? `当前仅在「${dishDomain === 'US' ? '进口包装专柜' : '现烹中餐'}」中检索，未找到匹配餐品`
+                      : '未找到匹配的菜品，请调整关键词或筛选条件'}
+                  </div>
+                  {dishDomain && (dishKeyword || dishCategoryFilter || dishStallFilter) && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setDishDomain('')
+                        setDishStallFilter('')
+                        setDishPage(1)
+                      }}
+                    >
+                      切换到「全部餐饮与商超」继续查找
+                    </Button>
+                  )}
                 </div>
               ) : (
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -1211,7 +1251,7 @@ export function PersonalWarningPage() {
                     onChange={(e) =>
                       setProfileForm({ ...profileForm, allergens: e.target.value })
                     }
-                    placeholder="可手输任意自定义过敏原并以逗号隔开，如：芒果,猕猴桃,香菜,蚕豆（自动匹配配料、菜名及拍照识图）"
+                    placeholder="逗号分隔自定义过敏原，如：芒果,猕猴桃,香菜,蚕豆"
                   />
                   {matchedAllergenCarrierHints.length > 0 && (
                     <div className="space-y-1.5 rounded-xl border border-amber-200/80 bg-amber-50/60 p-3 text-[11px] dark:border-amber-900/60 dark:bg-amber-950/30">
@@ -1422,7 +1462,7 @@ export function PersonalWarningPage() {
                     <div className="space-y-3 border-t border-border px-4 py-3.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="relative min-w-[200px] flex-1">
-                          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                          <Search className="pointer-events-none absolute left-2.5 top-2.5 z-10 h-3.5 w-3.5 text-muted-foreground" />
                           <Input
                             value={drugSearch}
                             onChange={(e) => setDrugSearch(e.target.value)}

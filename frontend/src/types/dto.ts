@@ -103,6 +103,20 @@ export interface StallInspectionCheckDTO {
   violationText?: string
 }
 
+export interface StallInspectionWorkOrderDTO {
+  stallId: number
+  dishId?: number
+  dishName?: string
+  storageTemp?: string
+  violationText?: string
+  predictedLevel?: string
+  riskScore?: number
+  confidence?: number
+  externalHazardCategoryZh?: string
+  matchedGuideCodes?: string[]
+  forcePending?: boolean
+}
+
 export interface AiPolicyUpdateDTO {
   policyMode: string
   autoBulletinThreshold: number
@@ -128,4 +142,5 @@ export interface AiReviewSubmitDTO {
   humanVerdict: 'ACCURATE' | 'FALSE_POSITIVE' | 'FALSE_NEGATIVE'
   correctedLevel: string
   reviewNote?: string
+  syncWorkOrder?: boolean
 }

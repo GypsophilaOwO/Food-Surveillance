@@ -91,4 +91,7 @@ public class MlPredictionResultVO {
 
     @Schema(description = "是否启用 MiniLM 双语预训练语义编码器")
     private Boolean semanticEncoderUsed;
+
+    @Schema(description = "命中的后厨关键控制点(CCP)与国标防控红线指南")
+    private java.util.List<com.campus.foodsurveillance.model.FoodHazardControlGuide> matchedCcpGuides;
 }

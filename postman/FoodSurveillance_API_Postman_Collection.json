@@ -1138,6 +1138,74 @@
               "path": ["cross-hazard", "scan-label-image"]
             }
           }
+        },
+        {
+          "name": "13.4 获取真实档口历史巡检画像 (自动同步现场语义研判参数)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}", "type": "text" }],
+            "url": {
+              "raw": "{{baseUrl}}/ml-inspection/stall-profile/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["ml-inspection", "stall-profile", "1"]
+            }
+          }
+        },
+        {
+          "name": "13.5 现场语义研判结论一键转派待整改工单 (联动扣分与通告)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stallId\": 1,\n  \"dishId\": 4,\n  \"dishName\": \"干煸四季豆肉沫\",\n  \"storageTemp\": \"常温备餐台\",\n  \"violationText\": \"扁豆四季豆未充分烧熟煮透且生熟砧板交叉污染\",\n  \"predictedLevel\": \"HIGH_HAZARD\",\n  \"riskScore\": 86.0,\n  \"confidence\": 0.91,\n  \"matchedGuideCodes\": [\"FHC_001\"],\n  \"forcePending\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/ml-inspection/create-from-evaluation",
+              "host": ["{{baseUrl}}"],
+              "path": ["ml-inspection", "create-from-evaluation"]
+            }
+          }
+        },
+        {
+          "name": "13.6 AI 存疑复核队列真分页检索 (支持智能搜索与核验状态筛选)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}", "type": "text" }],
+            "url": {
+              "raw": "{{baseUrl}}/ai-governance/review-queue-page?page=1&size=10&reviewStatus=UNREVIEWED&keyword=sanwenyu",
+              "host": ["{{baseUrl}}"],
+              "path": ["ai-governance", "review-queue-page"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "10" },
+                { "key": "reviewStatus", "value": "UNREVIEWED" },
+                { "key": "keyword", "value": "sanwenyu" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "13.7 AI 存疑复核监管终审定案 (仅 ADMIN，支持同步联动工单与档口卫生分)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"inspectionId\": 1,\n  \"humanVerdict\": \"FALSE_POSITIVE\",\n  \"correctedLevel\": \"LOW_RISK\",\n  \"reviewNote\": \"现场复核已充分焯水去草酸，符合工艺豁免条件\",\n  \"syncWorkOrder\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/ai-governance/review-feedback",
+              "host": ["{{baseUrl}}"],
+              "path": ["ai-governance", "review-feedback"]
+            }
+          }
         }
       ]
     }

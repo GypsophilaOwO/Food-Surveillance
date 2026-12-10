@@ -39,7 +39,8 @@ public interface FoodDishMapper extends BaseMapper<FoodDish> {
             @Param("dataDomain") String dataDomain,
             @Param("ingredientId") Long ingredientId,
             @Param("clinicalTag") String clinicalTag,
-            @Param("status") Integer status
+            @Param("status") Integer status,
+            @Param("matchedDishIds") List<Long> matchedDishIds
     );
 
     /**

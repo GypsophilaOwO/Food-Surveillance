@@ -27,7 +27,9 @@ public interface HazardInspectionLogMapper extends BaseMapper<HazardInspectionLo
             @Param("inspectionStatus") String inspectionStatus,
             @Param("mlPredictedLevel") String mlPredictedLevel,
             @Param("keyword") String keyword,
-            @Param("dataDomain") String dataDomain
+            @Param("dataDomain") String dataDomain,
+            @Param("matchedDishIds") List<Long> matchedDishIds,
+            @Param("matchedStallIds") List<Long> matchedStallIds
     );
 
     Map<String, Object> selectOverviewCounts();

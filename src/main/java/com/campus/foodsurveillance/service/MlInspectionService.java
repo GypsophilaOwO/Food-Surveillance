@@ -3,6 +3,7 @@ package com.campus.foodsurveillance.service;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.campus.foodsurveillance.dto.DishCheckDTO;
 import com.campus.foodsurveillance.dto.StallInspectionCheckDTO;
+import com.campus.foodsurveillance.dto.StallInspectionWorkOrderDTO;
 import com.campus.foodsurveillance.model.HazardInspectionLog;
 import com.campus.foodsurveillance.vo.DishSafetyReportVO;
 import com.campus.foodsurveillance.vo.MlPredictionResultVO;
@@ -22,6 +23,16 @@ public interface MlInspectionService extends IService<HazardInspectionLog> {
      * 调用 NYC + Chicago 联合巡检 PyTorch 模型对餐饮档口现场巡检情况进行多模态评估
      */
     MlPredictionResultVO evaluateStallInspection(StallInspectionCheckDTO dto);
+
+    /**
+     * 获取真实档口历史巡检画像与自动填充评估参数
+     */
+    Map<String, Object> getStallInspectionProfile(Long stallId);
+
+    /**
+     * 将现场语义研判结论一键转派为正式整改/巡检工单并联动档口卫生分
+     */
+    Map<String, Object> createWorkOrderFromEvaluation(StallInspectionWorkOrderDTO dto);
 
     /**
      * 获取深度学习模型准确率、训练收敛曲线、多模型对比基准与特征注意力指标

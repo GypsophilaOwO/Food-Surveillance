@@ -8,7 +8,6 @@ import {
   Megaphone,
   Plus,
   Power,
-  Search,
   ShieldCheck,
   SlidersHorizontal,
   Store,
@@ -42,6 +41,7 @@ import { PaginationBar } from '@/components/ui/pagination'
 import { RiskBadge } from '@/components/ui/risk-badge'
 import { Select } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
+import { SmartSearchInput } from '@/components/ui/smart-search-input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/context/AuthContext'
@@ -139,6 +139,7 @@ export function OperationsManagementPage() {
   const [stalls, setStalls] = useState<CanteenStall[]>([])
   const [stallDomain, setStallDomain] = useState<DataDomainFilter>(() => {
     const raw = (searchParams.get('domain') || '').toUpperCase()
+    if (raw === 'ALL') return ''
     if (raw === 'US' || raw === 'CN') return raw
     return 'CN'
   })
@@ -157,7 +158,8 @@ export function OperationsManagementPage() {
     const pAlg = searchParams.get('allergenOnly')
     const pHaz = searchParams.get('minHazard')
     const pDom = (searchParams.get('domain') || '').toUpperCase()
-    if (pDom === 'CN' || pDom === 'US') setStallDomain(pDom)
+    if (pDom === 'ALL') setStallDomain('')
+    else if (pDom === 'CN' || pDom === 'US') setStallDomain(pDom)
     if (pKw !== null) {
       setIngKeyword(pKw)
       setIngPage(1)
@@ -477,6 +479,7 @@ export function OperationsManagementPage() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <DomainFilterBar
+              allowAll
               compact
               value={stallDomain}
               onChange={setStallDomain}
@@ -556,18 +559,17 @@ export function OperationsManagementPage() {
       <TabsContent value="ingredients" className="space-y-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-[220px] flex-1 sm:w-64 sm:flex-none">
-              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-              <Input
-                value={ingKeyword}
-                onChange={(e) => {
-                  setIngKeyword(e.target.value)
-                  setIngPage(1)
-                }}
-                placeholder="搜索成分名、E编码 (如 E250)、标签 (高钾/含酒精)..."
-                className="h-9 pl-8 text-xs"
-              />
-            </div>
+            <SmartSearchInput
+              scope="ingredient"
+              compact
+              className="min-w-[220px] flex-1 sm:w-72 sm:flex-none"
+              value={ingKeyword}
+              onChange={(next) => {
+                setIngKeyword(next)
+                setIngPage(1)
+              }}
+              placeholder="搜成分 / 俗称 / 拼音 / E编码"
+            />
             <Select
               className="h-9 w-40 text-xs"
               value={ingCategory}

@@ -517,6 +517,7 @@ def _infer_inspection_internal(req: InspectionPredictRequest) -> dict:
             top_k=8,
             candidate_terms=[req.dishName or "", req.storageTemp or ""],
         ),
+        "negatedClaims": list(ctx.get("negatedClaims", [])),
         "externalHazardProb": ext_res["externalHazardProb"],
         "externalHazardCategory": ext_res["hazardCategory"],
         "externalHazardCategoryZh": ext_res["hazardCategoryZh"],

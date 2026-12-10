@@ -7,7 +7,6 @@ import {
   FlaskConical,
   Plus,
   Power,
-  Search,
   ShieldAlert,
   Store,
   Trash2,
@@ -29,6 +28,7 @@ import { Input } from '@/components/ui/input'
 import { PaginationBar } from '@/components/ui/pagination'
 import { RiskBadge } from '@/components/ui/risk-badge'
 import { Select } from '@/components/ui/select'
+import { SmartSearchInput } from '@/components/ui/smart-search-input'
 import { useAuth } from '@/context/AuthContext'
 import { notify } from '@/lib/notify'
 import { formatDishPrice } from '@/lib/utils'
@@ -68,16 +68,25 @@ interface GroupedDish {
 
 const PAGE_SIZE = 6
 
-const CLINICAL_TAG_META: Record<string, { label: string; hint: string }> = {
-  HIGH_SODIUM: { label: '高钠控盐关注', hint: '高血压 / 限钠人群重点留意' },
-  HIGH_PURINE: { label: '高嘌呤痛风风险', hint: '痛风 / 高尿酸血症严控' },
-  ALCOHOL: { label: '含酒精 / 料酒双硫仑', hint: '头孢类 / 甲硝唑用药期严忌' },
-  HIGH_POTASSIUM: { label: '富钾降压药关注', hint: '普利 / 沙坦类降压药留意血钾' },
-  HIGH_SUGAR: { label: '高糖 / 高升糖指数', hint: '控糖 / 糖尿病饮食关注' },
-  VITAMIN_K: { label: '含维生素 K 蔬菜', hint: '华法林抗凝需保持平稳摄入' },
-  CCP_HAZARD: { label: '后厨 CCP 高危红线', hint: '天然毒素 / 生鲜冷链 / 组胺 / 米酵菌酸' },
-  GB_ALLERGEN: { label: 'GB 7718 八大类致敏原', hint: 'A01~A08 强制标注致敏成分' },
-}
+const CLINICAL_TAG_OPTIONS: Array<{
+  code: string
+  shortLabel: string
+  label: string
+  hint: string
+}> = [
+  { code: 'HIGH_SODIUM', shortLabel: '高钠控盐', label: '高钠控盐关注', hint: '高血压 / 限钠人群重点留意' },
+  { code: 'HIGH_PURINE', shortLabel: '高嘌呤痛风', label: '高嘌呤痛风风险', hint: '痛风 / 高尿酸血症严控' },
+  { code: 'ALCOHOL', shortLabel: '含酒精双硫仑', label: '含酒精 / 料酒双硫仑', hint: '头孢类 / 甲硝唑用药期严忌' },
+  { code: 'HIGH_POTASSIUM', shortLabel: '富钾降压药', label: '富钾降压药关注', hint: '普利 / 沙坦类降压药留意血钾' },
+  { code: 'HIGH_SUGAR', shortLabel: '高糖 / 高GI', label: '高糖 / 高升糖指数', hint: '控糖 / 糖尿病饮食关注' },
+  { code: 'VITAMIN_K', shortLabel: '含维生素K', label: '含维生素 K 蔬菜', hint: '华法林抗凝需保持平稳摄入' },
+  { code: 'CCP_HAZARD', shortLabel: '后厨 CCP 高危', label: '后厨 CCP 高危红线', hint: '天然毒素 / 生鲜冷链 / 组胺 / 米酵菌酸' },
+  { code: 'GB_ALLERGEN', shortLabel: 'GB 7718 致敏原', label: 'GB 7718 八大类致敏原', hint: 'A01~A08 强制标注致敏成分' },
+]
+
+const CLINICAL_TAG_META: Record<string, { label: string; hint: string }> = Object.fromEntries(
+  CLINICAL_TAG_OPTIONS.map((item) => [item.code, { label: item.label, hint: item.hint }]),
+)
 
 function parseDomainParam(raw: string | null, fallback: DataDomainFilter): DataDomainFilter {
   if (!raw) return fallback
@@ -100,11 +109,20 @@ export function DishTraceabilityPage() {
   const [expanded, setExpanded] = useState<Record<number, boolean>>({})
   const [ccpGuidesByDish, setCcpGuidesByDish] = useState<Record<number, FoodHazardControlGuide[]>>({})
   const fetchedCcpRef = useRef<Set<number>>(new Set())
+  const searchBoxWrapRef = useRef<HTMLDivElement | null>(null)
   const [loading, setLoading] = useState(true)
 
-  const [dataDomain, setDataDomain] = useState<DataDomainFilter>(() =>
-    parseDomainParam(searchParams.get('domain'), 'CN'),
-  )
+  const [dataDomain, setDataDomain] = useState<DataDomainFilter>(() => {
+    const pDomain = searchParams.get('domain')
+    if (pDomain !== null) return parseDomainParam(pDomain, 'CN')
+    const hasExplicitFilter = Boolean(
+      searchParams.get('keyword') ||
+        searchParams.get('stallId') ||
+        searchParams.get('ingredientId') ||
+        searchParams.get('clinicalTag'),
+    )
+    return hasExplicitFilter ? '' : 'CN'
+  })
   const [keyword, setKeyword] = useState(() => searchParams.get('keyword') || '')
   const [stallFilter, setStallFilter] = useState(() => searchParams.get('stallId') || '')
   const [categoryFilter, setCategoryFilter] = useState(() => searchParams.get('category') || '')
@@ -123,7 +141,11 @@ export function DishTraceabilityPage() {
     const pIngName = searchParams.get('ingredientName')
     const pTag = searchParams.get('clinicalTag')
     const pStatus = searchParams.get('status')
-    if (pDomain !== null) setDataDomain(parseDomainParam(pDomain, 'CN'))
+    if (pDomain !== null) {
+      setDataDomain(parseDomainParam(pDomain, 'CN'))
+    } else if (pKw || pStall || pIngId || pTag) {
+      setDataDomain('')
+    }
     if (pStall !== null) setStallFilter(pStall)
     if (pKw !== null) setKeyword(pKw)
     if (pIngId !== null) setIngredientIdFilter(pIngId)
@@ -329,7 +351,7 @@ export function DishTraceabilityPage() {
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
               <div className="flex flex-wrap items-center gap-2">
                 <Filter className="h-3.5 w-3.5 text-primary" />
-                <span className="font-semibold text-foreground">工作台联动筛选：</span>
+                <span className="font-semibold text-foreground">当前精准筛选：</span>
                 {clinicalTagFilter && (
                   <Badge variant="ai">
                     {CLINICAL_TAG_META[clinicalTagFilter]?.label || clinicalTagFilter}
@@ -360,24 +382,54 @@ export function DishTraceabilityPage() {
                 }}
               >
                 <X className="h-3.5 w-3.5" />
-                清除联动筛选
+                清除精准筛选
               </Button>
             </div>
           )}
 
-          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="relative">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                className="pl-9"
-                value={keyword}
-                onChange={(e) => {
-                  setKeyword(e.target.value)
+          <div ref={searchBoxWrapRef} className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            <SmartSearchInput
+              scope="dish"
+              dataDomain={dataDomain}
+              value={keyword}
+              onChange={(next) => {
+                setKeyword(next)
+                setPage(1)
+              }}
+              onSelectSuggestion={(item) => {
+                if (item.entityType === 'INGREDIENT' && item.id) {
+                  setKeyword('')
+                  setIngredientIdFilter(String(item.id))
+                  setIngredientNameLabel(item.label)
+                  setSearchParams((prev) => {
+                    const p = new URLSearchParams(prev)
+                    p.set('ingredientId', String(item.id))
+                    p.set('ingredientName', item.label)
+                    return p
+                  })
                   setPage(1)
-                }}
-                placeholder="检索菜品 / 原料 / 档口..."
-              />
-            </div>
+                } else if (item.entityType === 'STALL' && item.id) {
+                  setKeyword('')
+                  setStallFilter(String(item.id))
+                  if (item.dataDomain === 'CN' || item.dataDomain === 'US') {
+                    setDataDomain(item.dataDomain)
+                  }
+                  setPage(1)
+                } else {
+                  setKeyword(item.fillValue)
+                  if (
+                    (item.dataDomain === 'CN' || item.dataDomain === 'US') &&
+                    dataDomain &&
+                    dataDomain !== item.dataDomain
+                  ) {
+                    setDataDomain(item.dataDomain)
+                    setStallFilter('')
+                  }
+                  setPage(1)
+                }
+              }}
+              placeholder="搜菜品 / 原料 / 任意标签 / 拼音"
+            />
 
             <Select
               value={stallFilter}
@@ -424,49 +476,100 @@ export function DishTraceabilityPage() {
             </Select>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setKeyword('')
-                setStallFilter('')
-                setCategoryFilter('')
-                setRawFilter('')
-                setClinicalTagFilter('')
-                setIngredientIdFilter('')
-                setIngredientNameLabel('')
-                setActiveOnlyFilter(false)
-                setSearchParams({})
-                setPage(1)
-              }}
-            >
-              重置筛选
-            </Button>
-            {isStaffOrAdmin && (
+          <div className="flex flex-col gap-2.5 border-t border-border/60 pt-2.5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+                <Filter className="h-3 w-3" />
+                常用风险快筛：
+              </span>
+              {CLINICAL_TAG_OPTIONS.map((tag) => {
+                const active = clinicalTagFilter === tag.code
+                return (
+                  <button
+                    key={tag.code}
+                    type="button"
+                    title={tag.hint}
+                    onClick={() => {
+                      const next = active ? '' : tag.code
+                      setClinicalTagFilter(next)
+                      setSearchParams((prev) => {
+                        const p = new URLSearchParams(prev)
+                        if (next) p.set('clinicalTag', next)
+                        else p.delete('clinicalTag')
+                        return p
+                      })
+                      setPage(1)
+                    }}
+                    className={
+                      active
+                        ? 'inline-flex items-center gap-1 rounded-full border border-primary bg-primary/15 px-2.5 py-1 text-[11px] font-semibold text-primary transition'
+                        : 'inline-flex items-center gap-1 rounded-full border border-border bg-background/70 px-2.5 py-1 text-[11px] text-muted-foreground transition hover:border-primary/40 hover:text-foreground'
+                    }
+                  >
+                    {active && <span>✓</span>}
+                    {tag.shortLabel}
+                  </button>
+                )
+              })}
+              <button
+                type="button"
+                title="点击聚焦上方搜索框，可检索任意临床标签（如高草酸、含乳糖、含咖啡因）、添加剂 E 编码、配料俗称或拼音"
+                onClick={() => {
+                  const inputEl = searchBoxWrapRef.current?.querySelector('input')
+                  inputEl?.focus()
+                }}
+                className="inline-flex items-center gap-1 rounded-full border border-dashed border-primary/40 bg-primary/5 px-2.5 py-1 text-[11px] font-medium text-primary/90 transition hover:border-primary hover:bg-primary/10"
+              >
+                + 搜其他标签/配料 ↑
+              </button>
+            </div>
+
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
               <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={() => {
-                  const preferredStall =
-                    (isStallStaff && boundStallId != null
-                      ? stalls.find((s) => s.id === boundStallId)
-                      : undefined) ??
-                    stalls.find((s) => (s.dataDomain || 'CN').toUpperCase() === dataDomain) ??
-                    stalls[0]
-                  if (preferredStall?.id) {
-                    setForm((prev) => ({
-                      ...prev,
-                      stallId: preferredStall.id!,
-                      price: preferredStall.dataDomain === 'US' ? '3.99' : '12.00',
-                    }))
-                  }
-                  setCreateOpen(true)
+                  setKeyword('')
+                  setStallFilter('')
+                  setCategoryFilter('')
+                  setRawFilter('')
+                  setClinicalTagFilter('')
+                  setIngredientIdFilter('')
+                  setIngredientNameLabel('')
+                  setActiveOnlyFilter(false)
+                  setSearchParams({})
+                  setPage(1)
                 }}
               >
-                <Plus className="h-4 w-4" />
-                录入新菜品与配方
+                重置筛选
               </Button>
-            )}
+              {isStaffOrAdmin && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    const preferredStall =
+                      (isStallStaff && boundStallId != null
+                        ? stalls.find((s) => s.id === boundStallId)
+                        : undefined) ??
+                      stalls.find((s) => (s.dataDomain || 'CN').toUpperCase() === dataDomain) ??
+                      stalls[0]
+                    if (preferredStall?.id) {
+                      setForm((prev) => ({
+                        ...prev,
+                        stallId: preferredStall.id!,
+                        price: preferredStall.dataDomain === 'US' ? '3.99' : '12.00',
+                      }))
+                    }
+                    setCreateOpen(true)
+                  }}
+                >
+                  <Plus className="h-4 w-4" />
+                  录入新菜品与配方
+                </Button>
+              )}
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -483,8 +586,28 @@ export function DishTraceabilityPage() {
           {loading ? (
             <div className="py-12 text-center text-xs text-muted-foreground">正在加载全息档案...</div>
           ) : groupedDishes.length === 0 ? (
-            <div className="rounded-xl bg-muted/50 py-10 text-center text-xs text-muted-foreground">
-              暂无匹配的菜品溯源记录
+            <div className="space-y-3 rounded-xl bg-muted/50 py-10 text-center text-xs text-muted-foreground">
+              <div>
+                {dataDomain
+                  ? `当前仅在「${dataDomain === 'US' ? '进口包装专柜' : '现烹中餐窗口'}」分区中检索，暂未找到匹配的菜品溯源记录`
+                  : '暂无匹配的菜品溯源记录'}
+              </div>
+              {dataDomain && (keyword || stallFilter || ingredientIdFilter || clinicalTagFilter) && (
+                <div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setDataDomain('')
+                      setStallFilter('')
+                      setPage(1)
+                    }}
+                  >
+                    切换到「全部餐饮与商超」继续查找
+                  </Button>
+                </div>
+              )}
             </div>
           ) : (
             groupedDishes.map((dish) => {
@@ -573,7 +696,10 @@ export function DishTraceabilityPage() {
                         type="button"
                         variant="ai"
                         size="sm"
-                        onClick={() => navigate(`/cross-hazard?dishId=${dish.dishId}`)}
+                        onClick={() => {
+                          const dom = (dish.dataDomain ?? dish.stallDomain ?? 'CN').toUpperCase()
+                          navigate(`/cross-hazard?dishId=${dish.dishId}&domain=${dom}`)
+                        }}
                       >
                         <FlaskConical className="h-3.5 w-3.5" />
                         安全检测
@@ -599,14 +725,54 @@ export function DishTraceabilityPage() {
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-border/70">
-                              {dish.ingredients.map((ing, idx) => (
-                                <tr key={`${dish.dishId}-${ing.ingredientId}-${idx}`}>
+                              {dish.ingredients.map((ing, idx) => {
+                                const isFilteredIng =
+                                  ing.ingredientId != null &&
+                                  ingredientIdFilter === String(ing.ingredientId)
+                                return (
+                                <tr
+                                  key={`${dish.dishId}-${ing.ingredientId}-${idx}`}
+                                  className={isFilteredIng ? 'bg-primary/5' : undefined}
+                                >
                                   <td className="py-2 pr-3 font-semibold text-foreground">
                                     <div className="flex flex-wrap items-center gap-1">
-                                      <span>{ing.ingredientName}</span>
+                                      {ing.ingredientId != null ? (
+                                        <button
+                                          type="button"
+                                          title={`点击反查所有含「${ing.ingredientName}」的菜品`}
+                                          onClick={() => {
+                                            const nextId = String(ing.ingredientId)
+                                            const nextName = ing.ingredientName || ''
+                                            setIngredientIdFilter(nextId)
+                                            setIngredientNameLabel(nextName)
+                                            setSearchParams((prev) => {
+                                              const p = new URLSearchParams(prev)
+                                              p.set('ingredientId', nextId)
+                                              if (nextName) p.set('ingredientName', nextName)
+                                              return p
+                                            })
+                                            setPage(1)
+                                            window.scrollTo({ top: 0, left: 0, behavior: 'smooth' })
+                                          }}
+                                          className={
+                                            isFilteredIng
+                                              ? 'inline-flex items-center gap-1 text-left font-semibold text-primary underline decoration-primary/60 underline-offset-2'
+                                              : 'inline-flex items-center gap-1 text-left font-semibold text-foreground transition hover:text-primary hover:underline underline-offset-2'
+                                          }
+                                        >
+                                          <span>{ing.ingredientName}</span>
+                                        </button>
+                                      ) : (
+                                        <span>{ing.ingredientName}</span>
+                                      )}
                                       {ing.additiveENumber && (
                                         <span className="rounded bg-indigo-500/15 px-1 py-0.5 font-mono text-[10px] font-medium text-indigo-600 dark:text-indigo-300">
                                           {ing.additiveENumber}
+                                        </span>
+                                      )}
+                                      {isFilteredIng && (
+                                        <span className="rounded bg-primary/15 px-1 py-0.5 text-[10px] font-medium text-primary">
+                                          已筛选
                                         </span>
                                       )}
                                     </div>
@@ -657,7 +823,8 @@ export function DishTraceabilityPage() {
                                     {ing.ingredientDescription || '--'}
                                   </td>
                                 </tr>
-                              ))}
+                                )
+                              })}
                             </tbody>
                           </table>
                         </div>

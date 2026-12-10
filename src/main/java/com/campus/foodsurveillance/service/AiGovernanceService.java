@@ -5,6 +5,7 @@ import com.campus.foodsurveillance.dto.AiReviewSubmitDTO;
 import com.campus.foodsurveillance.dto.BatchRiskScanDTO;
 import com.campus.foodsurveillance.model.AiPolicyConfig;
 import com.campus.foodsurveillance.model.AiReviewFeedback;
+import com.campus.foodsurveillance.vo.PageResultVO;
 
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,15 @@ public interface AiGovernanceService {
     Map<String, Object> runScenarioBatchScan(BatchRiskScanDTO dto);
 
     List<Map<String, Object>> getReviewQueue(String dataDomain, Long stallId, Integer limit);
+
+    PageResultVO<Map<String, Object>> getReviewQueuePage(
+            long page,
+            long size,
+            String dataDomain,
+            Long stallId,
+            String reviewStatus,
+            String keyword
+    );
 
     AiReviewFeedback submitReviewFeedback(AiReviewSubmitDTO dto);
 }

@@ -13,7 +13,6 @@ import {
   Printer,
   RotateCcw,
   ScanSearch,
-  Search,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -31,11 +30,11 @@ import { Button } from '@/components/ui/button'
 import { ModelInfoTip } from '@/components/ui/model-info-tip'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { DomainFilterBar, DomainTag, type DataDomainFilter } from '@/components/ui/domain-switcher'
-import { Input } from '@/components/ui/input'
 import { PaginationBar } from '@/components/ui/pagination'
 import { RiskBadge } from '@/components/ui/risk-badge'
 import { Select } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
+import { SmartSearchInput } from '@/components/ui/smart-search-input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAuth } from '@/context/AuthContext'
 import { notify } from '@/lib/notify'
@@ -56,11 +55,27 @@ const SCENARIO_PRESETS = [
   { label: '温控超时变质预警 (5h · 32℃)', hours: 5, temp: 32 },
 ]
 
+const RISK_LEVEL_ZH: Record<string, string> = {
+  HIGH_HAZARD: '高危警报',
+  MEDIUM_RISK: '中度隐患',
+  LOW_RISK: '低度关注',
+  SAFE: '安全正常',
+}
+
+function parseSingleDomainParam(raw: string | null): DataDomainFilter {
+  if (!raw) return 'CN'
+  const up = raw.toUpperCase()
+  if (up === 'US' || up === 'CN') return up
+  if (up === 'ALL') return ''
+  return 'CN'
+}
+
 export function CrossHazardPlaygroundPage() {
   const { isStaffOrAdmin } = useAuth()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const initialDishId = Number(searchParams.get('dishId')) || 1
+  const urlDishIdParam = searchParams.get('dishId')
+  const initialDishId = Number(urlDishIdParam) || 1
   const urlTab = searchParams.get('tab')
   const initialTab =
     urlTab === 'single' || urlTab === 'ocr' || urlTab === 'multi' || urlTab === 'rules'
@@ -79,7 +94,9 @@ export function CrossHazardPlaygroundPage() {
 
   const [dishes, setDishes] = useState<FoodDish[]>([])
   const [dishCache, setDishCache] = useState<Record<number, FoodDish>>({})
-  const [singleDomain, setSingleDomain] = useState<DataDomainFilter>('CN')
+  const [singleDomain, setSingleDomain] = useState<DataDomainFilter>(() =>
+    parseSingleDomainParam(searchParams.get('domain')),
+  )
   const [singleSearch, setSingleSearch] = useState('')
   const [multiDomain, setMultiDomain] = useState<DataDomainFilter>('CN')
   const [multiKeyword, setMultiKeyword] = useState('')
@@ -89,6 +106,7 @@ export function CrossHazardPlaygroundPage() {
   const [rules, setRules] = useState<CrossHazardRule[]>([])
   const [knowledgeSummary, setKnowledgeSummary] = useState<KnowledgeSummaryVO | null>(null)
   const [selectedDishId, setSelectedDishId] = useState<number>(initialDishId)
+  const pinnedDishIdRef = useRef<number | null>(urlDishIdParam ? initialDishId : null)
   const [storageHours, setStorageHours] = useState<number>(1.5)
   const [envTemp, setEnvTemp] = useState<number>(25)
   const [runningSingle, setRunningSingle] = useState(false)
@@ -130,8 +148,9 @@ export function CrossHazardPlaygroundPage() {
             })
         setSingleReport(report)
         if (logToDb) {
+          const lvl = report.mlPrediction?.predictedLevel || ''
           notify('已完成巡检并自动建档', {
-            description: `${report.dishName} -> ${report.mlPrediction?.predictedLevel}`,
+            description: `${report.dishName} -> ${RISK_LEVEL_ZH[lvl] || lvl}`,
             variant: 'success',
           })
         }
@@ -161,7 +180,13 @@ export function CrossHazardPlaygroundPage() {
       .getKnowledgeSummary()
       .then((res) => setKnowledgeSummary(res))
       .catch(() => {})
-    if (searchParams.get('dishId')) {
+  }, [])
+
+  useEffect(() => {
+    const hasUrlDish = Boolean(urlDishIdParam)
+    if (hasUrlDish) {
+      pinnedDishIdRef.current = initialDishId
+      setSelectedDishId(initialDishId)
       dishApi
         .getDetail(initialDishId)
         .then((det) => {
@@ -174,7 +199,7 @@ export function CrossHazardPlaygroundPage() {
         .catch(() => {})
     }
     void runSingleInspect(initialDishId, 1.5, 25, false)
-  }, [initialDishId, runSingleInspect, searchParams, mergeDishCache])
+  }, [initialDishId, urlDishIdParam, runSingleInspect, mergeDishCache])
 
   useEffect(() => {
     const sig = `${selectedDishId}:${storageHours}:${envTemp}`
@@ -199,7 +224,18 @@ export function CrossHazardPlaygroundPage() {
       .then((res) => {
         setDishes(res.records)
         mergeDishCache(res.records)
-        if (res.records.length > 0 && !res.records.some((d) => d.id === selectedDishId)) {
+        // 若用户从外部链接 (?dishId=...) 或智能搜索主动锁定了特定菜品，绝不被前 50 条默认列表覆盖
+        if (pinnedDishIdRef.current !== null) {
+          return
+        }
+        const cached = dishCache[selectedDishId]
+        const cachedFitsDomain =
+          cached && (!singleDomain || (cached.dataDomain || 'CN').toUpperCase() === singleDomain)
+        if (
+          res.records.length > 0 &&
+          !res.records.some((d) => d.id === selectedDishId) &&
+          !cachedFitsDomain
+        ) {
           if (singleDomain && res.records[0].id && !singleSearch.trim()) {
             const firstId = res.records[0].id
             setSelectedDishId(firstId)
@@ -508,7 +544,9 @@ export function CrossHazardPlaygroundPage() {
                           </div>
                           <div className="text-[11px] text-muted-foreground">
                             {singleReport.mlPrediction.needsHumanReview
-                              ? `系统认为该样本可能介于 ${singleReport.mlPrediction.predictionSet?.join(' / ')} 之间，建议管理员复检核实。`
+                              ? `系统认为该样本可能介于 ${singleReport.mlPrediction.predictionSet
+                                  ?.map((lvl) => RISK_LEVEL_ZH[lvl] || lvl)
+                                  .join(' / ')} 之间，建议管理员复检核实。`
                               : '风险边界清晰，可直接采信当前评级结果（点击右上角 ? 可查看科学量化指标）。'}
                           </div>
                         </div>
@@ -755,27 +793,52 @@ export function CrossHazardPlaygroundPage() {
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold">选择待检测菜品 / 进口食品</label>
                   <DomainFilterBar
+                    allowAll
                     compact
                     className="w-full"
                     value={singleDomain}
                     onChange={(next) => {
+                      pinnedDishIdRef.current = null
                       setSingleSearch('')
                       setSingleDomain(next)
                     }}
                   />
-                  <div className="relative">
-                    <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-                    <Input
-                      value={singleSearch}
-                      onChange={(e) => setSingleSearch(e.target.value)}
-                      placeholder="按菜品名 / 英文品名搜索..."
-                      className="h-8 pl-8 text-xs"
-                    />
-                  </div>
+                  <SmartSearchInput
+                    scope="dish"
+                    dataDomain={singleDomain}
+                    inputClassName="h-8 text-xs"
+                    value={singleSearch}
+                    onChange={(next) => setSingleSearch(next)}
+                    onSelectSuggestion={(item) => {
+                      setSingleSearch(item.fillValue)
+                      if (
+                        (item.dataDomain === 'CN' || item.dataDomain === 'US') &&
+                        singleDomain &&
+                        singleDomain !== item.dataDomain
+                      ) {
+                        setSingleDomain(item.dataDomain)
+                      }
+                      if (item.id) {
+                        pinnedDishIdRef.current = item.id
+                        setSelectedDishId(item.id)
+                        if (!dishCache[item.id]) {
+                          dishApi
+                            .getDetail(item.id)
+                            .then((det) => {
+                              if (det.dish) mergeDishCache([det.dish])
+                            })
+                            .catch(() => {})
+                        }
+                        void runSingleInspect(item.id, storageHours, envTemp, false)
+                      }
+                    }}
+                    placeholder="搜菜名 / 俗称 / 英文品名 / 拼音"
+                  />
                   <Select
                     value={String(selectedDishId)}
                     onChange={(e) => {
                       const nextId = Number(e.target.value)
+                      pinnedDishIdRef.current = nextId
                       setSelectedDishId(nextId)
                       void runSingleInspect(nextId, storageHours, envTemp, false)
                     }}
@@ -920,6 +983,7 @@ export function CrossHazardPlaygroundPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <DomainFilterBar
+              allowAll
               compact
               value={multiDomain}
               onChange={(next) => {
@@ -930,18 +994,29 @@ export function CrossHazardPlaygroundPage() {
             />
 
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div className="relative flex-1 sm:max-w-xs">
-                <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                <Input
-                  value={multiKeyword}
-                  onChange={(e) => {
-                    setMultiKeyword(e.target.value)
-                    setMultiPage(1)
-                  }}
-                  placeholder="搜索跨页菜品名 / 分类..."
-                  className="pl-9 text-xs"
-                />
-              </div>
+              <SmartSearchInput
+                scope="dish"
+                dataDomain={multiDomain}
+                className="flex-1 sm:max-w-xs"
+                inputClassName="text-xs"
+                value={multiKeyword}
+                onChange={(next) => {
+                  setMultiKeyword(next)
+                  setMultiPage(1)
+                }}
+                onSelectSuggestion={(item) => {
+                  setMultiKeyword(item.fillValue)
+                  if (
+                    (item.dataDomain === 'CN' || item.dataDomain === 'US') &&
+                    multiDomain &&
+                    multiDomain !== item.dataDomain
+                  ) {
+                    setMultiDomain(item.dataDomain)
+                  }
+                  setMultiPage(1)
+                }}
+                placeholder="搜菜名 / 俗称 / 英文品名 / 拼音"
+              />
               <div className="flex flex-wrap items-center gap-1.5">
                 {multiIds.map((id) => (
                   <Badge
@@ -956,6 +1031,28 @@ export function CrossHazardPlaygroundPage() {
               </div>
             </div>
 
+            {multiDishes.length === 0 ? (
+              <div className="space-y-2.5 rounded-xl bg-muted/40 py-8 text-center text-xs text-muted-foreground">
+                <div>
+                  {multiDomain
+                    ? `当前仅在「${multiDomain === 'US' ? '进口包装专柜' : '现烹中餐窗口'}」分区内检索，暂未找到匹配餐品`
+                    : '未找到匹配的餐品，请调整关键词'}
+                </div>
+                {multiDomain && multiKeyword && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setMultiDomain('')
+                      setMultiPage(1)
+                    }}
+                  >
+                    切换到「全部餐饮与商超」继续查找
+                  </Button>
+                )}
+              </div>
+            ) : (
             <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
               {multiDishes.map((d) => {
                 const active = multiIds.includes(d.id!)
@@ -991,6 +1088,7 @@ export function CrossHazardPlaygroundPage() {
                 )
               })}
             </div>
+            )}
 
             <PaginationBar
               page={multiPage}

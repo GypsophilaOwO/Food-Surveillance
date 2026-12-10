@@ -10,6 +10,9 @@ import type {
   PageResultVO,
   RectificationDTO,
   StallInspectionCheckDTO,
+  StallInspectionProfileVO,
+  StallInspectionWorkOrderDTO,
+  StallWorkOrderCreateResultVO,
 } from '@/types'
 
 export interface InspectionDetailQuery {
@@ -30,6 +33,10 @@ export const mlInspectionApi = {
     }),
   evaluateStall: (dto: StallInspectionCheckDTO) =>
     request.post<MlPredictionResultVO>('/ml-inspection/evaluate-stall', dto),
+  getStallProfile: (stallId: number) =>
+    request.get<StallInspectionProfileVO>(`/ml-inspection/stall-profile/${stallId}`),
+  createFromEvaluation: (dto: StallInspectionWorkOrderDTO) =>
+    request.post<StallWorkOrderCreateResultVO>('/ml-inspection/create-from-evaluation', dto),
   getPendingList: () => request.get<HazardInspectionLog[]>('/ml-inspection/pending-list'),
   listDetails: (params?: InspectionDetailQuery) =>
     request.get<InspectionDetailJoinItem[]>('/ml-inspection/detail-list', { params }),

@@ -98,6 +98,25 @@
             <if test="keyword != null and keyword != ''">
                 AND (d.dish_name LIKE CONCAT('%', #{keyword}, '%') OR s.stall_name LIKE CONCAT('%', #{keyword}, '%'))
             </if>
+            <if test="(matchedDishIds != null and matchedDishIds.size() > 0) or (matchedStallIds != null and matchedStallIds.size() > 0)">
+                AND (
+                <if test="matchedDishIds != null and matchedDishIds.size() > 0">
+                    h.dish_id IN
+                    <foreach collection="matchedDishIds" item="did" open="(" separator="," close=")">
+                        #{did}
+                    </foreach>
+                </if>
+                <if test="matchedDishIds != null and matchedDishIds.size() > 0 and matchedStallIds != null and matchedStallIds.size() > 0">
+                    OR
+                </if>
+                <if test="matchedStallIds != null and matchedStallIds.size() > 0">
+                    h.stall_id IN
+                    <foreach collection="matchedStallIds" item="sid" open="(" separator="," close=")">
+                        #{sid}
+                    </foreach>
+                </if>
+                )
+            </if>
             <if test="dataDomain != null and dataDomain != ''">
                 AND d.data_domain = #{dataDomain}
             </if>

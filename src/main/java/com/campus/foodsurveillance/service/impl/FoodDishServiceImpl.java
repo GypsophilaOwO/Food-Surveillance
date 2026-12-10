@@ -10,12 +10,14 @@ import com.campus.foodsurveillance.dto.DishCreateDTO;
 import com.campus.foodsurveillance.mapper.FoodDishMapper;
 import com.campus.foodsurveillance.model.DishIngredientRelation;
 import com.campus.foodsurveillance.model.FoodDish;
+import com.campus.foodsurveillance.search.SmartSearchService;
 import com.campus.foodsurveillance.service.DishIngredientRelationService;
 import com.campus.foodsurveillance.service.FoodDishService;
 import com.campus.foodsurveillance.service.FoodIngredientService;
 import com.campus.foodsurveillance.util.RedisUtil;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,14 +30,36 @@ import java.util.stream.Collectors;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class FoodDishServiceImpl extends ServiceImpl<FoodDishMapper, FoodDish> implements FoodDishService {
 
     private final DishIngredientRelationService relationService;
     private final FoodDishMapper foodDishMapper;
     private final FoodIngredientService ingredientService;
     private final RedisUtil redisUtil;
+    private final SmartSearchService smartSearchService;
     private static final long CACHE_EXPIRE_SECONDS = 300;
+
+    public FoodDishServiceImpl(
+            DishIngredientRelationService relationService,
+            FoodDishMapper foodDishMapper,
+            FoodIngredientService ingredientService,
+            RedisUtil redisUtil) {
+        this(relationService, foodDishMapper, ingredientService, redisUtil, null);
+    }
+
+    @Autowired
+    public FoodDishServiceImpl(
+            DishIngredientRelationService relationService,
+            FoodDishMapper foodDishMapper,
+            FoodIngredientService ingredientService,
+            RedisUtil redisUtil,
+            @Nullable SmartSearchService smartSearchService) {
+        this.relationService = relationService;
+        this.foodDishMapper = foodDishMapper;
+        this.ingredientService = ingredientService;
+        this.redisUtil = redisUtil;
+        this.smartSearchService = smartSearchService;
+    }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -213,7 +237,21 @@ public class FoodDishServiceImpl extends ServiceImpl<FoodDishMapper, FoodDish> i
         }
         if (keyword != null && !keyword.isBlank()) {
             String kw = keyword.trim();
-            wrapper.and(w -> w.like(FoodDish::getDishName, kw).or().like(FoodDish::getCategory, kw));
+            if (smartSearchService != null) {
+                List<Long> matchedIds = smartSearchService.matchDishIds(kw, normDomain);
+                if (matchedIds == null || matchedIds.isEmpty()) {
+                    return PageResultVO.<FoodDish>builder()
+                            .records(Collections.emptyList())
+                            .total(0L)
+                            .page(safePage)
+                            .size(safeSize)
+                            .pages(0L)
+                            .build();
+                }
+                wrapper.in(FoodDish::getId, matchedIds);
+            } else {
+                wrapper.and(w -> w.like(FoodDish::getDishName, kw).or().like(FoodDish::getCategory, kw));
+            }
         }
         if (latestFirst) {
             wrapper.orderByDesc(FoodDish::getId);
@@ -250,9 +288,24 @@ public class FoodDishServiceImpl extends ServiceImpl<FoodDishMapper, FoodDish> i
         long safeSize = Math.min(50L, Math.max(1L, size));
         String normDomain = normalizeDomain(dataDomain);
         String normTag = (clinicalTag == null || clinicalTag.isBlank()) ? null : clinicalTag.trim().toUpperCase();
+        String sqlKeyword = keyword;
+        List<Long> smartMatchedIds = null;
+        if (keyword != null && !keyword.isBlank() && smartSearchService != null) {
+            smartMatchedIds = smartSearchService.matchDishIds(keyword.trim(), normDomain);
+            if (smartMatchedIds == null || smartMatchedIds.isEmpty()) {
+                return PageResultVO.<Map<String, Object>>builder()
+                        .records(Collections.emptyList())
+                        .total(0L)
+                        .page(safePage)
+                        .size(safeSize)
+                        .pages(0L)
+                        .build();
+            }
+            sqlKeyword = null;
+        }
         IPage<Long> idPage = foodDishMapper.selectMatchedDishIdsPage(
-                new Page<>(safePage, safeSize), dishId, stallId, category, isRaw, keyword, normDomain,
-                ingredientId, normTag, status);
+                new Page<>(safePage, safeSize), dishId, stallId, category, isRaw, sqlKeyword, normDomain,
+                ingredientId, normTag, status, smartMatchedIds);
         List<Long> matchedIds = idPage.getRecords();
         List<Map<String, Object>> details = matchedIds.isEmpty()
                 ? Collections.emptyList()
@@ -290,5 +343,8 @@ public class FoodDishServiceImpl extends ServiceImpl<FoodDishMapper, FoodDish> i
         redisUtil.delete("inspection:overview:stats");
         redisUtil.delete("inspection:overview:stats:CN");
         redisUtil.delete("inspection:overview:stats:US");
+        if (smartSearchService != null) {
+            smartSearchService.evictIndex();
+        }
     }
 }

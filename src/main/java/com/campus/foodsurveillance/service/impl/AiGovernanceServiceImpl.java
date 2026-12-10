@@ -1,6 +1,8 @@
 package com.campus.foodsurveillance.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.campus.foodsurveillance.context.UserContext;
 import com.campus.foodsurveillance.dto.AiPolicyUpdateDTO;
 import com.campus.foodsurveillance.dto.AiReviewSubmitDTO;
@@ -22,16 +24,19 @@ import com.campus.foodsurveillance.model.CanteenStall;
 import com.campus.foodsurveillance.model.FoodDish;
 import com.campus.foodsurveillance.model.HazardInspectionLog;
 import com.campus.foodsurveillance.model.User;
+import com.campus.foodsurveillance.search.SmartSearchService;
 import com.campus.foodsurveillance.service.AiGovernanceService;
 import com.campus.foodsurveillance.service.CrossHazardDetectionService;
 import com.campus.foodsurveillance.util.RedisUtil;
 import com.campus.foodsurveillance.vo.DishSafetyReportVO;
 import com.campus.foodsurveillance.vo.MlPredictionResultVO;
+import com.campus.foodsurveillance.vo.PageResultVO;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -49,7 +54,6 @@ import java.util.Set;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class AiGovernanceServiceImpl implements AiGovernanceService {
 
     public static final String POLICY_CACHE_KEY = "ai:governance:policy";
@@ -57,6 +61,8 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
     private static final Set<String> VALID_MODES = Set.of("CAMPUS_STRICT", "BALANCED", "RELAXED_PILOT", "CUSTOM");
     private static final Set<String> VALID_VERDICTS = Set.of("ACCURATE", "FALSE_POSITIVE", "FALSE_NEGATIVE");
     private static final Set<String> VALID_LEVELS = Set.of("SAFE", "LOW_RISK", "MEDIUM_RISK", "HIGH_HAZARD");
+    private static final Set<String> VALID_REVIEW_FILTERS = Set.of(
+            "UNREVIEWED", "REVIEWED", "CORRECTED", "ACCURATE", "FALSE_POSITIVE", "FALSE_NEGATIVE");
 
     private final AiPolicyConfigMapper policyMapper;
     private final AiReviewFeedbackMapper feedbackMapper;
@@ -68,7 +74,49 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
     private final MlInferenceEngine mlInferenceEngine;
     private final RedisUtil redisUtil;
     private final ApplicationEventPublisher eventPublisher;
+    private final SmartSearchService smartSearchService;
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    public AiGovernanceServiceImpl(
+            AiPolicyConfigMapper policyMapper,
+            AiReviewFeedbackMapper feedbackMapper,
+            HazardInspectionLogMapper inspectionLogMapper,
+            FoodDishMapper dishMapper,
+            CanteenStallMapper stallMapper,
+            UserMapper userMapper,
+            CrossHazardDetectionService crossHazardDetectionService,
+            MlInferenceEngine mlInferenceEngine,
+            RedisUtil redisUtil,
+            ApplicationEventPublisher eventPublisher) {
+        this(policyMapper, feedbackMapper, inspectionLogMapper, dishMapper, stallMapper,
+                userMapper, crossHazardDetectionService, mlInferenceEngine, redisUtil, eventPublisher, null);
+    }
+
+    @Autowired
+    public AiGovernanceServiceImpl(
+            AiPolicyConfigMapper policyMapper,
+            AiReviewFeedbackMapper feedbackMapper,
+            HazardInspectionLogMapper inspectionLogMapper,
+            FoodDishMapper dishMapper,
+            CanteenStallMapper stallMapper,
+            UserMapper userMapper,
+            CrossHazardDetectionService crossHazardDetectionService,
+            MlInferenceEngine mlInferenceEngine,
+            RedisUtil redisUtil,
+            ApplicationEventPublisher eventPublisher,
+            @Nullable SmartSearchService smartSearchService) {
+        this.policyMapper = policyMapper;
+        this.feedbackMapper = feedbackMapper;
+        this.inspectionLogMapper = inspectionLogMapper;
+        this.dishMapper = dishMapper;
+        this.stallMapper = stallMapper;
+        this.userMapper = userMapper;
+        this.crossHazardDetectionService = crossHazardDetectionService;
+        this.mlInferenceEngine = mlInferenceEngine;
+        this.redisUtil = redisUtil;
+        this.eventPublisher = eventPublisher;
+        this.smartSearchService = smartSearchService;
+    }
 
     @PostConstruct
     public void syncEnginePolicyOnStartup() {
@@ -344,6 +392,8 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
                                 .createTime(LocalDateTime.now())
                                 .build();
                         inspectionLogMapper.insert(logEntity);
+                        double deduct = "HIGH_HAZARD".equals(level) ? -3.0 : -1.5;
+                        adjustStallHygieneScore(dish.getStallId(), deduct, "情景批量排雷检出" + level + "待整改隐患");
                         workOrderCreated = true;
                         createdInspectionId = logEntity.getId();
                         createdOrders++;
@@ -390,9 +440,7 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
         scannedItems.sort(Comparator.comparingDouble((Map<String, Object> m) -> ((Number) m.get("riskScore")).doubleValue()).reversed());
         if (createdOrders > 0) {
             evictGovernanceCaches();
-            redisUtil.delete("inspection:overview:stats");
-            redisUtil.delete("inspection:overview:stats:CN");
-            redisUtil.delete("inspection:overview:stats:US");
+            evictInspectionAndStallCaches();
         }
 
         Map<String, Object> out = new LinkedHashMap<>();
@@ -424,7 +472,74 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
     }
 
     @Override
+    public PageResultVO<Map<String, Object>> getReviewQueuePage(
+            long page,
+            long size,
+            String dataDomain,
+            Long stallId,
+            String reviewStatus,
+            String keyword) {
+        long safePage = Math.max(1L, page);
+        long safeSize = Math.min(50L, Math.max(1L, size));
+        String normDomain = normalizeDomain(dataDomain);
+        Long effectiveStallId = stallId;
+        if ("STALL_STAFF".equalsIgnoreCase(UserContext.getCurrentUserRole())) {
+            effectiveStallId = UserContext.getCurrentStallId();
+        }
+        String normStatus = null;
+        if (reviewStatus != null && !reviewStatus.isBlank()) {
+            String up = reviewStatus.trim().toUpperCase(Locale.ROOT);
+            if (VALID_REVIEW_FILTERS.contains(up)) {
+                normStatus = up;
+            }
+        }
+        AiPolicyConfig policy = getActivePolicy();
+        BigDecimal floor = policy.getReviewConfidenceFloor() != null
+                ? policy.getReviewConfidenceFloor() : BigDecimal.valueOf(0.78);
+
+        String sqlKeyword = keyword != null && !keyword.isBlank() ? keyword.trim() : null;
+        List<Long> matchedDishIds = null;
+        List<Long> matchedStallIds = null;
+        if (sqlKeyword != null && smartSearchService != null) {
+            matchedDishIds = smartSearchService.matchDishIds(sqlKeyword, normDomain);
+            matchedStallIds = smartSearchService.matchStallIds(sqlKeyword, normDomain);
+            if ((matchedDishIds == null || matchedDishIds.isEmpty())
+                    && (matchedStallIds == null || matchedStallIds.isEmpty())) {
+                return PageResultVO.<Map<String, Object>>builder()
+                        .records(Collections.emptyList())
+                        .total(0L)
+                        .page(safePage)
+                        .size(safeSize)
+                        .pages(0L)
+                        .build();
+            }
+            sqlKeyword = null;
+        }
+
+        IPage<Map<String, Object>> resultPage = feedbackMapper.selectReviewQueuePage(
+                new Page<>(safePage, safeSize),
+                normDomain,
+                effectiveStallId,
+                floor,
+                normStatus,
+                sqlKeyword,
+                matchedDishIds,
+                matchedStallIds);
+        return PageResultVO.<Map<String, Object>>builder()
+                .records(resultPage.getRecords())
+                .total(resultPage.getTotal())
+                .page(resultPage.getCurrent())
+                .size(resultPage.getSize())
+                .pages(resultPage.getPages())
+                .build();
+    }
+
+    @Override
     public AiReviewFeedback submitReviewFeedback(AiReviewSubmitDTO dto) {
+        String currentRole = UserContext.getCurrentUserRole();
+        if (currentRole != null && !"ADMIN".equalsIgnoreCase(currentRole)) {
+            throw new AccessDeniedException("仅监管管理员(ADMIN)可提交 AI 存疑复核终审与纠偏定案");
+        }
         String verdict = dto.getHumanVerdict().trim().toUpperCase(Locale.ROOT);
         String corrected = dto.getCorrectedLevel().trim().toUpperCase(Locale.ROOT);
         if (!VALID_VERDICTS.contains(verdict)) {
@@ -438,16 +553,14 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
         if (logItem == null) {
             throw new ResourceNotFoundException("巡检记录不存在: " + dto.getInspectionId());
         }
-        if ("STALL_STAFF".equalsIgnoreCase(UserContext.getCurrentUserRole())
-                && !UserContext.canManageStall(logItem.getStallId())) {
-            throw new AccessDeniedException("商户账号仅可对本人所属档口的巡检记录提交复核意见");
-        }
 
         AiReviewFeedback existing = feedbackMapper.selectOne(new LambdaQueryWrapper<AiReviewFeedback>()
                 .eq(AiReviewFeedback::getInspectionId, dto.getInspectionId()));
         String reviewerName = resolveCurrentOperatorName();
         Long reviewerId = UserContext.getCurrentUserId();
+        boolean shouldSync = dto.getSyncWorkOrder() == null || Boolean.TRUE.equals(dto.getSyncWorkOrder());
 
+        AiReviewFeedback saved;
         if (existing != null) {
             existing.setHumanVerdict(verdict);
             existing.setCorrectedLevel(corrected);
@@ -456,28 +569,137 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
             existing.setReviewerName(reviewerName);
             existing.setCreateTime(LocalDateTime.now());
             feedbackMapper.updateById(existing);
-            evictGovernanceCaches();
-            return existing;
+            saved = existing;
+        } else {
+            AiReviewFeedback created = AiReviewFeedback.builder()
+                    .inspectionId(logItem.getId())
+                    .dishId(logItem.getDishId())
+                    .stallId(logItem.getStallId())
+                    .aiPredictedLevel(logItem.getMlPredictedLevel() != null ? logItem.getMlPredictedLevel() : "SAFE")
+                    .aiRiskScore(logItem.getCompositeRiskScore())
+                    .humanVerdict(verdict)
+                    .correctedLevel(corrected)
+                    .reviewNote(dto.getReviewNote())
+                    .reviewerId(reviewerId)
+                    .reviewerName(reviewerName)
+                    .createTime(LocalDateTime.now())
+                    .build();
+            feedbackMapper.insert(created);
+            saved = created;
         }
 
-        AiReviewFeedback created = AiReviewFeedback.builder()
-                .inspectionId(logItem.getId())
-                .dishId(logItem.getDishId())
-                .stallId(logItem.getStallId())
-                .aiPredictedLevel(logItem.getMlPredictedLevel() != null ? logItem.getMlPredictedLevel() : "SAFE")
-                .aiRiskScore(logItem.getCompositeRiskScore())
-                .humanVerdict(verdict)
-                .correctedLevel(corrected)
-                .reviewNote(dto.getReviewNote())
-                .reviewerId(reviewerId)
-                .reviewerName(reviewerName)
-                .createTime(LocalDateTime.now())
-                .build();
-        feedbackMapper.insert(created);
+        if (shouldSync) {
+            syncWorkOrderAndStallScore(logItem, verdict, corrected, dto.getReviewNote());
+        }
         evictGovernanceCaches();
-        log.info("AI复核反馈已记录: inspectionId={}, verdict={}, correctedLevel={}, reviewer={}",
-                logItem.getId(), verdict, corrected, reviewerName);
-        return created;
+        log.info("AI复核反馈已记录: inspectionId={}, verdict={}, correctedLevel={}, syncWorkOrder={}, reviewer={}",
+                logItem.getId(), verdict, corrected, shouldSync, reviewerName);
+        return saved;
+    }
+
+    private void syncWorkOrderAndStallScore(
+            HazardInspectionLog logItem,
+            String verdict,
+            String correctedLevel,
+            String reviewNote) {
+        String currentStatus = logItem.getInspectionStatus() != null
+                ? logItem.getInspectionStatus().trim().toUpperCase(Locale.ROOT) : "";
+        String noteText = (reviewNote != null && !reviewNote.isBlank()) ? reviewNote.trim() : "监管人工复核定案";
+
+        // 误报偏严且确认实际为安全/低风险 -> 将未结案工单豁免并回补原扣分
+        if ("FALSE_POSITIVE".equals(verdict)
+                && ("SAFE".equals(correctedLevel) || "LOW_RISK".equals(correctedLevel))
+                && ("PENDING".equals(currentStatus) || "SUBMITTED".equals(currentStatus) || "REJECTED".equals(currentStatus))) {
+            String remark = "[AI复核误报豁免] 终审确认为" + levelZhLabel(correctedLevel) + "：" + noteText;
+            if (remark.length() > 240) {
+                remark = remark.substring(0, 237) + "...";
+            }
+            logItem.setInspectionStatus("DISMISSED");
+            logItem.setRectificationRemark(remark);
+            inspectionLogMapper.updateById(logItem);
+
+            double restore = "HIGH_HAZARD".equalsIgnoreCase(logItem.getMlPredictedLevel()) ? 3.0
+                    : ("MEDIUM_RISK".equalsIgnoreCase(logItem.getMlPredictedLevel()) ? 1.5 : 1.0);
+            adjustStallHygieneScore(logItem.getStallId(), restore, "AI误报豁免结案回补卫生分");
+            evictInspectionAndStallCaches();
+            return;
+        }
+
+        // 漏报偏松且确认实际为中/高危 -> 将已豁免工单重新派发为 PENDING 待整改并扣分
+        if ("FALSE_NEGATIVE".equals(verdict)
+                && ("MEDIUM_RISK".equals(correctedLevel) || "HIGH_HAZARD".equals(correctedLevel))
+                && "DISMISSED".equals(currentStatus)) {
+            String remark = "[AI复核漏报转整改] 终审补录为" + levelZhLabel(correctedLevel) + "：" + noteText;
+            if (remark.length() > 240) {
+                remark = remark.substring(0, 237) + "...";
+            }
+            logItem.setInspectionStatus("PENDING");
+            logItem.setRectificationRemark(remark);
+            inspectionLogMapper.updateById(logItem);
+
+            double deduct = "HIGH_HAZARD".equals(correctedLevel) ? -3.0 : -1.5;
+            adjustStallHygieneScore(logItem.getStallId(), deduct, "AI漏报补录转整改扣分");
+            evictInspectionAndStallCaches();
+
+            AiPolicyConfig policy = getActivePolicy();
+            boolean bulletinEnabled = policy.getAutoBulletinEnabled() == null || policy.getAutoBulletinEnabled() == 1;
+            if (bulletinEnabled && "HIGH_HAZARD".equals(correctedLevel)) {
+                FoodDish dish = logItem.getDishId() != null ? dishMapper.selectById(logItem.getDishId()) : null;
+                double score = logItem.getCompositeRiskScore() != null
+                        ? Math.max(80.0, logItem.getCompositeRiskScore().doubleValue()) : 82.0;
+                eventPublisher.publishEvent(new HighRiskInspectionEvent(
+                        this,
+                        logItem.getId(),
+                        logItem.getDishId(),
+                        dish != null ? dish.getDishName() : ("菜品#" + logItem.getDishId()),
+                        logItem.getStallId(),
+                        correctedLevel,
+                        score
+                ));
+            }
+        }
+    }
+
+    private void adjustStallHygieneScore(Long stallId, double delta, String reason) {
+        if (stallId == null || stallMapper == null) {
+            return;
+        }
+        try {
+            CanteenStall stall = stallMapper.selectById(stallId);
+            if (stall == null) {
+                return;
+            }
+            double current = stall.getHygieneScore() != null ? stall.getHygieneScore().doubleValue() : 90.0;
+            double next = Math.max(60.0, Math.min(99.0, current + delta));
+            BigDecimal nextScore = BigDecimal.valueOf(next).setScale(1, RoundingMode.HALF_UP);
+            String nextGrade = next >= 90.0 ? "A" : (next >= 80.0 ? "B" : "C");
+            stall.setHygieneScore(nextScore);
+            stall.setSafetyGrade(nextGrade);
+            stallMapper.updateById(stall);
+            log.info("档口卫生评分动态联动更新: stallId={}, {} -> {} ({}), reason={}",
+                    stallId, current, nextScore, nextGrade, reason);
+        } catch (Exception e) {
+            log.warn("档口卫生评分联动更新跳过: stallId={}, error={}", stallId, e.getMessage());
+        }
+    }
+
+    private void evictInspectionAndStallCaches() {
+        redisUtil.delete("inspection:overview:stats");
+        redisUtil.delete("inspection:overview:stats:CN");
+        redisUtil.delete("inspection:overview:stats:US");
+        redisUtil.delete("stall:list");
+        redisUtil.delete("stall:list:CN");
+        redisUtil.delete("stall:list:US");
+    }
+
+    private String levelZhLabel(String level) {
+        return switch (level) {
+            case "SAFE" -> "安全合格";
+            case "LOW_RISK" -> "低度关注";
+            case "MEDIUM_RISK" -> "中度隐患";
+            case "HIGH_HAZARD" -> "高危警报";
+            default -> level;
+        };
     }
 
     private String resolveCurrentOperatorName() {

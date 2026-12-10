@@ -1,6 +1,8 @@
 package com.campus.foodsurveillance.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.campus.foodsurveillance.model.AiReviewFeedback;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -28,6 +30,17 @@ public interface AiReviewFeedbackMapper extends BaseMapper<AiReviewFeedback> {
             @Param("stallId") Long stallId,
             @Param("confidenceFloor") BigDecimal confidenceFloor,
             @Param("limit") int limit
+    );
+
+    IPage<Map<String, Object>> selectReviewQueuePage(
+            Page<?> page,
+            @Param("dataDomain") String dataDomain,
+            @Param("stallId") Long stallId,
+            @Param("confidenceFloor") BigDecimal confidenceFloor,
+            @Param("reviewStatus") String reviewStatus,
+            @Param("keyword") String keyword,
+            @Param("matchedDishIds") List<Long> matchedDishIds,
+            @Param("matchedStallIds") List<Long> matchedStallIds
     );
 
     Map<String, Object> selectClinicalTagExposure(@Param("dataDomain") String dataDomain);

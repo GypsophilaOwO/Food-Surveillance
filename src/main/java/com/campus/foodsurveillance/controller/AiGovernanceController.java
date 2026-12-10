@@ -8,6 +8,7 @@ import com.campus.foodsurveillance.dto.BatchRiskScanDTO;
 import com.campus.foodsurveillance.model.AiPolicyConfig;
 import com.campus.foodsurveillance.model.AiReviewFeedback;
 import com.campus.foodsurveillance.service.AiGovernanceService;
+import com.campus.foodsurveillance.vo.PageResultVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -65,10 +66,23 @@ public class AiGovernanceController {
         return Result.success(aiGovernanceService.getReviewQueue(dataDomain, stallId, limit));
     }
 
-    @Operation(summary = "提交AI巡检结果人工复核与纠偏意见")
-    @RequireRole({"ADMIN", "STALL_STAFF"})
+    @Operation(summary = "真分页多维检索 AI 存疑与高危巡检复核队列", description = "支持智能搜索（菜品/俗称/拼音/档口）、档口筛选、数据域分区与复核状态筛选（未核验/已核验/已纠偏）")
+    @GetMapping("/review-queue-page")
+    public Result<PageResultVO<Map<String, Object>>> getReviewQueuePage(
+            @RequestParam(defaultValue = "1") long page,
+            @RequestParam(defaultValue = "10") long size,
+            @RequestParam(required = false) String dataDomain,
+            @RequestParam(required = false) Long stallId,
+            @RequestParam(required = false) String reviewStatus,
+            @RequestParam(required = false) String keyword) {
+        return Result.success(aiGovernanceService.getReviewQueuePage(
+                page, size, dataDomain, stallId, reviewStatus, keyword));
+    }
+
+    @Operation(summary = "提交AI巡检结果人工复核与纠偏定案", description = "仅 ADMIN 监管管理员可终审定案；支持同步联动原工单状态与档口动态卫生分")
+    @RequireRole("ADMIN")
     @PostMapping("/review-feedback")
     public Result<AiReviewFeedback> submitFeedback(@Valid @RequestBody AiReviewSubmitDTO dto) {
-        return Result.success("人工复核意见已记录", aiGovernanceService.submitReviewFeedback(dto));
+        return Result.success("人工复核定案已归档", aiGovernanceService.submitReviewFeedback(dto));
     }
 }

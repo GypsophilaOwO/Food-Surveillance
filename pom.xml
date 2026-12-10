@@ -94,6 +94,13 @@
             <artifactId>spring-security-crypto</artifactId>
         </dependency>
 
+        <!-- 通用汉字转拼音引擎 (覆盖全量 Unicode 汉字与多音字，零维护支持任意新增菜品/成分/档口) -->
+        <dependency>
+            <groupId>com.belerweb</groupId>
+            <artifactId>pinyin4j</artifactId>
+            <version>2.5.1</version>
+        </dependency>
+
         <!-- Lombok -->
         <dependency>
             <groupId>org.projectlombok</groupId>

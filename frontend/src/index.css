@@ -62,6 +62,23 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 通用搜索框与下拉框溢出文字丝滑悬浮滑动（滑至末字右缘即停，无多余留白） */
+.foodsec-marquee-viewport-shifted {
+  mask-image: linear-gradient(to right, transparent 0px, #000 10px, #000 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0px, #000 10px, #000 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .foodsec-marquee-track {
+    transition: none !important;
+  }
+}
+
+select option {
+  color: hsl(var(--foreground));
+  background-color: hsl(var(--card));
+}
+
 @media print {
   @page {
     size: A4;

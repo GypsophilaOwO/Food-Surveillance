@@ -15,6 +15,8 @@ import com.campus.foodsurveillance.dto.HealthProfileDTO;
 import com.campus.foodsurveillance.dto.LoginDTO;
 import com.campus.foodsurveillance.dto.PersonalCheckDTO;
 import com.campus.foodsurveillance.dto.StallCreateDTO;
+import com.campus.foodsurveillance.dto.StallInspectionCheckDTO;
+import com.campus.foodsurveillance.dto.StallInspectionWorkOrderDTO;
 import com.campus.foodsurveillance.exception.AccessDeniedException;
 import com.campus.foodsurveillance.exception.GlobalExceptionHandler;
 import com.campus.foodsurveillance.exception.ResourceNotFoundException;
@@ -1232,5 +1234,193 @@ class UpgradeSecurityAndFeaturesTest {
         UserContext.setCurrentUserId(1L);
         UserContext.setCurrentUserRole("ADMIN");
         assertEquals(200, controller.saveMember(dto).getCode());
+    }
+
+    @Test
+    @DisplayName("测试27：现场语义研判真实档口画像聚合、后厨CCP红线匹配与一键转派待整改工单联动扣分")
+    void testOnSiteEvaluationProfileCcpGuidesAndWorkOrderCreation() {
+        FoodDishMapper dishMapper = Mockito.mock(FoodDishMapper.class);
+        CanteenStallMapper stallMapper = Mockito.mock(CanteenStallMapper.class);
+        HazardInspectionLogMapper inspMapper = Mockito.mock(HazardInspectionLogMapper.class);
+        FoodHazardControlGuideMapper guideMapper = Mockito.mock(FoodHazardControlGuideMapper.class);
+        RedisUtil redisUtil = Mockito.mock(RedisUtil.class);
+        ApplicationEventPublisher publisher = Mockito.mock(ApplicationEventPublisher.class);
+
+        DlServiceClient offlineClient = new DlServiceClient(false, "http://localhost:8000", 300);
+        MlInferenceEngine mlEngine = new MlInferenceEngine(offlineClient);
+        mlEngine.init();
+
+        MlInspectionServiceImpl service = new MlInspectionServiceImpl(
+                Mockito.mock(CrossHazardDetectionService.class),
+                dishMapper,
+                stallMapper,
+                mlEngine,
+                inspMapper,
+                redisUtil,
+                publisher,
+                null,
+                null,
+                guideMapper);
+        ReflectionTestUtils.setField(service, "baseMapper", inspMapper);
+
+        CanteenStall stall1 = CanteenStall.builder()
+                .id(1L).stallName("川湘家常热炒档").canteenName("第一食堂")
+                .dataDomain("CN").hygieneScore(BigDecimal.valueOf(91.0)).safetyGrade("A").build();
+        FoodDish beansDish = FoodDish.builder()
+                .id(4L).stallId(1L).dishName("干煸四季豆肉沫").category("热炒")
+                .storageTemp("保温>60℃").status(1).dataDomain("CN").build();
+
+        Mockito.when(stallMapper.selectById(1L)).thenReturn(stall1);
+        Mockito.when(dishMapper.selectList(any())).thenReturn(List.of(beansDish));
+        Mockito.when(dishMapper.selectById(4L)).thenReturn(beansDish);
+        Mockito.when(inspMapper.selectList(any())).thenReturn(List.of(
+                HazardInspectionLog.builder()
+                        .id(10L).stallId(1L).dishId(4L).mlPredictedLevel("HIGH_HAZARD")
+                        .compositeRiskScore(BigDecimal.valueOf(84.0)).inspectionStatus("PENDING")
+                        .createTime(java.time.LocalDateTime.now().minusDays(3)).build(),
+                HazardInspectionLog.builder()
+                        .id(11L).stallId(1L).dishId(4L).mlPredictedLevel("SAFE")
+                        .compositeRiskScore(BigDecimal.valueOf(12.0)).inspectionStatus("DISMISSED")
+                        .createTime(java.time.LocalDateTime.now().minusDays(10)).build()
+        ));
+
+        UserContext.setCurrentUserId(1L);
+        UserContext.setCurrentUserRole("ADMIN");
+        Map<String, Object> profile = service.getStallInspectionProfile(1L);
+        assertEquals(2, profile.get("prevInspections"));
+        assertEquals(1, profile.get("prevHighRiskCount"));
+        assertEquals(1, profile.get("openOrderCount"));
+        assertEquals(48.0, ((Number) profile.get("prevAvgRiskScore")).doubleValue());
+        assertEquals(0.5, ((Number) profile.get("prevCriticalRate")).doubleValue());
+
+        // 后厨 CCP 红线自动匹配
+        FoodHazardControlGuide beansGuide = FoodHazardControlGuide.builder()
+                .id(1L).hazardCode("FHC_001").title("四季豆/扁豆未彻底煮熟中毒")
+                .hazardCategory("天然毒素").riskAgent("植物血凝素与皂苷")
+                .triggerKeywords("四季豆、扁豆、豆角").severity("CRITICAL")
+                .ccpControlMeasure("持续焖煮至中心温度≥100℃且持续≥10分钟").sourceStandard("GB 31654-2021").build();
+        Mockito.when(guideMapper.selectList(any())).thenReturn(List.of(beansGuide));
+
+        StallInspectionCheckDTO evalDto = new StallInspectionCheckDTO();
+        evalDto.setStallId(1L);
+        evalDto.setDishName("干煸四季豆肉沫");
+        evalDto.setViolationText("扁豆四季豆未充分烧熟煮透且生熟砧板交叉污染");
+        MlPredictionResultVO evalRes = service.evaluateStallInspection(evalDto);
+        assertEquals("HIGH_HAZARD", evalRes.getPredictedLevel());
+        assertNotNull(evalRes.getMatchedCcpGuides());
+        assertEquals(1, evalRes.getMatchedCcpGuides().size());
+        assertEquals("FHC_001", evalRes.getMatchedCcpGuides().get(0).getHazardCode());
+
+        // 一键转派待整改工单 -> 写入日志、扣 3.0 分（91 -> 88 B级）并触发高危通告
+        Mockito.when(inspMapper.insert(any(HazardInspectionLog.class))).thenAnswer(inv -> {
+            HazardInspectionLog arg = inv.getArgument(0);
+            arg.setId(501L);
+            return 1;
+        });
+        StallInspectionWorkOrderDTO woDto = new StallInspectionWorkOrderDTO();
+        woDto.setStallId(1L);
+        woDto.setDishId(4L);
+        woDto.setDishName("干煸四季豆肉沫");
+        woDto.setViolationText("四季豆未煮透且生熟混用");
+        woDto.setPredictedLevel("HIGH_HAZARD");
+        woDto.setRiskScore(86.0);
+        woDto.setConfidence(0.91);
+        woDto.setMatchedGuideCodes(List.of("FHC_001"));
+
+        Map<String, Object> created = service.createWorkOrderFromEvaluation(woDto);
+        assertEquals(501L, created.get("inspectionId"));
+        assertEquals("PENDING", created.get("inspectionStatus"));
+        assertEquals(0, stall1.getHygieneScore().compareTo(BigDecimal.valueOf(88.0)));
+        assertEquals("B", stall1.getSafetyGrade());
+        Mockito.verify(publisher).publishEvent(any(HighRiskInspectionEvent.class));
+
+        // 商户越权替其他档口转派工单必须被拦截
+        UserContext.setCurrentUserId(4L);
+        UserContext.setCurrentUserRole("STALL_STAFF");
+        UserContext.setCurrentStallId(2L);
+        assertThrows(AccessDeniedException.class, () -> service.createWorkOrderFromEvaluation(woDto));
+    }
+
+    @Test
+    @DisplayName("测试28：AI存疑复核台仅限管理员终审、误报自动豁免回分、漏报重开扣分及批量排雷扣分联动")
+    void testAiReviewAdminOnlyAndWorkOrderHygieneSync() {
+        AiPolicyConfigMapper policyMapper = Mockito.mock(AiPolicyConfigMapper.class);
+        AiReviewFeedbackMapper feedbackMapper = Mockito.mock(AiReviewFeedbackMapper.class);
+        HazardInspectionLogMapper inspMapper = Mockito.mock(HazardInspectionLogMapper.class);
+        FoodDishMapper dishMapper = Mockito.mock(FoodDishMapper.class);
+        CanteenStallMapper stallMapper = Mockito.mock(CanteenStallMapper.class);
+        UserMapper userMapper = Mockito.mock(UserMapper.class);
+        CrossHazardDetectionService crossService = Mockito.mock(CrossHazardDetectionService.class);
+        MlInferenceEngine mlEngine = new MlInferenceEngine();
+        RedisUtil redisUtil = Mockito.mock(RedisUtil.class);
+        ApplicationEventPublisher publisher = Mockito.mock(ApplicationEventPublisher.class);
+
+        AiGovernanceServiceImpl govService = new AiGovernanceServiceImpl(
+                policyMapper, feedbackMapper, inspMapper, dishMapper, stallMapper,
+                userMapper, crossService, mlEngine, redisUtil, publisher);
+
+        // 1. STALL_STAFF 即便操作本人档口也不得终审 AI 复核定案
+        UserContext.setCurrentUserId(4L);
+        UserContext.setCurrentUserRole("STALL_STAFF");
+        UserContext.setCurrentStallId(2L);
+        AiReviewSubmitDTO staffReview = new AiReviewSubmitDTO();
+        staffReview.setInspectionId(301L);
+        staffReview.setHumanVerdict("FALSE_POSITIVE");
+        staffReview.setCorrectedLevel("SAFE");
+        assertThrows(AccessDeniedException.class, () -> govService.submitReviewFeedback(staffReview));
+
+        // 2. ADMIN 判定 PENDING 高危预警为 FALSE_POSITIVE (LOW_RISK) -> 工单自动豁免 DISMISSED 且档口卫生分 +3.0 回补升级 A
+        UserContext.setCurrentUserId(1L);
+        UserContext.setCurrentUserRole("ADMIN");
+        UserContext.setCurrentStallId(null);
+
+        CanteenStall stall2 = CanteenStall.builder()
+                .id(2L).stallName("粤式烧腊与海鲜茶档")
+                .hygieneScore(BigDecimal.valueOf(87.5)).safetyGrade("B").build();
+        HazardInspectionLog pendingHigh = HazardInspectionLog.builder()
+                .id(301L).dishId(6L).stallId(2L)
+                .mlPredictedLevel("HIGH_HAZARD")
+                .compositeRiskScore(BigDecimal.valueOf(83.0))
+                .inspectionStatus("PENDING").build();
+        Mockito.when(inspMapper.selectById(301L)).thenReturn(pendingHigh);
+        Mockito.when(stallMapper.selectById(2L)).thenReturn(stall2);
+        Mockito.when(feedbackMapper.selectOne(any())).thenReturn(null);
+
+        AiReviewSubmitDTO fpDto = new AiReviewSubmitDTO();
+        fpDto.setInspectionId(301L);
+        fpDto.setHumanVerdict("FALSE_POSITIVE");
+        fpDto.setCorrectedLevel("LOW_RISK");
+        fpDto.setReviewNote("现场核验已充分焯水，属工艺豁免");
+        fpDto.setSyncWorkOrder(true);
+
+        govService.submitReviewFeedback(fpDto);
+        assertEquals("DISMISSED", pendingHigh.getInspectionStatus());
+        assertTrue(pendingHigh.getRectificationRemark().contains("AI复核误报豁免"));
+        assertEquals(0, stall2.getHygieneScore().compareTo(BigDecimal.valueOf(90.5)));
+        assertEquals("A", stall2.getSafetyGrade());
+
+        // 3. ADMIN 判定已豁免工单为 FALSE_NEGATIVE (HIGH_HAZARD) -> 重开为 PENDING、扣 3.0 分回 B 级并触发高危通告
+        HazardInspectionLog dismissedLog = HazardInspectionLog.builder()
+                .id(302L).dishId(6L).stallId(2L)
+                .mlPredictedLevel("LOW_RISK")
+                .compositeRiskScore(BigDecimal.valueOf(32.0))
+                .inspectionStatus("DISMISSED").build();
+        Mockito.when(inspMapper.selectById(302L)).thenReturn(dismissedLog);
+        Mockito.when(dishMapper.selectById(6L)).thenReturn(
+                FoodDish.builder().id(6L).stallId(2L).dishName("广式腊味煲仔饭").build());
+
+        AiReviewSubmitDTO fnDto = new AiReviewSubmitDTO();
+        fnDto.setInspectionId(302L);
+        fnDto.setHumanVerdict("FALSE_NEGATIVE");
+        fnDto.setCorrectedLevel("HIGH_HAZARD");
+        fnDto.setReviewNote("复查发现冷柜温控漂移超标");
+        fnDto.setSyncWorkOrder(true);
+
+        govService.submitReviewFeedback(fnDto);
+        assertEquals("PENDING", dismissedLog.getInspectionStatus());
+        assertTrue(dismissedLog.getRectificationRemark().contains("AI复核漏报转整改"));
+        assertEquals(0, stall2.getHygieneScore().compareTo(BigDecimal.valueOf(87.5)));
+        assertEquals("B", stall2.getSafetyGrade());
+        Mockito.verify(publisher).publishEvent(any(HighRiskInspectionEvent.class));
     }
 }

@@ -10,17 +10,21 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.campus.foodsurveillance.context.UserContext;
 import com.campus.foodsurveillance.dto.DishCheckDTO;
 import com.campus.foodsurveillance.dto.StallInspectionCheckDTO;
+import com.campus.foodsurveillance.dto.StallInspectionWorkOrderDTO;
 import com.campus.foodsurveillance.exception.AccessDeniedException;
 import com.campus.foodsurveillance.exception.ResourceNotFoundException;
 import com.campus.foodsurveillance.mapper.AiPolicyConfigMapper;
 import com.campus.foodsurveillance.mapper.CanteenStallMapper;
 import com.campus.foodsurveillance.mapper.FoodDishMapper;
+import com.campus.foodsurveillance.mapper.FoodHazardControlGuideMapper;
 import com.campus.foodsurveillance.mapper.HazardInspectionLogMapper;
 import com.campus.foodsurveillance.ml.MlInferenceEngine;
 import com.campus.foodsurveillance.model.AiPolicyConfig;
 import com.campus.foodsurveillance.model.CanteenStall;
 import com.campus.foodsurveillance.model.FoodDish;
+import com.campus.foodsurveillance.model.FoodHazardControlGuide;
 import com.campus.foodsurveillance.model.HazardInspectionLog;
+import com.campus.foodsurveillance.search.SmartSearchService;
 import com.campus.foodsurveillance.service.CrossHazardDetectionService;
 import com.campus.foodsurveillance.service.MlInspectionService;
 import com.campus.foodsurveillance.util.RedisUtil;
@@ -28,20 +32,27 @@ import com.campus.foodsurveillance.vo.DishSafetyReportVO;
 import com.campus.foodsurveillance.vo.MlPredictionResultVO;
 import com.campus.foodsurveillance.vo.ModelMetricsVO;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapper, HazardInspectionLog> implements MlInspectionService {
 
     private static final String OVERVIEW_STATS_CACHE_KEY = "inspection:overview:stats";
@@ -54,7 +65,67 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
     private final RedisUtil redisUtil;
     private final ApplicationEventPublisher eventPublisher;
     private final AiPolicyConfigMapper aiPolicyConfigMapper;
+    private final SmartSearchService smartSearchService;
+    private final FoodHazardControlGuideMapper foodHazardControlGuideMapper;
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    private static final Set<String> VALID_LEVELS = Set.of("SAFE", "LOW_RISK", "MEDIUM_RISK", "HIGH_HAZARD");
+    private static final List<String> CCP_CONCEPT_KEYWORDS = List.of(
+            "生熟", "砧板", "交叉污染", "冷藏", "冷链", "回温", "未煮透", "未熟",
+            "泡发", "久泡", "隔夜", "解冻", "生食", "刺身", "生腌", "留样",
+            "中心温度", "发芽", "亚硝酸", "组胺", "米酵菌酸", "诺如", "副溶血", "沙门"
+    );
+
+    public MlInspectionServiceImpl(
+            CrossHazardDetectionService crossHazardDetectionService,
+            FoodDishMapper dishMapper,
+            CanteenStallMapper stallMapper,
+            MlInferenceEngine mlInferenceEngine,
+            HazardInspectionLogMapper hazardInspectionLogMapper,
+            RedisUtil redisUtil,
+            ApplicationEventPublisher eventPublisher,
+            AiPolicyConfigMapper aiPolicyConfigMapper) {
+        this(crossHazardDetectionService, dishMapper, stallMapper, mlInferenceEngine,
+                hazardInspectionLogMapper, redisUtil, eventPublisher, aiPolicyConfigMapper, null, null);
+    }
+
+    public MlInspectionServiceImpl(
+            CrossHazardDetectionService crossHazardDetectionService,
+            FoodDishMapper dishMapper,
+            CanteenStallMapper stallMapper,
+            MlInferenceEngine mlInferenceEngine,
+            HazardInspectionLogMapper hazardInspectionLogMapper,
+            RedisUtil redisUtil,
+            ApplicationEventPublisher eventPublisher,
+            AiPolicyConfigMapper aiPolicyConfigMapper,
+            @Nullable SmartSearchService smartSearchService) {
+        this(crossHazardDetectionService, dishMapper, stallMapper, mlInferenceEngine,
+                hazardInspectionLogMapper, redisUtil, eventPublisher, aiPolicyConfigMapper, smartSearchService, null);
+    }
+
+    @Autowired
+    public MlInspectionServiceImpl(
+            CrossHazardDetectionService crossHazardDetectionService,
+            FoodDishMapper dishMapper,
+            CanteenStallMapper stallMapper,
+            MlInferenceEngine mlInferenceEngine,
+            HazardInspectionLogMapper hazardInspectionLogMapper,
+            RedisUtil redisUtil,
+            ApplicationEventPublisher eventPublisher,
+            AiPolicyConfigMapper aiPolicyConfigMapper,
+            @Nullable SmartSearchService smartSearchService,
+            @Nullable FoodHazardControlGuideMapper foodHazardControlGuideMapper) {
+        this.crossHazardDetectionService = crossHazardDetectionService;
+        this.dishMapper = dishMapper;
+        this.stallMapper = stallMapper;
+        this.mlInferenceEngine = mlInferenceEngine;
+        this.hazardInspectionLogMapper = hazardInspectionLogMapper;
+        this.redisUtil = redisUtil;
+        this.eventPublisher = eventPublisher;
+        this.aiPolicyConfigMapper = aiPolicyConfigMapper;
+        this.smartSearchService = smartSearchService;
+        this.foodHazardControlGuideMapper = foodHazardControlGuideMapper;
+    }
 
     @Override
     public DishSafetyReportVO inspectAndLog(DishCheckDTO dto) {
@@ -127,7 +198,382 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
     public MlPredictionResultVO evaluateStallInspection(StallInspectionCheckDTO dto) {
         log.info("执行档口多模态巡检深度评估: stallId={}, facility={}, prevRisk={}",
                 dto.getStallId(), dto.getFacilityCategory(), dto.getPrevAvgRiskScore());
-        return mlInferenceEngine.predictStallInspection(dto);
+        MlPredictionResultVO result = mlInferenceEngine.predictStallInspection(dto);
+        if (result != null) {
+            result.setMatchedCcpGuides(matchCcpGuidesForInspection(dto));
+        }
+        return result;
+    }
+
+    @Override
+    public Map<String, Object> getStallInspectionProfile(Long stallId) {
+        if (stallId == null) {
+            throw new IllegalArgumentException("档口ID不能为空");
+        }
+        if ("STALL_STAFF".equalsIgnoreCase(UserContext.getCurrentUserRole())
+                && !UserContext.canManageStall(stallId)) {
+            throw new AccessDeniedException("商户账号仅可查看本人所属档口的巡检画像");
+        }
+        CanteenStall stall = stallMapper.selectById(stallId);
+        if (stall == null) {
+            throw new ResourceNotFoundException("档口档案不存在: " + stallId);
+        }
+
+        List<HazardInspectionLog> logs = hazardInspectionLogMapper.selectList(
+                new LambdaQueryWrapper<HazardInspectionLog>()
+                        .eq(HazardInspectionLog::getStallId, stallId)
+                        .orderByDesc(HazardInspectionLog::getCreateTime));
+        if (logs == null) {
+            logs = Collections.emptyList();
+        }
+
+        int total = logs.size();
+        int highCount = 0;
+        int criticalCount = 0;
+        int openCount = 0;
+        double scoreSum = 0.0;
+        int scoreSamples = 0;
+        LocalDateTime latestTime = null;
+
+        for (HazardInspectionLog logItem : logs) {
+            String lvl = logItem.getMlPredictedLevel();
+            if ("HIGH_HAZARD".equalsIgnoreCase(lvl)) {
+                highCount++;
+                criticalCount++;
+            } else if ("MEDIUM_RISK".equalsIgnoreCase(lvl)) {
+                criticalCount++;
+            }
+            String st = logItem.getInspectionStatus();
+            if ("PENDING".equalsIgnoreCase(st) || "SUBMITTED".equalsIgnoreCase(st) || "REJECTED".equalsIgnoreCase(st)) {
+                openCount++;
+            }
+            if (logItem.getCompositeRiskScore() != null) {
+                scoreSum += logItem.getCompositeRiskScore().doubleValue();
+                scoreSamples++;
+            }
+            if (logItem.getCreateTime() != null && (latestTime == null || logItem.getCreateTime().isAfter(latestTime))) {
+                latestTime = logItem.getCreateTime();
+            }
+        }
+
+        double hygiene = stall.getHygieneScore() != null ? stall.getHygieneScore().doubleValue() : 90.0;
+        double prevAvgRiskScore = scoreSamples > 0
+                ? Math.round((scoreSum / scoreSamples) * 10.0) / 10.0
+                : Math.round(Math.max(8.0, Math.min(85.0, 100.0 - hygiene)) * 10.0) / 10.0;
+        double prevCriticalRate = total > 0
+                ? Math.round(((double) criticalCount / total) * 100.0) / 100.0
+                : 0.0;
+        int daysSinceLast = latestTime != null
+                ? (int) Math.max(0L, Math.min(365L, Duration.between(latestTime, LocalDateTime.now()).toDays()))
+                : 30;
+        String grade = stall.getSafetyGrade() != null ? stall.getSafetyGrade().trim().toUpperCase(Locale.ROOT) : "B";
+        int baselineRiskTier = "A".equals(grade) || hygiene >= 90.0 ? 3 : ("B".equals(grade) || hygiene >= 80.0 ? 2 : 1);
+
+        List<FoodDish> activeDishes = dishMapper.selectList(
+                new LambdaQueryWrapper<FoodDish>()
+                        .eq(FoodDish::getStallId, stallId)
+                        .eq(FoodDish::getStatus, 1)
+                        .orderByAsc(FoodDish::getId)
+                        .last("LIMIT 30"));
+        if (activeDishes == null) {
+            activeDishes = Collections.emptyList();
+        }
+        List<Map<String, Object>> sampleDishes = new ArrayList<>();
+        for (FoodDish d : activeDishes) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", d.getId());
+            item.put("dishName", d.getDishName());
+            item.put("category", d.getCategory());
+            item.put("storageTemp", d.getStorageTemp());
+            sampleDishes.add(item);
+        }
+
+        Map<String, Object> profile = new LinkedHashMap<>();
+        profile.put("stallId", stall.getId());
+        profile.put("stallName", stall.getStallName());
+        profile.put("canteenName", stall.getCanteenName());
+        profile.put("dataDomain", stall.getDataDomain());
+        profile.put("hygieneScore", stall.getHygieneScore());
+        profile.put("safetyGrade", stall.getSafetyGrade());
+        profile.put("facilityCategory", inferFacilityCategory(stall));
+        profile.put("baselineRiskTier", baselineRiskTier);
+        profile.put("prevInspections", total);
+        profile.put("prevHighRiskCount", highCount);
+        profile.put("prevAvgRiskScore", prevAvgRiskScore);
+        profile.put("prevCriticalRate", prevCriticalRate);
+        profile.put("daysSinceLast", daysSinceLast);
+        profile.put("openOrderCount", openCount);
+        profile.put("activeDishCount", sampleDishes.size());
+        profile.put("sampleDishes", sampleDishes);
+        return profile;
+    }
+
+    @Override
+    public Map<String, Object> createWorkOrderFromEvaluation(StallInspectionWorkOrderDTO dto) {
+        if (dto == null || dto.getStallId() == null) {
+            throw new IllegalArgumentException("责任档口ID不能为空");
+        }
+        if ("STALL_STAFF".equalsIgnoreCase(UserContext.getCurrentUserRole())
+                && !UserContext.canManageStall(dto.getStallId())) {
+            throw new AccessDeniedException("商户账号仅可为本人所属档口发起现场整改工单");
+        }
+        CanteenStall stall = stallMapper.selectById(dto.getStallId());
+        if (stall == null) {
+            throw new ResourceNotFoundException("档口档案不存在: " + dto.getStallId());
+        }
+
+        FoodDish resolvedDish = resolveDishForStallEvaluation(stall, dto.getDishId(), dto.getDishName());
+        if (resolvedDish == null) {
+            throw new IllegalArgumentException("该档口暂无在售菜品档案，请先在菜品档案中绑定至少一道菜品");
+        }
+
+        double riskScore = dto.getRiskScore() != null
+                ? Math.max(0.0, Math.min(100.0, dto.getRiskScore()))
+                : 65.0;
+        double confidence = dto.getConfidence() != null
+                ? Math.max(0.0, Math.min(1.0, dto.getConfidence()))
+                : 0.85;
+        String predictedLevel = dto.getPredictedLevel() != null
+                ? dto.getPredictedLevel().trim().toUpperCase(Locale.ROOT)
+                : "";
+        if (!VALID_LEVELS.contains(predictedLevel)) {
+            predictedLevel = riskScore >= 75.0 ? "HIGH_HAZARD"
+                    : (riskScore >= 50.0 ? "MEDIUM_RISK"
+                    : (riskScore >= 25.0 ? "LOW_RISK" : "SAFE"));
+        }
+
+        AiPolicyConfig policy = resolveCurrentPolicy();
+        double pendingThreshold = policy.getPendingOrderThreshold() != null
+                ? policy.getPendingOrderThreshold().doubleValue() : 55.0;
+        double bulletinThreshold = policy.getAutoBulletinThreshold() != null
+                ? policy.getAutoBulletinThreshold().doubleValue() : 80.0;
+        boolean bulletinEnabled = policy.getAutoBulletinEnabled() == null || policy.getAutoBulletinEnabled() == 1;
+
+        boolean forcePending = dto.getForcePending() == null || dto.getForcePending();
+        boolean needPending = forcePending
+                || "HIGH_HAZARD".equals(predictedLevel)
+                || "MEDIUM_RISK".equals(predictedLevel)
+                || riskScore >= pendingThreshold;
+        String status = needPending ? "PENDING" : "DISMISSED";
+
+        String rulesJson = "[]";
+        try {
+            Map<String, Object> ruleEntry = new LinkedHashMap<>();
+            ruleEntry.put("ruleName", "现场语义巡检研判");
+            ruleEntry.put("source", "ON_SITE_SEMANTIC_EVALUATION");
+            ruleEntry.put("dishScene", dto.getDishName() != null && !dto.getDishName().isBlank()
+                    ? dto.getDishName().trim() : resolvedDish.getDishName());
+            ruleEntry.put("storageTemp", dto.getStorageTemp() != null ? dto.getStorageTemp().trim() : "");
+            ruleEntry.put("violationText", dto.getViolationText() != null ? dto.getViolationText().trim() : "");
+            if (dto.getExternalHazardCategoryZh() != null && !dto.getExternalHazardCategoryZh().isBlank()) {
+                ruleEntry.put("externalHazardCategoryZh", dto.getExternalHazardCategoryZh().trim());
+            }
+            if (dto.getMatchedGuideCodes() != null && !dto.getMatchedGuideCodes().isEmpty()) {
+                ruleEntry.put("matchedCcpGuides", dto.getMatchedGuideCodes());
+            }
+            rulesJson = objectMapper.writeValueAsString(List.of(ruleEntry));
+        } catch (Exception e) {
+            log.warn("序列化现场语义研判规则异常: {}", e.getMessage());
+        }
+
+        String rawViolation = dto.getViolationText() != null ? dto.getViolationText().trim() : "";
+        String scenePrefix = (dto.getDishName() != null && !dto.getDishName().isBlank()
+                && !dto.getDishName().trim().equals(resolvedDish.getDishName()))
+                ? ("涉及「" + dto.getDishName().trim() + "」：")
+                : "";
+        String remarkBody = "[现场语义研判转派] " + scenePrefix
+                + (rawViolation.isEmpty() ? "现场核查检出食安隐患，请立即整改" : rawViolation);
+        if (remarkBody.length() > 240) {
+            remarkBody = remarkBody.substring(0, 237) + "...";
+        }
+
+        HazardInspectionLog entity = HazardInspectionLog.builder()
+                .dishId(resolvedDish.getId())
+                .stallId(stall.getId())
+                .detectedRules(rulesJson)
+                .compositeRiskScore(BigDecimal.valueOf(riskScore).setScale(2, RoundingMode.HALF_UP))
+                .mlPredictedLevel(predictedLevel)
+                .mlConfidence(BigDecimal.valueOf(confidence).setScale(3, RoundingMode.HALF_UP))
+                .inspectionStatus(status)
+                .rectificationRemark(remarkBody)
+                .createTime(LocalDateTime.now())
+                .build();
+        save(entity);
+
+        if ("PENDING".equals(status)) {
+            double deduct = "HIGH_HAZARD".equals(predictedLevel) ? -3.0
+                    : ("MEDIUM_RISK".equals(predictedLevel) ? -1.5 : -1.0);
+            adjustStallHygieneScore(stall.getId(), deduct, "现场语义研判转派" + predictedLevel + "整改工单");
+        }
+        evictOverviewStatsCaches();
+
+        if (bulletinEnabled && ("HIGH_HAZARD".equals(predictedLevel) || riskScore >= bulletinThreshold)) {
+            eventPublisher.publishEvent(new HighRiskInspectionEvent(
+                    this,
+                    entity.getId(),
+                    resolvedDish.getId(),
+                    resolvedDish.getDishName(),
+                    stall.getId(),
+                    predictedLevel,
+                    riskScore
+            ));
+        }
+
+        CanteenStall refreshedStall = stallMapper.selectById(stall.getId());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("inspectionId", entity.getId());
+        out.put("stallId", stall.getId());
+        out.put("stallName", stall.getStallName());
+        out.put("dishId", resolvedDish.getId());
+        out.put("dishName", resolvedDish.getDishName());
+        out.put("inspectionStatus", status);
+        out.put("mlPredictedLevel", predictedLevel);
+        out.put("compositeRiskScore", riskScore);
+        out.put("updatedHygieneScore", refreshedStall != null ? refreshedStall.getHygieneScore() : stall.getHygieneScore());
+        out.put("updatedSafetyGrade", refreshedStall != null ? refreshedStall.getSafetyGrade() : stall.getSafetyGrade());
+        log.info("现场语义研判已一键转派工单: inspectionId={}, stallId={}, dishId={}, level={}, status={}",
+                entity.getId(), stall.getId(), resolvedDish.getId(), predictedLevel, status);
+        return out;
+    }
+
+    private FoodDish resolveDishForStallEvaluation(CanteenStall stall, Long dishId, String dishName) {
+        if (dishId != null) {
+            FoodDish byId = dishMapper.selectById(dishId);
+            if (byId != null && stall.getId().equals(byId.getStallId())) {
+                return byId;
+            }
+        }
+        if (dishName != null && !dishName.isBlank()) {
+            String trimmed = dishName.trim();
+            FoodDish exact = dishMapper.selectOne(new LambdaQueryWrapper<FoodDish>()
+                    .eq(FoodDish::getStallId, stall.getId())
+                    .eq(FoodDish::getDishName, trimmed)
+                    .last("LIMIT 1"));
+            if (exact != null) {
+                return exact;
+            }
+            if (smartSearchService != null) {
+                List<Long> matchedIds = smartSearchService.matchDishIds(trimmed, stall.getDataDomain());
+                if (matchedIds != null && !matchedIds.isEmpty()) {
+                    FoodDish smartHit = dishMapper.selectOne(new LambdaQueryWrapper<FoodDish>()
+                            .eq(FoodDish::getStallId, stall.getId())
+                            .in(FoodDish::getId, matchedIds)
+                            .orderByDesc(FoodDish::getStatus)
+                            .last("LIMIT 1"));
+                    if (smartHit != null) {
+                        return smartHit;
+                    }
+                }
+            }
+        }
+        FoodDish firstActive = dishMapper.selectOne(new LambdaQueryWrapper<FoodDish>()
+                .eq(FoodDish::getStallId, stall.getId())
+                .eq(FoodDish::getStatus, 1)
+                .orderByAsc(FoodDish::getId)
+                .last("LIMIT 1"));
+        if (firstActive != null) {
+            return firstActive;
+        }
+        return dishMapper.selectOne(new LambdaQueryWrapper<FoodDish>()
+                .eq(FoodDish::getStallId, stall.getId())
+                .orderByAsc(FoodDish::getId)
+                .last("LIMIT 1"));
+    }
+
+    private String inferFacilityCategory(CanteenStall stall) {
+        String text = ((stall.getStallName() != null ? stall.getStallName() : "") + " "
+                + (stall.getCanteenName() != null ? stall.getCanteenName() : "")).toLowerCase(Locale.ROOT);
+        if (text.contains("茶") || text.contains("饮") || text.contains("咖啡") || text.contains("烘焙")
+                || text.contains("甜品") || text.contains("奶") || text.contains("面包")) {
+            return "cafe_bakery_drinks";
+        }
+        if (text.contains("轻食") || text.contains("沙拉") || text.contains("快餐") || text.contains("简餐")
+                || text.contains("进口") || text.contains("商超") || text.contains("熟食")) {
+            return "fast_food_deli";
+        }
+        if (text.contains("食堂") || text.contains("校园") || text.contains("高校")) {
+            return "school_canteen_institution";
+        }
+        if (text.contains("川") || text.contains("湘") || text.contains("粤") || text.contains("潮汕")
+                || text.contains("面") || text.contains("炒") || text.contains("粥") || text.contains("烧腊")) {
+            return "restaurant_asian";
+        }
+        return "school_canteen_institution";
+    }
+
+    private List<FoodHazardControlGuide> matchCcpGuidesForInspection(StallInspectionCheckDTO dto) {
+        if (foodHazardControlGuideMapper == null || dto == null) {
+            return Collections.emptyList();
+        }
+        String combined = ((dto.getViolationText() != null ? dto.getViolationText() : "") + " "
+                + (dto.getDishName() != null ? dto.getDishName() : "") + " "
+                + (dto.getStorageTemp() != null ? dto.getStorageTemp() : "")).toLowerCase(Locale.ROOT).trim();
+        if (combined.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<FoodHazardControlGuide> allGuides;
+        try {
+            allGuides = foodHazardControlGuideMapper.selectList(null);
+        } catch (Exception e) {
+            log.debug("查询后厨CCP指南跳过: {}", e.getMessage());
+            return Collections.emptyList();
+        }
+        if (allGuides == null || allGuides.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<Map.Entry<FoodHazardControlGuide, Integer>> scored = new ArrayList<>();
+        for (FoodHazardControlGuide guide : allGuides) {
+            int hitScore = 0;
+            hitScore += scoreTokenHits(combined, guide.getTriggerKeywords(), 4);
+            hitScore += scoreTokenHits(combined, guide.getRiskAgent(), 5);
+            hitScore += scoreTokenHits(combined, guide.getHiddenCarriers(), 2);
+            String guideContext = ((guide.getTitle() != null ? guide.getTitle() : "") + " "
+                    + (guide.getTriggerCondition() != null ? guide.getTriggerCondition() : "") + " "
+                    + (guide.getCcpControlMeasure() != null ? guide.getCcpControlMeasure() : "")).toLowerCase(Locale.ROOT);
+            for (String concept : CCP_CONCEPT_KEYWORDS) {
+                if (combined.contains(concept) && guideContext.contains(concept)) {
+                    hitScore += 3;
+                }
+            }
+            if (hitScore >= 3) {
+                scored.add(Map.entry(guide, hitScore));
+            }
+        }
+
+        scored.sort(Comparator
+                .<Map.Entry<FoodHazardControlGuide, Integer>>comparingInt(Map.Entry::getValue).reversed()
+                .thenComparingInt(e -> severityRank(e.getKey().getSeverity())));
+        List<FoodHazardControlGuide> out = new ArrayList<>();
+        for (int i = 0; i < Math.min(4, scored.size()); i++) {
+            out.add(scored.get(i).getKey());
+        }
+        return out;
+    }
+
+    private int scoreTokenHits(String combinedLower, String rawField, int weight) {
+        if (rawField == null || rawField.isBlank()) {
+            return 0;
+        }
+        int total = 0;
+        String[] parts = rawField.split("[、,，/;；()（）\\s]+");
+        for (String p : parts) {
+            String token = p.trim().toLowerCase(Locale.ROOT);
+            if (token.length() >= 2 && combinedLower.contains(token)) {
+                total += weight;
+            }
+        }
+        return total;
+    }
+
+    private int severityRank(String severity) {
+        if ("CRITICAL".equalsIgnoreCase(severity)) {
+            return 0;
+        }
+        if ("HIGH".equalsIgnoreCase(severity)) {
+            return 1;
+        }
+        return 2;
     }
 
     @Override
@@ -223,8 +669,27 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
         long safePage = Math.max(1L, page);
         long safeSize = Math.min(50L, Math.max(1L, size));
         String normDomain = normalizeDomain(dataDomain);
+        String sqlKeyword = keyword;
+        List<Long> matchedDishIds = null;
+        List<Long> matchedStallIds = null;
+        if (keyword != null && !keyword.isBlank() && smartSearchService != null) {
+            matchedDishIds = smartSearchService.matchDishIds(keyword.trim(), normDomain);
+            matchedStallIds = smartSearchService.matchStallIds(keyword.trim(), normDomain);
+            if ((matchedDishIds == null || matchedDishIds.isEmpty())
+                    && (matchedStallIds == null || matchedStallIds.isEmpty())) {
+                return PageResultVO.<Map<String, Object>>builder()
+                        .records(Collections.emptyList())
+                        .total(0L)
+                        .page(safePage)
+                        .size(safeSize)
+                        .pages(0L)
+                        .build();
+            }
+            sqlKeyword = null;
+        }
         IPage<Map<String, Object>> resultPage = hazardInspectionLogMapper.listInspectionDetailsPage(
-                new Page<>(safePage, safeSize), stallId, status, level, keyword, normDomain);
+                new Page<>(safePage, safeSize), stallId, status, level, sqlKeyword, normDomain,
+                matchedDishIds, matchedStallIds);
         return PageResultVO.<Map<String, Object>>builder()
                 .records(resultPage.getRecords())
                 .total(resultPage.getTotal())

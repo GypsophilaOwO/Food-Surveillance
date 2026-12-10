@@ -6,6 +6,7 @@ import com.campus.foodsurveillance.vo.PageResultVO;
 import com.campus.foodsurveillance.dto.DishCheckDTO;
 import com.campus.foodsurveillance.dto.RectificationDTO;
 import com.campus.foodsurveillance.dto.StallInspectionCheckDTO;
+import com.campus.foodsurveillance.dto.StallInspectionWorkOrderDTO;
 import com.campus.foodsurveillance.model.HazardInspectionLog;
 import com.campus.foodsurveillance.service.MlInspectionService;
 import com.campus.foodsurveillance.vo.DishSafetyReportVO;
@@ -55,10 +56,23 @@ public class MlInspectionController {
         return Result.success(mlInspectionService.getDlServiceHealth());
     }
 
-    @Operation(summary = "档口现场巡检多模态深度评估", description = "结合 NYC + Chicago 官方巡检模型实时预测（需登录认证）")
+    @Operation(summary = "档口现场巡检多模态深度评估", description = "结合 NYC + Chicago 官方巡检模型实时预测，并自动匹配命中的后厨 CCP 防控红线（需登录认证）")
     @PostMapping("/evaluate-stall")
     public Result<MlPredictionResultVO> evaluateStall(@Valid @RequestBody StallInspectionCheckDTO dto) {
         return Result.success("档口巡检深度评估完成", mlInspectionService.evaluateStallInspection(dto));
+    }
+
+    @Operation(summary = "获取真实档口历史巡检画像", description = "聚合该档口历史巡检次数、高危次数、均分、关键违规率、距上次巡检天数及在售菜品，用于自动填充现场语义研判参数")
+    @GetMapping("/stall-profile/{stallId}")
+    public Result<Map<String, Object>> getStallProfile(@PathVariable Long stallId) {
+        return Result.success(mlInspectionService.getStallInspectionProfile(stallId));
+    }
+
+    @Operation(summary = "将现场语义研判结论一键转派为整改巡检工单", description = "仅 ADMIN 或本人档口 STALL_STAFF 可操作；自动写入隐患台账、扣减档口动态卫生分并按策略触发紧急预警通告")
+    @RequireRole({"ADMIN", "STALL_STAFF"})
+    @PostMapping("/create-from-evaluation")
+    public Result<Map<String, Object>> createFromEvaluation(@Valid @RequestBody StallInspectionWorkOrderDTO dto) {
+        return Result.success("现场语义研判已成功转派整改工单", mlInspectionService.createWorkOrderFromEvaluation(dto));
     }
 
     @Operation(summary = "总览聚合统计指标", description = "直接走数据库聚合统计档口/菜品/巡检分布并缓存，支持按 CN/US 数据域筛选")

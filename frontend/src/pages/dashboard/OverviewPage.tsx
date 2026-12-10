@@ -380,11 +380,7 @@ export function OverviewPage() {
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Card
             className="group cursor-pointer transition hover:border-primary/50"
-            onClick={() =>
-              navigate(
-                domainFilter ? `/management?tab=stalls&domain=${domainFilter}` : '/management?tab=stalls',
-              )
-            }
+            onClick={() => navigate(`/management?tab=stalls&domain=${domainQuery}`)}
           >
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardDescription>纳管餐饮档口</CardDescription>
@@ -1015,7 +1011,7 @@ export function OverviewPage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => navigate('/inspections?tab=review')}
+                  onClick={() => navigate(`/inspections?tab=review&domain=${domainQuery}`)}
                 >
                   AI 复核队列 ({analytics.feedbackStats.uncertainQueueCount})
                 </Button>
@@ -1084,7 +1080,7 @@ export function OverviewPage() {
 
               <button
                 type="button"
-                onClick={() => navigate('/inspections?tab=review')}
+                onClick={() => navigate(`/inspections?tab=review&domain=${domainQuery}`)}
                 className="col-span-2 rounded-xl border border-[#C7D2FE] bg-[#EEF2FF]/60 p-3 text-left transition hover:border-[#6366F1] dark:border-indigo-900 dark:bg-indigo-950/30 lg:col-span-1"
               >
                 <div className="text-muted-foreground">AI 人工核验采纳率</div>
@@ -1156,7 +1152,7 @@ export function OverviewPage() {
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation()
-                                navigate(`/cross-hazard?dishId=${item.dishId}`)
+                                navigate(`/cross-hazard?dishId=${item.dishId}&domain=${rowDomain}`)
                               }}
                               className="rounded-md border border-border bg-card px-2 py-1 text-[11px] font-medium text-muted-foreground transition hover:border-[#6366F1] hover:text-[#6366F1]"
                             >

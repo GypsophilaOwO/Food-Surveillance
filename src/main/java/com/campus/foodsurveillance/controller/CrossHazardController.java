@@ -16,6 +16,7 @@ import com.campus.foodsurveillance.model.DrugFoodConflict;
 import com.campus.foodsurveillance.model.FoodAdditiveStandard;
 import com.campus.foodsurveillance.model.FoodHazardControlGuide;
 import com.campus.foodsurveillance.model.FoodIngredient;
+import com.campus.foodsurveillance.search.SmartSearchService;
 import com.campus.foodsurveillance.service.CrossHazardDetectionService;
 import com.campus.foodsurveillance.util.RedisUtil;
 import com.campus.foodsurveillance.vo.CrossHazardDetailVO;
@@ -28,6 +29,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.lang.Nullable;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -52,11 +54,12 @@ public class CrossHazardController {
     private final DrugFoodConflictMapper drugFoodConflictMapper;
     private final FoodHazardControlGuideMapper foodHazardControlGuideMapper;
     private final RedisUtil redisUtil;
+    private final SmartSearchService smartSearchService;
 
     public CrossHazardController(
             CrossHazardDetectionService crossHazardDetectionService,
             CrossHazardRuleMapper crossHazardRuleMapper) {
-        this(crossHazardDetectionService, crossHazardRuleMapper, null, null, null, null, null);
+        this(crossHazardDetectionService, crossHazardRuleMapper, null, null, null, null, null, null);
     }
 
     @Autowired
@@ -67,7 +70,8 @@ public class CrossHazardController {
             FoodAdditiveStandardMapper foodAdditiveStandardMapper,
             DrugFoodConflictMapper drugFoodConflictMapper,
             FoodHazardControlGuideMapper foodHazardControlGuideMapper,
-            RedisUtil redisUtil) {
+            RedisUtil redisUtil,
+            @Nullable SmartSearchService smartSearchService) {
         this.crossHazardDetectionService = crossHazardDetectionService;
         this.crossHazardRuleMapper = crossHazardRuleMapper;
         this.foodIngredientMapper = foodIngredientMapper;
@@ -75,6 +79,7 @@ public class CrossHazardController {
         this.drugFoodConflictMapper = drugFoodConflictMapper;
         this.foodHazardControlGuideMapper = foodHazardControlGuideMapper;
         this.redisUtil = redisUtil;
+        this.smartSearchService = smartSearchService;
     }
 
     @Operation(summary = "查询成分交叉毒理规则库", description = "获取基于 EFSA/FDA/GB 2760/卫健委 WS/T 560 构建的权威化学毒理与法规交叉规则")
@@ -166,11 +171,20 @@ public class CrossHazardController {
         }
         if (keyword != null && !keyword.isBlank()) {
             String kw = keyword.trim();
-            wrapper.and(w -> w.like(FoodHazardControlGuide::getTitle, kw)
-                    .or().like(FoodHazardControlGuide::getRiskAgent, kw)
-                    .or().like(FoodHazardControlGuide::getTriggerKeywords, kw)
-                    .or().like(FoodHazardControlGuide::getHiddenCarriers, kw)
-                    .or().like(FoodHazardControlGuide::getCcpControlMeasure, kw));
+            if (smartSearchService != null) {
+                List<Long> matchedIds = smartSearchService.matchHazardGuideIds(kw);
+                if (matchedIds == null || matchedIds.isEmpty()) {
+                    return Result.success(PageResultVO.<FoodHazardControlGuide>builder()
+                            .records(Collections.emptyList()).total(0L).page(safePage).size(safeSize).pages(0L).build());
+                }
+                wrapper.in(FoodHazardControlGuide::getId, matchedIds);
+            } else {
+                wrapper.and(w -> w.like(FoodHazardControlGuide::getTitle, kw)
+                        .or().like(FoodHazardControlGuide::getRiskAgent, kw)
+                        .or().like(FoodHazardControlGuide::getTriggerKeywords, kw)
+                        .or().like(FoodHazardControlGuide::getHiddenCarriers, kw)
+                        .or().like(FoodHazardControlGuide::getCcpControlMeasure, kw));
+            }
         }
         wrapper.orderByAsc(FoodHazardControlGuide::getId);
         IPage<FoodHazardControlGuide> pageRes = foodHazardControlGuideMapper.selectPage(new Page<>(safePage, safeSize), wrapper);
@@ -247,11 +261,20 @@ public class CrossHazardController {
         }
         if (keyword != null && !keyword.isBlank()) {
             String kw = keyword.trim();
-            wrapper.and(w -> w.like(FoodAdditiveStandard::getCnName, kw)
-                    .or().like(FoodAdditiveStandard::getEnName, kw)
-                    .or().like(FoodAdditiveStandard::getENumber, kw)
-                    .or().like(FoodAdditiveStandard::getFunctionalClass, kw)
-                    .or().like(FoodAdditiveStandard::getHealthWarnings, kw));
+            if (smartSearchService != null) {
+                List<Long> matchedIds = smartSearchService.matchAdditiveIds(kw);
+                if (matchedIds == null || matchedIds.isEmpty()) {
+                    return Result.success(PageResultVO.<FoodAdditiveStandard>builder()
+                            .records(Collections.emptyList()).total(0L).page(safePage).size(safeSize).pages(0L).build());
+                }
+                wrapper.in(FoodAdditiveStandard::getId, matchedIds);
+            } else {
+                wrapper.and(w -> w.like(FoodAdditiveStandard::getCnName, kw)
+                        .or().like(FoodAdditiveStandard::getEnName, kw)
+                        .or().like(FoodAdditiveStandard::getENumber, kw)
+                        .or().like(FoodAdditiveStandard::getFunctionalClass, kw)
+                        .or().like(FoodAdditiveStandard::getHealthWarnings, kw));
+            }
         }
         wrapper.orderByAsc(FoodAdditiveStandard::getId);
         IPage<FoodAdditiveStandard> pageRes = foodAdditiveStandardMapper.selectPage(new Page<>(safePage, safeSize), wrapper);
@@ -283,10 +306,19 @@ public class CrossHazardController {
         }
         if (keyword != null && !keyword.isBlank()) {
             String kw = keyword.trim();
-            wrapper.and(w -> w.like(DrugFoodConflict::getDrugName, kw)
-                    .or().like(DrugFoodConflict::getFoodKeywords, kw)
-                    .or().like(DrugFoodConflict::getMechanism, kw)
-                    .or().like(DrugFoodConflict::getDescription, kw));
+            if (smartSearchService != null) {
+                List<Long> matchedIds = smartSearchService.matchDrugConflictIds(kw);
+                if (matchedIds == null || matchedIds.isEmpty()) {
+                    return Result.success(PageResultVO.<DrugFoodConflict>builder()
+                            .records(Collections.emptyList()).total(0L).page(safePage).size(safeSize).pages(0L).build());
+                }
+                wrapper.in(DrugFoodConflict::getId, matchedIds);
+            } else {
+                wrapper.and(w -> w.like(DrugFoodConflict::getDrugName, kw)
+                        .or().like(DrugFoodConflict::getFoodKeywords, kw)
+                        .or().like(DrugFoodConflict::getMechanism, kw)
+                        .or().like(DrugFoodConflict::getDescription, kw));
+            }
         }
         wrapper.orderByAsc(DrugFoodConflict::getId);
         IPage<DrugFoodConflict> pageRes = drugFoodConflictMapper.selectPage(new Page<>(safePage, safeSize), wrapper);

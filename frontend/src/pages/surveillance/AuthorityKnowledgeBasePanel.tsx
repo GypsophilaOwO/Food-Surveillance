@@ -5,17 +5,16 @@ import {
   Database,
   FlaskConical,
   Pill,
-  Search,
   ShieldAlert,
   ShieldCheck,
 } from 'lucide-react'
 import { crossHazardApi } from '@/api'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
 import { PaginationBar } from '@/components/ui/pagination'
 import { RiskBadge } from '@/components/ui/risk-badge'
 import { Select } from '@/components/ui/select'
+import { SmartSearchInput } from '@/components/ui/smart-search-input'
 import { cn } from '@/lib/utils'
 import type {
   CrossHazardRule,
@@ -333,15 +332,14 @@ export function AuthorityKnowledgeBasePanel({
           {subTab === 'cross' && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center gap-2.5">
-                <div className="relative min-w-[220px] flex-1">
-                  <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-                  <Input
-                    value={ruleSearch}
-                    onChange={(e) => setRuleSearch(e.target.value)}
-                    placeholder="搜索成分、规则名称、毒理机理或标准号 (如 EFSA / FDA / GB 2760)..."
-                    className="h-9 pl-8 text-xs"
-                  />
-                </div>
+                <SmartSearchInput
+                  scope="rule"
+                  compact
+                  className="min-w-[220px] flex-1"
+                  value={ruleSearch}
+                  onChange={setRuleSearch}
+                  placeholder="搜成分 / 俗称 / 拼音 / 标准号"
+                />
                 <Select
                   value={ruleCategory}
                   onChange={(e) => setRuleCategory(e.target.value)}
@@ -419,18 +417,17 @@ export function AuthorityKnowledgeBasePanel({
           {subTab === 'guides' && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center gap-2.5">
-                <div className="relative min-w-[220px] flex-1">
-                  <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-                  <Input
-                    value={guideKeyword}
-                    onChange={(e) => {
-                      setGuideKeyword(e.target.value)
-                      setGuidePage(1)
-                    }}
-                    placeholder="搜索高危食材、天然毒素、致病菌、隐性致敏载体或标准号 (如 四季豆 / 蜡样芽孢杆菌 / GB 7718)..."
-                    className="h-9 pl-8 text-xs"
-                  />
-                </div>
+                <SmartSearchInput
+                  scope="guide"
+                  compact
+                  className="min-w-[220px] flex-1"
+                  value={guideKeyword}
+                  onChange={(next) => {
+                    setGuideKeyword(next)
+                    setGuidePage(1)
+                  }}
+                  placeholder="搜食材 / 俗称 / 毒素 / 致病菌 / 拼音"
+                />
                 <Select
                   value={guideCategory}
                   onChange={(e) => {
@@ -565,18 +562,17 @@ export function AuthorityKnowledgeBasePanel({
           {subTab === 'additives' && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center gap-2.5">
-                <div className="relative min-w-[220px] flex-1">
-                  <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-                  <Input
-                    value={addKeyword}
-                    onChange={(e) => {
-                      setAddKeyword(e.target.value)
-                      setAddPage(1)
-                    }}
-                    placeholder="搜索中英文名、E编码 (如 E250 / E211)、功能分类或警示人群..."
-                    className="h-9 pl-8 text-xs"
-                  />
-                </div>
+                <SmartSearchInput
+                  scope="additive"
+                  compact
+                  className="min-w-[220px] flex-1"
+                  value={addKeyword}
+                  onChange={(next) => {
+                    setAddKeyword(next)
+                    setAddPage(1)
+                  }}
+                  placeholder="搜添加剂 / 俗称(味精/防腐剂) / 拼音 / E编码"
+                />
                 <Select
                   value={addRiskLevel}
                   onChange={(e) => {
@@ -715,18 +711,17 @@ export function AuthorityKnowledgeBasePanel({
           {subTab === 'drugs' && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center gap-2.5">
-                <div className="relative min-w-[220px] flex-1">
-                  <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-                  <Input
-                    value={drugKeyword}
-                    onChange={(e) => {
-                      setDrugKeyword(e.target.value)
-                      setDrugPage(1)
-                    }}
-                    placeholder="搜索药品名 (如 华法林 / 氨氯地平)、食物关键词 (西柚 / 菠菜 / 酒精) 或机制..."
-                    className="h-9 pl-8 text-xs"
-                  />
-                </div>
+                <SmartSearchInput
+                  scope="drug"
+                  compact
+                  className="min-w-[220px] flex-1"
+                  value={drugKeyword}
+                  onChange={(next) => {
+                    setDrugKeyword(next)
+                    setDrugPage(1)
+                  }}
+                  placeholder="搜药品名 / 食物俗称 / 拼音 (如 hfl / 西柚)"
+                />
                 <Select
                   value={drugSeverity}
                   onChange={(e) => {

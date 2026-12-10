@@ -132,6 +132,88 @@
         LIMIT #{limit}
     </select>
 
+    <!-- 真分页 + 智能搜索 + 核验状态筛选查询 AI 存疑复核队列 -->
+    <select id="selectReviewQueuePage" resultType="map">
+        SELECT
+            h.id AS inspectionId,
+            h.dish_id AS dishId,
+            d.dish_name AS dishName,
+            d.category AS dishCategory,
+            d.storage_temp AS storageTemp,
+            d.data_domain AS dataDomain,
+            h.stall_id AS stallId,
+            s.stall_name AS stallName,
+            s.canteen_name AS canteenName,
+            s.hygiene_score AS hygieneScore,
+            s.safety_grade AS safetyGrade,
+            h.composite_risk_score AS compositeRiskScore,
+            h.ml_predicted_level AS mlPredictedLevel,
+            h.ml_confidence AS mlConfidence,
+            h.inspection_status AS inspectionStatus,
+            h.rectification_remark AS rectificationRemark,
+            h.create_time AS createTime,
+            f.id AS feedbackId,
+            f.human_verdict AS humanVerdict,
+            f.corrected_level AS correctedLevel,
+            f.review_note AS reviewNote,
+            f.reviewer_name AS reviewerName,
+            f.create_time AS reviewedTime
+        FROM hazard_inspection_log h
+        INNER JOIN food_dish d ON h.dish_id = d.id
+        INNER JOIN canteen_stall s ON h.stall_id = s.id
+        LEFT JOIN ai_review_feedback f ON h.id = f.inspection_id
+        <where>
+            (h.ml_confidence &lt; #{confidenceFloor}
+             OR h.ml_predicted_level IN ('HIGH_HAZARD', 'MEDIUM_RISK')
+             OR f.id IS NOT NULL)
+            <if test="dataDomain != null and dataDomain != ''">
+                AND d.data_domain = #{dataDomain}
+            </if>
+            <if test="stallId != null">
+                AND h.stall_id = #{stallId}
+            </if>
+            <if test="reviewStatus == 'UNREVIEWED'">
+                AND f.id IS NULL
+            </if>
+            <if test="reviewStatus == 'REVIEWED'">
+                AND f.id IS NOT NULL
+            </if>
+            <if test="reviewStatus == 'CORRECTED'">
+                AND f.human_verdict IN ('FALSE_POSITIVE', 'FALSE_NEGATIVE')
+            </if>
+            <if test="reviewStatus == 'ACCURATE' or reviewStatus == 'FALSE_POSITIVE' or reviewStatus == 'FALSE_NEGATIVE'">
+                AND f.human_verdict = #{reviewStatus}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (d.dish_name LIKE CONCAT('%', #{keyword}, '%') OR s.stall_name LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+            <if test="(matchedDishIds != null and matchedDishIds.size() > 0) or (matchedStallIds != null and matchedStallIds.size() > 0)">
+                AND (
+                <if test="matchedDishIds != null and matchedDishIds.size() > 0">
+                    h.dish_id IN
+                    <foreach collection="matchedDishIds" item="did" open="(" separator="," close=")">
+                        #{did}
+                    </foreach>
+                </if>
+                <if test="matchedDishIds != null and matchedDishIds.size() > 0 and matchedStallIds != null and matchedStallIds.size() > 0">
+                    OR
+                </if>
+                <if test="matchedStallIds != null and matchedStallIds.size() > 0">
+                    h.stall_id IN
+                    <foreach collection="matchedStallIds" item="sid" open="(" separator="," close=")">
+                        #{sid}
+                    </foreach>
+                </if>
+                )
+            </if>
+        </where>
+        ORDER BY
+            CASE WHEN f.id IS NULL THEN 0 ELSE 1 END ASC,
+            h.ml_confidence ASC,
+            h.composite_risk_score DESC,
+            h.create_time DESC
+    </select>
+
     <!-- [P2-5] 统计在售菜单中各类临床/药食/致敏原风控标签覆盖菜品数 -->
     <select id="selectClinicalTagExposure" resultType="map">
         SELECT

@@ -6,22 +6,29 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.campus.foodsurveillance.mapper.FoodIngredientMapper;
 import com.campus.foodsurveillance.model.FoodIngredient;
+import com.campus.foodsurveillance.search.SmartSearchService;
 import com.campus.foodsurveillance.service.FoodIngredientService;
 import com.campus.foodsurveillance.util.RedisUtil;
 import com.campus.foodsurveillance.vo.PageResultVO;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 
+import java.util.Collections;
 import java.util.List;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class FoodIngredientServiceImpl extends ServiceImpl<FoodIngredientMapper, FoodIngredient> implements FoodIngredientService {
 
     private static final String CACHE_PREFIX = "ingredient:list:v2:";
     private final RedisUtil redisUtil;
+    private final SmartSearchService smartSearchService;
+
+    public FoodIngredientServiceImpl(RedisUtil redisUtil, @Nullable SmartSearchService smartSearchService) {
+        this.redisUtil = redisUtil;
+        this.smartSearchService = smartSearchService;
+    }
 
     @Override
     @SuppressWarnings("unchecked")
@@ -66,11 +73,25 @@ public class FoodIngredientServiceImpl extends ServiceImpl<FoodIngredientMapper,
         }
         if (keyword != null && !keyword.isBlank()) {
             String kw = keyword.trim();
-            query.and(w -> w.like(FoodIngredient::getName, kw)
-                    .or().like(FoodIngredient::getClinicalTags, kw)
-                    .or().like(FoodIngredient::getAdditiveENumber, kw)
-                    .or().like(FoodIngredient::getAllergenCode, kw)
-                    .or().like(FoodIngredient::getDescription, kw));
+            if (smartSearchService != null) {
+                List<Long> matchedIds = smartSearchService.matchIngredientIds(kw);
+                if (matchedIds == null || matchedIds.isEmpty()) {
+                    return PageResultVO.<FoodIngredient>builder()
+                            .records(Collections.emptyList())
+                            .total(0L)
+                            .page((long) safePage)
+                            .size((long) safeSize)
+                            .pages(0L)
+                            .build();
+                }
+                query.in(FoodIngredient::getId, matchedIds);
+            } else {
+                query.and(w -> w.like(FoodIngredient::getName, kw)
+                        .or().like(FoodIngredient::getClinicalTags, kw)
+                        .or().like(FoodIngredient::getAdditiveENumber, kw)
+                        .or().like(FoodIngredient::getAllergenCode, kw)
+                        .or().like(FoodIngredient::getDescription, kw));
+            }
         }
         query.orderByDesc(FoodIngredient::getHazardLevel)
                 .orderByAsc(FoodIngredient::getId);
@@ -92,6 +113,9 @@ public class FoodIngredientServiceImpl extends ServiceImpl<FoodIngredientMapper,
         redisUtil.delete(CACHE_PREFIX + "all");
         if (ingredient.getCategory() != null) {
             redisUtil.delete(CACHE_PREFIX + ingredient.getCategory().trim());
+        }
+        if (smartSearchService != null) {
+            smartSearchService.evictIndex();
         }
         log.info("食品成分添加成功并清除缓存: id={}, name={}", ingredient.getId(), ingredient.getName());
     }

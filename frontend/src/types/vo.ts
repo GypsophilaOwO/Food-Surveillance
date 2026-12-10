@@ -78,6 +78,44 @@ export interface MlPredictionResultVO {
   externalHazardCategoryZh?: string | null
   ensembleAlphaFt?: number | null
   semanticEncoderUsed?: boolean | null
+  matchedCcpGuides?: FoodHazardControlGuide[]
+}
+
+export interface StallInspectionProfileVO {
+  stallId: number
+  stallName: string
+  canteenName?: string
+  dataDomain?: string
+  hygieneScore?: number
+  safetyGrade?: string
+  facilityCategory: string
+  baselineRiskTier: number
+  prevInspections: number
+  prevHighRiskCount: number
+  prevAvgRiskScore: number
+  prevCriticalRate: number
+  daysSinceLast: number
+  openOrderCount: number
+  activeDishCount: number
+  sampleDishes?: Array<{
+    id: number
+    dishName: string
+    category?: string
+    storageTemp?: string
+  }>
+}
+
+export interface StallWorkOrderCreateResultVO {
+  inspectionId: number
+  stallId: number
+  stallName: string
+  dishId: number
+  dishName: string
+  inspectionStatus: RectificationStatus
+  mlPredictedLevel: InspectionRiskLevel
+  compositeRiskScore: number
+  updatedHygieneScore?: number
+  updatedSafetyGrade?: string
 }
 
 export interface CrossHazardDetailVO {
@@ -683,6 +721,8 @@ export interface AiReviewQueueItemVO {
   stallId: number
   stallName: string
   canteenName?: string
+  hygieneScore?: number
+  safetyGrade?: string
   compositeRiskScore: number
   mlPredictedLevel: InspectionRiskLevel
   mlConfidence: number
@@ -695,4 +735,15 @@ export interface AiReviewQueueItemVO {
   reviewNote?: string | null
   reviewerName?: string | null
   reviewedTime?: string | null
+}
+
+export interface SearchSuggestionVO {
+  id?: number
+  entityType: 'DISH' | 'INGREDIENT' | 'STALL' | 'ADDITIVE' | 'DRUG' | 'GUIDE' | 'RULE' | string
+  label: string
+  subLabel?: string
+  matchTag?: string
+  fillValue: string
+  extraBadge?: string
+  dataDomain?: string
 }
