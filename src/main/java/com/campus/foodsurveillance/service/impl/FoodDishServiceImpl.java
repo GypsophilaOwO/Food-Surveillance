@@ -6,15 +6,20 @@ import com.campus.foodsurveillance.vo.PageResultVO;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.campus.foodsurveillance.common.Result;
+import com.campus.foodsurveillance.context.UserContext;
 import com.campus.foodsurveillance.dto.DishCreateDTO;
+import com.campus.foodsurveillance.exception.AccessDeniedException;
+import com.campus.foodsurveillance.exception.ResourceNotFoundException;
 import com.campus.foodsurveillance.mapper.FoodDishMapper;
 import com.campus.foodsurveillance.model.DishIngredientRelation;
 import com.campus.foodsurveillance.model.FoodDish;
 import com.campus.foodsurveillance.search.SmartSearchService;
 import com.campus.foodsurveillance.service.DishIngredientRelationService;
+import com.campus.foodsurveillance.service.DishQualityValidator;
 import com.campus.foodsurveillance.service.FoodDishService;
 import com.campus.foodsurveillance.service.FoodIngredientService;
 import com.campus.foodsurveillance.util.RedisUtil;
+import com.campus.foodsurveillance.vo.DishValidationResultVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.lang.Nullable;
@@ -37,6 +42,7 @@ public class FoodDishServiceImpl extends ServiceImpl<FoodDishMapper, FoodDish> i
     private final FoodIngredientService ingredientService;
     private final RedisUtil redisUtil;
     private final SmartSearchService smartSearchService;
+    private final DishQualityValidator dishQualityValidator;
     private static final long CACHE_EXPIRE_SECONDS = 300;
 
     public FoodDishServiceImpl(
@@ -44,7 +50,16 @@ public class FoodDishServiceImpl extends ServiceImpl<FoodDishMapper, FoodDish> i
             FoodDishMapper foodDishMapper,
             FoodIngredientService ingredientService,
             RedisUtil redisUtil) {
-        this(relationService, foodDishMapper, ingredientService, redisUtil, null);
+        this(relationService, foodDishMapper, ingredientService, redisUtil, null, null);
+    }
+
+    public FoodDishServiceImpl(
+            DishIngredientRelationService relationService,
+            FoodDishMapper foodDishMapper,
+            FoodIngredientService ingredientService,
+            RedisUtil redisUtil,
+            @Nullable SmartSearchService smartSearchService) {
+        this(relationService, foodDishMapper, ingredientService, redisUtil, smartSearchService, null);
     }
 
     @Autowired
@@ -53,18 +68,48 @@ public class FoodDishServiceImpl extends ServiceImpl<FoodDishMapper, FoodDish> i
             FoodDishMapper foodDishMapper,
             FoodIngredientService ingredientService,
             RedisUtil redisUtil,
-            @Nullable SmartSearchService smartSearchService) {
+            @Nullable SmartSearchService smartSearchService,
+            @Nullable DishQualityValidator dishQualityValidator) {
         this.relationService = relationService;
         this.foodDishMapper = foodDishMapper;
         this.ingredientService = ingredientService;
         this.redisUtil = redisUtil;
         this.smartSearchService = smartSearchService;
+        this.dishQualityValidator = dishQualityValidator;
+    }
+
+    @Override
+    public DishValidationResultVO validateDishDraft(DishCreateDTO dto, Long editingDishId) {
+        if (dishQualityValidator == null) {
+            return DishValidationResultVO.builder()
+                    .valid(true)
+                    .hardErrors(Collections.emptyList())
+                    .softWarnings(Collections.emptyList())
+                    .completenessScore(100)
+                    .checklist(Collections.emptyList())
+                    .estimatedNutrition(Collections.emptyMap())
+                    .matchedAllergens(Collections.emptyList())
+                    .matchedClinicalTags(Collections.emptyList())
+                    .matchedCcpGuides(Collections.emptyList())
+                    .targetStatusOnSave("STALL_STAFF".equalsIgnoreCase(UserContext.getCurrentUserRole()) ? 2 : 1)
+                    .targetStatusLabel("STALL_STAFF".equalsIgnoreCase(UserContext.getCurrentUserRole())
+                            ? "商户提交将进入「待监管审核」" : "监管员录入直接上架")
+                    .build();
+        }
+        return dishQualityValidator.validateAndEstimate(dto, editingDishId);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public FoodDish createDishWithIngredients(DishCreateDTO dto) {
         log.info("创建菜品请求: dishName={}, stallId={}", dto.getDishName(), dto.getStallId());
+        DishValidationResultVO validation = null;
+        if (dishQualityValidator != null) {
+            validation = dishQualityValidator.validateAndEstimate(dto, null);
+            if (!validation.isValid()) {
+                throw new IllegalArgumentException(String.join("；", validation.getHardErrors()));
+            }
+        }
         String domain = normalizeDomain(dto.getDataDomain());
         if (domain == null && dto.getStallId() != null) {
             domain = normalizeDomain(foodDishMapper.selectStallDomain(dto.getStallId()));
@@ -72,18 +117,27 @@ public class FoodDishServiceImpl extends ServiceImpl<FoodDishMapper, FoodDish> i
         if (domain == null) {
             domain = "CN";
         }
+        int initialStatus = "STALL_STAFF".equalsIgnoreCase(UserContext.getCurrentUserRole()) ? 2 : 1;
         FoodDish dish = FoodDish.builder()
                 .stallId(dto.getStallId())
-                .dishName(dto.getDishName())
+                .dishName(dto.getDishName().trim())
                 .category(dto.getCategory())
                 .price(dto.getPrice())
                 .cookingMethod(dto.getCookingMethod())
                 .shelfLifeHours(dto.getShelfLifeHours() != null ? dto.getShelfLifeHours() : 4)
                 .storageTemp(dto.getStorageTemp() != null ? dto.getStorageTemp() : "常温")
-                .status(1)
+                .status(initialStatus)
                 .dataDomain(domain)
+                .energyKcal(dto.getEnergyKcal())
+                .proteinG(dto.getProteinG())
+                .fatG(dto.getFatG())
+                .sodiumMg(dto.getSodiumMg())
+                .sugarG(dto.getSugarG())
                 .createTime(LocalDateTime.now())
                 .build();
+        if (dishQualityValidator != null && validation != null) {
+            dishQualityValidator.applyValidatedNutrition(dish, validation);
+        }
         save(dish);
 
         if (dto.getIngredients() != null && !dto.getIngredients().isEmpty()) {
@@ -99,10 +153,99 @@ public class FoodDishServiceImpl extends ServiceImpl<FoodDishMapper, FoodDish> i
             }
         }
         evictDishCaches(dish.getId(), dto.getStallId());
-        log.info("菜品创建及成分关联成功: dishId={}, dishName={}, dataDomain={}, ingredientCount={}",
-                dish.getId(), dish.getDishName(), domain,
+        log.info("菜品创建及成分关联成功: dishId={}, dishName={}, dataDomain={}, status={}, ingredientCount={}",
+                dish.getId(), dish.getDishName(), domain, initialStatus,
                 dto.getIngredients() != null ? dto.getIngredients().size() : 0);
         return dish;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public FoodDish updateDishWithIngredients(Long dishId, DishCreateDTO dto) {
+        FoodDish existing = getById(dishId);
+        if (existing == null) {
+            throw new ResourceNotFoundException("菜品不存在: " + dishId);
+        }
+        String currentRole = UserContext.getCurrentUserRole();
+        if ("STALL_STAFF".equalsIgnoreCase(currentRole)) {
+            if (!UserContext.canManageStall(existing.getStallId())) {
+                throw new AccessDeniedException("商户账号仅可编辑本人所属档口的菜品与配方");
+            }
+            if (dto.getStallId() != null && !existing.getStallId().equals(dto.getStallId())) {
+                throw new AccessDeniedException("商户账号不可将菜品划转至其他档口");
+            }
+        }
+
+        Long targetStallId = dto.getStallId() != null ? dto.getStallId() : existing.getStallId();
+        dto.setStallId(targetStallId);
+
+        DishValidationResultVO validation = null;
+        if (dishQualityValidator != null) {
+            validation = dishQualityValidator.validateAndEstimate(dto, dishId);
+            if (!validation.isValid()) {
+                throw new IllegalArgumentException(String.join("；", validation.getHardErrors()));
+            }
+        }
+
+        String domain = normalizeDomain(dto.getDataDomain());
+        if (domain == null) {
+            domain = normalizeDomain(foodDishMapper.selectStallDomain(targetStallId));
+        }
+        if (domain == null) {
+            domain = existing.getDataDomain() != null ? existing.getDataDomain() : "CN";
+        }
+
+        Long oldStallId = existing.getStallId();
+        existing.setStallId(targetStallId);
+        existing.setDishName(dto.getDishName().trim());
+        existing.setCategory(dto.getCategory());
+        existing.setPrice(dto.getPrice());
+        existing.setCookingMethod(dto.getCookingMethod());
+        existing.setShelfLifeHours(dto.getShelfLifeHours() != null ? dto.getShelfLifeHours() : existing.getShelfLifeHours());
+        existing.setStorageTemp(dto.getStorageTemp() != null ? dto.getStorageTemp() : existing.getStorageTemp());
+        existing.setDataDomain(domain);
+        if (dto.getEnergyKcal() != null) existing.setEnergyKcal(dto.getEnergyKcal());
+        if (dto.getProteinG() != null) existing.setProteinG(dto.getProteinG());
+        if (dto.getFatG() != null) existing.setFatG(dto.getFatG());
+        if (dto.getSodiumMg() != null) existing.setSodiumMg(dto.getSodiumMg());
+        if (dto.getSugarG() != null) existing.setSugarG(dto.getSugarG());
+
+        if (dishQualityValidator != null && validation != null) {
+            dishQualityValidator.applyValidatedNutrition(existing, validation);
+        }
+
+        // 商户修改已下架/驳回的菜品并勾选重新提审时，流转为待监管审核 (2)
+        if ("STALL_STAFF".equalsIgnoreCase(currentRole)
+                && Integer.valueOf(0).equals(existing.getStatus())
+                && Boolean.TRUE.equals(dto.getResubmitForAudit())) {
+            existing.setStatus(2);
+        }
+
+        updateById(existing);
+
+        relationService.remove(new LambdaQueryWrapper<DishIngredientRelation>()
+                .eq(DishIngredientRelation::getDishId, dishId));
+        if (dto.getIngredients() != null) {
+            for (DishCreateDTO.IngredientItem item : dto.getIngredients()) {
+                DishIngredientRelation rel = DishIngredientRelation.builder()
+                        .dishId(dishId)
+                        .ingredientId(item.getIngredientId())
+                        .proportion(item.getProportion())
+                        .dosageMg(item.getDosageMg())
+                        .isRaw(item.getIsRaw() != null ? item.getIsRaw() : 0)
+                        .build();
+                relationService.save(rel);
+            }
+        }
+
+        evictDishCaches(dishId, oldStallId);
+        if (oldStallId != null && !oldStallId.equals(targetStallId)) {
+            evictDishCaches(dishId, targetStallId);
+        }
+        log.info("菜品与配方编辑补录完成: dishId={}, dishName={}, status={}, ingredientCount={}",
+                dishId, existing.getDishName(), existing.getStatus(),
+                dto.getIngredients() != null ? dto.getIngredients().size() : 0);
+        return existing;
     }
 
     @Override
@@ -343,6 +486,9 @@ public class FoodDishServiceImpl extends ServiceImpl<FoodDishMapper, FoodDish> i
         redisUtil.delete("inspection:overview:stats");
         redisUtil.delete("inspection:overview:stats:CN");
         redisUtil.delete("inspection:overview:stats:US");
+        redisUtil.delete(AiGovernanceServiceImpl.ANALYTICS_CACHE_PREFIX + ":ALL");
+        redisUtil.delete(AiGovernanceServiceImpl.ANALYTICS_CACHE_PREFIX + ":CN");
+        redisUtil.delete(AiGovernanceServiceImpl.ANALYTICS_CACHE_PREFIX + ":US");
         if (smartSearchService != null) {
             smartSearchService.evictIndex();
         }

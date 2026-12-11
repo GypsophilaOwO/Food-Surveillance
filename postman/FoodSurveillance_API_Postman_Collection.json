@@ -390,6 +390,110 @@
               ]
             }
           }
+        },
+        {
+          "name": "4.7 实时防瞎填体检校验与营养5字段自动估算",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stallId\": 1,\n  \"dishName\": \"西红柿滑蛋时蔬\",\n  \"category\": \"热炒\",\n  \"cookingMethod\": \"爆炒\",\n  \"storageTemp\": \"保温>60℃\",\n  \"shelfLifeHours\": 4,\n  \"price\": 12.00,\n  \"ingredients\": [\n    { \"ingredientId\": 2, \"proportion\": \"主料(55%)\", \"dosageMg\": 120, \"isRaw\": 0 },\n    { \"ingredientId\": 3, \"proportion\": \"主料(40%)\", \"dosageMg\": 100, \"isRaw\": 0 }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/dish/validate",
+              "host": ["{{baseUrl}}"],
+              "path": ["dish", "validate"]
+            }
+          }
+        },
+        {
+          "name": "4.8 在线编辑补录菜品档案、营养值与配方成分",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stallId\": 1,\n  \"dishName\": \"番茄炒鸡蛋\",\n  \"category\": \"热炒\",\n  \"cookingMethod\": \"爆炒\",\n  \"storageTemp\": \"保温>60℃\",\n  \"shelfLifeHours\": 4,\n  \"price\": 10.00,\n  \"energyKcal\": 132.5,\n  \"ingredients\": [\n    { \"ingredientId\": 2, \"proportion\": \"主料(55%)\", \"dosageMg\": 120, \"isRaw\": 0 },\n    { \"ingredientId\": 3, \"proportion\": \"主料(45%)\", \"dosageMg\": 100, \"isRaw\": 0 }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/dish/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["dish", "1"]
+            }
+          }
+        },
+        {
+          "name": "4.9 OCR识图配料智能对齐成分特征库",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ingredientNames\": [\"猪肉\", \"食用盐\", \"亚硝酸钠(E250)\"],\n  \"extractedText\": \"火山石烤肠\\n冷藏保存2-6℃\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/dish/match-ingredients",
+              "host": ["{{baseUrl}}"],
+              "path": ["dish", "match-ingredients"]
+            }
+          }
+        },
+        {
+          "name": "4.10 下载标准 CSV 批量导菜模板 (UTF-8 BOM)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}", "type": "text" }],
+            "url": {
+              "raw": "{{baseUrl}}/dish/import-template",
+              "host": ["{{baseUrl}}"],
+              "path": ["dish", "import-template"]
+            }
+          }
+        },
+        {
+          "name": "4.11 CSV 批量导菜预检与防瞎填质检",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}", "type": "text" }],
+            "body": {
+              "mode": "formdata",
+              "formdata": [{ "key": "file", "type": "file", "src": "" }]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/dish/import-csv/preview",
+              "host": ["{{baseUrl}}"],
+              "path": ["dish", "import-csv", "preview"]
+            }
+          }
+        },
+        {
+          "name": "4.12 提交预检通过的 CSV 菜品批次",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "[\n  {\n    \"stallId\": 1,\n    \"dishName\": \"番茄滑蛋时蔬\",\n    \"category\": \"热炒\",\n    \"cookingMethod\": \"爆炒\",\n    \"storageTemp\": \"保温>60℃\",\n    \"shelfLifeHours\": 4,\n    \"price\": 12.00,\n    \"ingredients\": [\n      { \"ingredientId\": 2, \"proportion\": \"主料(55%)\", \"dosageMg\": 120, \"isRaw\": 0 },\n      { \"ingredientId\": 3, \"proportion\": \"主料(45%)\", \"dosageMg\": 100, \"isRaw\": 0 }\n    ]\n  }\n]"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/dish/import-csv/commit",
+              "host": ["{{baseUrl}}"],
+              "path": ["dish", "import-csv", "commit"]
+            }
+          }
         }
       ]
     },

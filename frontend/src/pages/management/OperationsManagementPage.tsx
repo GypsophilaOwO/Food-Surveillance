@@ -443,30 +443,30 @@ export function OperationsManagementPage() {
       onValueChange={(next) => setSearchParams({ tab: next })}
       className="space-y-5"
     >
-      <TabsList className="flex-wrap h-auto">
-        <TabsTrigger value="stalls" className="gap-1.5">
-          <Store className="h-4 w-4" />
+      <TabsList className="flex-nowrap overflow-x-auto w-fit max-w-full">
+        <TabsTrigger value="stalls" className="shrink-0 gap-1.5 px-2.5 text-[13px]">
+          <Store className="h-3.5 w-3.5" />
           档口档案 ({stalls.length})
         </TabsTrigger>
-        <TabsTrigger value="ingredients" className="gap-1.5">
-          <Wheat className="h-4 w-4" />
+        <TabsTrigger value="ingredients" className="shrink-0 gap-1.5 px-2.5 text-[13px]">
+          <Wheat className="h-3.5 w-3.5" />
           成分特征库 ({ingTotal})
         </TabsTrigger>
-        <TabsTrigger value="bulletins" className="gap-1.5">
-          <Megaphone className="h-4 w-4" />
+        <TabsTrigger value="bulletins" className="shrink-0 gap-1.5 px-2.5 text-[13px]">
+          <Megaphone className="h-3.5 w-3.5" />
           预警通告 ({bulletins.length})
         </TabsTrigger>
-        <TabsTrigger value="jobs" className="gap-1.5">
-          <Briefcase className="h-4 w-4" />
+        <TabsTrigger value="jobs" className="shrink-0 gap-1.5 px-2.5 text-[13px]">
+          <Briefcase className="h-3.5 w-3.5" />
           食安岗位 ({jobs.length})
         </TabsTrigger>
-        <TabsTrigger value="uploads" className="gap-1.5">
-          <ImagePlus className="h-4 w-4" />
-          证照附件上传
+        <TabsTrigger value="uploads" className="shrink-0 gap-1.5 px-2.5 text-[13px]">
+          <ImagePlus className="h-3.5 w-3.5" />
+          证照上传
         </TabsTrigger>
-        <TabsTrigger value="ai-policy" className="gap-1.5">
-          <SlidersHorizontal className="h-4 w-4" />
-          AI 风控策略治理
+        <TabsTrigger value="ai-policy" className="shrink-0 gap-1.5 px-2.5 text-[13px]">
+          <SlidersHorizontal className="h-3.5 w-3.5" />
+          AI 风控策略
         </TabsTrigger>
       </TabsList>
 

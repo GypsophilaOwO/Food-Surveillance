@@ -1,16 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
+  AlertTriangle,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Clock,
+  Download,
+  FileSpreadsheet,
   Filter,
   FlaskConical,
+  Pencil,
   Plus,
   Power,
+  ScanSearch,
   ShieldAlert,
+  ShieldCheck,
+  Sparkles,
   Store,
   Trash2,
+  Upload,
   X,
+  XCircle,
 } from 'lucide-react'
 import { crossHazardApi, dishApi, ingredientApi, stallApi } from '@/api'
 import { Badge } from '@/components/ui/badge'
@@ -34,10 +45,14 @@ import { notify } from '@/lib/notify'
 import { formatDishPrice } from '@/lib/utils'
 import type {
   CanteenStall,
+  CsvDishImportCommitResultVO,
+  CsvDishImportPreviewVO,
   DishDetailJoinItem,
   DishIngredientItemDTO,
+  DishValidationResultVO,
   FoodHazardControlGuide,
   FoodIngredient,
+  OcrIngredientMatchResultVO,
 } from '@/types'
 
 interface GroupedDish {
@@ -67,6 +82,37 @@ interface GroupedDish {
 }
 
 const PAGE_SIZE = 6
+
+const COOKING_METHOD_PRESETS = [
+  '爆炒',
+  '清炒',
+  '蒸煮',
+  '慢炖',
+  '凉拌',
+  '红烧',
+  '酱卤',
+  '油炸',
+  '烘烤',
+  '冲调',
+  '预包装即食',
+]
+
+const STORAGE_TEMP_PRESETS = [
+  '保温>60℃',
+  '低温冷藏2-6℃',
+  '冷冻≤-18℃',
+  '常温避光',
+  '常温现制现售',
+]
+
+const DISH_STATUS_META: Record<
+  number,
+  { label: string; variant: 'safe' | 'danger' | 'ai' }
+> = {
+  1: { label: '在售', variant: 'safe' },
+  2: { label: '待监管审核', variant: 'ai' },
+  0: { label: '已下架整顿', variant: 'danger' },
+}
 
 const CLINICAL_TAG_OPTIONS: Array<{
   code: string
@@ -130,7 +176,10 @@ export function DishTraceabilityPage() {
   const [ingredientIdFilter, setIngredientIdFilter] = useState(() => searchParams.get('ingredientId') || '')
   const [ingredientNameLabel, setIngredientNameLabel] = useState(() => searchParams.get('ingredientName') || '')
   const [clinicalTagFilter, setClinicalTagFilter] = useState(() => (searchParams.get('clinicalTag') || '').toUpperCase())
-  const [activeOnlyFilter, setActiveOnlyFilter] = useState(() => searchParams.get('status') === '1')
+  const [statusFilter, setStatusFilter] = useState<string>(() => {
+    const raw = searchParams.get('status')
+    return raw === '0' || raw === '1' || raw === '2' ? raw : ''
+  })
   const [page, setPage] = useState(1)
 
   useEffect(() => {
@@ -151,12 +200,29 @@ export function DishTraceabilityPage() {
     if (pIngId !== null) setIngredientIdFilter(pIngId)
     if (pIngName !== null) setIngredientNameLabel(pIngName)
     if (pTag !== null) setClinicalTagFilter(pTag.toUpperCase())
-    if (pStatus !== null) setActiveOnlyFilter(pStatus === '1')
-    if (pDomain || pStall || pKw || pIngId || pTag) setPage(1)
+    if (pStatus !== null) setStatusFilter(pStatus === '0' || pStatus === '1' || pStatus === '2' ? pStatus : '')
+    if (pDomain || pStall || pKw || pIngId || pTag || pStatus) setPage(1)
   }, [searchParams])
 
   const [createOpen, setCreateOpen] = useState(false)
+  const [editingDishId, setEditingDishId] = useState<number | null>(null)
+  const [editingDishStatus, setEditingDishStatus] = useState<number | null>(null)
   const [creating, setCreating] = useState(false)
+  const [ingredientPickerKw, setIngredientPickerKw] = useState('')
+  const [validatingDraft, setValidatingDraft] = useState(false)
+  const [validationResult, setValidationResult] = useState<DishValidationResultVO | null>(null)
+  const [ocrImportBanner, setOcrImportBanner] = useState<{
+    matchedCount: number
+    unmatched: string[]
+  } | null>(null)
+
+  // CSV Batch Import state
+  const [csvOpen, setCsvOpen] = useState(false)
+  const [csvLoading, setCsvLoading] = useState(false)
+  const [csvCommitting, setCsvCommitting] = useState(false)
+  const [csvPreview, setCsvPreview] = useState<CsvDishImportPreviewVO | null>(null)
+  const [csvSelectedRows, setCsvSelectedRows] = useState<number[]>([])
+  const [csvCommitResult, setCsvCommitResult] = useState<CsvDishImportCommitResultVO | null>(null)
   const [form, setForm] = useState({
     stallId: 1,
     dishName: '',
@@ -165,10 +231,73 @@ export function DishTraceabilityPage() {
     cookingMethod: '爆炒',
     shelfLifeHours: '4',
     storageTemp: '保温>60℃',
+    energyKcal: '',
+    proteinG: '',
+    fatG: '',
+    sodiumMg: '',
+    sugarG: '',
+    resubmitForAudit: false,
   })
-  const [recipeItems, setRecipeItems] = useState<DishIngredientItemDTO[]>([
-    { ingredientId: 1, proportion: '主料(60%)', dosageMg: 150, isRaw: 0 },
-  ])
+  const [recipeItems, setRecipeItems] = useState<DishIngredientItemDTO[]>([])
+
+  const ingredientMap = useMemo(() => {
+    const map = new Map<number, FoodIngredient>()
+    for (const ing of allIngredients) {
+      if (ing.id != null) map.set(ing.id, ing)
+    }
+    return map
+  }, [allIngredients])
+
+  const buildDraftPayload = useCallback(() => {
+    const targetStall = stalls.find((s) => s.id === Number(form.stallId))
+    const createDomain = (targetStall?.dataDomain || dataDomain || 'CN').toUpperCase()
+    const parseOptNum = (v: string): number | undefined => {
+      const t = v.trim()
+      if (!t) return undefined
+      const n = Number(t)
+      return Number.isFinite(n) ? n : undefined
+    }
+    return {
+      stallId: Number(form.stallId),
+      dishName: form.dishName.trim(),
+      category: form.category,
+      price: parseOptNum(form.price) ?? 0,
+      cookingMethod: form.cookingMethod,
+      shelfLifeHours: Number(form.shelfLifeHours) || 4,
+      storageTemp: form.storageTemp,
+      dataDomain: createDomain,
+      energyKcal: parseOptNum(form.energyKcal),
+      proteinG: parseOptNum(form.proteinG),
+      fatG: parseOptNum(form.fatG),
+      sodiumMg: parseOptNum(form.sodiumMg),
+      sugarG: parseOptNum(form.sugarG),
+      resubmitForAudit: form.resubmitForAudit,
+      ingredients: recipeItems,
+    }
+  }, [form, recipeItems, stalls, dataDomain])
+
+  useEffect(() => {
+    if (!createOpen) {
+      setValidationResult(null)
+      return
+    }
+    let cancelled = false
+    const timer = window.setTimeout(async () => {
+      setValidatingDraft(true)
+      try {
+        const res = await dishApi.validate(buildDraftPayload(), editingDishId)
+        if (!cancelled) setValidationResult(res)
+      } catch {
+        // ignore transient validation errors while typing
+      } finally {
+        if (!cancelled) setValidatingDraft(false)
+      }
+    }, 320)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [createOpen, buildDraftPayload, editingDishId])
 
   const fetchDetails = useCallback(async (targetPage: number) => {
     setLoading(true)
@@ -183,14 +312,14 @@ export function DishTraceabilityPage() {
         dataDomain: dataDomain || undefined,
         ingredientId: ingredientIdFilter ? Number(ingredientIdFilter) : undefined,
         clinicalTag: clinicalTagFilter || undefined,
-        status: activeOnlyFilter ? 1 : undefined,
+        status: statusFilter !== '' ? Number(statusFilter) : undefined,
       })
       setRows(res.records)
       setTotalDishes(res.total)
     } finally {
       setLoading(false)
     }
-  }, [keyword, stallFilter, categoryFilter, rawFilter, dataDomain, ingredientIdFilter, clinicalTagFilter, activeOnlyFilter])
+  }, [keyword, stallFilter, categoryFilter, rawFilter, dataDomain, ingredientIdFilter, clinicalTagFilter, statusFilter])
 
   useEffect(() => {
     void fetchDetails(page)
@@ -206,12 +335,121 @@ export function DishTraceabilityPage() {
       }
       if (iRes.status === 'fulfilled') {
         setAllIngredients(iRes.value)
-        if (iRes.value[0]?.id) {
-          setRecipeItems([{ ingredientId: iRes.value[0].id!, proportion: '主料(60%)', dosageMg: 150, isRaw: 0 }])
-        }
       }
     })
   }, [])
+
+  // 接收「智能食安检测 -> OCR 配料表识图」一键建菜草稿
+  useEffect(() => {
+    if (searchParams.get('fromOcr') !== '1' || stalls.length === 0) return
+    const raw = sessionStorage.getItem('foodsurveillance:ocr_dish_draft')
+    if (!raw) return
+    sessionStorage.removeItem('foodsurveillance:ocr_dish_draft')
+    try {
+      const draft = JSON.parse(raw) as OcrIngredientMatchResultVO
+      const preferredStall =
+        (isStallStaff && boundStallId != null
+          ? stalls.find((s) => s.id === boundStallId)
+          : undefined) ??
+        stalls.find((s) => (s.dataDomain || 'CN').toUpperCase() === 'CN') ??
+        stalls[0]
+      setEditingDishId(null)
+      setEditingDishStatus(null)
+      setIngredientPickerKw('')
+      setForm({
+        stallId: preferredStall?.id ?? 1,
+        dishName: draft.suggestedDishName || '',
+        category: draft.suggestedCategory || '预制即食',
+        price: preferredStall?.dataDomain === 'US' ? '3.99' : '12.00',
+        cookingMethod: draft.suggestedCookingMethod || '预包装即食',
+        shelfLifeHours: String(draft.suggestedShelfLifeHours || 24),
+        storageTemp: draft.suggestedStorageTemp || '常温避光',
+        energyKcal:
+          draft.extractedNutrition?.energyKcal != null
+            ? String(draft.extractedNutrition.energyKcal)
+            : '',
+        proteinG:
+          draft.extractedNutrition?.proteinG != null
+            ? String(draft.extractedNutrition.proteinG)
+            : '',
+        fatG:
+          draft.extractedNutrition?.fatG != null ? String(draft.extractedNutrition.fatG) : '',
+        sodiumMg:
+          draft.extractedNutrition?.sodiumMg != null
+            ? String(draft.extractedNutrition.sodiumMg)
+            : '',
+        sugarG:
+          draft.extractedNutrition?.sugarG != null ? String(draft.extractedNutrition.sugarG) : '',
+        resubmitForAudit: false,
+      })
+      setRecipeItems(
+        (draft.matched || []).map((m) => ({
+          ingredientId: m.ingredientId,
+          proportion: m.proportion || '配料',
+          dosageMg: m.dosageMg ?? 50,
+          isRaw: m.isRaw ?? 0,
+        })),
+      )
+      setOcrImportBanner({
+        matchedCount: draft.matchedCount ?? draft.matched?.length ?? 0,
+        unmatched: draft.unmatched || [],
+      })
+      setCreateOpen(true)
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev)
+        next.delete('fromOcr')
+        return next
+      })
+    } catch {
+      // ignore invalid session payload
+    }
+  }, [searchParams, stalls, isStallStaff, boundStallId, setSearchParams])
+
+  const handleCsvFileUpload = async (file: File) => {
+    setCsvLoading(true)
+    setCsvCommitResult(null)
+    try {
+      const preview = await dishApi.previewCsvImport(file)
+      setCsvPreview(preview)
+      setCsvSelectedRows(preview.rows.filter((r) => r.valid).map((r) => r.rowNumber))
+      notify('CSV 逐行防瞎填质检完成', {
+        description: `共 ${preview.totalRows} 行：通过 ${preview.validRows} 行，红线拦截 ${preview.invalidRows} 行`,
+        variant: preview.invalidRows > 0 ? 'warning' : 'success',
+      })
+    } finally {
+      setCsvLoading(false)
+    }
+  }
+
+  const handleCommitCsvImport = async () => {
+    if (!csvPreview) return
+    const selectedDtos = csvPreview.rows
+      .filter((r) => r.valid && r.dto && csvSelectedRows.includes(r.rowNumber))
+      .map((r) => r.dto!)
+    if (selectedDtos.length === 0) {
+      notify('请至少勾选 1 行通过质检的菜品记录', { variant: 'warning' })
+      return
+    }
+    setCsvCommitting(true)
+    try {
+      const result = await dishApi.commitCsvImport(selectedDtos)
+      setCsvCommitResult(result)
+      notify(`CSV 批量导菜完成：成功 ${result.successCount} 道`, {
+        description:
+          result.targetStatusOnSave === 2
+            ? '商户批量提交已进入「待监管审核」队列，待管理员核准上架'
+            : '已直接建档上架并同步智能搜索索引',
+        variant: result.failedCount > 0 ? 'warning' : 'success',
+      })
+      if (result.targetStatusOnSave === 2 && result.successCount > 0) {
+        setStatusFilter('2')
+      }
+      await fetchDetails(1)
+      setPage(1)
+    } finally {
+      setCsvCommitting(false)
+    }
+  }
 
   const groupedDishes = useMemo<GroupedDish[]>(() => {
     const map = new Map<number, GroupedDish>()
@@ -281,46 +519,150 @@ export function DishTraceabilityPage() {
     }
   }, [groupedDishes])
 
-  const handleToggleStatus = async (dish: GroupedDish) => {
-    const nextStatus = dish.dishStatus === 0 ? 1 : 0
+  const handleUpdateStatus = async (dish: GroupedDish, nextStatus: number) => {
     await dishApi.updateStatus(dish.dishId, nextStatus)
-    notify(nextStatus === 1 ? '菜品已恢复在售' : '菜品已下架整顿', {
+    const msg =
+      nextStatus === 1
+        ? '菜品已批准上架在售'
+        : nextStatus === 2
+          ? '已提交监管审核，待管理员核准上架'
+          : '菜品已下架整顿'
+    notify(msg, {
       description: dish.dishName,
-      variant: nextStatus === 1 ? 'success' : 'warning',
+      variant: nextStatus === 1 ? 'success' : nextStatus === 2 ? 'default' : 'warning',
     })
     await fetchDetails(page)
   }
 
-  const handleCreateDish = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!form.dishName.trim() || recipeItems.length === 0) {
-      notify('请填写菜品名称并至少添加 1 项配方成分', { variant: 'warning' })
+  const openCreateModal = () => {
+    const preferredStall =
+      (isStallStaff && boundStallId != null
+        ? stalls.find((s) => s.id === boundStallId)
+        : undefined) ??
+      stalls.find((s) => (s.dataDomain || 'CN').toUpperCase() === dataDomain) ??
+      stalls[0]
+    setEditingDishId(null)
+    setEditingDishStatus(null)
+    setOcrImportBanner(null)
+    setIngredientPickerKw('')
+    setForm({
+      stallId: preferredStall?.id ?? 1,
+      dishName: '',
+      category: '热炒',
+      price: preferredStall?.dataDomain === 'US' ? '3.99' : '12.00',
+      cookingMethod: preferredStall?.dataDomain === 'US' ? '预包装即食' : '爆炒',
+      shelfLifeHours: preferredStall?.dataDomain === 'US' ? '720' : '4',
+      storageTemp: preferredStall?.dataDomain === 'US' ? '常温避光' : '保温>60℃',
+      energyKcal: '',
+      proteinG: '',
+      fatG: '',
+      sodiumMg: '',
+      sugarG: '',
+      resubmitForAudit: false,
+    })
+    setRecipeItems([])
+    setCreateOpen(true)
+  }
+
+  const openEditModal = (dish: GroupedDish) => {
+    setEditingDishId(dish.dishId)
+    setEditingDishStatus(dish.dishStatus ?? 1)
+    setOcrImportBanner(null)
+    setIngredientPickerKw('')
+    setForm({
+      stallId: dish.stallId,
+      dishName: dish.dishName,
+      category: dish.dishCategory || '热炒',
+      price: dish.price != null ? String(dish.price) : '12.00',
+      cookingMethod: dish.cookingMethod || '爆炒',
+      shelfLifeHours: dish.shelfLifeHours != null ? String(dish.shelfLifeHours) : '4',
+      storageTemp: dish.storageTemp || '保温>60℃',
+      energyKcal: dish.energyKcal != null ? String(dish.energyKcal) : '',
+      proteinG: dish.proteinG != null ? String(dish.proteinG) : '',
+      fatG: dish.fatG != null ? String(dish.fatG) : '',
+      sodiumMg: dish.sodiumMg != null ? String(dish.sodiumMg) : '',
+      sugarG: dish.sugarG != null ? String(dish.sugarG) : '',
+      resubmitForAudit: isStallStaff && dish.dishStatus === 0,
+    })
+    setRecipeItems(
+      dish.ingredients
+        .filter((i) => i.ingredientId != null)
+        .map((i) => ({
+          ingredientId: i.ingredientId!,
+          proportion: i.ingredientProportion || '配料',
+          dosageMg: i.dosageMg ?? 50,
+          isRaw: i.isRaw ?? 0,
+        })),
+    )
+    setCreateOpen(true)
+  }
+
+  const addIngredientToRecipe = (ingredientId: number) => {
+    if (recipeItems.some((r) => r.ingredientId === ingredientId)) {
+      const existing = ingredientMap.get(ingredientId)
+      notify('该原料已在配方列表中', {
+        description: existing ? `${existing.name} 请勿重复添加` : undefined,
+        variant: 'warning',
+      })
       return
     }
-    const targetStall = stalls.find((s) => s.id === Number(form.stallId))
-    const createDomain = (targetStall?.dataDomain || dataDomain || 'CN').toUpperCase()
+    const ing = ingredientMap.get(ingredientId)
+    const isSeasoning = ing?.category === '调味品与油脂' || ing?.category === '食品添加剂'
+    setRecipeItems((prev) => [
+      ...prev,
+      {
+        ingredientId,
+        proportion: prev.length === 0 && !isSeasoning ? '主料(55%)' : isSeasoning ? '调味(5%)' : '辅料(25%)',
+        dosageMg: isSeasoning ? 15 : 100,
+        isRaw: 0,
+      },
+    ])
+    setIngredientPickerKw('')
+  }
+
+  const handleSaveDish = async (e: FormEvent) => {
+    e.preventDefault()
+    const payload = buildDraftPayload()
+    if (!payload.dishName || payload.ingredients.length === 0) {
+      notify('请填写规范菜品名称并至少添加 1 项配方成分', { variant: 'warning' })
+      return
+    }
+    if (validationResult && !validationResult.valid) {
+      notify('请先修正红线拦截项后再提交', {
+        description: validationResult.hardErrors[0],
+        variant: 'warning',
+      })
+      return
+    }
     setCreating(true)
     try {
-      const created = await dishApi.create({
-        stallId: Number(form.stallId),
-        dishName: form.dishName.trim(),
-        category: form.category,
-        price: Number(form.price) || 0,
-        cookingMethod: form.cookingMethod,
-        shelfLifeHours: Number(form.shelfLifeHours) || 4,
-        storageTemp: form.storageTemp,
-        dataDomain: createDomain,
-        ingredients: recipeItems,
-      })
-      notify('菜品及配方建档成功', {
-        description: `[${createDomain}] #${created.id} ${created.dishName}，可在巡检或搜菜名中实时抽检`,
-        variant: 'success',
-      })
-      setCreateOpen(false)
-      setForm((prev) => ({ ...prev, dishName: '' }))
-      if (createDomain === 'CN' || createDomain === 'US') {
-        setDataDomain(createDomain)
+      if (editingDishId != null) {
+        const updated = await dishApi.update(editingDishId, payload)
+        fetchedCcpRef.current.delete(editingDishId)
+        notify('菜品档案与配方已更新', {
+          description: `#${updated.id} ${updated.dishName}${
+            updated.status === 2 ? '（已提交监管审核）' : ''
+          }`,
+          variant: 'success',
+        })
+      } else {
+        const created = await dishApi.create(payload)
+        const pendingAudit = created.status === 2
+        notify(pendingAudit ? '菜品已提交待监管审核' : '菜品及配方建档成功', {
+          description: pendingAudit
+            ? `[${payload.dataDomain}] #${created.id} ${created.dishName}，待监管管理员核验后正式上架`
+            : `[${payload.dataDomain}] #${created.id} ${created.dishName}（营养参考值已同步写入）`,
+          variant: 'success',
+        })
+        if (pendingAudit) {
+          setStatusFilter('2')
+        }
+        if (payload.dataDomain === 'CN' || payload.dataDomain === 'US') {
+          setDataDomain(payload.dataDomain)
+        }
       }
+      setCreateOpen(false)
+      setEditingDishId(null)
       await fetchDetails(page)
     } finally {
       setCreating(false)
@@ -365,7 +707,11 @@ export function DishTraceabilityPage() {
                     含指定配料：{ingredientNameLabel || `成分 #${ingredientIdFilter}`}
                   </Badge>
                 )}
-                {activeOnlyFilter && <Badge variant="safe">仅在售</Badge>}
+                {statusFilter !== '' && (
+                  <Badge variant={DISH_STATUS_META[Number(statusFilter)]?.variant || 'outline'}>
+                    状态：{DISH_STATUS_META[Number(statusFilter)]?.label || statusFilter}
+                  </Badge>
+                )}
               </div>
               <Button
                 type="button"
@@ -376,7 +722,7 @@ export function DishTraceabilityPage() {
                   setClinicalTagFilter('')
                   setIngredientIdFilter('')
                   setIngredientNameLabel('')
-                  setActiveOnlyFilter(false)
+                  setStatusFilter('')
                   setSearchParams({})
                   setPage(1)
                 }}
@@ -387,7 +733,7 @@ export function DishTraceabilityPage() {
             </div>
           )}
 
-          <div ref={searchBoxWrapRef} className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          <div ref={searchBoxWrapRef} className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
             <SmartSearchInput
               scope="dish"
               dataDomain={dataDomain}
@@ -474,6 +820,19 @@ export function DishTraceabilityPage() {
               <option value="1">仅含生鲜冷拌原料</option>
               <option value="0">纯熟化加工成分</option>
             </Select>
+
+            <Select
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value)
+                setPage(1)
+              }}
+            >
+              <option value="">全部上架状态</option>
+              <option value="1">在售菜品</option>
+              <option value="2">待监管审核</option>
+              <option value="0">已下架整顿</option>
+            </Select>
           </div>
 
           <div className="flex flex-col gap-2.5 border-t border-border/60 pt-2.5 lg:flex-row lg:items-center lg:justify-between">
@@ -537,7 +896,7 @@ export function DishTraceabilityPage() {
                   setClinicalTagFilter('')
                   setIngredientIdFilter('')
                   setIngredientNameLabel('')
-                  setActiveOnlyFilter(false)
+                  setStatusFilter('')
                   setSearchParams({})
                   setPage(1)
                 }}
@@ -545,29 +904,39 @@ export function DishTraceabilityPage() {
                 重置筛选
               </Button>
               {isStaffOrAdmin && (
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => {
-                    const preferredStall =
-                      (isStallStaff && boundStallId != null
-                        ? stalls.find((s) => s.id === boundStallId)
-                        : undefined) ??
-                      stalls.find((s) => (s.dataDomain || 'CN').toUpperCase() === dataDomain) ??
-                      stalls[0]
-                    if (preferredStall?.id) {
-                      setForm((prev) => ({
-                        ...prev,
-                        stallId: preferredStall.id!,
-                        price: preferredStall.dataDomain === 'US' ? '3.99' : '12.00',
-                      }))
-                    }
-                    setCreateOpen(true)
-                  }}
-                >
-                  <Plus className="h-4 w-4" />
-                  录入新菜品与配方
-                </Button>
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => navigate('/cross-hazard?tab=ocr')}
+                  >
+                    <ScanSearch className="h-4 w-4" />
+                    OCR 识图建菜
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setCsvPreview(null)
+                      setCsvCommitResult(null)
+                      setCsvSelectedRows([])
+                      setCsvOpen(true)
+                    }}
+                  >
+                    <FileSpreadsheet className="h-4 w-4" />
+                    CSV 批量导菜
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={openCreateModal}
+                  >
+                    <Plus className="h-4 w-4" />
+                    录入新菜品与配方
+                  </Button>
+                </>
               )}
             </div>
           </div>
@@ -641,8 +1010,8 @@ export function DishTraceabilityPage() {
                             {dish.dishName}
                           </span>
                           <Badge variant="outline">{dish.dishCategory || '其他'}</Badge>
-                          <Badge variant={dish.dishStatus === 0 ? 'danger' : 'safe'}>
-                            {dish.dishStatus === 0 ? '已下架整顿' : '在售'}
+                          <Badge variant={DISH_STATUS_META[dish.dishStatus ?? 1]?.variant || 'safe'}>
+                            {DISH_STATUS_META[dish.dishStatus ?? 1]?.label || '在售'}
                           </Badge>
                           {hasRaw && <Badge variant="warn">含生鲜原料</Badge>}
                           {dishGuides.length > 0 && (
@@ -682,15 +1051,78 @@ export function DishTraceabilityPage() {
                         {formatDishPrice(dish.price, dish.dataDomain ?? dish.stallDomain)}
                       </span>
                       {(isAdmin || (isStallStaff && boundStallId != null && dish.stallId === boundStallId)) && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => void handleToggleStatus(dish)}
-                        >
-                          <Power className="h-3.5 w-3.5" />
-                          {dish.dishStatus === 0 ? '恢复上架' : '下架'}
-                        </Button>
+                        <>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => openEditModal(dish)}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            编辑补录
+                          </Button>
+
+                          {dish.dishStatus === 2 ? (
+                            isAdmin ? (
+                              <>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  onClick={() => void handleUpdateStatus(dish, 1)}
+                                >
+                                  <ShieldCheck className="h-3.5 w-3.5" />
+                                  批准上架
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => void handleUpdateStatus(dish, 0)}
+                                >
+                                  <XCircle className="h-3.5 w-3.5" />
+                                  驳回
+                                </Button>
+                              </>
+                            ) : (
+                              <Badge variant="ai" className="gap-1">
+                                <Clock className="h-3 w-3" />
+                                待监管审核
+                              </Badge>
+                            )
+                          ) : dish.dishStatus === 0 ? (
+                            isAdmin ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => void handleUpdateStatus(dish, 1)}
+                              >
+                                <Power className="h-3.5 w-3.5" />
+                                恢复上架
+                              </Button>
+                            ) : (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => void handleUpdateStatus(dish, 2)}
+                              >
+                                <Clock className="h-3.5 w-3.5" />
+                                申请复审
+                              </Button>
+                            )
+                          ) : (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => void handleUpdateStatus(dish, 0)}
+                            >
+                              <Power className="h-3.5 w-3.5" />
+                              下架
+                            </Button>
+                          )}
+                        </>
                       )}
                       <Button
                         type="button"
@@ -890,17 +1322,59 @@ export function DishTraceabilityPage() {
         </CardContent>
       </Card>
 
-      {/* Create Dish Modal */}
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent>
+      {/* Unified Create / Edit Dish & Recipe Modal */}
+      <Dialog
+        open={createOpen}
+        onOpenChange={(open) => {
+          setCreateOpen(open)
+          if (!open) setEditingDishId(null)
+        }}
+      >
+        <DialogContent className="max-w-3xl">
           <DialogHeader>
-            <DialogTitle>录入新食品与配方成分</DialogTitle>
+            <DialogTitle className="flex flex-wrap items-center gap-2">
+              <span>{editingDishId ? `编辑与补录菜品档案 #${editingDishId}` : '录入新食品与配方成分'}</span>
+              {validationResult && (
+                <Badge
+                  variant={
+                    !validationResult.valid
+                      ? 'danger'
+                      : validationResult.completenessScore >= 90
+                        ? 'safe'
+                        : 'warn'
+                  }
+                >
+                  信息完整度 {validationResult.completenessScore} / 100
+                </Badge>
+              )}
+            </DialogTitle>
             <DialogDescription>
-              创建食品档案并同步写入配方投料比例与生鲜状态
+              {isStallStaff
+                ? '商户提交新菜品须通过防瞎填与致敏原语义校验，并自动进入「待监管审核」，经管理员核准后正式上架'
+                : '内置反乱码/去重/菜名与配方致敏原语义核验，并自动估算补齐定量营养 5 项参考值'}
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleCreateDish} className="space-y-4">
+          <form onSubmit={handleSaveDish} className="space-y-4">
+            {ocrImportBanner && (
+              <div className="space-y-1 rounded-xl border border-primary/35 bg-primary/5 p-3 text-xs">
+                <div className="flex items-center gap-1.5 font-semibold text-primary">
+                  <ScanSearch className="h-4 w-4" />
+                  已从配料表 OCR 自动对齐导入 {ocrImportBanner.matchedCount} 项成分库原料
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  请核对或补全商品名称、售价与温控信息，下方体检面板已同步完成防瞎填与营养估算校验。
+                </p>
+                {ocrImportBanner.unmatched.length > 0 && (
+                  <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                    未在成分库命中的包装原词（可手工搜索替代或先去成分库录入）：
+                    {ocrImportBanner.unmatched.join('、')}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* 1. Basic Metadata */}
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
                 <label className="text-xs font-medium">
@@ -912,11 +1386,15 @@ export function DishTraceabilityPage() {
                   onChange={(e) => {
                     const sid = Number(e.target.value)
                     const chosen = stalls.find((s) => s.id === sid)
-                    setForm({
-                      ...form,
+                    setForm((prev) => ({
+                      ...prev,
                       stallId: sid,
-                      price: chosen?.dataDomain === 'US' ? '3.99' : '12.00',
-                    })
+                      price: editingDishId
+                        ? prev.price
+                        : chosen?.dataDomain === 'US'
+                          ? '3.99'
+                          : '12.00',
+                    }))
                   }}
                 >
                   {(isStallStaff && boundStallId != null
@@ -924,25 +1402,25 @@ export function DishTraceabilityPage() {
                     : stalls
                   ).map((s) => (
                     <option key={s.id} value={String(s.id)}>
-                      {s.stallName}（{s.canteenName}）
+                      [{s.dataDomain || 'CN'}] {s.stallName}（{s.canteenName}）
                     </option>
                   ))}
                 </Select>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">菜品名称 *</label>
+                <label className="text-xs font-medium">菜品 / 商品名称 *</label>
                 <Input
                   value={form.dishName}
                   onChange={(e) => setForm({ ...form, dishName: e.target.value })}
-                  placeholder="例如：秘制海虾烧豆腐"
+                  placeholder="例如：番茄炒鸡蛋 / 秘制海虾烧豆腐"
                   required
                 />
               </div>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-4">
               <div className="space-y-1">
-                <label className="text-xs font-medium">分类</label>
+                <label className="text-xs font-medium">菜品分类 *</label>
                 <Select
                   value={form.category}
                   onChange={(e) => setForm({ ...form, category: e.target.value })}
@@ -955,162 +1433,666 @@ export function DishTraceabilityPage() {
                 </Select>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">烹饪工艺 / 加工分级</label>
-                <Input
+                <label className="text-xs font-medium">烹饪工艺 / 加工分级 *</label>
+                <Select
                   value={form.cookingMethod}
                   onChange={(e) => setForm({ ...form, cookingMethod: e.target.value })}
-                />
+                >
+                  {form.cookingMethod && !COOKING_METHOD_PRESETS.includes(form.cookingMethod) && (
+                    <option value={form.cookingMethod}>{form.cookingMethod}</option>
+                  )}
+                  {COOKING_METHOD_PRESETS.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </Select>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium">
-                  {(stalls.find((s) => s.id === Number(form.stallId))?.dataDomain || 'CN') === 'US'
-                    ? '参考售价 (美元 $)'
-                    : '售价 (人民币 ¥)'}
-                </label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={form.price}
-                  onChange={(e) => setForm({ ...form, price: e.target.value })}
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <label className="text-xs font-medium">建议存放时限 (小时)</label>
-                <Input
-                  type="number"
-                  min="1"
-                  value={form.shelfLifeHours}
-                  onChange={(e) => setForm({ ...form, shelfLifeHours: e.target.value })}
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-medium">保存环境要求</label>
-                <Input
+                <label className="text-xs font-medium">保存环境温控 *</label>
+                <Select
                   value={form.storageTemp}
                   onChange={(e) => setForm({ ...form, storageTemp: e.target.value })}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2 rounded-xl border border-border bg-muted/30 p-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold">关联配方原料列表</span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    setRecipeItems((prev) => [
-                      ...prev,
-                      {
-                        ingredientId: allIngredients[0]?.id ?? 1,
-                        proportion: '辅料(20%)',
-                        dosageMg: 50,
-                        isRaw: 0,
-                      },
-                    ])
-                  }
                 >
-                  <Plus className="h-3.5 w-3.5" />
-                  添加原料
-                </Button>
+                  {form.storageTemp && !STORAGE_TEMP_PRESETS.includes(form.storageTemp) && (
+                    <option value={form.storageTemp}>{form.storageTemp}</option>
+                  )}
+                  {STORAGE_TEMP_PRESETS.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </Select>
               </div>
-
-              <div className="space-y-2">
-                {recipeItems.map((item, idx) => (
-                  <div key={idx} className="grid items-center gap-2 sm:grid-cols-12">
-                    <div className="sm:col-span-5">
-                      <Select
-                        value={String(item.ingredientId)}
-                        onChange={(e) =>
-                          setRecipeItems((prev) =>
-                            prev.map((row, i) =>
-                              i === idx ? { ...row, ingredientId: Number(e.target.value) } : row,
-                            ),
-                          )
-                        }
-                      >
-                        {allIngredients.map((ing) => (
-                          <option key={ing.id} value={String(ing.id)}>
-                            [{ing.category}] {ing.name}
-                            {ing.additiveENumber ? ` (${ing.additiveENumber})` : ''}
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
-                    <div className="sm:col-span-3">
-                      <Input
-                        value={item.proportion || ''}
-                        onChange={(e) =>
-                          setRecipeItems((prev) =>
-                            prev.map((row, i) =>
-                              i === idx ? { ...row, proportion: e.target.value } : row,
-                            ),
-                          )
-                        }
-                        placeholder="配比"
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <Input
-                        type="number"
-                        value={String(item.dosageMg ?? 0)}
-                        onChange={(e) =>
-                          setRecipeItems((prev) =>
-                            prev.map((row, i) =>
-                              i === idx ? { ...row, dosageMg: Number(e.target.value) } : row,
-                            ),
-                          )
-                        }
-                        placeholder="mg"
-                      />
-                    </div>
-                    <div className="flex items-center gap-1 sm:col-span-2">
-                      <Select
-                        value={String(item.isRaw ?? 0)}
-                        onChange={(e) =>
-                          setRecipeItems((prev) =>
-                            prev.map((row, i) =>
-                              i === idx ? { ...row, isRaw: Number(e.target.value) } : row,
-                            ),
-                          )
-                        }
-                      >
-                        <option value="0">熟化</option>
-                        <option value="1">生鲜</option>
-                      </Select>
-                      {recipeItems.length > 1 && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 shrink-0 text-destructive"
-                          onClick={() =>
-                            setRecipeItems((prev) => prev.filter((_, i) => i !== idx))
-                          }
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                ))}
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <label className="text-xs font-medium">
+                    {(stalls.find((s) => s.id === Number(form.stallId))?.dataDomain || 'CN') === 'US'
+                      ? '售价 ($)'
+                      : '售价 (¥)'}
+                  </label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    min="0.1"
+                    value={form.price}
+                    onChange={(e) => setForm({ ...form, price: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-medium">时限 (h)</label>
+                  <Input
+                    type="number"
+                    min="1"
+                    value={form.shelfLifeHours}
+                    onChange={(e) => setForm({ ...form, shelfLifeHours: e.target.value })}
+                  />
+                </div>
               </div>
             </div>
+
+            {/* 2. Searchable Recipe Ingredient Picker */}
+            <div className="space-y-2.5 rounded-xl border border-border bg-muted/25 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-semibold">
+                    关联配方原料清单（已选 {recipeItems.length} 项）
+                  </span>
+                  <p className="text-[11px] text-muted-foreground">
+                    直接搜索原料名、俗称（如西红柿/洋芋）、E 编码或拼音，点选即加入配方；现烹菜至少选 2 项且须含实质主材
+                  </p>
+                </div>
+              </div>
+
+              <SmartSearchInput
+                scope="ingredient"
+                value={ingredientPickerKw}
+                onChange={setIngredientPickerKw}
+                onSelectSuggestion={(item) => {
+                  if (item.id) {
+                    addIngredientToRecipe(item.id)
+                  }
+                }}
+                placeholder="搜原料名 / 俗称 / E编码 / 拼音（点选加入配方）"
+              />
+
+              {recipeItems.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-border py-5 text-center text-xs text-muted-foreground">
+                  暂未添加配方原料，请在上方搜索框中点选主料与辅料
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {recipeItems.map((item, idx) => {
+                    const ing = ingredientMap.get(item.ingredientId)
+                    return (
+                      <div
+                        key={`${item.ingredientId}-${idx}`}
+                        className="grid items-center gap-2 rounded-lg border border-border bg-card p-2 sm:grid-cols-12"
+                      >
+                        <div className="sm:col-span-5">
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-foreground">
+                            <span>{ing ? ing.name : `成分 #${item.ingredientId}`}</span>
+                            {ing?.additiveENumber && (
+                              <Badge variant="outline" className="px-1 py-0 text-[10px]">
+                                {ing.additiveENumber}
+                              </Badge>
+                            )}
+                            {ing?.commonAllergen === 1 && (
+                              <Badge variant="warn" className="px-1 py-0 text-[10px]">
+                                致敏原
+                              </Badge>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-muted-foreground">
+                            {ing?.category || '成分库原料'}
+                            {ing?.clinicalTags ? ` · ${ing.clinicalTags}` : ''}
+                          </div>
+                        </div>
+                        <div className="sm:col-span-3">
+                          <Input
+                            value={item.proportion || ''}
+                            onChange={(e) =>
+                              setRecipeItems((prev) =>
+                                prev.map((row, i) =>
+                                  i === idx ? { ...row, proportion: e.target.value } : row,
+                                ),
+                              )
+                            }
+                            placeholder="配比(如主料50%)"
+                            className="h-8 text-xs"
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <Input
+                            type="number"
+                            min="0"
+                            value={String(item.dosageMg ?? 0)}
+                            onChange={(e) =>
+                              setRecipeItems((prev) =>
+                                prev.map((row, i) =>
+                                  i === idx ? { ...row, dosageMg: Number(e.target.value) } : row,
+                                ),
+                              )
+                            }
+                            placeholder="用量"
+                            className="h-8 text-xs"
+                          />
+                        </div>
+                        <div className="flex items-center gap-1 sm:col-span-2">
+                          <Select
+                            value={String(item.isRaw ?? 0)}
+                            onChange={(e) =>
+                              setRecipeItems((prev) =>
+                                prev.map((row, i) =>
+                                  i === idx ? { ...row, isRaw: Number(e.target.value) } : row,
+                                ),
+                              )
+                            }
+                            className="h-8 text-xs"
+                          >
+                            <option value="0">熟化</option>
+                            <option value="1">生鲜</option>
+                          </Select>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 shrink-0 text-destructive"
+                            onClick={() =>
+                              setRecipeItems((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* 3. Quantitative Nutrition 5 Fields + Auto-Estimate */}
+            <div className="space-y-2 rounded-xl border border-border bg-muted/20 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-semibold">定量营养参考值（每 100g，留空保存时自动估算）</span>
+                  <p className="text-[11px] text-muted-foreground">
+                    支撑个人点餐单餐控钠、控糖与慢病定量汇总；如有实测或包装营养表可直接填精确值
+                  </p>
+                </div>
+                {validationResult?.estimatedNutrition && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-[11px]"
+                    onClick={() => {
+                      const est = validationResult.estimatedNutrition
+                      setForm((prev) => ({
+                        ...prev,
+                        energyKcal: est.energyKcal != null ? String(est.energyKcal) : prev.energyKcal,
+                        proteinG: est.proteinG != null ? String(est.proteinG) : prev.proteinG,
+                        fatG: est.fatG != null ? String(est.fatG) : prev.fatG,
+                        sodiumMg: est.sodiumMg != null ? String(est.sodiumMg) : prev.sodiumMg,
+                        sugarG: est.sugarG != null ? String(est.sugarG) : prev.sugarG,
+                      }))
+                    }}
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    一键填入估算值
+                  </Button>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+                <div className="space-y-1">
+                  <label className="text-[11px] text-muted-foreground">热量 (kcal)</label>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={form.energyKcal}
+                    onChange={(e) => setForm({ ...form, energyKcal: e.target.value })}
+                    placeholder={
+                      validationResult?.estimatedNutrition?.energyKcal != null
+                        ? `估算 ${validationResult.estimatedNutrition.energyKcal}`
+                        : '自动估算'
+                    }
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] text-muted-foreground">蛋白质 (g)</label>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={form.proteinG}
+                    onChange={(e) => setForm({ ...form, proteinG: e.target.value })}
+                    placeholder={
+                      validationResult?.estimatedNutrition?.proteinG != null
+                        ? `估算 ${validationResult.estimatedNutrition.proteinG}`
+                        : '自动估算'
+                    }
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] text-muted-foreground">脂肪 (g)</label>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={form.fatG}
+                    onChange={(e) => setForm({ ...form, fatG: e.target.value })}
+                    placeholder={
+                      validationResult?.estimatedNutrition?.fatG != null
+                        ? `估算 ${validationResult.estimatedNutrition.fatG}`
+                        : '自动估算'
+                    }
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] text-muted-foreground">钠 (mg)</label>
+                  <Input
+                    type="number"
+                    step="1"
+                    min="0"
+                    value={form.sodiumMg}
+                    onChange={(e) => setForm({ ...form, sodiumMg: e.target.value })}
+                    placeholder={
+                      validationResult?.estimatedNutrition?.sodiumMg != null
+                        ? `估算 ${validationResult.estimatedNutrition.sodiumMg}`
+                        : '自动估算'
+                    }
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] text-muted-foreground">糖 (g)</label>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={form.sugarG}
+                    onChange={(e) => setForm({ ...form, sugarG: e.target.value })}
+                    placeholder={
+                      validationResult?.estimatedNutrition?.sugarG != null
+                        ? `估算 ${validationResult.estimatedNutrition.sugarG}`
+                        : '自动估算'
+                    }
+                    className="h-8 text-xs"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* 4. Live Completeness Checklist & Tiered Anti-Junk Validation Panel */}
+            {validationResult && (
+              <div className="space-y-2.5 rounded-xl border border-border bg-card p-3.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-semibold text-foreground">
+                    <ShieldCheck className="h-4 w-4 text-primary" />
+                    <span>实时信息完整度与防瞎填体检</span>
+                    {validatingDraft && (
+                      <span className="text-[11px] font-normal text-muted-foreground">核验中...</span>
+                    )}
+                  </div>
+                  <Badge variant={validationResult.targetStatusOnSave === 2 ? 'ai' : 'safe'}>
+                    {validationResult.targetStatusLabel}
+                  </Badge>
+                </div>
+
+                {/* Progress Bar */}
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    className={`h-full transition-all duration-300 ${
+                      !validationResult.valid
+                        ? 'bg-rose-500'
+                        : validationResult.completenessScore >= 90
+                          ? 'bg-emerald-500'
+                          : 'bg-amber-500'
+                    }`}
+                    style={{ width: `${Math.min(100, Math.max(0, validationResult.completenessScore))}%` }}
+                  />
+                </div>
+
+                {/* 5-item Checklist */}
+                <div className="grid gap-1.5 sm:grid-cols-2">
+                  {validationResult.checklist.map((c) => (
+                    <div
+                      key={c.key}
+                      className="flex items-start gap-1.5 rounded-lg bg-muted/35 px-2.5 py-1.5 text-[11px]"
+                    >
+                      {c.passed ? (
+                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                      ) : (
+                        <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500" />
+                      )}
+                      <div>
+                        <div className="font-medium text-foreground">{c.label}</div>
+                        <div className="text-[10px] text-muted-foreground">{c.detail}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Red Hard Errors */}
+                {validationResult.hardErrors.length > 0 && (
+                  <div className="space-y-1 rounded-lg border border-rose-500/40 bg-rose-500/10 p-2.5 text-[11px] text-rose-700 dark:text-rose-300">
+                    <div className="flex items-center gap-1.5 font-semibold">
+                      <XCircle className="h-3.5 w-3.5" />
+                      红线拦截项（请修正后提交）：
+                    </div>
+                    <ul className="list-disc space-y-0.5 pl-4">
+                      {validationResult.hardErrors.map((err, i) => (
+                        <li key={i}>{err}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {/* Yellow Soft Warnings */}
+                {validationResult.softWarnings.length > 0 && (
+                  <div className="space-y-1 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 text-[11px] text-amber-800 dark:text-amber-300">
+                    <div className="flex items-center gap-1.5 font-semibold">
+                      <AlertTriangle className="h-3.5 w-3.5" />
+                      黄线核对提醒（不影响提交，请确认非漏选）：
+                    </div>
+                    <ul className="list-disc space-y-0.5 pl-4">
+                      {validationResult.softWarnings.map((w, i) => (
+                        <li key={i}>{w}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {/* Auto-derived Allergen / Clinical / CCP Preview */}
+                {(validationResult.matchedAllergens.length > 0 ||
+                  validationResult.matchedCcpGuides.length > 0) && (
+                  <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-2 text-[11px]">
+                    {validationResult.matchedAllergens.map((alg) => (
+                      <Badge key={alg} variant="warn" className="text-[10px]">
+                        自动识别致敏原：{alg}
+                      </Badge>
+                    ))}
+                    {validationResult.matchedCcpGuides.map((g) => (
+                      <Badge key={g.hazardCode} variant="danger" className="text-[10px]">
+                        命中 CCP 红线：{g.title}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {editingDishId && isStallStaff && editingDishStatus === 0 && (
+              <label className="flex items-center gap-2 rounded-xl border border-border bg-muted/30 px-3 py-2 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.resubmitForAudit}
+                  onChange={(e) => setForm({ ...form, resubmitForAudit: e.target.checked })}
+                  className="h-4 w-4 accent-primary"
+                />
+                <span>保存整改补录后，同步重新提交监管管理员审核上架</span>
+              </label>
+            )}
 
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
                 取消
               </Button>
-              <Button type="submit" disabled={creating}>
-                {creating ? '保存中...' : '确认建档'}
+              <Button
+                type="submit"
+                disabled={creating || (validationResult != null && !validationResult.valid)}
+              >
+                {creating
+                  ? '保存中...'
+                  : editingDishId
+                    ? '保存修改与配方'
+                    : isStallStaff
+                      ? '提交监管审核'
+                      : '确认建档上架'}
               </Button>
             </div>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* CSV Batch Import Wizard Modal */}
+      <Dialog open={csvOpen} onOpenChange={setCsvOpen}>
+        <DialogContent className="max-w-4xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <FileSpreadsheet className="h-5 w-5 text-primary" />
+              CSV 批量导入菜品与配方（统一防瞎填质检）
+            </DialogTitle>
+            <DialogDescription>
+              自动兼容 Excel UTF-8 / GBK 编码，原料列支持俗称与 E 编码（生鲜可加 <code className="rounded bg-muted px-1">:生鲜</code>），每行均经过与手动录入相同的防瞎填校验与营养自动估算
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            {/* Step 1 & 2 Toolbar */}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="flex flex-col justify-between gap-2 rounded-xl border border-border bg-muted/25 p-3.5 text-xs">
+                <div>
+                  <div className="font-semibold text-foreground">第一步：下载标准导入模板</div>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    UTF-8 BOM 编码，Windows Excel 直接双击打开无中文乱码，内置 2 条完整示例行（含留空自动估算营养写法）。
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="w-fit"
+                  onClick={() => void dishApi.downloadCsvTemplate()}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  下载标准 CSV 模板
+                </Button>
+              </div>
+
+              <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-border bg-muted/25 p-4 text-center text-xs transition hover:border-primary/60">
+                <Upload className="h-6 w-6 text-primary" />
+                <div className="font-semibold text-foreground">
+                  {csvLoading ? '正在解析并逐行防瞎填质检...' : '第二步：点击选择填写好的 .csv 文件上传预检'}
+                </div>
+                <div className="text-[11px] text-muted-foreground">
+                  单次最多 100 道菜品 · 上传仅预检不写库，确认后再提交
+                </div>
+                <input
+                  type="file"
+                  accept=".csv,.txt,text/csv"
+                  className="hidden"
+                  disabled={csvLoading}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    if (f) void handleCsvFileUpload(f)
+                    e.target.value = ''
+                  }}
+                />
+              </label>
+            </div>
+
+            {/* Preview Results */}
+            {csvPreview && (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-3.5 py-2.5 text-xs">
+                  <div className="flex flex-wrap items-center gap-3 tabular-nums">
+                    <span>
+                      共解析 <strong>{csvPreview.totalRows}</strong> 行
+                    </span>
+                    <span className="text-emerald-600 dark:text-emerald-400">
+                      通过质检 <strong>{csvPreview.validRows}</strong> 行
+                    </span>
+                    <span className="text-rose-600 dark:text-rose-400">
+                      红线拦截 <strong>{csvPreview.invalidRows}</strong> 行
+                    </span>
+                    {csvPreview.warningRows > 0 && (
+                      <span className="text-amber-600 dark:text-amber-400">
+                        含黄线提醒 <strong>{csvPreview.warningRows}</strong> 行
+                      </span>
+                    )}
+                  </div>
+                  <Badge variant={csvPreview.targetStatusOnSave === 2 ? 'ai' : 'safe'}>
+                    {csvPreview.targetStatusLabel}
+                  </Badge>
+                </div>
+
+                <div className="max-h-72 overflow-auto rounded-xl border border-border">
+                  <table className="w-full text-left text-xs">
+                    <thead className="sticky top-0 border-b border-border bg-muted/90 text-muted-foreground backdrop-blur">
+                      <tr>
+                        <th className="w-10 px-2.5 py-2">选</th>
+                        <th className="px-2.5 py-2">行/菜品</th>
+                        <th className="px-2.5 py-2">档口/工艺温控</th>
+                        <th className="px-2.5 py-2">智能对齐原料</th>
+                        <th className="px-2.5 py-2">质检结论与完整度</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {csvPreview.rows.map((row) => {
+                        const checked = csvSelectedRows.includes(row.rowNumber)
+                        return (
+                          <tr
+                            key={row.rowNumber}
+                            className={row.valid ? 'hover:bg-muted/30' : 'bg-rose-500/5'}
+                          >
+                            <td className="px-2.5 py-2 align-top">
+                              <input
+                                type="checkbox"
+                                disabled={!row.valid}
+                                checked={checked}
+                                onChange={(e) =>
+                                  setCsvSelectedRows((prev) =>
+                                    e.target.checked
+                                      ? [...prev, row.rowNumber]
+                                      : prev.filter((n) => n !== row.rowNumber),
+                                  )
+                                }
+                                className="mt-0.5 h-3.5 w-3.5 accent-primary"
+                              />
+                            </td>
+                            <td className="px-2.5 py-2 align-top">
+                              <div className="font-semibold text-foreground">
+                                <span className="mr-1 font-mono text-muted-foreground">
+                                  L{row.rowNumber}
+                                </span>
+                                {row.dishName || '(空菜名)'}
+                              </div>
+                              <div className="text-[11px] text-muted-foreground">
+                                {row.category || '--'} ·{' '}
+                                {row.price != null ? formatDishPrice(row.price, row.dataDomain) : '--'}
+                              </div>
+                            </td>
+                            <td className="px-2.5 py-2 align-top">
+                              <div className="font-medium text-foreground">
+                                {row.stallName || '(未匹配档口)'}
+                              </div>
+                              <div className="text-[11px] text-muted-foreground">
+                                {row.cookingMethod} · {row.storageTemp}
+                              </div>
+                            </td>
+                            <td className="max-w-[220px] px-2.5 py-2 align-top">
+                              <div className="flex flex-wrap gap-1">
+                                {row.resolvedIngredients.map((ing) => (
+                                  <Badge
+                                    key={ing.ingredientId}
+                                    variant={ing.isRaw === 1 ? 'warn' : 'outline'}
+                                    className="px-1.5 py-0 text-[10px]"
+                                  >
+                                    {ing.name}
+                                    {ing.isRaw === 1 ? '·生鲜' : ''}
+                                  </Badge>
+                                ))}
+                              </div>
+                              {row.unmatchedIngredients.length > 0 && (
+                                <div className="mt-1 text-[10px] text-amber-600 dark:text-amber-400">
+                                  未收录：{row.unmatchedIngredients.join('、')}
+                                </div>
+                              )}
+                            </td>
+                            <td className="max-w-xs px-2.5 py-2 align-top">
+                              {row.valid ? (
+                                <div className="space-y-1">
+                                  <div className="flex items-center gap-1.5">
+                                    <Badge variant="safe" className="text-[10px]">
+                                      ✓ 通过 ({row.completenessScore}分)
+                                    </Badge>
+                                    {row.estimatedNutrition?.energyKcal != null && (
+                                      <span className="text-[10px] tabular-nums text-muted-foreground">
+                                        {row.estimatedNutrition.energyKcal}kcal · 钠
+                                        {row.estimatedNutrition.sodiumMg}mg
+                                      </span>
+                                    )}
+                                  </div>
+                                  {row.softWarnings.map((w, idx) => (
+                                    <div
+                                      key={idx}
+                                      className="text-[10px] text-amber-700 dark:text-amber-300"
+                                    >
+                                      ⚠ {w}
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : (
+                                <div className="space-y-0.5 text-[10px] text-rose-600 dark:text-rose-300">
+                                  <Badge variant="danger" className="mb-0.5 text-[10px]">
+                                    ✗ 红线拦截
+                                  </Badge>
+                                  {row.hardErrors.map((err, idx) => (
+                                    <div key={idx}>• {err}</div>
+                                  ))}
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {csvCommitResult && (
+              <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs">
+                <div className="font-semibold text-emerald-700 dark:text-emerald-300">
+                  导入完成：成功建档 {csvCommitResult.successCount} 道
+                  {csvCommitResult.failedCount > 0 ? `，失败 ${csvCommitResult.failedCount} 道` : ''}
+                  （{csvCommitResult.targetStatusOnSave === 2 ? '已进入待监管审核队列' : '已上架在售'}）
+                </div>
+                {csvCommitResult.errors.length > 0 && (
+                  <ul className="mt-1 list-disc pl-4 text-[11px] text-rose-600 dark:text-rose-300">
+                    {csvCommitResult.errors.map((e, idx) => (
+                      <li key={idx}>
+                        {e.dishName}：{e.reason}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setCsvOpen(false)}>
+                关闭
+              </Button>
+              <Button
+                type="button"
+                disabled={csvCommitting || !csvPreview || csvSelectedRows.length === 0}
+                onClick={() => void handleCommitCsvImport()}
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                {csvCommitting
+                  ? '正在批量写入...'
+                  : `确认导入选中通过行 (${csvSelectedRows.length} 道)`}
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

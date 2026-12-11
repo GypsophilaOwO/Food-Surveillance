@@ -747,3 +747,118 @@ export interface SearchSuggestionVO {
   extraBadge?: string
   dataDomain?: string
 }
+
+export interface DishValidationChecklistItem {
+  key: string
+  label: string
+  passed: boolean
+  detail: string
+}
+
+export interface DishValidationResultVO {
+  valid: boolean
+  hardErrors: string[]
+  softWarnings: string[]
+  completenessScore: number
+  checklist: DishValidationChecklistItem[]
+  estimatedNutrition: {
+    energyKcal?: number
+    proteinG?: number
+    fatG?: number
+    sodiumMg?: number
+    sugarG?: number
+    autoEstimated?: boolean
+  }
+  matchedAllergens: string[]
+  matchedClinicalTags: string[]
+  matchedCcpGuides: FoodHazardControlGuide[]
+  targetStatusOnSave: number
+  targetStatusLabel: string
+}
+
+export interface OcrMatchedIngredientItem {
+  inputName: string
+  ingredientId: number
+  ingredientName: string
+  category?: string
+  additiveENumber?: string | null
+  commonAllergen?: number
+  clinicalTags?: string | null
+  proportion: string
+  dosageMg: number
+  isRaw: number
+  matchReason: string
+}
+
+export interface OcrIngredientMatchResultVO {
+  matchedCount: number
+  unmatchedCount: number
+  matched: OcrMatchedIngredientItem[]
+  unmatched: string[]
+  suggestedDishName: string
+  suggestedCategory: string
+  suggestedCookingMethod: string
+  suggestedStorageTemp: string
+  suggestedShelfLifeHours: number
+  extractedNutrition: {
+    energyKcal?: number
+    proteinG?: number
+    fatG?: number
+    sodiumMg?: number
+    sugarG?: number
+  }
+}
+
+export interface CsvDishImportRowVO {
+  rowNumber: number
+  dishName: string
+  stallId?: number | null
+  stallName?: string
+  dataDomain?: string
+  category?: string
+  cookingMethod?: string
+  storageTemp?: string
+  price?: number
+  resolvedIngredients: Array<{
+    ingredientId: number
+    name: string
+    isRaw: number
+    inputName: string
+  }>
+  unmatchedIngredients: string[]
+  valid: boolean
+  hardErrors: string[]
+  softWarnings: string[]
+  completenessScore: number
+  estimatedNutrition?: {
+    energyKcal?: number
+    proteinG?: number
+    fatG?: number
+    sodiumMg?: number
+    sugarG?: number
+  }
+  dto?: import('./dto').DishCreateDTO | null
+}
+
+export interface CsvDishImportPreviewVO {
+  totalRows: number
+  validRows: number
+  invalidRows: number
+  warningRows: number
+  targetStatusOnSave: number
+  targetStatusLabel: string
+  rows: CsvDishImportRowVO[]
+}
+
+export interface CsvDishImportCommitResultVO {
+  totalRequested: number
+  successCount: number
+  failedCount: number
+  targetStatusOnSave: number
+  createdDishes: FoodDish[]
+  errors: Array<{
+    index: number
+    dishName: string
+    reason: string
+  }>
+}

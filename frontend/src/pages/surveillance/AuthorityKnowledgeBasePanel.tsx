@@ -281,7 +281,7 @@ export function AuthorityKnowledgeBasePanel({
                 'inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition',
                 subTab === 'cross'
                   ? 'bg-primary text-primary-foreground shadow-sm'
-                  : 'border border-border bg-background text-muted-foreground hover:text-foreground',
+                  : 'border border-border bg-background text-muted-foreground hover:border-primary/45 hover:bg-muted/70 hover:text-foreground dark:hover:bg-white/[0.07] dark:hover:text-emerald-200',
               )}
             >
               <BookOpen className="h-3.5 w-3.5" />
@@ -294,7 +294,7 @@ export function AuthorityKnowledgeBasePanel({
                 'inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition',
                 subTab === 'guides'
                   ? 'bg-primary text-primary-foreground shadow-sm'
-                  : 'border border-border bg-background text-muted-foreground hover:text-foreground',
+                  : 'border border-border bg-background text-muted-foreground hover:border-primary/45 hover:bg-muted/70 hover:text-foreground dark:hover:bg-white/[0.07] dark:hover:text-emerald-200',
               )}
             >
               <ShieldAlert className="h-3.5 w-3.5" />
@@ -307,7 +307,7 @@ export function AuthorityKnowledgeBasePanel({
                 'inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition',
                 subTab === 'additives'
                   ? 'bg-primary text-primary-foreground shadow-sm'
-                  : 'border border-border bg-background text-muted-foreground hover:text-foreground',
+                  : 'border border-border bg-background text-muted-foreground hover:border-primary/45 hover:bg-muted/70 hover:text-foreground dark:hover:bg-white/[0.07] dark:hover:text-emerald-200',
               )}
             >
               <FlaskConical className="h-3.5 w-3.5" />
@@ -320,7 +320,7 @@ export function AuthorityKnowledgeBasePanel({
                 'inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition',
                 subTab === 'drugs'
                   ? 'bg-primary text-primary-foreground shadow-sm'
-                  : 'border border-border bg-background text-muted-foreground hover:text-foreground',
+                  : 'border border-border bg-background text-muted-foreground hover:border-primary/45 hover:bg-muted/70 hover:text-foreground dark:hover:bg-white/[0.07] dark:hover:text-emerald-200',
               )}
             >
               <Pill className="h-3.5 w-3.5" />

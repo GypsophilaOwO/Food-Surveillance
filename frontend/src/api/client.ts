@@ -103,6 +103,10 @@ export const request = {
     const res = await http.post<ApiResult<T>>(url, body, config)
     return res.data.data
   },
+  async put<T>(url: string, body?: unknown, config?: AxiosRequestConfig): Promise<T> {
+    const res = await http.put<ApiResult<T>>(url, body, config)
+    return res.data.data
+  },
   async delete<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
     const res = await http.delete<ApiResult<T>>(url, config)
     return res.data.data

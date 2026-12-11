@@ -47,6 +47,29 @@ public class DishCreateDTO {
     @Schema(description = "所属数据域分区 (CN:中方餐饮, US:美方OFF原生)", example = "CN")
     private String dataDomain;
 
+    @Schema(description = "参考热量 (kcal/100g，留空时按配方与分类自动估算)", example = "128.0")
+    @DecimalMin(value = "0.0", message = "参考热量不能为负")
+    private BigDecimal energyKcal;
+
+    @Schema(description = "参考蛋白质 (g/100g，留空时自动估算)", example = "9.5")
+    @DecimalMin(value = "0.0", message = "蛋白质含量不能为负")
+    private BigDecimal proteinG;
+
+    @Schema(description = "参考脂肪 (g/100g，留空时自动估算)", example = "6.2")
+    @DecimalMin(value = "0.0", message = "脂肪含量不能为负")
+    private BigDecimal fatG;
+
+    @Schema(description = "参考钠含量 (mg/100g，留空时自动估算)", example = "420.0")
+    @DecimalMin(value = "0.0", message = "钠含量不能为负")
+    private BigDecimal sodiumMg;
+
+    @Schema(description = "参考糖含量 (g/100g，留空时自动估算)", example = "3.2")
+    @DecimalMin(value = "0.0", message = "糖含量不能为负")
+    private BigDecimal sugarG;
+
+    @Schema(description = "编辑已下架/驳回菜品时是否重新提交监管审核（仅 STALL_STAFF 生效）", example = "false")
+    private Boolean resubmitForAudit;
+
     @Schema(description = "配方成分关联列表")
     @NotEmpty(message = "配方成分列表不能为空")
     @Valid

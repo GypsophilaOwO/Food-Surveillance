@@ -625,16 +625,16 @@ export function PersonalWarningPage() {
         value={activeTab}
         onValueChange={(v) => setActiveTab(v as 'evaluate' | 'profile' | 'history')}
       >
-        <TabsList className="no-print">
-          <TabsTrigger value="evaluate" className="gap-1.5">
+        <TabsList className="flex-nowrap overflow-x-auto w-fit max-w-full no-print">
+          <TabsTrigger value="evaluate" className="shrink-0 gap-1.5">
             <HeartPulse className="h-4 w-4" />
             点餐组合实时预警
           </TabsTrigger>
-          <TabsTrigger value="profile" className="gap-1.5">
+          <TabsTrigger value="profile" className="shrink-0 gap-1.5">
             <ShieldCheck className="h-4 w-4" />
             健康与致敏原档案
           </TabsTrigger>
-          <TabsTrigger value="history" className="gap-1.5">
+          <TabsTrigger value="history" className="shrink-0 gap-1.5">
             <History className="h-4 w-4" />
             历史预警日志 ({history.length})
           </TabsTrigger>

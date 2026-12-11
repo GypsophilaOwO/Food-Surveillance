@@ -63,7 +63,7 @@ export function DomainFilterBar({
             type="button"
             onClick={() => onChange(opt.value)}
             className={cn(
-              'rounded-lg px-3 py-1.5 text-center text-xs font-medium transition whitespace-nowrap',
+              'cursor-pointer rounded-lg px-3 py-1.5 text-center text-xs font-medium transition-all duration-150 whitespace-nowrap',
               compact && 'px-2.5 py-1 text-[11px]',
               active
                 ? opt.value === 'US'
@@ -71,7 +71,7 @@ export function DomainFilterBar({
                   : opt.value === 'CN'
                     ? 'bg-[#DCFCE7] text-[#14532D] shadow-xs dark:bg-emerald-950 dark:text-emerald-200'
                     : 'bg-card text-foreground shadow-xs'
-                : 'text-muted-foreground hover:text-foreground',
+                : 'text-muted-foreground hover:bg-card/70 hover:text-foreground dark:hover:bg-white/[0.07] dark:hover:text-emerald-200',
             )}
           >
             {compact ? opt.shortLabel : opt.label}

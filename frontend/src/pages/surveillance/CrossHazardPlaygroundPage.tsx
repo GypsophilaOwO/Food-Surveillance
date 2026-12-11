@@ -119,7 +119,41 @@ export function CrossHazardPlaygroundPage() {
   const [ocrScanning, setOcrScanning] = useState(false)
   const [ocrPreviewUrl, setOcrPreviewUrl] = useState<string | null>(null)
   const [ocrResult, setOcrResult] = useState<OcrScanResultVO | null>(null)
+  const [importingFromOcr, setImportingFromOcr] = useState(false)
   const [activePolicy, setActivePolicy] = useState<AiPolicyConfig | null>(null)
+
+  const handleImportOcrToDish = async () => {
+    if (!ocrResult) return
+    const terms = Array.from(
+      new Set([
+        ...(ocrResult.detectedIngredients || []),
+        ...(ocrResult.highConcernAdditives || []),
+        ...(ocrResult.matchedAdditiveStandards || []).map((a) => a.cnName).filter(Boolean),
+      ]),
+    )
+    if (terms.length === 0) {
+      notify('当前识图未提取出配料关键词，请先上传清晰的配料表照片', { variant: 'warning' })
+      return
+    }
+    setImportingFromOcr(true)
+    try {
+      const matched = await dishApi.matchIngredientsFromOcr({
+        ingredientNames: terms,
+        extractedText: ocrResult.extractedText || undefined,
+        extractedNutrition: (ocrResult.extractedNutrition as Record<string, unknown>) || undefined,
+      })
+      sessionStorage.setItem('foodsurveillance:ocr_dish_draft', JSON.stringify(matched))
+      notify('已自动对齐成分库配料，正在跳转建菜表单', {
+        description: `成功对齐 ${matched.matchedCount} 项原料${
+          matched.unmatchedCount > 0 ? `，另有 ${matched.unmatchedCount} 项待人工核对` : ''
+        }`,
+        variant: 'success',
+      })
+      navigate('/dishes?fromOcr=1')
+    } finally {
+      setImportingFromOcr(false)
+    }
+  }
 
   useEffect(() => {
     aiGovernanceApi
@@ -418,20 +452,29 @@ export function CrossHazardPlaygroundPage() {
       }}
       className="space-y-5"
     >
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <TabsList>
-          <TabsTrigger value="single">食材存放与变质推演</TabsTrigger>
-          <TabsTrigger value="ocr" className="gap-1.5">
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+        <TabsList className="flex-nowrap overflow-x-auto w-fit max-w-full shrink-0">
+          <TabsTrigger value="single" className="shrink-0 gap-1.5">
+            <Activity className="h-3.5 w-3.5" />
+            食材存放与变质推演
+          </TabsTrigger>
+          <TabsTrigger value="ocr" className="shrink-0 gap-1.5">
             <ScanSearch className="h-3.5 w-3.5" />
             配料表拍照识图
           </TabsTrigger>
-          <TabsTrigger value="multi">同餐搭配禁忌排查</TabsTrigger>
-          <TabsTrigger value="rules">
-            权威毒理与法规知识库 (
-            {(knowledgeSummary?.crossRuleCount ?? rules.length) +
-              (knowledgeSummary?.hazardGuideCount ?? 0) +
-              (knowledgeSummary?.additiveCount ?? 0) +
-              (knowledgeSummary?.drugConflictCount ?? 0)}
+          <TabsTrigger value="multi" className="shrink-0 gap-1.5">
+            <Flame className="h-3.5 w-3.5" />
+            同餐搭配禁忌排查
+          </TabsTrigger>
+          <TabsTrigger value="rules" className="shrink-0 gap-1.5">
+            <ShieldCheck className="h-3.5 w-3.5" />
+            权威食安知识库 (
+            <span className="tabular-nums">
+              {(knowledgeSummary?.crossRuleCount ?? rules.length) +
+                (knowledgeSummary?.hazardGuideCount ?? 0) +
+                (knowledgeSummary?.additiveCount ?? 0) +
+                (knowledgeSummary?.drugConflictCount ?? 0)}
+            </span>
             )
           </TabsTrigger>
         </TabsList>
@@ -1247,7 +1290,11 @@ export function CrossHazardPlaygroundPage() {
                       )}
                       {ocrResult.mlPrediction.needsHumanReview ? (
                         <Badge variant="warn">
-                          边界存疑 · 建议人工复核 ({ocrResult.mlPrediction.predictionSet?.join(' / ')})
+                          边界存疑 · 建议人工复核 (
+                          {ocrResult.mlPrediction.predictionSet
+                            ?.map((lvl) => RISK_LEVEL_ZH[lvl] || lvl)
+                            .join(' / ')}
+                          )
                         </Badge>
                       ) : (
                         (ocrResult.mlPrediction.predictionSet?.length ?? 0) > 0 && (
@@ -1260,6 +1307,22 @@ export function CrossHazardPlaygroundPage() {
                     </div>
                   )}
                 </div>
+                {ocrResult && isStaffOrAdmin && (
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
+                    <span className="text-muted-foreground">
+                      已识别 <strong className="text-foreground">{ocrResult.detectedIngredients?.length ?? 0}</strong> 项配料，可直接自动对齐成分库并预填建菜表单（走防瞎填质检）
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={importingFromOcr}
+                      onClick={() => void handleImportOcrToDish()}
+                    >
+                      <ClipboardPlus className="h-3.5 w-3.5" />
+                      {importingFromOcr ? '正在对齐成分库...' : '一键导入为新菜品 / 商品'}
+                    </Button>
+                  </div>
+                )}
               </CardHeader>
               <CardContent className="space-y-4">
                 {!ocrResult ? (

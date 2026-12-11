@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.extension.service.IService;
 import com.campus.foodsurveillance.common.Result;
 import com.campus.foodsurveillance.dto.DishCreateDTO;
 import com.campus.foodsurveillance.model.FoodDish;
+import com.campus.foodsurveillance.vo.DishValidationResultVO;
 import com.campus.foodsurveillance.vo.PageResultVO;
 
 import java.util.List;
@@ -11,6 +12,8 @@ import java.util.Map;
 
 public interface FoodDishService extends IService<FoodDish> {
     FoodDish createDishWithIngredients(DishCreateDTO dto);
+    FoodDish updateDishWithIngredients(Long dishId, DishCreateDTO dto);
+    DishValidationResultVO validateDishDraft(DishCreateDTO dto, Long editingDishId);
     List<FoodDish> listCached(Long stallId);
     List<FoodDish> listCached(Long stallId, String dataDomain);
     Map<String, Object> getDishDetailCached(Long id);

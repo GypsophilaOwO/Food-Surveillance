@@ -13,6 +13,7 @@ import com.campus.foodsurveillance.dto.DishCreateDTO;
 import com.campus.foodsurveillance.dto.HealthMemberDTO;
 import com.campus.foodsurveillance.dto.HealthProfileDTO;
 import com.campus.foodsurveillance.dto.LoginDTO;
+import com.campus.foodsurveillance.dto.OcrIngredientMatchDTO;
 import com.campus.foodsurveillance.dto.PersonalCheckDTO;
 import com.campus.foodsurveillance.dto.StallCreateDTO;
 import com.campus.foodsurveillance.dto.StallInspectionCheckDTO;
@@ -50,6 +51,7 @@ import com.campus.foodsurveillance.service.impl.UserServiceImpl;
 import com.campus.foodsurveillance.util.JwtUtil;
 import com.campus.foodsurveillance.util.RedisUtil;
 import com.campus.foodsurveillance.vo.DishSafetyReportVO;
+import com.campus.foodsurveillance.vo.DishValidationResultVO;
 import com.campus.foodsurveillance.vo.MlPredictionResultVO;
 import com.campus.foodsurveillance.vo.OcrScanResultVO;
 import com.campus.foodsurveillance.vo.PageResultVO;
@@ -1422,5 +1424,288 @@ class UpgradeSecurityAndFeaturesTest {
         assertEquals(0, stall2.getHygieneScore().compareTo(BigDecimal.valueOf(87.5)));
         assertEquals("B", stall2.getSafetyGrade());
         Mockito.verify(publisher).publishEvent(any(HighRiskInspectionEvent.class));
+    }
+
+    @Test
+    @DisplayName("测试29：菜品防瞎填分级校验（反乱码/防凑数/花生致敏原红线/鱼香豁免/西红柿同义词/营养5字段自动估算）")
+    void testDishAntiJunkTieredValidationAndNutritionAutoEstimate() {
+        CanteenStallMapper stallMapper = Mockito.mock(CanteenStallMapper.class);
+        FoodDishMapper dishMapper = Mockito.mock(FoodDishMapper.class);
+        FoodIngredientMapper ingMapper = Mockito.mock(FoodIngredientMapper.class);
+        FoodHazardControlGuideMapper guideMapper = Mockito.mock(FoodHazardControlGuideMapper.class);
+
+        Mockito.when(stallMapper.selectById(1L)).thenReturn(
+                CanteenStall.builder().id(1L).stallName("川湘家常热炒档").dataDomain("CN").build());
+        Mockito.when(dishMapper.selectCount(any())).thenReturn(0L);
+        Mockito.when(guideMapper.selectList(any())).thenReturn(Collections.emptyList());
+
+        FoodIngredient salt = FoodIngredient.builder().id(1L).name("食用盐").category("调味品与油脂").clinicalTags("高钠").build();
+        FoodIngredient tomato = FoodIngredient.builder().id(2L).name("番茄").category("原料蔬菜").build();
+        FoodIngredient egg = FoodIngredient.builder().id(3L).name("鸡蛋").category("蛋类").commonAllergen(1).allergenCode("A03").build();
+        FoodIngredient pork = FoodIngredient.builder().id(4L).name("猪里脊肉").category("肉禽蛋奶").build();
+        FoodIngredient carrot = FoodIngredient.builder().id(5L).name("胡萝卜").category("原料蔬菜").build();
+        FoodIngredient peanut = FoodIngredient.builder().id(6L).name("花生米").category("坚果谷物").commonAllergen(1).allergenCode("A05").build();
+
+        DishQualityValidator validator = new DishQualityValidator(stallMapper, dishMapper, ingMapper, guideMapper);
+
+        // 1. 乱码菜名 + 仅选 1 项食用盐凑数 -> 必须被红线拦截
+        Mockito.when(ingMapper.selectBatchIds(any())).thenReturn(List.of(salt));
+        DishCreateDTO junkDto = new DishCreateDTO();
+        junkDto.setStallId(1L);
+        junkDto.setDishName("asdfgh123");
+        junkDto.setCategory("热炒");
+        junkDto.setCookingMethod("随便");
+        junkDto.setStorageTemp("xxx");
+        junkDto.setPrice(BigDecimal.valueOf(9999));
+        DishCreateDTO.IngredientItem saltItem = new DishCreateDTO.IngredientItem();
+        saltItem.setIngredientId(1L);
+        saltItem.setProportion("主料");
+        junkDto.setIngredients(List.of(saltItem));
+
+        DishValidationResultVO junkRes = validator.validateAndEstimate(junkDto, null);
+        assertFalse(junkRes.isValid());
+        assertTrue(junkRes.getHardErrors().size() >= 4, "乱码/凑数/离谱价格/无效工艺应全部触发红线拦截");
+
+        // 2. 菜名含「花生」但配方未选花生 -> 红线拦截防止致敏原漏报
+        Mockito.when(ingMapper.selectBatchIds(any())).thenReturn(List.of(pork, salt));
+        DishCreateDTO missingAllergenDto = new DishCreateDTO();
+        missingAllergenDto.setStallId(1L);
+        missingAllergenDto.setDishName("宫保花生鸡丁");
+        missingAllergenDto.setCategory("热炒");
+        missingAllergenDto.setCookingMethod("爆炒");
+        missingAllergenDto.setStorageTemp("保温>60℃");
+        missingAllergenDto.setPrice(BigDecimal.valueOf(15.0));
+        missingAllergenDto.setShelfLifeHours(4);
+        DishCreateDTO.IngredientItem porkItem = new DishCreateDTO.IngredientItem();
+        porkItem.setIngredientId(4L);
+        missingAllergenDto.setIngredients(List.of(porkItem, saltItem));
+
+        DishValidationResultVO missingRes = validator.validateAndEstimate(missingAllergenDto, null);
+        assertFalse(missingRes.isValid());
+        assertTrue(missingRes.getHardErrors().stream().anyMatch(e -> e.contains("花生")));
+
+        // 3. 传统菜名「鱼香肉丝」（不含鱼）应豁免不误杀
+        Mockito.when(ingMapper.selectBatchIds(any())).thenReturn(List.of(pork, carrot, salt));
+        DishCreateDTO yuxiangDto = new DishCreateDTO();
+        yuxiangDto.setStallId(1L);
+        yuxiangDto.setDishName("鱼香肉丝");
+        yuxiangDto.setCategory("热炒");
+        yuxiangDto.setCookingMethod("爆炒");
+        yuxiangDto.setStorageTemp("保温>60℃");
+        yuxiangDto.setPrice(BigDecimal.valueOf(14.0));
+        yuxiangDto.setShelfLifeHours(4);
+        DishCreateDTO.IngredientItem carrotItem = new DishCreateDTO.IngredientItem();
+        carrotItem.setIngredientId(5L);
+        yuxiangDto.setIngredients(List.of(porkItem, carrotItem, saltItem));
+
+        DishValidationResultVO yuxiangRes = validator.validateAndEstimate(yuxiangDto, null);
+        assertTrue(yuxiangRes.isValid(), "鱼香肉丝应走传统菜名豁免，不应要求含鱼");
+
+        // 4. 同义词「西红柿炒蛋」搭配 番茄 + 鸡蛋 + 盐 -> 自动通过且估算 5 项定量营养值
+        Mockito.when(ingMapper.selectBatchIds(any())).thenReturn(List.of(tomato, egg, salt));
+        DishCreateDTO tomatoEggDto = new DishCreateDTO();
+        tomatoEggDto.setStallId(1L);
+        tomatoEggDto.setDishName("西红柿炒蛋");
+        tomatoEggDto.setCategory("热炒");
+        tomatoEggDto.setCookingMethod("爆炒");
+        tomatoEggDto.setStorageTemp("保温>60℃");
+        tomatoEggDto.setPrice(BigDecimal.valueOf(10.0));
+        tomatoEggDto.setShelfLifeHours(4);
+        DishCreateDTO.IngredientItem tomatoItem = new DishCreateDTO.IngredientItem();
+        tomatoItem.setIngredientId(2L);
+        DishCreateDTO.IngredientItem eggItem = new DishCreateDTO.IngredientItem();
+        eggItem.setIngredientId(3L);
+        tomatoEggDto.setIngredients(List.of(tomatoItem, eggItem, saltItem));
+
+        DishValidationResultVO teRes = validator.validateAndEstimate(tomatoEggDto, null);
+        assertTrue(teRes.isValid(), "西红柿与番茄同义词等价应直接放行");
+        assertTrue(teRes.getSoftWarnings().isEmpty());
+        assertNotNull(teRes.getEstimatedNutrition().get("energyKcal"));
+        assertTrue(((Number) teRes.getEstimatedNutrition().get("sodiumMg")).doubleValue() > 500.0);
+        assertTrue(teRes.getMatchedAllergens().stream().anyMatch(a -> a.contains("A03")));
+
+        // 5. 生鲜未熟原料常温存放超 4 小时应硬性拦截
+        DishCreateDTO rawHotDto = new DishCreateDTO();
+        rawHotDto.setStallId(1L);
+        rawHotDto.setDishName("凉拌花生时蔬");
+        rawHotDto.setCategory("凉拌菜");
+        rawHotDto.setCookingMethod("凉拌");
+        rawHotDto.setStorageTemp("常温现制现售");
+        rawHotDto.setPrice(BigDecimal.valueOf(8.0));
+        rawHotDto.setShelfLifeHours(8);
+        DishCreateDTO.IngredientItem peanutRaw = new DishCreateDTO.IngredientItem();
+        peanutRaw.setIngredientId(6L);
+        peanutRaw.setIsRaw(1);
+        Mockito.when(ingMapper.selectBatchIds(any())).thenReturn(List.of(peanut, carrot));
+        rawHotDto.setIngredients(List.of(peanutRaw, carrotItem));
+        DishValidationResultVO rawRes = validator.validateAndEstimate(rawHotDto, null);
+        assertFalse(rawRes.isValid());
+        assertTrue(rawRes.getHardErrors().stream().anyMatch(e -> e.contains("常温")));
+    }
+
+    @Test
+    @DisplayName("测试30：商户提交新菜进入待监管审核(status=2)、禁止商户自审上架，且支持在线编辑补录")
+    void testMerchantPendingAuditWorkflowAndDishOnlineEdit() {
+        DishIngredientRelationService relService = Mockito.mock(DishIngredientRelationService.class);
+        FoodDishMapper dishMapper = Mockito.mock(FoodDishMapper.class);
+        FoodIngredientService ingService = Mockito.mock(FoodIngredientService.class);
+        RedisUtil redisUtil = Mockito.mock(RedisUtil.class);
+        CanteenStallMapper stallMapper = Mockito.mock(CanteenStallMapper.class);
+        FoodIngredientMapper ingMapper = Mockito.mock(FoodIngredientMapper.class);
+
+        DishQualityValidator validator = new DishQualityValidator(stallMapper, dishMapper, ingMapper, null);
+        FoodDishServiceImpl dishService = new FoodDishServiceImpl(relService, dishMapper, ingService, redisUtil, null, validator);
+        ReflectionTestUtils.setField(dishService, "baseMapper", dishMapper);
+
+        Mockito.when(stallMapper.selectById(1L)).thenReturn(
+                CanteenStall.builder().id(1L).stallName("川湘家常热炒档").dataDomain("CN").build());
+        Mockito.when(dishMapper.selectStallDomain(1L)).thenReturn("CN");
+        Mockito.when(dishMapper.selectCount(any())).thenReturn(0L);
+        Mockito.when(ingMapper.selectBatchIds(any())).thenReturn(List.of(
+                FoodIngredient.builder().id(2L).name("番茄").category("原料蔬菜").build(),
+                FoodIngredient.builder().id(3L).name("鸡蛋").category("蛋类").commonAllergen(1).allergenCode("A03").build()
+        ));
+        Mockito.when(dishMapper.insert(any(FoodDish.class))).thenAnswer(inv -> {
+            FoodDish d = inv.getArgument(0);
+            d.setId(901L);
+            return 1;
+        });
+
+        DishCreateDTO.IngredientItem i1 = new DishCreateDTO.IngredientItem();
+        i1.setIngredientId(2L);
+        i1.setProportion("主料(55%)");
+        DishCreateDTO.IngredientItem i2 = new DishCreateDTO.IngredientItem();
+        i2.setIngredientId(3L);
+        i2.setProportion("主料(45%)");
+
+        DishCreateDTO dto = new DishCreateDTO();
+        dto.setStallId(1L);
+        dto.setDishName("招牌番茄滑蛋");
+        dto.setCategory("热炒");
+        dto.setCookingMethod("爆炒");
+        dto.setStorageTemp("保温>60℃");
+        dto.setPrice(BigDecimal.valueOf(11.0));
+        dto.setShelfLifeHours(4);
+        dto.setIngredients(List.of(i1, i2));
+
+        // 1. STALL_STAFF 提交新菜 -> 自动落为 status = 2 (待监管审核) 且自动填充定量营养
+        UserContext.setCurrentUserId(4L);
+        UserContext.setCurrentUserRole("STALL_STAFF");
+        UserContext.setCurrentStallId(1L);
+        FoodDish created = dishService.createDishWithIngredients(dto);
+        assertEquals(2, created.getStatus(), "商户提交的新菜品必须先进入待监管审核(status=2)");
+        assertNotNull(created.getEnergyKcal());
+        assertNotNull(created.getSodiumMg());
+
+        // 2. STALL_STAFF 不得把待审核菜品自审上架 (2 -> 1 返回 403)，ADMIN 可以批准上架 (2 -> 1 返回 200)
+        FoodDishService mockDishSvc = Mockito.mock(FoodDishService.class);
+        DishController controller = new DishController(mockDishSvc);
+        Mockito.when(mockDishSvc.getById(901L)).thenReturn(created);
+        assertEquals(403, controller.updateStatus(901L, 1).getCode(), "商户不可自审上架待审核菜品");
+
+        UserContext.setCurrentUserId(1L);
+        UserContext.setCurrentUserRole("ADMIN");
+        UserContext.setCurrentStallId(null);
+        Mockito.when(mockDishSvc.updateStatusAndEvict(901L, 1)).thenReturn(true);
+        assertEquals(200, controller.updateStatus(901L, 1).getCode(), "监管管理员应可批准上架");
+
+        // 3. 在线编辑补录菜品与配方 -> 更新营养值、替换配方关联、商户驳回后可重新提审 (0 -> 2)
+        FoodDish offlineDish = FoodDish.builder()
+                .id(902L).stallId(1L).dishName("旧菜名").status(0).dataDomain("CN").build();
+        Mockito.when(dishMapper.selectById(902L)).thenReturn(offlineDish);
+        Mockito.when(dishMapper.updateById(any(FoodDish.class))).thenReturn(1);
+
+        UserContext.setCurrentUserId(4L);
+        UserContext.setCurrentUserRole("STALL_STAFF");
+        UserContext.setCurrentStallId(1L);
+        dto.setEnergyKcal(BigDecimal.valueOf(132.5));
+        dto.setResubmitForAudit(true);
+
+        FoodDish edited = dishService.updateDishWithIngredients(902L, dto);
+        assertEquals("招牌番茄滑蛋", edited.getDishName());
+        assertEquals(0, edited.getEnergyKcal().compareTo(BigDecimal.valueOf(132.5)));
+        assertEquals(2, edited.getStatus(), "商户补录已下架菜品并勾选重新提审应流转为待监管审核(2)");
+        Mockito.verify(relService).remove(any());
+        Mockito.verify(relService, Mockito.atLeast(2)).save(any(DishIngredientRelation.class));
+    }
+
+    @Test
+    @DisplayName("测试31：OCR配料智能对齐成分库与CSV批量导菜统一防瞎填质检预检及提交")
+    void testOcrIngredientMatchAndCsvBatchImportPipeline() {
+        CanteenStallMapper stallMapper = Mockito.mock(CanteenStallMapper.class);
+        FoodDishMapper dishMapper = Mockito.mock(FoodDishMapper.class);
+        FoodIngredientMapper ingMapper = Mockito.mock(FoodIngredientMapper.class);
+        DishIngredientRelationService relService = Mockito.mock(DishIngredientRelationService.class);
+        FoodIngredientService ingService = Mockito.mock(FoodIngredientService.class);
+        RedisUtil redisUtil = Mockito.mock(RedisUtil.class);
+
+        CanteenStall stall1 = CanteenStall.builder().id(1L).stallName("川湘家常热炒档").dataDomain("CN").build();
+        FoodIngredient tomato = FoodIngredient.builder().id(2L).name("番茄").category("原料蔬菜").build();
+        FoodIngredient egg = FoodIngredient.builder().id(3L).name("鸡蛋").category("蛋类").commonAllergen(1).allergenCode("A03").build();
+        FoodIngredient salt = FoodIngredient.builder().id(1L).name("食用盐").category("调味品与油脂").clinicalTags("高钠").build();
+        FoodIngredient nitrite = FoodIngredient.builder().id(20L).name("亚硝酸钠").category("食品添加剂").additiveENumber("E250").build();
+
+        Mockito.when(stallMapper.selectList(any())).thenReturn(List.of(stall1));
+        Mockito.when(stallMapper.selectById(1L)).thenReturn(stall1);
+        Mockito.when(dishMapper.selectStallDomain(1L)).thenReturn("CN");
+        Mockito.when(dishMapper.selectCount(any())).thenReturn(0L);
+        Mockito.when(ingMapper.selectList(any())).thenReturn(List.of(salt, tomato, egg, nitrite));
+        Mockito.when(ingMapper.selectBatchIds(any())).thenAnswer(inv -> {
+            java.util.Collection<Long> ids = inv.getArgument(0);
+            List<FoodIngredient> pool = List.of(salt, tomato, egg, nitrite);
+            return pool.stream().filter(i -> ids.contains(i.getId())).toList();
+        });
+        Mockito.when(dishMapper.insert(any(FoodDish.class))).thenAnswer(inv -> {
+            FoodDish d = inv.getArgument(0);
+            d.setId(950L);
+            return 1;
+        });
+
+        DishQualityValidator validator = new DishQualityValidator(stallMapper, dishMapper, ingMapper, null);
+        FoodDishServiceImpl dishService = new FoodDishServiceImpl(relService, dishMapper, ingService, redisUtil, null, validator);
+        ReflectionTestUtils.setField(dishService, "baseMapper", dishMapper);
+        DishImportService importService = new DishImportService(stallMapper, ingMapper, validator, dishService, null);
+
+        // 1. OCR 配料智能对齐（俗称西红柿 -> 番茄、E250 -> 亚硝酸钠、未知词入 unmatched、能量 kJ 转 kcal）
+        OcrIngredientMatchDTO ocrDto = new OcrIngredientMatchDTO();
+        ocrDto.setIngredientNames(List.of("西红柿(30%)", "鸡蛋", "E250", "未知外星粉末"));
+        ocrDto.setExtractedText("黑椒烤肠风味即食\n冷藏保存2-6℃");
+        ocrDto.setExtractedNutrition(Map.of("energy_kj", 836.8, "sodium_mg", 620));
+        Map<String, Object> ocrMatched = importService.matchIngredientsFromOcr(ocrDto);
+        assertEquals(3, ocrMatched.get("matchedCount"));
+        assertEquals(1, ocrMatched.get("unmatchedCount"));
+        assertEquals("低温冷藏2-6℃", ocrMatched.get("suggestedStorageTemp"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> normNut = (Map<String, Object>) ocrMatched.get("extractedNutrition");
+        assertEquals(200.0, ((Number) normNut.get("energyKcal")).doubleValue());
+
+        // 2. CSV 批量导菜预检（1 行合法含同义词+空营养自动估算、1 行乱码凑数拦截、1 行文件内重名拦截）
+        UserContext.setCurrentUserId(4L);
+        UserContext.setCurrentUserRole("STALL_STAFF");
+        UserContext.setCurrentStallId(1L);
+
+        String csvContent = "\uFEFF"
+                + "菜品名称,所属档口名或ID,菜品分类,烹饪工艺,保存温控,存放时限(小时),售价,配方原料,热量kcal,蛋白质g,脂肪g,钠mg,糖g\r\n"
+                + "西红柿炒蛋,川湘家常热炒档,热炒,爆炒,保温>60℃,4,12.00,西红柿;鸡蛋;食用盐,,,,,\r\n"
+                + "asdfgh,川湘家常热炒档,热炒,随便,xxx,4,9999,食用盐,,,,,\r\n"
+                + "西红柿炒蛋,川湘家常热炒档,热炒,爆炒,保温>60℃,4,12.00,番茄;鸡蛋;食用盐,,,,,\r\n";
+        MockMultipartFile csvFile = new MockMultipartFile(
+                "file", "batch.csv", "text/csv", csvContent.getBytes(StandardCharsets.UTF_8));
+        Map<String, Object> preview = importService.previewCsvImport(csvFile);
+        assertEquals(3, preview.get("totalRows"));
+        assertEquals(1, preview.get("validRows"));
+        assertEquals(2, preview.get("invalidRows"));
+        assertEquals(2, preview.get("targetStatusOnSave"), "商户批量导菜应流转为待监管审核(status=2)");
+
+        // 3. 提交通过行 -> 自动写入且 status=2
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> previewRows = (List<Map<String, Object>>) preview.get("rows");
+        DishCreateDTO validDto = (DishCreateDTO) previewRows.get(0).get("dto");
+        assertNotNull(validDto);
+
+        Map<String, Object> committed = importService.commitCsvImport(List.of(validDto));
+        assertEquals(1, committed.get("successCount"));
+        assertEquals(0, committed.get("failedCount"));
+        assertEquals(2, committed.get("targetStatusOnSave"));
     }
 }

@@ -606,29 +606,31 @@ export function StallInspectionPage() {
       onValueChange={(next) => setSearchParams({ tab: next })}
       className="space-y-5"
     >
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between no-print">
-        <TabsList className="flex-wrap h-auto">
-          <TabsTrigger value="ledger" className="gap-1.5">
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between no-print">
+        <TabsList className="flex-nowrap overflow-x-auto w-fit max-w-full shrink-0">
+          <TabsTrigger value="ledger" className="shrink-0 gap-1.5">
             <ClipboardCheck className="h-4 w-4" />
-            隐患排查台账 ({totalCount})
+            <span>
+              隐患排查台账 (<span className="tabular-nums">{totalCount}</span>)
+            </span>
           </TabsTrigger>
           {isStaffOrAdmin && (
-            <TabsTrigger value="batch-scan" className="gap-1.5">
+            <TabsTrigger value="batch-scan" className="shrink-0 gap-1.5">
               <Radar className="h-4 w-4" />
               情景批量排雷
             </TabsTrigger>
           )}
-          <TabsTrigger value="review" className="gap-1.5">
+          <TabsTrigger value="review" className="shrink-0 gap-1.5">
             <UserCheck className="h-4 w-4" />
             AI 存疑复核台
           </TabsTrigger>
-          <TabsTrigger value="evaluate" className="gap-1.5">
+          <TabsTrigger value="evaluate" className="shrink-0 gap-1.5">
             <Sparkles className="h-4 w-4" />
             现场语义研判
           </TabsTrigger>
         </TabsList>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <Button type="button" variant="outline" onClick={handlePrintReport}>
             <Printer className="h-4 w-4" />
             导出巡检报告 (PDF)

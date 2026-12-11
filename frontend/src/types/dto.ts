@@ -70,6 +70,12 @@ export interface DishCreateDTO {
   shelfLifeHours?: number
   storageTemp?: string
   dataDomain?: string
+  energyKcal?: number
+  proteinG?: number
+  fatG?: number
+  sodiumMg?: number
+  sugarG?: number
+  resubmitForAudit?: boolean
   ingredients: DishIngredientItemDTO[]
 }
 
