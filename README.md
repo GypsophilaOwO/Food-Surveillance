@@ -16,9 +16,13 @@
   - **高危食材天然毒素、致病菌后厨 CCP 与 GB 7718 致敏防控库（26 条）**：覆盖 8 条 GB 7718-2025 强制致敏原隐性载体 + 18 条单品天然毒素/致病菌/生物胺后厨关键控制点（四季豆植物血凝素、湿米粉/黑木耳米酵菌酸、生鲜副溶血弧菌、冷链李斯特菌、隔夜米面蜡样芽孢杆菌、青皮鱼组胺等），并在**单菜智能检测**与**菜品溯源档案**中自动匹配推送控制红线。
   - **GB 2760 & EFSA 添加剂毒理限量库（309 种）**：融合 GB 2760-2024、Open Food Facts 与 EFSA OpenFoodTox 3.0，收录 A/B/C 风险分级、国际 E 编码、CNS/CAS 编码、EFSA ADI 基准值与高过暴露标注。
   - **NMPA 临床药食相互作用库（64 条）**：覆盖 10 大临床系统，支持知识库检索及点餐/OCR 实时联动。
-- **222 条规范成分特征库与 240 道全息配方溯源**：
+- **222 条规范成分特征库、240 道全息配方溯源与智能建菜入库**：
   - `food_ingredient` 扩充至 **222 条**（划分 9 大规范分类：`原料蔬菜`、`水果与饮品`、`肉禽蛋类`、`水产海鲜`、`坚果谷物`、`豆制品`、`乳制品`、`调味品与油脂`、`食品添加剂`），包含 50 条 GB 7718 致敏代码、70 种关联 E 编码合规添加剂及 100% 覆盖的临床风控标签，支持 `GET /api/ingredient/page` 多维分页检索。
-  - `food_dish` 全部 240 道菜品（CN 120 + US 120）完成营养字段补齐与 **1,475 条**精准配方校准；菜品全息溯源（`GET /dish/detail-page`）、基础菜品检索（`GET /dish/page`）与巡检台账（`GET /ml-inspection/detail-page`）均采用 MyBatis-Plus 物理分页并支持前端输入页码直接跳转。
+  - `food_dish` 全部 240 道菜品（CN 120 + US 120）完成营养字段补齐与 **1,475 条**精准配方校准；菜品全息溯源（`GET /dish/detail-page`）、基础菜品检索（`GET /dish/page`）与巡检台账（`GET /ml-inspection/detail-page`）均采用 MyBatis-Plus 物理分页并支持按 `clinicalTag` / `ingredientId` 精准下钻与前端输入页码直接跳转。
+  - **多通道建菜与防瞎填质量门禁**：支持**OCR 配料表识图对齐成分库一键建菜**（`POST /dish/match-ingredients`）、**CSV 批量导菜模板与预览/提交**（`GET /dish/import-template`、`POST /dish/import-csv/preview`、`POST /dish/import-csv/commit`，自动兼容 UTF-8 / GBK），统一经由 `DishQualityValidator` 执行防乱码/防敷衍/红线配伍一致性/5 项定量营养估算校验；商户提交菜品落入待监管审核（`status=2`），管理员审核后批准上架（`2->1`）。
+- **零硬编码全站智能检索与悬浮展字交互**：
+  - 基于 `pinyin4j` 动态全汉字转拼音 + 有序跳字子序列 + 多词交集 + 通用食安词根/方言同义词簇（`search/food_synonyms.json`）+ 中英标准食材词典（`cn_en_auto_dict.json`），全面接入菜品、成分、巡检、4 大知识库与 `GET /api/search/suggest` 实时联想（输入俗称、方言、跳字、全拼、首字母或 `E-250` 即可秒级召回，未来新增菜品/成分零改动生效）。
+  - 全站 `Input` 与 `Select` 原语支持悬浮丝滑展字（Hover Marquee）与路由跳转自动回顶；食安总览工作台支持全部标签/TOP 风险因子/档口暴露与后厨 CCP 红线的参数化精准下钻引导。
 - **包装配料表拍照 OCR 一键避雷**：
   - 前端上传配料表图片（或生成中文示例图） -> Spring Boot 校验文件头魔数（JPEG/PNG/GIF）、分辨率上限与 5MB 体积并调用 FastAPI -> 本地离线 `RapidOCR` 执行 **90°/270° 双向横拍矫正**与低对比度自适应拉伸复扫，结合 **GB 28050（每 100g / 每 100mL / 每份自动折算 / 双列表头择优 / 缺字 NRV 校验）** 与坐标布局标注抽取结构化营养表 -> 融入 `ConText` 否定状态机排除“不含/零添加”误报 -> 后端自动**反查 309 种国标/EFSA 添加剂限量详情 + 匹配 26 条防控指南 + 联动当前登录用户健康档案**输出“我能不能吃”一键结论。
 - **微生物变质推演、档口动态评分与四态审批闭环**：
@@ -91,15 +95,16 @@
 
 ## 4. 快速启动指南
 
-### 0. 下载并解压深度学习模型权重包（从 GitHub 克隆/下载源码后必看）
+### 0. 下载并解压满血深度学习模型与运行数据包（从 GitHub 克隆/下载源码后必看）
 
-为避免大体积二进制权重超出 GitHub 单文件 `100 MB` 限制、保持源码仓库轻量，训练权重与数据集均在 `.gitignore` 中排除。如需运行完整的 PyTorch / XGBoost / MiniLM / OCR AI 研判功能：
+为避免大体积二进制权重与清洗数据集超出 GitHub 单文件 `100 MB` 限制、保持源码仓库轻量，训练权重与数据集均在 `.gitignore` 中排除。如需本地或 Docker 一键启动完整“满血态”（含 PyTorch / XGBoost / MiniLM / OCR / ConText / ICD-10 目录 / 评测复现数据）：
 
-1. 前往本仓库右侧 **Releases** 下载模型包 **`foodsurveillance-dl-models-v1.0.zip`**。
-2. 将压缩包直接解压到**项目根目录**（`FoodSurveillance/`），解压后会自动就位以下运行期所需文件：
-   - `dl_service/artifacts/*.pt`、`*.ubj`、`*.joblib`（中美双域 `MultimodalFTTransformer`、跨城市巡检融合模型、`XGBoost`、营养表布局标注器与非法添加探针）
-   - `dl_service/artifacts/pretrained_minilm/`（`paraphrase-multilingual-MiniLM-L12-v2` 双语语义编码骨干）
-   - `dl_service/data/external/gb2760_ref/`（`gb2760_risk.csv`、`additive_synonyms.csv`、`allergens.json`、`common_diseases.json`、`common_drugs.json`、`drug_food_conflicts.json`）
+1. 前往本仓库右侧 **Releases** 下载满血模型与数据包 **`foodsurveillance-dl-models-v2.0.zip`**（约 `621.8 MB`，包含 `307` 个文件，已对齐最新 v2.0 运行态）。
+2. 将压缩包直接解压到**项目根目录**（`FoodSurveillance/`），解压后会自动就位以下全部运行与复现所需文件：
+   - `dl_service/artifacts/*.pt`、`*.ubj`、`*.joblib`、`*.json`（中美双域 `MultimodalFTTransformer`、跨城市巡检融合模型、`XGBoost`、营养表布局标注器与非法添加探针）
+   - `dl_service/artifacts/pretrained_minilm/`（`paraphrase-multilingual-MiniLM-L12-v2` 双语语义编码骨干，含 PyTorch 与 ONNX 权重）
+   - `dl_service/data/external/gb2760_ref/` 全套 8 个参考文件（`gb2760_risk.csv`、`additive_synonyms.csv`、`gb2760_additives_clean.csv`、`gb2760_2024.sqlite`、`allergens.json`、`common_diseases.json`、`common_drugs.json`、`drug_food_conflicts.json`）及 `external_dataset_manifest.json`
+   - 清洗训练/导入数据集与外置盲测/OCR 评测集（`off_food_clean.csv`、`chinese_food_clean.csv`、`inspection_unified_clean.csv`、`dl_service/data/external/audit/`、`ocr_kv/`、`ocr_ref/`）
 
 ### 方式 A：Docker Compose 一键编排
 
@@ -140,7 +145,7 @@ npm install && npm run dev
 ### 自动化验证与复现压测
 
 ```bash
-# 后端 46 项单元与 Spring Boot 集成测试 (需 JDK 17)
+# 后端 56 项单元与 Spring Boot 集成测试 (需 JDK 17)
 mvn test
 
 # Python 预测微生物学 / ConText / 保形校准 / GB 28050 科学引擎回归测试
