@@ -58,6 +58,7 @@ public class AiGovernanceController {
     }
 
     @Operation(summary = "查询AI存疑与高危巡检人工复核队列")
+    @RequireRole({"ADMIN", "STALL_STAFF"})
     @GetMapping("/review-queue")
     public Result<List<Map<String, Object>>> getReviewQueue(
             @RequestParam(required = false) String dataDomain,
@@ -66,7 +67,8 @@ public class AiGovernanceController {
         return Result.success(aiGovernanceService.getReviewQueue(dataDomain, stallId, limit));
     }
 
-    @Operation(summary = "真分页多维检索 AI 存疑与高危巡检复核队列", description = "支持智能搜索（菜品/俗称/拼音/档口）、档口筛选、数据域分区与复核状态筛选（未核验/已核验/已纠偏）")
+    @Operation(summary = "真分页多维检索 AI 存疑与高危巡检复核队列", description = "仅 ADMIN 或本人所属档口 STALL_STAFF 可访问；支持智能搜索（菜品/俗称/拼音/档口）、档口筛选、数据域分区与复核状态筛选")
+    @RequireRole({"ADMIN", "STALL_STAFF"})
     @GetMapping("/review-queue-page")
     public Result<PageResultVO<Map<String, Object>>> getReviewQueuePage(
             @RequestParam(defaultValue = "1") long page,

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Activity,
@@ -14,13 +14,14 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
-  ShieldCheck,
+  PackageSearch,
   SlidersHorizontal,
   Sun,
   UtensilsCrossed,
   X,
 } from 'lucide-react'
 import { mlInspectionApi } from '@/api'
+import { BrandSeal } from '@/components/brand/BrandLogo'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/context/AuthContext'
@@ -40,6 +41,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/', label: '食安总览工作台', icon: LayoutDashboard },
   { to: '/personal-warning', label: '个人健康与点餐预警', icon: HeartPulse },
   { to: '/dishes', label: '菜品成分溯源档案', icon: UtensilsCrossed },
+  { to: '/trace', label: '原料批次与供餐追溯', icon: PackageSearch, staffOnly: true },
   { to: '/cross-hazard', label: '智能食安检测', icon: FlaskConical, badge: 'AI' },
   { to: '/inspections', label: '档口巡检与隐患台账', icon: ClipboardCheck },
   { to: '/management', label: '基础档案与风控策略', icon: Database },
@@ -47,13 +49,13 @@ const NAV_ITEMS: NavItem[] = [
 
 const ROLE_LABELS: Record<string, string> = {
   ADMIN: '监管管理员',
-  STALL_STAFF: '档口负责人',
-  STUDENT: '学生消费者',
-  TEACHER: '教职工用户',
+  STALL_STAFF: '门店 / 档口负责人',
+  STUDENT: '个人消费者',
+  TEACHER: '居民 / 教职工',
 }
 
 export function AppShell() {
-  const { user, logout } = useAuth()
+  const { user, logout, isStaffOrAdmin } = useAuth()
   const { theme, toggleTheme } = useTheme()
   const location = useLocation()
   const navigate = useNavigate()
@@ -128,9 +130,7 @@ export function AppShell() {
         {/* Brand Header */}
         <div className="flex items-center justify-between px-2">
           <div className="flex items-center gap-2.5 overflow-hidden">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-white shadow-soft">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
+            <BrandSeal className="h-9 w-9 shrink-0 drop-shadow-sm" />
             {!collapsed && (
               <div className="min-w-0">
                 <div className="truncate text-sm font-bold tracking-tight text-foreground">
@@ -169,7 +169,7 @@ export function AppShell() {
 
         {/* Navigation Links (Nutrigo mint/lime active pill) */}
         <nav className="space-y-1">
-          {NAV_ITEMS.map((item) => {
+          {NAV_ITEMS.filter(item => !item.staffOnly || isStaffOrAdmin).map((item) => {
             const Icon = item.icon
             return (
               <NavLink
@@ -482,7 +482,9 @@ export function AppShell() {
         </header>
 
         <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">
-          <Outlet />
+          <Suspense fallback={<p role="status" className="p-6 text-sm text-muted-foreground">正在加载页面…</p>}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

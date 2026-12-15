@@ -1,0 +1,56 @@
+-- 仅由 trace_demo.py 在隔离账本中运行。模拟操作人 0 不映射至真实系统用户。
+INSERT INTO trace_supplier(source,code,name)
+SELECT 'DEMO',CONCAT('D21-S',n),name FROM sample_supplier;
+
+INSERT INTO trace_material(source,ingredient_id,unit)
+SELECT 'DEMO',i.id,m.unit FROM sample_material m JOIN food_ingredient i ON i.name=m.name;
+
+INSERT INTO trace_lot(source,code,ingredient_id,ingredient_name,supplier_id,external_code,paused)
+SELECT 'DEMO',l.code,i.id,i.name,p.id,l.external_code,l.paused FROM sample_lot l
+JOIN food_ingredient i ON i.name=l.name
+JOIN trace_supplier p ON p.source='DEMO' AND p.code=CONCAT('D21-S',l.supplier);
+
+INSERT INTO trace_receipt(source,lot_id,stall_id,stall_name,received_at,accepted,quantity,available,returned,ticket,operator_id,created_at)
+SELECT 'DEMO',l.id,s.id,s.stall_name,r.arrival,r.accepted,r.qty,IF(r.accepted=1,r.qty-r.returned,0),
+       r.returned,r.ticket,0,r.arrival
+FROM sample_receipt r JOIN trace_lot l ON l.code=r.code AND l.source='DEMO'
+JOIN canteen_stall s ON s.stall_name=r.site AND s.data_domain='CN';
+
+INSERT INTO trace_run(source,stall_id,stall_name,scene,dish_id,dish_name,recipe,meal,pot,starts_at,ends_at,complete,operator_id,created_at)
+SELECT 'DEMO',s.id,s.stall_name,k.scene,d.id,d.dish_name,p.recipe,k.meal,k.pot,k.beg,k.end_at,k.complete,0,k.beg
+FROM sample_run k JOIN canteen_stall s ON s.stall_name=k.site AND s.data_domain='CN'
+JOIN food_dish d ON d.stall_id=s.id AND d.dish_name=k.dish AND d.data_domain='CN'
+JOIN (SELECT r.dish_id,JSON_ARRAYAGG(JSON_OBJECT('id',i.id,'name',i.name,'proportion',r.proportion,
+       'dosageMg',r.dosage_mg,'isRaw',r.is_raw)) recipe
+       FROM dish_ingredient_relation r JOIN food_ingredient i ON i.id=r.ingredient_id GROUP BY r.dish_id) p ON p.dish_id=d.id;
+
+INSERT INTO trace_usage(source,run_id,receipt_id,quantity)
+SELECT 'DEMO',s.id,r.id,u.qty FROM sample_usage u
+JOIN trace_run s ON s.source='DEMO' AND s.pot=u.pot
+JOIN trace_receipt r ON r.source='DEMO' AND r.ticket=u.ticket AND r.stall_id=s.stall_id
+    AND r.accepted=1 AND r.received_at<=s.starts_at
+JOIN trace_lot l ON l.id=r.lot_id AND l.paused=0 AND l.external_code IS NOT NULL
+WHERE JSON_CONTAINS(s.recipe,JSON_OBJECT('id',l.ingredient_id));
+
+UPDATE trace_receipt r JOIN (SELECT receipt_id,SUM(quantity) used FROM trace_usage WHERE source='DEMO'
+    GROUP BY receipt_id) u ON u.receipt_id=r.id SET r.available=r.available-u.used WHERE r.source='DEMO';
+
+INSERT INTO trace_event(source,operator_id,request_id,action,fingerprint,stall_id,run_id,payload,result_id,created_at)
+SELECT 'DEMO',0,s.pot,'SERVE',SHA2(s.pot,256),s.stall_id,s.id,
+    JSON_OBJECT('items',JSON_ARRAYAGG(JSON_OBJECT('receiptId',u.receipt_id,'quantity',u.quantity)),
+      'complete',s.complete),s.id,s.starts_at
+FROM trace_run s JOIN trace_usage u ON u.run_id=s.id WHERE s.source='DEMO' GROUP BY s.id;
+
+INSERT INTO trace_event(source,operator_id,request_id,action,fingerprint,stall_id,lot_id,payload,result_id,created_at)
+SELECT 'DEMO',0,r.ticket,'RECEIVE',SHA2(r.ticket,256),r.stall_id,r.lot_id,
+   JSON_OBJECT('ticket',r.ticket,'quantity',r.quantity,'accepted',r.accepted),r.id,r.received_at
+FROM trace_receipt r WHERE r.source='DEMO';
+
+INSERT INTO trace_event(source,operator_id,request_id,action,fingerprint,lot_id,payload,result_id,reason,created_at)
+SELECT 'DEMO',0,'demo-pause','PAUSE',SHA2(l.code,256),l.id,JSON_OBJECT(),l.id,'模拟供应商通知，等待核对凭证',r.received_at
+FROM trace_lot l JOIN trace_receipt r ON r.lot_id=l.id WHERE l.source='DEMO' AND l.paused=1;
+
+INSERT INTO trace_event(source,operator_id,request_id,action,fingerprint,stall_id,lot_id,payload,result_id,reason,created_at)
+SELECT 'DEMO',0,'demo-return','RETURN',SHA2(r.ticket,256),r.stall_id,r.lot_id,
+    JSON_OBJECT('quantity',r.returned,'ticket','D21-RETURN-1'),r.id,'模拟退回未使用的原料',r.received_at+INTERVAL 1 HOUR
+FROM trace_receipt r WHERE r.source='DEMO' AND r.returned>0;

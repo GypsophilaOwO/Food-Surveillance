@@ -63,13 +63,19 @@ public class IngredientController {
         String eNum = dto.getAdditiveENumber() != null && !dto.getAdditiveENumber().isBlank()
                 ? dto.getAdditiveENumber().trim().toUpperCase()
                 : null;
+        Integer commonAllergen = dto.getCommonAllergen() != null
+                ? dto.getCommonAllergen()
+                : (allergenCode != null ? 1 : 0);
+        if (commonAllergen == 0) {
+            allergenCode = null;
+        }
         FoodIngredient ingredient = FoodIngredient.builder()
                 .name(dto.getName().trim())
                 .category(dto.getCategory().trim())
                 .hazardLevel(dto.getHazardLevel() != null ? dto.getHazardLevel() : 0)
                 .purineLevel(dto.getPurineLevel() != null ? dto.getPurineLevel() : "LOW")
                 .glycemicIndex(dto.getGlycemicIndex() != null ? dto.getGlycemicIndex() : "LOW")
-                .commonAllergen(dto.getCommonAllergen() != null ? dto.getCommonAllergen() : (allergenCode != null ? 1 : 0))
+                .commonAllergen(commonAllergen)
                 .allergenCode(allergenCode)
                 .clinicalTags(clinicalTags)
                 .additiveENumber(eNum)

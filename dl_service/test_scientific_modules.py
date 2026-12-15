@@ -297,10 +297,46 @@ def test_gb28050_and_cn_canteen_calibration():
     print("[PASS] GB 28050 Per-Serving/Dual-Column/Sodium Recovery + CN Canteen & SAMR ConText")
 
 
+def test_label_assertion_boundaries():
+    for lines in [
+        ["配料：燕麦、蜂蜜。可能含有花生。"],
+        ["配料：燕麦、蜂蜜。与花生共用生产线。"],
+        ["配料：燕麦、蜂蜜。微量花生。"],
+        ["配料：燕麦、蜂蜜。生产设备同时加工花生和牛奶。"],
+        ["配料表：燕麦、蜂蜜", "本品与花生、牛奶共用生产线。"],
+        ["配料：燕麦、蜂蜜。共线加工花生。"],
+        ["配料：燕麦、蜂蜜。可能含有", "花生、牛奶。"],
+        ["配料：燕麦、蜂蜜。不含花生。生产线也加工花生。"],
+        ["Ingredients: oats, water. May contain peanuts, milk."],
+    ]:
+        data = parse_label_lines(lines, nutrition_kv={})
+        assert data["hasIngredientList"]
+        assert "花生" in data["mayContainAllergens"]
+        assert data["mayContainClaims"] and "花生" not in data["matchedAllergenHints"]
+        assert not any("花生" in term or "peanut" in term.lower() for term in data["detectedIngredients"])
+        assert data["predictPayload"]["hasTraces"] == 1
+    explicit = parse_label_lines(["配料：花生、蜂蜜。可能含有花生和牛奶。"], nutrition_kv={})
+    assert "花生" in explicit["detectedIngredients"] and "花生" in explicit["matchedAllergenHints"]
+    assert "花生" not in explicit["mayContainAllergens"]
+    negated = parse_label_lines(["配料：鲜牛奶、白砂糖、不含花生。"], nutrition_kv={})
+    assert negated["detectedIngredients"] == ["鲜牛奶", "白砂糖"]
+    for label in ["食品名称：燕麦饼干\n净含量：100克", "营养成分表\n每100克\n蛋白质 8g\n钠 100mg",
+                  "净含量：100克", "配料表：\n营养成分表\n每100克", "产品名称：纯净水\n保质期：12个月",
+                  "Ingredients: May contain peanuts.", "配料：与花生共用生产线。"]:
+        empty = parse_label_lines(label.splitlines(), nutrition_kv={})
+        assert not empty["hasIngredientList"] and not empty["detectedIngredients"], label
+    annotated = parse_label_lines(["配料：燕麦、蜂蜜。与花生共用生产线。"], nutrition_kv={})
+    assert annotated["mayContainClaims"] == ["与花生共用生产线"]
+    assert annotated["detectedIngredients"] == ["燕麦", "蜂蜜"]
+    assert "花生" not in str(annotated["predictPayload"])
+    print("[PASS] OCR declared, shared-line, negated and mixed ingredients")
+
+
 if __name__ == "__main__":
     test_predictive_microbiology()
     test_context_negation_engine()
     test_calibration_and_conformal()
     test_dl_models_and_ocr_integration()
     test_gb28050_and_cn_canteen_calibration()
+    test_label_assertion_boundaries()
     print("\nALL SCIENTIFIC ENGINE TESTS PASSED!")

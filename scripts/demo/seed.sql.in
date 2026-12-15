@@ -1,0 +1,66 @@
+-- 仅由 ingest_dual_domain_data.py 在同一连接、同一事务内加载。
+-- 只接收 init.sql + 两个知识库脚本的初始状态。重复插入主键触发错误并阻止后续写入。
+SET @reason = 'Not a fresh v2.0.1 demo database. No changes applied.';
+INSERT INTO demo_guard VALUES (@reason);
+INSERT INTO demo_guard SELECT @reason WHERE NOT (
+    (SELECT COUNT(*) FROM sys_user) = 4
+    AND (SELECT COUNT(*) FROM sys_user WHERE username IN ('admin','student_zhang','teacher_li','stall_wang')) = 4
+    AND (SELECT COUNT(*) FROM user_health_profile) = 2
+    AND NOT EXISTS (SELECT 1 FROM user_health_member)
+    AND NOT EXISTS (SELECT 1 FROM personal_warning_log)
+    AND NOT EXISTS (SELECT 1 FROM hazard_inspection_log)
+    AND NOT EXISTS (SELECT 1 FROM ai_review_feedback)
+    AND (SELECT COUNT(*) FROM food_additive_standard) = 309
+    AND (SELECT COUNT(*) FROM drug_food_conflict) = 64
+    AND (SELECT COUNT(*) FROM food_hazard_control_guide) = 26
+    AND (SELECT COUNT(*) FROM cross_hazard_rule) = 12
+    AND (SELECT COUNT(*) FROM cross_hazard_rule c JOIN demo_rules r USING (rule_name)) = 12
+    AND (SELECT COUNT(*) FROM canteen_stall) = 4
+    AND (SELECT COUNT(*) FROM canteen_stall c JOIN demo_stalls s USING (id, stall_name, data_domain)
+         WHERE s.id <= 4) = 4
+    AND (SELECT COUNT(*) FROM food_ingredient) = 12
+    AND (SELECT COUNT(*) FROM food_ingredient i JOIN demo_ingredients s USING (id, name)
+         WHERE s.id <= 12 AND i.clinical_tags IS NULL AND i.allergen_code IS NULL AND i.additive_e_number IS NULL) = 12
+    AND (SELECT COUNT(*) FROM food_dish) = 7
+    AND (SELECT COUNT(*) FROM food_dish d JOIN demo_dishes s USING (id, stall_id, dish_name, data_domain)
+         WHERE s.id <= 7 AND d.energy_kcal IS NULL AND d.protein_g IS NULL AND d.fat_g IS NULL
+         AND d.sodium_mg IS NULL AND d.sugar_g IS NULL) = 7
+    AND (SELECT COUNT(*) FROM dish_ingredient_relation) = 11
+    AND (SELECT COUNT(*) FROM dish_ingredient_relation
+         WHERE (id,dish_id,ingredient_id,proportion,dosage_mg,is_raw) IN (
+         (1,1,12,'主料(60%)',200,0), (2,2,1,'主料(50%)',150,0), (3,2,2,'配料(40%)',120,0),
+         (4,3,3,'主料(40%)',100,0), (5,4,5,'主料(70%)',250,0), (6,4,4,'添加微量',5,0),
+         (7,5,11,'主料(50%)',120,1), (8,6,9,'主料(80%)',200,0), (9,7,6,'辅料撒料',20,0),
+         (10,7,7,'主料(80%)',250,0), (11,7,10,'甜味调配',30,0))) = 11
+);
+
+INSERT INTO canteen_stall (canteen_name, stall_name, hygiene_score, safety_grade, data_domain)
+SELECT canteen_name, stall_name, hygiene_score, safety_grade, data_domain
+FROM demo_stalls WHERE id > 4 ORDER BY id;
+
+UPDATE food_ingredient i JOIN demo_ingredients s USING (name)
+SET i.clinical_tags=s.clinical_tags, i.allergen_code=s.allergen_code, i.additive_e_number=s.additive_e_number,
+    i.common_allergen=s.common_allergen, i.category=s.category;
+INSERT INTO food_ingredient (name, category, hazard_level, purine_level, glycemic_index, common_allergen,
+                             allergen_code, clinical_tags, additive_e_number, description)
+SELECT name, category, hazard_level, purine_level, glycemic_index, common_allergen,
+       allergen_code, clinical_tags, additive_e_number, description
+FROM demo_ingredients WHERE id > 12 ORDER BY id;
+
+UPDATE food_dish d JOIN demo_dishes s USING (dish_name, data_domain)
+SET d.energy_kcal=s.energy_kcal, d.protein_g=s.protein_g, d.fat_g=s.fat_g, d.sodium_mg=s.sodium_mg, d.sugar_g=s.sugar_g;
+INSERT INTO food_dish (stall_id, dish_name, category, price, cooking_method, shelf_life_hours, storage_temp,
+                       data_domain, energy_kcal, protein_g, fat_g, sodium_mg, sugar_g)
+SELECT c.id, s.dish_name, s.category, s.price, s.cooking_method, s.shelf_life_hours, s.storage_temp,
+       s.data_domain, s.energy_kcal, s.protein_g, s.fat_g, s.sodium_mg, s.sugar_g
+FROM demo_dishes s JOIN demo_stalls ds ON ds.id=s.stall_id
+JOIN canteen_stall c ON c.stall_name=ds.stall_name AND c.data_domain=s.data_domain
+WHERE s.id > 7 ORDER BY s.id;
+
+-- 仅替换逐项核验过的 11 条启动示例配方，不操作既有巡检。
+DELETE FROM dish_ingredient_relation WHERE id BETWEEN 1 AND 11;
+INSERT INTO dish_ingredient_relation (dish_id, ingredient_id, proportion, dosage_mg, is_raw)
+SELECT d.id, i.id, r.proportion, r.dosage_mg, r.is_raw
+FROM demo_recipes r
+JOIN demo_dishes ds ON ds.id=r.dish_id JOIN food_dish d ON d.dish_name=ds.dish_name AND d.data_domain=ds.data_domain
+JOIN demo_ingredients si ON si.id=r.ingredient_id JOIN food_ingredient i ON i.name=si.name ORDER BY r.id;

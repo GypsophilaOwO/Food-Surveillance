@@ -1,16 +1,18 @@
+import { lazy } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
 import { ToastViewport } from '@/components/ui/toast-viewport'
 import { AuthProvider, useAuth } from '@/context/AuthContext'
 import { ThemeProvider } from '@/context/ThemeContext'
-import { LoginPage } from '@/pages/auth/LoginPage'
-import { RegisterPage } from '@/pages/auth/RegisterPage'
-import { OverviewPage } from '@/pages/dashboard/OverviewPage'
-import { StallInspectionPage } from '@/pages/inspection/StallInspectionPage'
-import { OperationsManagementPage } from '@/pages/management/OperationsManagementPage'
-import { CrossHazardPlaygroundPage } from '@/pages/surveillance/CrossHazardPlaygroundPage'
-import { DishTraceabilityPage } from '@/pages/surveillance/DishTraceabilityPage'
-import { PersonalWarningPage } from '@/pages/warning/PersonalWarningPage'
+import { AuthKitchenPortal } from '@/pages/auth/AuthKitchenPortal'
+
+const OverviewPage = lazy(() => import('@/pages/dashboard/OverviewPage').then(m => ({ default: m.OverviewPage })))
+const StallInspectionPage = lazy(() => import('@/pages/inspection/StallInspectionPage').then(m => ({ default: m.StallInspectionPage })))
+const OperationsManagementPage = lazy(() => import('@/pages/management/OperationsManagementPage').then(m => ({ default: m.OperationsManagementPage })))
+const CrossHazardPlaygroundPage = lazy(() => import('@/pages/surveillance/CrossHazardPlaygroundPage').then(m => ({ default: m.CrossHazardPlaygroundPage })))
+const DishTraceabilityPage = lazy(() => import('@/pages/surveillance/DishTraceabilityPage').then(m => ({ default: m.DishTraceabilityPage })))
+const PersonalWarningPage = lazy(() => import('@/pages/warning/PersonalWarningPage').then(m => ({ default: m.PersonalWarningPage })))
+const TracePage = lazy(() => import('@/pages/trace/TracePage').then(m => ({ default: m.TracePage })))
 
 function ProtectedShell() {
   const { isAuthenticated, loading } = useAuth()
@@ -36,13 +38,14 @@ export function App() {
       <AuthProvider>
         <BrowserRouter>
           <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/login" element={<AuthKitchenPortal />} />
+            <Route path="/register" element={<AuthKitchenPortal />} />
 
             <Route element={<ProtectedShell />}>
               <Route path="/" element={<OverviewPage />} />
               <Route path="/personal-warning" element={<PersonalWarningPage />} />
               <Route path="/dishes" element={<DishTraceabilityPage />} />
+              <Route path="/trace" element={<TracePage />} />
               <Route path="/cross-hazard" element={<CrossHazardPlaygroundPage />} />
               <Route path="/inspections" element={<StallInspectionPage />} />
               <Route path="/model-lab" element={<Navigate to="/" replace />} />

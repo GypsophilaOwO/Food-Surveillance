@@ -1,0 +1,134 @@
+{
+  "modelSha256": "818e4216127758ee216db47ec556dc3ebb1e8a561ab776cbd7a7a48c2e57d238",
+  "dataSha256": "1ba4f866e563729d913c34bea548da60cee3ff0790fc4ada1b72bbc6a51f03a0",
+  "confusionMatrix": [
+    [
+      1946,
+      1,
+      0,
+      0
+    ],
+    [
+      7,
+      7088,
+      229,
+      49
+    ],
+    [
+      14,
+      70,
+      1621,
+      328
+    ],
+    [
+      123,
+      73,
+      509,
+      2189
+    ]
+  ],
+  "matchesReference": true,
+  "overall": {
+    "samples": 14247,
+    "sites": 3654,
+    "accuracy": 0.9015,
+    "macroF1": 0.8687,
+    "highestClass": 2894,
+    "identified": 2189,
+    "highestRecall": 0.7564
+  },
+  "facilities": {
+    "cafe_bakery_drinks": {
+      "samples": 1262,
+      "sites": 370,
+      "accuracy": 0.9105,
+      "macroF1": 0.8563,
+      "highestClass": 189,
+      "identified": 133,
+      "highestRecall": 0.7037
+    },
+    "fast_food_deli": {
+      "samples": 532,
+      "sites": 168,
+      "accuracy": 0.8947,
+      "macroF1": 0.8323,
+      "highestClass": 67,
+      "identified": 42,
+      "highestRecall": 0.6269
+    },
+    "grocery_market": {
+      "samples": 933,
+      "sites": 259,
+      "accuracy": 0.9207,
+      "macroF1": 0.8928,
+      "highestClass": 243,
+      "identified": 194,
+      "highestRecall": 0.7984
+    },
+    "other": {
+      "samples": 1451,
+      "sites": 507,
+      "accuracy": 0.8656,
+      "macroF1": 0.8255,
+      "highestClass": 288,
+      "identified": 197,
+      "highestRecall": 0.684
+    },
+    "restaurant_asian": {
+      "samples": 1363,
+      "sites": 454,
+      "accuracy": 0.8518,
+      "macroF1": 0.8324,
+      "highestClass": 347,
+      "identified": 263,
+      "highestRecall": 0.7579
+    },
+    "restaurant_general": {
+      "samples": 6483,
+      "sites": 1314,
+      "accuracy": 0.9184,
+      "macroF1": 0.8902,
+      "highestClass": 1319,
+      "identified": 1016,
+      "highestRecall": 0.7703
+    },
+    "restaurant_latin_italian": {
+      "samples": 1415,
+      "sites": 458,
+      "accuracy": 0.8693,
+      "macroF1": 0.8397,
+      "highestClass": 290,
+      "identified": 223,
+      "highestRecall": 0.769
+    },
+    "school_canteen_institution": {
+      "samples": 808,
+      "sites": 128,
+      "accuracy": 0.9394,
+      "macroF1": 0.8931,
+      "highestClass": 151,
+      "identified": 121,
+      "highestRecall": 0.8013
+    }
+  },
+  "cities": {
+    "CHICAGO": {
+      "samples": 7381,
+      "sites": 1364,
+      "accuracy": 0.9266,
+      "macroF1": 0.9,
+      "highestClass": 1618,
+      "identified": 1266,
+      "highestRecall": 0.7824
+    },
+    "NYC": {
+      "samples": 6866,
+      "sites": 2290,
+      "accuracy": 0.8746,
+      "macroF1": 0.833,
+      "highestClass": 1276,
+      "identified": 923,
+      "highestRecall": 0.7234
+    }
+  }
+}

@@ -4,7 +4,7 @@ import lombok.Getter;
 import org.springframework.context.ApplicationEvent;
 
 /**
- * 高危巡检隐患领域事件（用于主流程解耦异步审计与预警联动）
+ * 高危巡检隐患领域事件，通告与工单在同一事务写入。
  */
 @Getter
 public class HighRiskInspectionEvent extends ApplicationEvent {

@@ -170,7 +170,7 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
         } else if ("LOW_RISK".equals(mlResult.getPredictedLevel())) {
             suggestion.append("【低度关注】基础合规，建议在食品标签或配料说明中提示特殊敏感体质消费者。");
         } else {
-            suggestion.append("【检测通过】各项成分交叉指标优良，安全指数高。");
+            suggestion.append("当前已核查项目未命中明显风险。");
         }
 
         if (mlResult.getMicrobialKinetics() != null && Boolean.TRUE.equals(mlResult.getMicrobialKinetics().get("dangerZoneFlag"))) {
@@ -179,7 +179,13 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
             suggestion.append(" [常温存放提醒] 当前温湿度下").append(pathogen)
                     .append("繁殖风险偏高（预测细菌增殖 +").append(deltaLog).append(" log），请立即低温冷藏或限期下架。");
         }
-        if (Boolean.TRUE.equals(mlResult.getNeedsHumanReview()) && mlResult.getPredictionSet() != null && !mlResult.getPredictionSet().isEmpty()) {
+        if (ingredientIds.isEmpty() || !ingredientMap.keySet().containsAll(ingredientIds)) {
+            mlResult.setNeedsHumanReview(true);
+            suggestion.append(" 配方不完整，需补齐后重新检测。");
+        }
+        if (Boolean.TRUE.equals(mlResult.getNeedsHumanReview()) && (mlResult.getPredictionSet() == null || mlResult.getPredictionSet().isEmpty())) {
+            suggestion.append(" 该结果需要人工核验。");
+        } else if (Boolean.TRUE.equals(mlResult.getNeedsHumanReview())) {
             suggestion.append(" [建议二次复核] 当前样本风控评估处于临界区间（候选可能范围：")
                     .append(mlResult.getPredictionSet()).append("），建议食安管理员结合现场情况二次确认。");
         }
@@ -392,11 +398,32 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
             tempRisk += 2.5;
         }
 
-        // 4. 档口历史表现
+        // 4. 档口历史表现 & 按真实成分/菜品计算嘌呤负荷、升糖负荷与 5 项营养
         CanteenStall stall = (dish != null && dish.getStallId() != null) ? stallService.getById(dish.getStallId()) : null;
         double hygiene = stall != null && stall.getHygieneScore() != null ? stall.getHygieneScore().doubleValue() : 95.0;
 
-        return MlFeatureVector.builder()
+        long highPurineCnt = ingredients.stream()
+                .filter(i -> "HIGH".equalsIgnoreCase(i.getPurineLevel())
+                        || (i.getClinicalTags() != null && i.getClinicalTags().contains("高嘌呤")))
+                .count();
+        long medPurineCnt = ingredients.stream()
+                .filter(i -> "MEDIUM".equalsIgnoreCase(i.getPurineLevel()))
+                .count();
+        double purineLoad = Math.min(100.0, 15.0 + highPurineCnt * 28.0 + medPurineCnt * 12.0);
+
+        long highGiCnt = ingredients.stream()
+                .filter(i -> "HIGH".equalsIgnoreCase(i.getGlycemicIndex())
+                        || (i.getClinicalTags() != null && i.getClinicalTags().contains("高糖")))
+                .count();
+        long medGiCnt = ingredients.stream()
+                .filter(i -> "MEDIUM".equalsIgnoreCase(i.getGlycemicIndex()))
+                .count();
+        double glycemicLoad = Math.min(100.0, 20.0 + highGiCnt * 25.0 + medGiCnt * 10.0);
+        if (dish != null && dish.getSugarG() != null && dish.getSugarG().doubleValue() > 0) {
+            glycemicLoad = Math.min(100.0, Math.max(glycemicLoad, dish.getSugarG().doubleValue() * 2.5));
+        }
+
+        MlFeatureVector.MlFeatureVectorBuilder builder = MlFeatureVector.builder()
                 .ingredientCount((double) ingredients.size())
                 .crossRuleHits((double) hits.size())
                 .maxCrossSeverity((double) maxSev)
@@ -408,21 +435,43 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
                 .stallViolationCount(hygiene < 80 ? 2.0 : (hygiene < 90 ? 1.0 : 0.0))
                 .userAllergenMatch(0.0)
                 .userChronicConflict(0.0)
-                .purineLoad(25.0)
-                .glycemicLoad(35.0)
-                .build();
+                .purineLoad(purineLoad)
+                .glycemicLoad(glycemicLoad);
+
+        if (dish != null) {
+            if (dish.getEnergyKcal() != null) builder.energyKcal100g(dish.getEnergyKcal().doubleValue());
+            if (dish.getFatG() != null) builder.fat100g(dish.getFatG().doubleValue());
+            if (dish.getSugarG() != null) builder.sugars100g(dish.getSugarG().doubleValue());
+            if (dish.getProteinG() != null) builder.proteins100g(dish.getProteinG().doubleValue());
+            if (dish.getSodiumMg() != null) builder.sodium100g(Math.round((dish.getSodiumMg().doubleValue() / 1000.0) * 1000.0) / 1000.0);
+        }
+        return builder.build();
     }
 
     @Override
     public OcrScanResultVO scanLabelImage(MultipartFile file) {
         FileStorageService.StoredImage saved = fileStorageService.validateAndStoreImage(file);
-        OcrScanResultVO ocrResult = mlInferenceEngine.scanFoodLabelImage(saved.bytes(), saved.filename());
-        if (ocrResult == null) {
-            throw new RuntimeException("智能识图分析服务暂未连接，请稍后重试或联系管理员检查服务状态");
+        try {
+            OcrScanResultVO ocrResult = mlInferenceEngine.scanFoodLabelImage(saved.bytes(), saved.filename());
+            if (ocrResult == null) {
+                throw new RuntimeException("智能识图分析服务暂未连接，请稍后重试或联系管理员检查服务状态");
+            }
+            if (!Boolean.TRUE.equals(ocrResult.getHasIngredientList()) || ocrResult.getDetectedIngredients() == null
+                    || ocrResult.getDetectedIngredients().isEmpty()) {
+                throw new IllegalArgumentException("未确认配料表区域，请补拍完整配料表并确认识图服务已更新");
+            }
+            ocrResult.setImageUrl(saved.url());
+            enrichOcrWithAuthorityAndPersonalProfile(ocrResult);
+            return ocrResult;
+        } catch (RuntimeException failure) {
+            try {
+                fileStorageService.discard(saved);
+            } catch (RuntimeException cleanup) {
+                log.warn("识图失败后未能清理临时图片", cleanup);
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
         }
-        ocrResult.setImageUrl(saved.url());
-        enrichOcrWithAuthorityAndPersonalProfile(ocrResult);
-        return ocrResult;
     }
 
     /**
@@ -549,7 +598,8 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
             return;
         }
         UserHealthProfile profile = userHealthProfileService.getByUserId(currentUserId);
-        if (profile == null) {
+        if (profile == null || java.util.stream.Stream.of(profile.getAllergens(), profile.getChronicConditions(),
+                profile.getMetabolicTraits(), profile.getCurrentMedications()).noneMatch(v -> v != null && !v.isBlank())) {
             Map<String, Object> noProfile = new LinkedHashMap<>();
             noProfile.put("hasProfile", false);
             noProfile.put("verdict", "NO_PROFILE");
@@ -558,15 +608,9 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
             return;
         }
 
-        String rawExtractedClean = ocrResult.getExtractedText() != null ? ocrResult.getExtractedText() : "";
-        if (ocrResult.getNegatedClaims() != null) {
-            for (String claim : ocrResult.getNegatedClaims()) {
-                if (claim != null && !claim.isBlank()) {
-                    rawExtractedClean = rawExtractedClean.replace(claim, " ");
-                }
-            }
-        }
-        String ocrSearchBlob = (presentBlob + " " + rawExtractedClean).toLowerCase(Locale.ROOT);
+        // 原文还包含否定声明、营养表和共线警示，不能作为明确配料再次搜索。
+        String traceText = String.join(" ", Objects.requireNonNullElse(ocrResult.getMayContainClaims(), List.<String>of()))
+                .toLowerCase(Locale.ROOT);
 
         List<String> userAllergenHits = new ArrayList<>();
         List<String> userMayContainHits = new ArrayList<>();
@@ -585,15 +629,19 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
                 List<String> expandedAllergens = expandOcrAllergenKeywords(ua);
                 boolean excluded = negatedSet.stream().anyMatch(n ->
                         expandedAllergens.stream().anyMatch(k -> n.contains(k) || k.contains(n)));
-                if (excluded) continue;
-                boolean hitPresent = hints.stream().anyMatch(h -> h != null
+                boolean possible = mayContains.stream().anyMatch(m -> m != null
+                        && expandedAllergens.stream().anyMatch(k -> m.toLowerCase(Locale.ROOT).contains(k)))
+                        || expandedAllergens.stream().anyMatch(traceText::contains);
+                // 兼容旧版 OCR 把同一微量成分同时放入配方与提示列表的响应。
+                boolean hitPresent = hints.stream().anyMatch(h -> h != null && !h.isBlank()
+                        && !h.contains("微量/共线")
                         && expandedAllergens.stream().anyMatch(k -> h.toLowerCase(Locale.ROOT).contains(k) || k.contains(h.toLowerCase(Locale.ROOT))))
-                        || expandedAllergens.stream().anyMatch(ocrSearchBlob::contains);
+                        || (!excluded && !possible
+                        && expandedAllergens.stream().anyMatch(presentBlobLower::contains));
                 if (hitPresent) {
-                    userAllergenHits.add("配料检出与您的过敏原【" + ua + "】冲突的成分");
-                } else if (mayContains.stream().anyMatch(m -> m != null
-                        && expandedAllergens.stream().anyMatch(k -> m.toLowerCase(Locale.ROOT).contains(k) || k.contains(m.toLowerCase(Locale.ROOT))))) {
-                    userMayContainHits.add("包装提示可能共用产线含微量【" + ua + "】，重度过敏者慎食");
+                    userAllergenHits.add("包装列出的成分与您的过敏原【" + ua + "】匹配");
+                } else if (possible) {
+                    userMayContainHits.add("包装提示可能含有【" + ua + "】或共用产线，请核对原标签");
                 }
             }
         }
@@ -623,6 +671,15 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
         }
         if ((chronic.contains("苯丙酮") || chronic.toUpperCase(Locale.ROOT).contains("PKU")) && presentBlob.contains("阿斯巴甜")) {
             userChronicHits.add("【极高危】本品含阿斯巴甜，苯丙酮尿症(PKU)患者严禁食用");
+        }
+        if ((chronic.contains("蚕豆") || chronic.toUpperCase(Locale.ROOT).contains("G6PD")) && presentBlob.contains("蚕豆")) {
+            userChronicHits.add("【极高危】本品含蚕豆成分，蚕豆病(G6PD缺乏症)患者严禁食用");
+        }
+        if ((chronic.contains("麸质") || chronic.contains("乳糜泻") || chronic.contains("麦胶"))
+                && (presentBlob.contains("小麦") || presentBlob.contains("麸质") || presentBlob.contains("面粉")
+                || presentBlob.contains("大麦") || presentBlob.contains("黑麦") || presentBlob.contains("wheat")
+                || presentBlob.contains("gluten"))) {
+            userChronicHits.add("【极高危】本品含小麦/麸质成分，乳糜泻及麸质不耐受人群严禁食用");
         }
 
         List<DrugConflictMatchVO> userDrugHits = new ArrayList<>();
@@ -666,10 +723,18 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
         String summary;
         if (!userAllergenHits.isEmpty() || hasHighDrug || userChronicHits.stream().anyMatch(s -> s.contains("极高危"))) {
             verdict = "AVOID";
-            summary = "不建议您食用：配料表与您的个人过敏原或高危用药禁忌直接冲突，请更换其他安全食品。";
+            summary = "已识别的配料与个人档案中的风险项匹配，请核对原标签及档案。";
         } else if (!userChronicHits.isEmpty() || !userDrugHits.isEmpty() || !userMayContainHits.isEmpty()) {
             verdict = "CAUTION";
-            summary = "需谨慎控制份量或错开服药时间：本品存在与您慢病指标、服药间隔或产线微量的关注项。";
+            summary = "发现需要核对的个人风险提示，请查看下方证据并比对包装原文。";
+        } else if (Boolean.FALSE.equals(ocrResult.getHasIngredientList()) || presentTokens.isEmpty()
+                || (ocrResult.getHasIngredientList() == null && ocrResult.getExtractedText() != null
+                    && ocrResult.getExtractedText().matches("(?s).*(食品名称|产品名称|净含量|营养成分表|保质期).*"))
+                || (ocrResult.getMlPrediction() != null
+                && (Boolean.TRUE.equals(ocrResult.getMlPrediction().getNeedsHumanReview())
+                    || "HIGH_HAZARD".equals(ocrResult.getMlPrediction().getPredictedLevel())))) {
+            verdict = "CAUTION";
+            summary = "配料信息不足或检测结果需要复核，暂时无法确认个人适用性。";
         } else {
             verdict = "SAFE";
             summary = "结合您已登记的个人健康档案核查，暂未发现与您个人过敏原、慢病或用药的直接冲突。";
@@ -708,7 +773,7 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
             return List.of("大豆", "黄豆", "豆腐", "豆浆", "豆干", "腐竹", "大豆卵磷脂", "酱油");
         }
         if (low.contains("蛋")) {
-            return List.of("鸡蛋", "鸭蛋", "蛋黄", "蛋白", "蛋液", "蛋黄酱");
+            return List.of("蛋类", "鸡蛋", "鸭蛋", "蛋黄", "蛋白", "蛋液", "蛋黄酱");
         }
         if (low.contains("花生")) {
             return List.of("花生", "花生碎", "花生酱", "花生油");

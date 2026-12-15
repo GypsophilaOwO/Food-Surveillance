@@ -79,7 +79,7 @@ export function ModelInfoTip({
             )}
           </div>
           <div className="mt-2 border-t border-border pt-1.5 text-[10px] text-muted-foreground">
-            可在左侧「AI 模型评估实验室」查看完整实验消融与论文评测报告
+            可在工作台右上角「引擎精度与国标盲测」查看完整实验消融与评测报告
           </div>
         </div>
       )}

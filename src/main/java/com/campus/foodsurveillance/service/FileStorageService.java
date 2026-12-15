@@ -34,6 +34,20 @@ public class FileStorageService {
 
     public record StoredImage(String url, String filename, String storagePath, byte[] bytes) {}
 
+    /** 仅清理此次上传在配置目录中创建的文件。 */
+    public void discard(StoredImage saved) {
+        if (saved == null || saved.storagePath() == null || saved.filename() == null) return;
+        Path file = Path.of(saved.storagePath()).toAbsolutePath().normalize();
+        if (!uploadDirectory.equals(file.getParent()) || !file.getFileName().toString().equals(saved.filename())) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(file);
+        } catch (IOException e) {
+            throw new IllegalStateException("无法清理未完成识别的图片", e);
+        }
+    }
+
     public StoredImage validateAndStoreImage(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("请选择要上传的图片文件");

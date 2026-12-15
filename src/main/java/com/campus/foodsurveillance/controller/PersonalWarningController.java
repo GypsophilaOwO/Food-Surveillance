@@ -39,13 +39,13 @@ public class PersonalWarningController {
         }
         try {
             PersonalWarningResultVO vo = personalWarningService.evaluatePersonalWarning(dto);
-            return Result.success("个性化预警评估完成", vo);
+            return Result.success(vo.isHistorySaved() ? "个性化预警评估完成" : "评估完成，历史记录未保存", vo);
         } catch (ResourceNotFoundException e) {
             throw e;
         } catch (AccessDeniedException e) {
             return Result.error(403, e.getMessage());
-        } catch (Exception e) {
-            return Result.error(e.getMessage());
+        } catch (IllegalArgumentException e) {
+            return Result.error(400, e.getMessage());
         }
     }
 

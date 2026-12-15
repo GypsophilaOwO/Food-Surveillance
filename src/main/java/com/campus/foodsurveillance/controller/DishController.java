@@ -5,6 +5,8 @@ import com.campus.foodsurveillance.common.Result;
 import com.campus.foodsurveillance.context.UserContext;
 import com.campus.foodsurveillance.dto.DishCreateDTO;
 import com.campus.foodsurveillance.dto.OcrIngredientMatchDTO;
+import com.campus.foodsurveillance.exception.AccessDeniedException;
+import com.campus.foodsurveillance.exception.ResourceNotFoundException;
 import com.campus.foodsurveillance.service.DishImportService;
 import com.campus.foodsurveillance.vo.DishValidationResultVO;
 import com.campus.foodsurveillance.vo.PageResultVO;
@@ -134,10 +136,14 @@ public class DishController {
                     ? "菜品已提交，等待监管管理员审核通过后正式上架"
                     : "菜品创建及成分关联成功";
             return Result.success(msg, dish);
+        } catch (AccessDeniedException e) {
+            return Result.error(403, e.getMessage());
+        } catch (ResourceNotFoundException e) {
+            return Result.error(404, e.getMessage());
         } catch (IllegalArgumentException e) {
             return Result.error(400, e.getMessage());
         } catch (Exception e) {
-            return Result.error(e.getMessage());
+            return Result.error("创建菜品失败: " + e.getMessage());
         }
     }
 
@@ -152,13 +158,24 @@ public class DishController {
         if (!UserContext.canManageStall(existing.getStallId())) {
             return Result.error(403, "无权编辑其他档口的菜品与配方");
         }
+        if (dto.getStallId() != null && !UserContext.canManageStall(dto.getStallId())) {
+            return Result.error(403, "无权将菜品划转至其他档口");
+        }
         try {
             FoodDish updated = dishService.updateDishWithIngredients(id, dto);
-            return Result.success("菜品与配方信息已更新", updated);
+            String msg = "STALL_STAFF".equalsIgnoreCase(UserContext.getCurrentUserRole())
+                    && Integer.valueOf(2).equals(updated.getStatus())
+                    ? "菜品与配方已更新并提交监管重新审核"
+                    : "菜品与配方信息已更新";
+            return Result.success(msg, updated);
+        } catch (AccessDeniedException e) {
+            return Result.error(403, e.getMessage());
+        } catch (ResourceNotFoundException e) {
+            return Result.error(404, e.getMessage());
         } catch (IllegalArgumentException e) {
             return Result.error(400, e.getMessage());
         } catch (Exception e) {
-            return Result.error(e.getMessage());
+            return Result.error("更新菜品失败: " + e.getMessage());
         }
     }
 
@@ -202,6 +219,7 @@ public class DishController {
     }
 
     @Operation(summary = "下载标准 CSV 批量导菜模板 (UTF-8 BOM)", description = "兼容 Excel 直接打开无中文乱码，内置示例行与填写规范")
+    @RequireRole({"ADMIN", "STALL_STAFF"})
     @GetMapping("/import-template")
     public ResponseEntity<byte[]> downloadCsvTemplate() {
         byte[] content = dishImportService != null

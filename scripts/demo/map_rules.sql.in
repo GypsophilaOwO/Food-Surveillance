@@ -1,0 +1,8 @@
+-- MySQL 同一查询不能重复打开临时表，两次分开映射规则端点。
+-- 单表更新只写连接级临时表，兼容 MySQL READ ONLY 事务。
+UPDATE demo_rules r SET r.ingredient_a_id=(
+    SELECT i.id FROM demo_ingredients s JOIN food_ingredient i ON i.name=s.name WHERE s.id=r.ingredient_a_id
+);
+UPDATE demo_rules r SET r.ingredient_b_id=(
+    SELECT i.id FROM demo_ingredients s JOIN food_ingredient i ON i.name=s.name WHERE s.id=r.ingredient_b_id
+);

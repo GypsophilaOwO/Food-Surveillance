@@ -603,53 +603,74 @@ def translate_food_text(dish_name: str, category: str, ingredients: List[str], e
     return " | ".join(p for p in parts if p.strip())
 
 
-def translate_inspection_text(remark: str, dish_name: str = "", storage_temp: str = "") -> str:
-    import re
-    remark_str = str(remark or "").strip()
-    source = " ".join([remark_str, dish_name or "", storage_temp or ""]).strip()
-    ctx = analyze_context_assertions(source)
+CLEAN_INSPECTION_TEXT = "No violations recorded during routine inspection."
 
+
+def inspection_evidence(remark: str) -> tuple[str, bool]:
+    """只消去有明确信息的合规片段。剩余的数值、事实和未知词必须交给模型或人工。"""
     # 先剥离明确否定/阴性检测短语（如“未发现异物”、“无鼠迹”、“大肠菌群未检出”），防止词典子串误译为阳性违规
     negated_zh_span_re = re.compile(
         r"(?:未发现|未检出|未见|零检出|无|不含)\s*(?:任何)?"
-        r"(?:异物|变质|发霉|霉变|鼠迹|老鼠|蟑螂|虫害|苍蝇|过期|腐败|违规|污染|残留|阴离子合成洗涤剂|大肠菌群|菌落总数|过氧化值|酸价|重金属|致病菌|非法添加)"
-        r"|(?:阴离子合成洗涤剂|大肠菌群|菌落总数|过氧化值|酸价|重金属|沙门氏菌|李斯特菌|黄曲霉毒素|氯霉素|异物)\s*(?:未检出|未发现|零检出|阴性|合格|符合(?:国家)?标准)"
+        r"(?:(?:生熟)?交叉污染|生熟混放|设备故障|温控异常|温度超标|异物|变质|发霉|霉变|鼠迹|老鼠|蟑螂|虫害|苍蝇|过期|腐败|违规|污染|残留|阴离子合成洗涤剂|大肠菌群|菌落总数|过氧化值|酸价|重金属|致病菌|非法添加)"
+        r"|\b(?:no(?: evidence of)?|without)\s+(?:cross[- ]contamination|contamination|mice|rodents|roaches|pests)\b"
+        r"|(?:交叉污染|鼠迹|蟑螂|虫害)\s*(?:未检出|未发现|未见)"
+        r"|(?:阴离子合成洗涤剂|大肠菌群|菌落总数|过氧化值|酸价|重金属|沙门氏菌|李斯特菌|黄曲霉毒素|氯霉素|异物)\s*(?:未检出|未发现|零检出|阴性|合格|符合(?:国家)?标准)",
+        re.IGNORECASE,
     )
     compliant_cn_span_re = re.compile(
         r"(?:食品)?留样满\s*125\s*g|留存\s*48\s*小时|索证索票(?:台账)?齐全|进货台账齐全|台账齐全|"
-        r"三防设施完好|防鼠网防蝇帘正常|明厨亮灶运行规范|运行规范|冷藏温度(?:正常|[0-8](?:\.\d+)?\s*[℃°c])|"
-        r"检测合格|抽检合格|日常检查合格|检查合格|全部合规|无违规|无隐患|复核安全|未见异常|卫生良好|no violations",
+        r"三防设施完好|防鼠网防蝇帘正常|明厨亮灶(?:运行规范|规范运行)|运行规范|冷藏温度(?:正常|[0-8](?:\.\d+)?\s*[℃°c])|"
+        r"(?:(?:冷藏|冷冻|保温)(?:设备|温度|温控)?|温控)(?:运行|工作)?(?:正常|合格|达标)(?!率)|"
+        r"检测合格|抽检合格|日常检查合格|检查合格|全部合规|无违规|无隐患|复核安全|未见异常|卫生良好|no violations(?: recorded during routine inspection)?",
         re.IGNORECASE,
     )
 
-    stripped_neg = negated_zh_span_re.sub(" ", remark_str)
-    stripped_clean = compliant_cn_span_re.sub(" ", stripped_neg)
-
-    neutral_inspection_keys = {
-        "合格", "安全", "复核安全", "无违规", "违规",
-        "温度", "冷藏", "冷冻", "留样", "三防", "防鼠网", "防蝇帘", "台账", "索证索票",
-    }
-    violation_triggers = [
-        k for k in ZH_TO_EN_INSPECTION_DICT.keys()
-        if k not in neutral_inspection_keys
-    ]
-    has_clean_phrase = (stripped_clean != remark_str)
-    has_active_violation = (
-        any(k in stripped_clean for k in violation_triggers)
-        or bool(re.search(r"(?<!无)违规|不合格|缺失|不足|破损|未按规定|未满48|超标|异常", stripped_clean))
-        or bool(ctx.get("presentIllegalSubstances"))
-        or bool(ctx.get("presentHighAdditives"))
+    # 共享一个否定词的枚举项，与后面的转折或新发现分开解析。
+    negative_list = re.compile(
+        r"((?:未见|未发现|未检出|无)(?:老鼠|鼠迹|蟑螂|虫害|苍蝇|交叉污染|异物|变质))"
+        r"(?:(?:、|和|及|与)(?:老鼠|鼠迹|蟑螂|虫害|苍蝇|交叉污染|异物|变质))+"
     )
-    if has_clean_phrase and not has_active_violation:
-        return "No violations recorded during routine inspection."
+    neutral = re.compile(r"高校食堂|后厨|明厨亮灶|复用餐饮具|例行巡检|日常巡检|卫生|食堂|现场|均|且|及|和")
+    facts = []
+    saw_clean = False
+    for clause in re.split(r"[,，。;；!！?？\n]+|(?<!\d)\.(?!\d)|(?:但是|但|然而|不过|却)|\b(?:but|except|however)\b",
+                           (remark or "").strip(), flags=re.I):
+        raw = clause.strip()
+        if not raw:
+            continue
+        rest = negative_list.sub(" ", raw)
+        rest = compliant_cn_span_re.sub(" ", negated_zh_span_re.sub(" ", rest))
+        if rest != raw:
+            saw_clean = True
+            if not neutral.sub("", rest).strip(" \t、:："):
+                continue
+        facts.append(rest.strip())
+    if saw_clean and not facts:
+        return "", False
+    # 一句中同时出现排除与其他事实，或存在未判明的异常时，不自动认定合规。
+    evidence = "，".join(facts)
+    unresolved = re.search(r"故障|停机|积水|未加盖|损坏|污渍|不当|不到位|不合格|不达标|异常|"
+                           r"冷藏温度\s*[-+]?\d|malfunction|broken|out of order", evidence, re.I)
+    return evidence, bool(saw_clean or unresolved or not evidence)
 
+
+def translate_inspection_text(remark: str, dish_name: str = "", storage_temp: str = "") -> str:
+    evidence, review = inspection_evidence(remark)
+    if not evidence and not review:
+        return CLEAN_INSPECTION_TEXT
+    return translate_inspection_evidence(evidence, dish_name, storage_temp)
+
+
+def translate_inspection_evidence(evidence: str, dish_name: str, storage_temp: str) -> str:
+    source = " ".join([evidence, dish_name or "", storage_temp or ""]).strip()
+    ctx = analyze_context_assertions(source)
     negated_zh_markers = set()
     for ev in ctx["events"]:
         if ev["status"] == "ABSENT_NEGATED":
             negated_zh_markers.add(str(ev["matchedText"]).lower())
             negated_zh_markers.add(str(ev["zh"]).lower())
 
-    dict_lookup_src = " ".join([stripped_neg, dish_name or "", storage_temp or ""]).strip()
+    dict_lookup_src = source
     matched_en: List[str] = list(dict.fromkeys(ctx["contextTokens"]))
     for zh, en in ZH_TO_EN_INSPECTION_DICT.items():
         if zh in ("合格", "安全", "复核安全", "无违规"):
@@ -663,7 +684,7 @@ def translate_inspection_text(remark: str, dish_name: str = "", storage_temp: st
             if not is_only_negated and en not in matched_en:
                 matched_en.append(en)
     for zh, en in ZH_TO_EN_FOOD_DICT.items():
-        if zh in stripped_neg:
+        if zh in evidence:
             zh_l = zh.lower()
             is_only_negated = any(neg in zh_l or zh_l in neg for neg in negated_zh_markers) and not any(
                 ev["status"] != "ABSENT_NEGATED" and zh_l in str(ev["matchedText"]).lower()
@@ -672,7 +693,7 @@ def translate_inspection_text(remark: str, dish_name: str = "", storage_temp: st
             if not is_only_negated and en not in matched_en:
                 matched_en.append(en)
     if not matched_en and not any("a" <= ch.lower() <= "z" for ch in source):
-        return "routine food safety inspection evaluation"
+        return "routine food safety inspection evaluation " + source
     return " ".join(matched_en) + " " + source
 
 

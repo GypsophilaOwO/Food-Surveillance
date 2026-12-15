@@ -42,8 +42,8 @@ export const crossHazardApi = {
     request.get<FoodHazardControlGuide[]>('/cross-hazard/hazard-guides/match', {
       params: { dishId },
     }),
-  inspectDish: (dto: DishCheckDTO) =>
-    request.post<DishSafetyReportVO>('/cross-hazard/inspect-dish', dto),
+  inspectDish: (dto: DishCheckDTO, signal?: AbortSignal) =>
+    request.post<DishSafetyReportVO>('/cross-hazard/inspect-dish', dto, { signal }),
   detectMultiDish: (dto: MultiDishCrossCheckDTO) =>
     request.post<CrossHazardDetailVO[]>('/cross-hazard/detect-multi-dish', dto),
   scanLabelImage: (file: File) => {
@@ -51,7 +51,7 @@ export const crossHazardApi = {
     formData.append('file', file)
     return request.post<OcrScanResultVO>('/cross-hazard/scan-label-image', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
-      timeout: 30000,
+      timeout: 40000,
     })
   },
 }

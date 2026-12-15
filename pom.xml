@@ -10,7 +10,7 @@
     </parent>
     <groupId>com.campus</groupId>
     <artifactId>FoodSurveillance</artifactId>
-    <version>0.0.1-SNAPSHOT</version>
+    <version>2.1.0</version>
     <name>FoodSurveillance</name>
     <description>基于成分交叉检测的食品安全隐患识别与个性化预警系统</description>
     <properties>

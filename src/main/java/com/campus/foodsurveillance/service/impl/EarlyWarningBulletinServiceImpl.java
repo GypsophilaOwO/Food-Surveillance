@@ -45,9 +45,8 @@ public class EarlyWarningBulletinServiceImpl extends ServiceImpl<EarlyWarningBul
     @Override
     public void publishAndEvict(EarlyWarningBulletin bulletin) {
         log.info("发布食品安全预警通告: title={}, level={}", bulletin.getTitle(), bulletin.getLevel());
-        save(bulletin);
-        redisUtil.delete(CACHE_KEY);
-        log.info("预警通告发布成功并清除缓存: id={}, title={}", bulletin.getId(), bulletin.getTitle());
+        if (!save(bulletin)) throw new IllegalStateException("预警通告写入失败");
+        InspectionWorkflow.afterCommit(() -> redisUtil.delete(CACHE_KEY));
     }
 
     @Override
@@ -58,8 +57,7 @@ public class EarlyWarningBulletinServiceImpl extends ServiceImpl<EarlyWarningBul
         }
         bulletin.setStatus(0);
         boolean updated = updateById(bulletin);
-        redisUtil.delete(CACHE_KEY);
-        log.info("预警通告已撤销并清除缓存: id={}, updated={}", id, updated);
+        if (updated) InspectionWorkflow.afterCommit(() -> redisUtil.delete(CACHE_KEY));
         return updated;
     }
 }

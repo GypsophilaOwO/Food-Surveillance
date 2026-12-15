@@ -61,16 +61,17 @@ export function DomainFilterBar({
           <button
             key={opt.value || 'ALL'}
             type="button"
+            aria-pressed={active}
             onClick={() => onChange(opt.value)}
             className={cn(
               'cursor-pointer rounded-lg px-3 py-1.5 text-center text-xs font-medium transition-all duration-150 whitespace-nowrap',
               compact && 'px-2.5 py-1 text-[11px]',
               active
                 ? opt.value === 'US'
-                  ? 'bg-[#EEF2FF] text-[#3730A3] shadow-xs dark:bg-indigo-950 dark:text-indigo-200'
+                  ? 'bg-[#EEF2FF] text-[#3730A3] shadow-sm dark:bg-indigo-950 dark:text-indigo-200'
                   : opt.value === 'CN'
-                    ? 'bg-[#DCFCE7] text-[#14532D] shadow-xs dark:bg-emerald-950 dark:text-emerald-200'
-                    : 'bg-card text-foreground shadow-xs'
+                    ? 'bg-[#DCFCE7] text-[#14532D] shadow-sm dark:bg-emerald-950 dark:text-emerald-200'
+                    : 'bg-card text-foreground shadow-sm'
                 : 'text-muted-foreground hover:bg-card/70 hover:text-foreground dark:hover:bg-white/[0.07] dark:hover:text-emerald-200',
             )}
           >

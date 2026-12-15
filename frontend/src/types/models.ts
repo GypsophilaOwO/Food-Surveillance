@@ -44,11 +44,6 @@ export interface CanteenStall {
   safetyGrade?: 'A' | 'B' | 'C' | string | null
   status?: number | null
   dataDomain?: 'CN' | 'US' | string | null
-  energyKcal?: number | null
-  proteinG?: number | null
-  fatG?: number | null
-  sodiumMg?: number | null
-  sugarG?: number | null
   createTime?: string | null
 }
 

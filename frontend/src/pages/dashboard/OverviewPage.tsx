@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -33,6 +33,8 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { DomainFilterBar, DomainTag, type DataDomainFilter } from '@/components/ui/domain-switcher'
 import { RiskBadge } from '@/components/ui/risk-badge'
+import { useAuth } from '@/context/AuthContext'
+import { TraceOverview } from '@/pages/trace/TraceLinks'
 import { cn, formatDateTime, formatPercent } from '@/lib/utils'
 import type {
   AiBusinessAnalyticsVO,
@@ -65,6 +67,7 @@ interface ClinicalCardMeta {
 
 export function OverviewPage() {
   const navigate = useNavigate()
+  const { isAdmin, isStaffOrAdmin } = useAuth()
   const [domainFilter, setDomainFilter] = useState<DataDomainFilter>('')
   const [stallPanelTab, setStallPanelTab] = useState<'risk' | 'ccp'>('risk')
   const [stalls, setStalls] = useState<CanteenStall[]>([])
@@ -75,28 +78,41 @@ export function OverviewPage() {
   const [analytics, setAnalytics] = useState<AiBusinessAnalyticsVO | null>(null)
   const [benchmarkOpen, setBenchmarkOpen] = useState(false)
   const [loading, setLoading] = useState(true)
+  const domainLoadSeqRef = useRef(0)
 
   const domainQuery = domainFilter || 'ALL'
 
+  // 域无关静态元数据仅挂载加载一次
   useEffect(() => {
+    Promise.allSettled([
+      bulletinApi.getActive(),
+      mlInspectionApi.getModelMetrics(),
+      mlInspectionApi.getDlHealth(),
+    ]).then(([bRes, mRes, hRes]) => {
+      if (bRes.status === 'fulfilled') setBulletins(bRes.value)
+      if (mRes.status === 'fulfilled') setMetrics(mRes.value)
+      if (hRes.status === 'fulfilled') setDlHealth(hRes.value)
+    })
+  }, [])
+
+  // 数据域敏感指标带序号防竞态加载，切域时避免乱序覆盖混显 CN/US
+  useEffect(() => {
+    const seq = ++domainLoadSeqRef.current
     setLoading(true)
     Promise.allSettled([
       stallApi.list(domainFilter || undefined),
-      bulletinApi.getActive(),
       mlInspectionApi.getOverviewStats(domainFilter || undefined),
-      mlInspectionApi.getModelMetrics(),
-      mlInspectionApi.getDlHealth(),
       aiGovernanceApi.getAnalytics(domainFilter || undefined),
     ])
-      .then(([sRes, bRes, oRes, mRes, hRes, aRes]) => {
-        if (sRes.status === 'fulfilled') setStalls(sRes.value)
-        if (bRes.status === 'fulfilled') setBulletins(bRes.value)
-        if (oRes.status === 'fulfilled') setOverviewStats(oRes.value)
-        if (mRes.status === 'fulfilled') setMetrics(mRes.value)
-        if (hRes.status === 'fulfilled') setDlHealth(hRes.value)
-        if (aRes.status === 'fulfilled') setAnalytics(aRes.value)
+      .then(([sRes, oRes, aRes]) => {
+        if (seq !== domainLoadSeqRef.current) return
+        setStalls(sRes.status === 'fulfilled' ? sRes.value : [])
+        setOverviewStats(oRes.status === 'fulfilled' ? oRes.value : null)
+        setAnalytics(aRes.status === 'fulfilled' ? aRes.value : null)
       })
-      .finally(() => setLoading(false))
+      .finally(() => {
+        if (seq === domainLoadSeqRef.current) setLoading(false)
+      })
   }, [domainFilter])
 
   const totalStalls = overviewStats?.totalStalls ?? stalls.length
@@ -184,7 +200,7 @@ export function OverviewPage() {
           itemStyle: {
             borderRadius: [8, 8, 0, 0],
             color: (params: { value: number }) =>
-              Number(params.value) >= 92 ? '#059669' : '#F59E0B',
+              Number(params.value) >= 90 ? '#059669' : '#F59E0B',
           },
           data: topChartStalls.map((s) => Number(s.hygieneScore ?? 90)),
         },
@@ -301,6 +317,7 @@ export function OverviewPage() {
 
   return (
     <div className="space-y-5">
+      {isStaffOrAdmin && <TraceOverview/>}
       {/* 1. Dual-Domain View Isolation Bar + Active AI Policy Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <DomainFilterBar
@@ -322,7 +339,11 @@ export function OverviewPage() {
               type="button"
               onClick={() => navigate('/management?tab=ai-policy')}
               className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition hover:border-primary/50"
-              title="点击前往后台调整全站 AI 预警分数线与风控策略"
+              title={
+                isAdmin
+                  ? '点击前往后台调整全站 AI 预警分数线与风控策略'
+                  : '点击查看全站当前生效的 AI 预警阈值策略（仅监管管理员可调整）'
+              }
             >
               <SlidersHorizontal className="h-3.5 w-3.5 text-primary" />
               <span>
@@ -435,7 +456,7 @@ export function OverviewPage() {
                 {loading ? '--' : pendingCount}
               </div>
               <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
-                <span>累计巡检台账 {totalInspections} 条</span>
+                <span>累计巡检台账 {overviewStats ? totalInspections : '—'} 条</span>
                 <span className="inline-flex items-center gap-0.5 font-medium text-[#F97316] opacity-80 transition group-hover:opacity-100">
                   立即处置 <ArrowUpRight className="h-3 w-3" />
                 </span>
@@ -520,7 +541,7 @@ export function OverviewPage() {
               </span>
               <div>
                 <div className="text-xs font-semibold text-foreground">存放变质与配伍冲突</div>
-                <div className="text-[11px] text-muted-foreground">温时推演 · 同餐相克 · 428 条知识库</div>
+                <div className="text-[11px] text-muted-foreground">温时推演 · 同餐配伍 · 风险知识库</div>
               </div>
             </div>
             <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
@@ -528,7 +549,7 @@ export function OverviewPage() {
 
           <button
             type="button"
-            onClick={() => navigate('/inspections?tab=evaluate')}
+            onClick={() => navigate(isStaffOrAdmin ? '/inspections?tab=evaluate' : '/inspections')}
             className="flex items-center justify-between gap-2.5 rounded-2xl border border-border bg-card px-3.5 py-2.5 text-left transition hover:border-[#F97316]/50 hover:bg-muted/30"
           >
             <div className="flex items-center gap-2.5">
@@ -536,8 +557,12 @@ export function OverviewPage() {
                 <ClipboardCheck className="h-4 w-4" />
               </span>
               <div>
-                <div className="text-xs font-semibold text-foreground">档口现场违规 AI 研判</div>
-                <div className="text-[11px] text-muted-foreground">现场描述快检 · 情景批量排雷</div>
+                <div className="text-xs font-semibold text-foreground">
+                  {isStaffOrAdmin ? '档口现场违规 AI 研判' : '档口巡检公开台账'}
+                </div>
+                <div className="text-[11px] text-muted-foreground">
+                  {isStaffOrAdmin ? '现场描述快检 · 情景批量排雷' : '透明查看各档口抽检分级与整改进展'}
+                </div>
               </div>
             </div>
             <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
@@ -669,10 +694,15 @@ export function OverviewPage() {
                   const isAdditive = ing.category === '食品添加剂'
                   const isAllergen = Number(ing.commonAllergen) === 1
                   const encodedName = encodeURIComponent(ing.ingredientName)
+                  const additiveSearchKey = encodeURIComponent(
+                    ing.additiveENumber?.trim() ||
+                      ing.ingredientName.replace(/[（(][^）)]*[）)]/g, '').trim() ||
+                      ing.ingredientName,
+                  )
                   const secondaryTarget = isAdditive
                     ? {
                         label: '查国标限量',
-                        path: `/cross-hazard?tab=rules&subtab=additives&keyword=${encodedName}`,
+                        path: `/cross-hazard?tab=rules&subtab=additives&keyword=${additiveSearchKey}`,
                       }
                     : isAllergen
                       ? {
@@ -780,7 +810,7 @@ export function OverviewPage() {
                     className={cn(
                       'rounded-lg px-2.5 py-1 font-medium transition whitespace-nowrap',
                       stallPanelTab === 'risk'
-                        ? 'bg-card text-foreground shadow-xs'
+                        ? 'bg-card text-foreground shadow-sm'
                         : 'text-muted-foreground hover:text-foreground',
                     )}
                   >
@@ -792,7 +822,7 @@ export function OverviewPage() {
                     className={cn(
                       'rounded-lg px-2.5 py-1 font-medium transition whitespace-nowrap',
                       stallPanelTab === 'ccp'
-                        ? 'bg-card text-foreground shadow-xs'
+                        ? 'bg-card text-foreground shadow-sm'
                         : 'text-muted-foreground hover:text-foreground',
                     )}
                   >
@@ -811,7 +841,7 @@ export function OverviewPage() {
                     const hasOpen = Number(st.openOrderCount ?? 0) > 0
                     const stDomain = st.dataDomain || domainQuery
                     const inspectionTarget = hasOpen
-                      ? `/inspections?stallId=${st.stallId}&status=PENDING&domain=${stDomain}`
+                      ? `/inspections?stallId=${st.stallId}&status=OPEN&domain=${stDomain}`
                       : `/inspections?stallId=${st.stallId}&domain=${stDomain}`
                     return (
                       <div
@@ -851,7 +881,7 @@ export function OverviewPage() {
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation()
-                                navigate(`/dishes?stallId=${st.stallId}&domain=${stDomain}`)
+                                navigate(`/dishes?stallId=${st.stallId}&status=1&domain=${stDomain}`)
                               }}
                               className="rounded-md border border-border bg-card px-2 py-0.5 font-medium text-muted-foreground transition hover:border-primary/50 hover:text-primary"
                             >
@@ -886,7 +916,7 @@ export function OverviewPage() {
                   const dishTarget =
                     ccpSum > 0
                       ? `/dishes?stallId=${st.stallId}&clinicalTag=CCP_HAZARD&status=1&domain=${stDomain}`
-                      : `/dishes?stallId=${st.stallId}&domain=${stDomain}`
+                      : `/dishes?stallId=${st.stallId}&status=1&domain=${stDomain}`
                   return (
                     <div
                       key={st.stallId}
@@ -970,7 +1000,7 @@ export function OverviewPage() {
         <Card className="lg:col-span-7">
           <CardHeader className="pb-2">
             <CardTitle className="text-base">在营档口卫生信誉评分对比</CardTitle>
-            <CardDescription>92 分及以上为翡翠优良档口；点击柱条直达对应档口巡检台账</CardDescription>
+            <CardDescription>90 分及以上为 A 级翡翠优良档口；点击柱条直达对应档口巡检台账</CardDescription>
           </CardHeader>
           <CardContent>
             <EChartBox
@@ -1007,11 +1037,13 @@ export function OverviewPage() {
                   闭环率 {formatPercent(analytics.rectificationFunnel.closureRate, 1)}
                 </Badge>
               )}
-              {analytics && (
+              {analytics && isStaffOrAdmin && (
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => navigate(`/inspections?tab=review&domain=${domainQuery}`)}
+                  onClick={() =>
+                    navigate(`/inspections?tab=review&reviewStatus=UNREVIEWED&domain=${domainQuery}`)
+                  }
                 >
                   AI 复核队列 ({analytics.feedbackStats.uncertainQueueCount})
                 </Button>
@@ -1028,9 +1060,19 @@ export function OverviewPage() {
         </CardHeader>
 
         <CardContent className="space-y-4">
+          {Boolean(overviewStats?.demoInspectionCount) && (
+            <p className="text-xs text-muted-foreground">已排除 {overviewStats?.demoInspectionCount} 条演示记录，可在巡检台账单独查看。</p>
+          )}
           {analytics && (
-            <div className="grid grid-cols-2 gap-2.5 text-xs lg:grid-cols-5">
+            <div className="grid grid-cols-2 gap-2.5 text-xs lg:grid-cols-6">
               {[
+                {
+                  status: 'REVIEW_REQUIRED',
+                  label: '待人工核验',
+                  code: 'REVIEW_REQUIRED',
+                  count: analytics.rectificationFunnel.reviewRequiredCount ?? 0,
+                  cls: 'text-amber-600 dark:text-amber-400',
+                },
                 {
                   status: 'PENDING',
                   label: '待商户整改',
@@ -1096,7 +1138,7 @@ export function OverviewPage() {
 
           {recentPending.length === 0 ? (
             <div className="rounded-xl bg-muted/50 py-8 text-center text-xs text-muted-foreground">
-              当前暂无待整改隐患记录，各窗口运行平稳
+              当前暂无待整改记录，待人工核验的巡检单可在上方查看。
             </div>
           ) : (
             <div className="overflow-x-auto">

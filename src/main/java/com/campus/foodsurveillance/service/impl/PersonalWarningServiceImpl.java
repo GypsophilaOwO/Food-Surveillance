@@ -2,7 +2,6 @@ package com.campus.foodsurveillance.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.campus.foodsurveillance.context.UserContext;
 import com.campus.foodsurveillance.dto.MultiDishCrossCheckDTO;
 import com.campus.foodsurveillance.dto.PersonalCheckDTO;
 import com.campus.foodsurveillance.exception.AccessDeniedException;
@@ -29,6 +28,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -111,14 +111,16 @@ public class PersonalWarningServiceImpl extends ServiceImpl<PersonalWarningLogMa
         UserHealthProfile profile = healthProfileService.getByUserId(userId);
         String profileLabel = (user.getRealName() != null ? user.getRealName() : user.getUsername()) + " (本人档案)";
         String logMemberPrefix = "";
-        if (dto.getMemberId() != null && userHealthMemberMapper != null) {
+        if (dto.getMemberId() != null) {
+            if (userHealthMemberMapper == null) {
+                throw new IllegalStateException("成员档案暂不可用");
+            }
             UserHealthMember member = userHealthMemberMapper.selectById(dto.getMemberId());
             if (member == null) {
                 throw new ResourceNotFoundException("指定的家庭成员健康档案不存在: " + dto.getMemberId());
             }
-            if (!Objects.equals(member.getOwnerUserId(), userId)
-                    && !"ADMIN".equalsIgnoreCase(UserContext.getCurrentUserRole())) {
-                throw new AccessDeniedException("无权使用其他账号下的家庭成员健康档案");
+            if (!Objects.equals(member.getOwnerUserId(), userId)) {
+                throw new AccessDeniedException("所选家庭成员健康档案不属于当前评估账号");
             }
             profile = UserHealthProfile.builder()
                     .userId(userId)
@@ -133,26 +135,65 @@ public class PersonalWarningServiceImpl extends ServiceImpl<PersonalWarningLogMa
             profileLabel = member.getMemberName() + " (" + (member.getRelation() != null ? member.getRelation() : "家庭成员") + ")";
             logMemberPrefix = "[" + member.getMemberName() + "] ";
         }
-        List<FoodDish> dishes = dto.getDishIds().isEmpty() ? Collections.emptyList() : dishMapper.selectBatchIds(dto.getDishIds());
+        List<String> reviewReasons = new ArrayList<>();
+        if (profile == null || java.util.stream.Stream.of(profile.getAllergens(), profile.getChronicConditions(),
+                        profile.getMetabolicTraits(), profile.getCurrentMedications())
+                .noneMatch(value -> value != null && !value.isBlank())) {
+            reviewReasons.add("未登记可供核查的健康信息，本次仅作通用检查。请先补充个人档案。");
+        }
+        List<Long> requestedIds = dto.getDishIds().stream().distinct().toList();
+        Map<Long, BigDecimal> portions = dto.getPortionGrams() == null ? Map.of() : dto.getPortionGrams();
+        if (!requestedIds.containsAll(portions.keySet()) || portions.values().stream().anyMatch(
+                g -> g == null || g.signum() <= 0 || g.scale() > 1 || g.compareTo(BigDecimal.valueOf(9999.9)) > 0)) {
+            throw new IllegalArgumentException("请为餐盘内的菜品输入 0.1 至 9999.9 克，最多一位小数");
+        }
+        List<FoodDish> dishes = requestedIds.isEmpty() ? Collections.emptyList() : dishMapper.selectBatchIds(requestedIds);
+        if (dishes == null || dishes.isEmpty()) {
+            throw new ResourceNotFoundException("所选菜品档案不存在，请刷新菜单后重试");
+        }
 
-        // 收集这一餐中的全部成分与生鲜状态
-        Set<Long> ingredientIds = new HashSet<>();
+        List<Long> foundIds = dishes.stream().map(FoodDish::getId).toList();
+        List<Long> missingIds = requestedIds.stream().filter(id -> !foundIds.contains(id)).toList();
+        if (!missingIds.isEmpty()) {
+            reviewReasons.add("未找到菜品编号 " + missingIds + "，请刷新菜单后重新选择。");
+        }
+        // 保留有缺项的配方中可核对的风险，同时单独记录每道菜的配方覆盖情况。
+        Map<Long, Set<Long>> recipeIds = new LinkedHashMap<>();
+        Set<Long> ingredientIds = new LinkedHashSet<>();
         boolean containsRawIngredient = false;
-        for (Long dishId : dto.getDishIds()) {
+        for (Long dishId : foundIds) {
             List<DishIngredientRelation> rels = relationService.getByDishId(dishId);
+            Set<Long> ids = new LinkedHashSet<>();
+            recipeIds.put(dishId, ids);
+            if (rels == null) continue;
             for (DishIngredientRelation r : rels) {
-                ingredientIds.add(r.getIngredientId());
+                ids.add(r.getIngredientId());
+                if (r.getIngredientId() != null) ingredientIds.add(r.getIngredientId());
                 if (r.getIsRaw() != null && r.getIsRaw() == 1) {
                     containsRawIngredient = true;
                 }
             }
         }
         List<FoodIngredient> ingredients = ingredientIds.isEmpty() ? Collections.emptyList() : ingredientMapper.selectBatchIds(new ArrayList<>(ingredientIds));
+        Set<Long> foundIngredients = ingredients.stream().map(FoodIngredient::getId).collect(Collectors.toSet());
+        int checkedDishCount = 0;
+        for (FoodDish dish : dishes) {
+            Set<Long> recipe = recipeIds.get(dish.getId());
+            if (dish.getStatus() != null && dish.getStatus() != 1) {
+                reviewReasons.add("「" + dish.getDishName() + "」已不在售或配方待审，请刷新菜单确认。");
+            }
+            if (recipe.isEmpty() || !foundIngredients.containsAll(recipe)) {
+                reviewReasons.add("「" + dish.getDishName() + "」配方或原料档案不完整，请向档口核实。");
+            } else {
+                checkedDishCount++;
+            }
+        }
 
         // 1. 过敏原碰撞检测 (支持食材名称、成分大类、GB 7718 代码、自定义过敏原清洗及同义词簇联合判定)
         Set<String> matchedAllergenSet = new LinkedHashSet<>();
+        List<String> userAllergenList = List.of();
         if (profile != null && profile.getAllergens() != null && !profile.getAllergens().isBlank()) {
-            List<String> userAllergenList = Arrays.stream(profile.getAllergens().split("[,，、;；\\s]+"))
+            userAllergenList = Arrays.stream(profile.getAllergens().split("[,，、;；\\s]+"))
                     .map(this::normalizeCustomAllergen)
                     .filter(s -> !s.isEmpty())
                     .distinct()
@@ -360,11 +401,28 @@ public class PersonalWarningServiceImpl extends ServiceImpl<PersonalWarningLogMa
                     chronicConflictLevel = 3;
                 }
             }
+
+            // 麸质不耐受 / 乳糜泻检测
+            if (traits.contains("麸质") || traits.contains("乳糜泻") || traits.contains("麦胶")) {
+                boolean containsGluten = ingredients.stream()
+                        .anyMatch(i -> "A01".equalsIgnoreCase(i.getAllergenCode())
+                                || hasClinicalTag(i, "含麸质")
+                                || hasClinicalTag(i, "麸质")
+                                || matchesAnyKeyword(i.getName(), List.of(
+                                        "小麦", "面粉", "面条", "麸质", "麦芽", "大麦", "黑麦",
+                                        "面包", "馒头", "饺子皮", "馄饨皮", "意面", "乌冬", "饼干", "wheat", "gluten")))
+                        || dishes.stream().anyMatch(d -> matchesAnyKeyword(d.getDishName(),
+                                List.of("拉面", "拌面", "炒面", "汤面", "烩面", "意面", "乌冬", "面包", "馒头", "包子", "饺子", "馄饨", "煎饼", "披萨", "汉堡")));
+                if (containsGluten) {
+                    matchedChronicRisks.add("【极高危】检测到含麸质/小麦谷物成分，乳糜泻及麸质不耐受人群严禁食用，建议更换无麸质米食！");
+                    chronicConflictLevel = 3;
+                }
+            }
         }
 
         // 3. 跨菜品成分交叉相克检测
         MultiDishCrossCheckDTO multiDto = new MultiDishCrossCheckDTO();
-        multiDto.setDishIds(dto.getDishIds());
+        multiDto.setDishIds(foundIds);
         List<CrossHazardDetailVO> crossHazards = crossHazardDetectionService.detectMultiDishCrossHazards(multiDto);
 
         // 4. 提取机器学习特征，运行机器学习智能预警推断
@@ -421,36 +479,56 @@ public class PersonalWarningServiceImpl extends ServiceImpl<PersonalWarningLogMa
                 .anyMatch(c -> "HIGH".equalsIgnoreCase(c.getSeverity()));
         boolean hasMediumDrugConflict = !matchedDrugConflicts.isEmpty();
 
-        // 5. 判定最终综合预警等级
+        // 5. 数据缺口和模型复核标记只会提高提醒等级，不覆盖已有的红橙预警。
+        String prediction = mlResult != null ? mlResult.getPredictedLevel() : null;
+        if (prediction == null || !Set.of("SAFE", "LOW_RISK", "MEDIUM_RISK", "HIGH_HAZARD").contains(prediction)) {
+            reviewReasons.add("模型未给出有效分级，请人工核实。");
+        } else if (mlResult.getModelArchitecture() != null && mlResult.getModelArchitecture().contains("Fallback")) {
+            reviewReasons.add("模型服务已降级为本地规则，请人工复核。");
+        } else if (Boolean.TRUE.equals(mlResult.getNeedsHumanReview())) {
+            reviewReasons.add("模型分级存在不确定性，请人工复核。");
+        }
+
+        List<String> predictedAllergens = mlResult == null || mlResult.getPredictedAllergens() == null ? List.of()
+                : mlResult.getPredictedAllergens().entrySet().stream()
+                .filter(entry -> entry.getValue() != null && entry.getValue() >= 0.70)
+                .map(Map.Entry::getKey).toList();
+        if (matchedAllergens.isEmpty() && !predictedAllergens.isEmpty()) {
+            for (String allergen : userAllergenList) {
+                List<String> keywords = resolveAllergenKeywords(allergen);
+                if (predictedAllergens.stream().anyMatch(name -> matchesAnyKeyword(name, keywords))) {
+                    reviewReasons.add("模型提示可能含有已登记的过敏原「" + allergen + "」，请向档口核实。");
+                }
+            }
+        }
+        MealNutrition nutrition = MealNutrition.estimate(dishes, requestedIds.size(), portions);
+        if (nutrition.incomplete()) {
+            reviewReasons.add("部分营养数据缺失，无法估算相应的全餐总量。");
+        }
+
         String warningLevel;
         String warningBadge;
         List<String> adviceList = new ArrayList<>();
-
         if (!matchedAllergens.isEmpty() || chronicConflictLevel >= 3 || maxSeverity >= 4) {
             warningLevel = "RED_DANGER";
-            warningBadge = "【红色高危警报】绝对禁食！";
-            adviceList.add("请立即停止食用该套餐，存在急性严重不良反应/过敏休克危险！");
-            adviceList.add("如已少量误食并出现呼吸困难或皮肤大面积红斑，请即刻联系校医院应急电话！");
-        } else if (!matchedChronicRisks.isEmpty() || maxSeverity >= 3 || hasHighDrugConflict || "HIGH_HAZARD".equals(mlResult.getPredictedLevel())) {
+            warningBadge = "命中高危冲突";
+            adviceList.add("本餐命中高危规则，请避免相关菜品，并核实下方列出的成分和配方。");
+        } else if (!matchedChronicRisks.isEmpty() || maxSeverity >= 3 || hasHighDrugConflict || "HIGH_HAZARD".equals(prediction)) {
             warningLevel = "ORANGE_WARN";
-            warningBadge = hasHighDrugConflict
-                    ? "【橙色中度预警】存在临床药食相互作用，建议替换菜品"
-                    : "【橙色中度预警】建议替换菜品";
-            adviceList.add(hasHighDrugConflict
-                    ? "本餐含与您当前服药存在较强相互作用的食材，建议更换菜品或错峰调整饮食。"
-                    : "当前搭配不利于您的健康代谢或存在成分交叉隐患，建议更换为清淡低敏菜品。");
-        } else if (!crossHazards.isEmpty() || hasMediumDrugConflict || "MEDIUM_RISK".equals(mlResult.getPredictedLevel())) {
+            warningBadge = hasHighDrugConflict ? "需核对用药与膳食冲突" : "存在风险，请核实或替换菜品";
+            adviceList.add("请核实对应的菜品和风险来源，必要时更换搭配。");
+        } else if (!crossHazards.isEmpty() || hasMediumDrugConflict || "MEDIUM_RISK".equals(prediction)
+                || !reviewReasons.isEmpty() || !nutrition.alerts().isEmpty()) {
             warningLevel = "YELLOW_CARE";
-            warningBadge = hasMediumDrugConflict
-                    ? "【黄色服药间隔提醒】注意与服药错开时间"
-                    : "【黄色轻度注意】注意摄入量";
-            adviceList.add(hasMediumDrugConflict
-                    ? "本餐食材可能影响当前所服药物的吸收或代谢，建议与服药间隔 2 小时以上或适量控制。"
-                    : "当前菜品组合存在轻度营养或成分交叉关注项，建议控制食用量、多饮水或间隔搭配。");
+            warningBadge = hasMediumDrugConflict ? "请核对用药与膳食提示"
+                    : (!reviewReasons.isEmpty() ? "本餐存在待核实项" : "请留意本餐风险提示");
+            if (!crossHazards.isEmpty() || "MEDIUM_RISK".equals(prediction)) {
+                adviceList.add("请核实本餐配料、搭配和储存情况。");
+            }
         } else {
             warningLevel = "GREEN_SAFE";
-            warningBadge = "【绿色安全适宜】营养均衡";
-            adviceList.add("未检出成分交叉隐患与个人敏感原，菜品安全指数良好，可放心享用。");
+            warningBadge = "已核查范围内未发现已知冲突";
+            adviceList.add("本次核查仅覆盖已登记的健康信息和菜品资料，配方如有变化请重新确认。");
         }
 
         for (DrugConflictMatchVO dc : matchedDrugConflicts) {
@@ -458,31 +536,29 @@ public class PersonalWarningServiceImpl extends ServiceImpl<PersonalWarningLogMa
                     + dc.getRecommendation());
         }
 
-        if (mlResult.getPredictedAllergens() != null && !mlResult.getPredictedAllergens().isEmpty()) {
-            List<String> highProbAllergens = mlResult.getPredictedAllergens().entrySet().stream()
-                    .filter(entry -> entry.getValue() != null && entry.getValue() >= 0.70)
-                    .map(entry -> entry.getKey() + "(" + Math.round(entry.getValue() * 100) + "%)")
-                    .collect(Collectors.toList());
-            if (!highProbAllergens.isEmpty()) {
-                adviceList.add("【常见致敏成分提醒】本餐菜品配料中检测到可能含有的致敏成分：" + String.join("、", highProbAllergens) + "，敏感体质请留意确认。");
-            }
+        if (!predictedAllergens.isEmpty()) {
+            adviceList.add("【模型提示】本餐可能含有" + String.join("、", predictedAllergens) + "，请核对实际配方。");
         }
 
-        // 5B. 单餐定量营养与钠/糖日推荐量估算（按标准餐份: 中餐现烹菜约 200g/份, 包装食品按 100g/份）
-        Map<String, Object> mealNutritionSummary = buildMealNutritionSummary(dishes);
-        if (mealNutritionSummary != null) {
-            @SuppressWarnings("unchecked")
-            List<String> nutAlerts = (List<String>) mealNutritionSummary.get("nutritionAlerts");
-            if (nutAlerts != null) {
-                adviceList.addAll(nutAlerts);
-            }
-        }
+        adviceList.addAll(nutrition.alerts());
 
-        // 6. 持久化记录到数据库日志表
+        // 6. 评估与留痕分别报告，保存失败时仍向用户展示风险。
+        boolean historySaved = false;
         try {
-            String dishNamesStr = logMemberPrefix + dishes.stream().map(FoodDish::getDishName).collect(Collectors.joining(" + "));
-            String dishIdsStr = dto.getDishIds().stream().map(String::valueOf).collect(Collectors.joining(","));
-            String allergensJson = matchedAllergens.isEmpty() ? "无" : String.join("; ", matchedAllergens);
+            String dishNamesStr = truncateForColumn(
+                    logMemberPrefix + dishes.stream().map(FoodDish::getDishName).collect(Collectors.joining(" + ")),
+                    480);
+            String dishIdsStr = truncateForColumn(
+                    requestedIds.stream().map(String::valueOf).collect(Collectors.joining(",")),
+                    245);
+            String allergensSummary = matchedAllergens.isEmpty() ? "无" : String.join("; ", matchedAllergens);
+            List<String> historyDetails = new ArrayList<>();
+            historyDetails.add("已完整核查配方 " + checkedDishCount + "/" + requestedIds.size() + " 道。");
+            historyDetails.add(dishes.stream().map(d -> d.getDishName() + " " + nutrition.portionGrams().get(d.getId()) + " g")
+                    .collect(Collectors.joining("、")));
+            historyDetails.addAll(reviewReasons);
+            historyDetails.addAll(matchedChronicRisks);
+            historyDetails.addAll(adviceList);
             String crossJson = crossHazards.isEmpty() ? "无" : objectMapper.writeValueAsString(crossHazards);
             String drugJson = matchedDrugConflicts.isEmpty() ? null : objectMapper.writeValueAsString(matchedDrugConflicts);
 
@@ -491,15 +567,16 @@ public class PersonalWarningServiceImpl extends ServiceImpl<PersonalWarningLogMa
                     .dishIds(dishIdsStr)
                     .dishNames(dishNamesStr)
                     .warningLevel(warningLevel)
-                    .matchedAllergens(allergensJson)
+                    .matchedAllergens(allergensSummary)
                     .matchedCrossHazards(crossJson)
                     .matchedDrugConflicts(drugJson)
-                    .healthAdvice(String.join("\n", adviceList))
+                    .healthAdvice(String.join("\n", historyDetails))
                     .createTime(LocalDateTime.now())
                     .build();
-            save(logEntity);
+            historySaved = save(logEntity);
+            if (!historySaved) log.warn("个性化预警记录未写入: userId={}", userId);
         } catch (Exception e) {
-            log.error("保存个性化预警日志失败: userId={}, error={}", userId, e.getMessage(), e);
+            log.error("保存个性化预警日志失败: userId={}, cause={}", userId, e.getClass().getSimpleName());
         }
 
         log.info("个性化饮食预警评估完成: userId={}, warningLevel={}, allergenMatches={}, chronicRisks={}, crossHazards={}, drugConflicts={}",
@@ -516,7 +593,11 @@ public class PersonalWarningServiceImpl extends ServiceImpl<PersonalWarningLogMa
                 .matchedDrugConflicts(matchedDrugConflicts)
                 .medicalDisclaimer(matchedDrugConflicts.isEmpty() ? null : DRUG_MEDICAL_DISCLAIMER)
                 .healthAdviceList(adviceList)
-                .mealNutritionSummary(mealNutritionSummary)
+                .mealNutritionSummary(nutrition.summary())
+                .requestedDishCount(requestedIds.size())
+                .checkedDishCount(checkedDishCount)
+                .reviewReasons(reviewReasons)
+                .historySaved(historySaved)
                 .mlEvaluation(mlResult)
                 .build();
     }
@@ -526,7 +607,15 @@ public class PersonalWarningServiceImpl extends ServiceImpl<PersonalWarningLogMa
         log.info("查询用户历史预警记录: userId={}", userId);
         return list(new LambdaQueryWrapper<PersonalWarningLog>()
                 .eq(PersonalWarningLog::getUserId, userId)
-                .orderByDesc(PersonalWarningLog::getCreateTime));
+                .orderByDesc(PersonalWarningLog::getCreateTime)
+                .last("LIMIT 50"));
+    }
+
+    private static String truncateForColumn(String value, int maxLen) {
+        if (value == null || value.length() <= maxLen) {
+            return value;
+        }
+        return value.substring(0, Math.max(0, maxLen - 3)) + "...";
     }
 
     private static final Set<String> EMPTY_ALLERGEN_TOKENS = Set.of("无", "没有", "暂无", "未知", "none", "null", "n/a", "-");
@@ -785,58 +874,6 @@ public class PersonalWarningServiceImpl extends ServiceImpl<PersonalWarningLogMa
             return List.of("动物内脏", "猪肝", "内脏", "腰花", "猪肚", "肥肠");
         }
         return List.of(low);
-    }
-
-    private Map<String, Object> buildMealNutritionSummary(List<FoodDish> dishes) {
-        if (dishes == null || dishes.isEmpty()) {
-            return null;
-        }
-        double totalKcal = 0.0;
-        double totalProtein = 0.0;
-        double totalFat = 0.0;
-        double totalSodiumMg = 0.0;
-        double totalSugarG = 0.0;
-        int counted = 0;
-
-        for (FoodDish d : dishes) {
-            if (d.getEnergyKcal() == null && d.getSodiumMg() == null && d.getSugarG() == null) {
-                continue;
-            }
-            counted++;
-            // 标准餐份换算系数：中餐现烹主菜按 200g/份(2.0x 100g)，进口包装食品按 100g/份(1.0x)
-            double factor = "US".equalsIgnoreCase(d.getDataDomain()) ? 1.0 : 2.0;
-            if (d.getEnergyKcal() != null) totalKcal += d.getEnergyKcal().doubleValue() * factor;
-            if (d.getProteinG() != null) totalProtein += d.getProteinG().doubleValue() * factor;
-            if (d.getFatG() != null) totalFat += d.getFatG().doubleValue() * factor;
-            if (d.getSodiumMg() != null) totalSodiumMg += d.getSodiumMg().doubleValue() * factor;
-            if (d.getSugarG() != null) totalSugarG += d.getSugarG().doubleValue() * factor;
-        }
-        if (counted == 0) {
-            return null;
-        }
-
-        double sodiumNrvPct = Math.round((totalSodiumMg / 2000.0) * 1000.0) / 10.0;
-        double sugarWhoPct = Math.round((totalSugarG / 25.0) * 1000.0) / 10.0;
-        List<String> alerts = new ArrayList<>();
-        if (totalSodiumMg >= 1200.0) {
-            alerts.add(String.format("【定量控钠提醒】本餐估算总钠约 %.0f mg（已占 GB 28050 每日参考值 %.1f%%），建议少喝浓汤、多喝白水。", totalSodiumMg, sodiumNrvPct));
-        }
-        if (totalSugarG >= 25.0) {
-            alerts.add(String.format("【定量控糖提醒】本餐估算总糖约 %.1f g（已达 WHO 每日游离糖上限 25g 的 %.1f%%），建议替换为无糖茶饮。", totalSugarG, sugarWhoPct));
-        }
-
-        Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("dishCount", counted);
-        summary.put("basis", "中餐按每道约 200g、包装食品按 100g 标准餐份估算");
-        summary.put("totalKcal", Math.round(totalKcal * 10.0) / 10.0);
-        summary.put("totalProteinG", Math.round(totalProtein * 10.0) / 10.0);
-        summary.put("totalFatG", Math.round(totalFat * 10.0) / 10.0);
-        summary.put("totalSodiumMg", Math.round(totalSodiumMg * 10.0) / 10.0);
-        summary.put("totalSugarG", Math.round(totalSugarG * 10.0) / 10.0);
-        summary.put("sodiumNrvPercent", sodiumNrvPct);
-        summary.put("sugarWhoPercent", sugarWhoPct);
-        summary.put("nutritionAlerts", alerts);
-        return summary;
     }
 
     private boolean hasClinicalTag(FoodIngredient ing, String tagKeyword) {

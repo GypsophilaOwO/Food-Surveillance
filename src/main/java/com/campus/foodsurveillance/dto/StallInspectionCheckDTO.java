@@ -19,8 +19,8 @@ public class StallInspectionCheckDTO {
     @Schema(description = "保存环境要求", example = "低温冷藏2-6℃")
     private String storageTemp;
 
-    @Schema(description = "业态分类 (school_canteen_institution / restaurant_asian / cafe_bakery_drinks / fast_food_deli / restaurant_general)", example = "school_canteen_institution")
-    private String facilityCategory = "school_canteen_institution";
+    @Schema(description = "按实际经营业态填写，未确认时使用 other", example = "restaurant_general")
+    private String facilityCategory = "other";
 
     @Schema(description = "巡检类型 (routine_cycle / re_inspection / complaint / license_pre_open)", example = "routine_cycle")
     private String inspectionCategory = "routine_cycle";

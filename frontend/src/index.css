@@ -80,9 +80,42 @@
   -webkit-mask-image: linear-gradient(to right, transparent 0px, #000 10px, #000 100%);
 }
 
+/* 晨光厨房登录首页：悬浮轻提示与表单切换渐现动效 */
+@keyframes kitchenBob {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes kitchenFormEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.kitchen-bob {
+  animation: kitchenBob 6.2s ease-in-out infinite;
+}
+
+.kitchen-form-enter {
+  animation: kitchenFormEnter 0.28s ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .foodsec-marquee-track {
     transition: none !important;
+  }
+  .kitchen-bob,
+  .kitchen-form-enter {
+    animation: none !important;
   }
 }
 

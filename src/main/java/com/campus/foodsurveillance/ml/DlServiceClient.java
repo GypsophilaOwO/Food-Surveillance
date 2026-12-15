@@ -4,6 +4,8 @@ import com.campus.foodsurveillance.dto.StallInspectionCheckDTO;
 import com.campus.foodsurveillance.vo.MlPredictionResultVO;
 import com.campus.foodsurveillance.vo.ModelMetricsVO;
 import com.campus.foodsurveillance.vo.OcrScanResultVO;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -14,10 +16,12 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.ClientHttpRequestInterceptor;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestTemplate;
 
 import java.net.http.HttpClient;
@@ -40,6 +44,8 @@ public class DlServiceClient {
     private final boolean enabled;
     private final String baseUrl;
     private final RestTemplate restTemplate;
+    private final RestTemplate ocrRestTemplate;
+    private final ObjectMapper objectMapper = new ObjectMapper();
     private final Semaphore bulkhead = new Semaphore(MAX_CONCURRENT_INFERENCE);
 
     public DlServiceClient(boolean enabled, String baseUrl, int timeoutMs) {
@@ -59,15 +65,22 @@ public class DlServiceClient {
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofMillis(timeoutMs))
                 .build();
-        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
-        factory.setReadTimeout(Duration.ofMillis(Math.max(timeoutMs, 12000)));
-        this.restTemplate = new RestTemplate(factory);
+        JdkClientHttpRequestFactory fastFactory = new JdkClientHttpRequestFactory(httpClient);
+        fastFactory.setReadTimeout(Duration.ofMillis(Math.max(timeoutMs, 3500)));
+        this.restTemplate = new RestTemplate(fastFactory);
+
+        JdkClientHttpRequestFactory ocrFactory = new JdkClientHttpRequestFactory(httpClient);
+        ocrFactory.setReadTimeout(Duration.ofMillis(Math.max(timeoutMs, 30000)));
+        this.ocrRestTemplate = new RestTemplate(ocrFactory);
+
         if (internalToken != null && !internalToken.isBlank()) {
             String tokenValue = internalToken.trim();
-            this.restTemplate.getInterceptors().add((request, body, execution) -> {
+            ClientHttpRequestInterceptor tokenInterceptor = (request, body, execution) -> {
                 request.getHeaders().set("X-Internal-Token", tokenValue);
                 return execution.execute(request, body);
-            });
+            };
+            this.restTemplate.getInterceptors().add(tokenInterceptor);
+            this.ocrRestTemplate.getInterceptors().add(tokenInterceptor);
         }
     }
 
@@ -141,6 +154,11 @@ public class DlServiceClient {
             payload.put("userChronicConflict", vector.getUserChronicConflict() != null ? vector.getUserChronicConflict().intValue() : 0);
             payload.put("purineLoad", vector.getPurineLoad() != null ? vector.getPurineLoad() : 20.0);
             payload.put("glycemicLoad", vector.getGlycemicLoad() != null ? vector.getGlycemicLoad() : 30.0);
+            if (vector.getEnergyKcal100g() != null) payload.put("energyKcal100g", vector.getEnergyKcal100g());
+            if (vector.getFat100g() != null) payload.put("fat100g", vector.getFat100g());
+            if (vector.getSugars100g() != null) payload.put("sugars100g", vector.getSugars100g());
+            if (vector.getProteins100g() != null) payload.put("proteins100g", vector.getProteins100g());
+            if (vector.getSodium100g() != null) payload.put("sodium100g", vector.getSodium100g());
             payload.put("extraText", extraText != null ? extraText : "");
             if (dataDomain != null && !dataDomain.isBlank()) {
                 payload.put("dataDomain", dataDomain.trim().toUpperCase());
@@ -150,8 +168,11 @@ public class DlServiceClient {
                     baseUrl + "/predict/dish", payload, MlPredictionResultVO.class);
             if (resp.getStatusCode().is2xxSuccessful() && resp.getBody() != null) {
                 MlPredictionResultVO vo = resp.getBody();
-                vo.setFeatureVector(vector.toMap());
-                return vo;
+                if (vo.getPredictedLevel() != null && vo.getRiskScore() != null) {
+                    vo.setFeatureVector(vector.toMap());
+                    return vo;
+                }
+                log.warn("PyTorch /predict/dish 返回空预测结果，自动降级本地引擎");
             }
         } catch (Exception e) {
             log.warn("PyTorch /predict/dish 调用不可用，自动降级为本地集成引擎: {}", e.getMessage());
@@ -169,7 +190,11 @@ public class DlServiceClient {
             ResponseEntity<MlPredictionResultVO> resp = restTemplate.postForEntity(
                     baseUrl + "/predict/inspection", dto, MlPredictionResultVO.class);
             if (resp.getStatusCode().is2xxSuccessful() && resp.getBody() != null) {
-                return resp.getBody();
+                MlPredictionResultVO vo = resp.getBody();
+                if (vo.getPredictedLevel() != null && vo.getRiskScore() != null) {
+                    return vo;
+                }
+                log.warn("PyTorch /predict/inspection 返回空预测结果，自动降级本地规则评估");
             }
         } catch (Exception e) {
             log.warn("PyTorch /predict/inspection 调用不可用，自动降级为本地规则评估: {}", e.getMessage());
@@ -199,15 +224,37 @@ public class DlServiceClient {
             body.add("file", resource);
 
             HttpEntity<MultiValueMap<String, Object>> entity = new HttpEntity<>(body, headers);
-            ResponseEntity<OcrScanResultVO> resp = restTemplate.postForEntity(
+            ResponseEntity<OcrScanResultVO> resp = ocrRestTemplate.postForEntity(
                     baseUrl + "/predict/ocr-label", entity, OcrScanResultVO.class);
             if (resp.getStatusCode().is2xxSuccessful()) {
                 return resp.getBody();
             }
+        } catch (HttpStatusCodeException e) {
+            int code = e.getStatusCode().value();
+            String detail = extractFastApiDetail(e.getResponseBodyAsString());
+            if (code >= 400 && code < 500) {
+                log.warn("PyTorch /predict/ocr-label 校验拒收 ({}): {}", code, detail);
+                throw new IllegalArgumentException(detail != null ? detail : "图片中未识别到清晰的配料文字，请更换更清晰的图片");
+            }
+            log.warn("PyTorch /predict/ocr-label 服务端异常 ({}): {}", code, detail != null ? detail : e.getMessage());
         } catch (Exception e) {
             log.warn("PyTorch /predict/ocr-label 识图分析失败: {}", e.getMessage());
         } finally {
             bulkhead.release();
+        }
+        return null;
+    }
+
+    private String extractFastApiDetail(String body) {
+        if (body == null || body.isBlank()) return null;
+        try {
+            JsonNode node = objectMapper.readTree(body);
+            JsonNode detail = node.get("detail");
+            if (detail != null && detail.isTextual() && !detail.asText().isBlank()) {
+                return detail.asText();
+            }
+        } catch (Exception ignored) {
+            // 非 JSON 错误体直接回退
         }
         return null;
     }

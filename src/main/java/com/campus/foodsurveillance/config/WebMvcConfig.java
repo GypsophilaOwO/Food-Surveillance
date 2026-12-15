@@ -59,7 +59,6 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/ml-inspection/detail-list",
                         "/ml-inspection/detail-page",
                         "/ml-inspection/pending-list",
-                        "/ai-governance/policy",
                         "/ai-governance/analytics",
                         "/search/suggest",
                         // 3. OpenAPI / 错误页

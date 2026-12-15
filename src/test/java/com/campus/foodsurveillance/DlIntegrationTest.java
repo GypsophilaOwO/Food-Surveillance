@@ -87,7 +87,12 @@ class DlIntegrationTest {
         MlPredictionResultVO inspRes = engine.predictStallInspection(inspDto);
         assertNotNull(inspRes);
         assertEquals("HIGH_HAZARD", inspRes.getPredictedLevel());
-        assertTrue(inspRes.getCriticalProbability() >= 0.7);
+        assertTrue(inspRes.getRiskScore() >= 75);
+        assertTrue(inspRes.getNeedsHumanReview());
+        assertNull(inspRes.getCriticalProbability(), "离线规则没有经过模型校准的概率");
+        assertNull(inspRes.getConfidence());
+        assertNull(dishRes.getConfidence());
+        assertTrue(dishRes.getNeedsHumanReview());
     }
 
     @Test

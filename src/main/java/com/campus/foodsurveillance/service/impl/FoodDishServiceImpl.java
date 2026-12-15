@@ -214,11 +214,12 @@ public class FoodDishServiceImpl extends ServiceImpl<FoodDishMapper, FoodDish> i
             dishQualityValidator.applyValidatedNutrition(existing, validation);
         }
 
-        // 商户修改已下架/驳回的菜品并勾选重新提审时，流转为待监管审核 (2)
-        if ("STALL_STAFF".equalsIgnoreCase(currentRole)
-                && Integer.valueOf(0).equals(existing.getStatus())
-                && Boolean.TRUE.equals(dto.getResubmitForAudit())) {
-            existing.setStatus(2);
+        // 商户修改在售菜品(status=1)或修改已下架菜品并勾选重新提审时，流转为待监管审核 (2)，杜绝绕过监管私改配方
+        if ("STALL_STAFF".equalsIgnoreCase(currentRole)) {
+            if (Integer.valueOf(1).equals(existing.getStatus())
+                    || (Integer.valueOf(0).equals(existing.getStatus()) && Boolean.TRUE.equals(dto.getResubmitForAudit()))) {
+                existing.setStatus(2);
+            }
         }
 
         updateById(existing);

@@ -176,12 +176,42 @@ def extract_ocr_lines(image_bytes: bytes) -> List[str]:
     return extract_ocr_with_layout(image_bytes)["lines"]
 
 
+# 先限定配料区，防止把品名、包装参数、营养表标题等当成配料。
+_INGREDIENT_HEADER = re.compile(
+    r"(?:配\s*料(?:表|清单)?(?!豁免|说明)|主要原料|原料表|(?<!营养)成分\s*[:：]|"
+    r"\bingredients?\b)\s*[:：]?\s*", re.I,
+)
+_END_SECTION = re.compile(
+    r"营养成分表?|nutrition\s*facts|valeurs\s*nutritionnelles|净含量|保质期|贮存条件|储存条件|"
+    r"生产日期|生产地址|生产厂商|产品标准号|(?:^|\n)\s*(?:每\s*100\s*(?:g|克|ml|毫升)|能量\s*[\d:：])",
+    re.I,
+)
+# 先匹配“与 X 共用”形式，避免只截取尾部的“共用生产线”，遗留 X 为确定配料。
+_TRACE_CLAIM = re.compile(
+    r"(?:(?:本产品|本品|该产品)?(?:与|和|跟)[^。；;！!?.:：]{1,80}?"
+    r"(?:共用|共线|使用同一|同线)(?:生产线|产线|设备|车间|生产|加工)?|"
+    r"(?:本品|本产品)?(?:可能含有?|或含有?|含有?微量|微量|痕量|少量|"
+    r"(?:生产线|产线|生产设备|设备|车间)(?:也|还|同时|亦)(?:加工|生产|处理)|"
+    r"同一生产线|同一车间|产线共用|共用生产线|共线加工|交叉接触)|"
+    r"may contain|traces of|trace amounts of|shared equipment|shared facility|"
+    r"(?:made|manufactured|processed) (?:on|in) (?:a |the )?(?:facility|equipment|shared))"
+    r".*?(?=[。；;！!?.]|但含|另含|(?:本品|本产品)含有|(?:营养成分表?|配料表?|ingredients?|nutrition facts|contains)\s*[:：]|$)",
+    re.I | re.S,
+)
+
+
+def _ingredient_section(text: str) -> str:
+    header = _INGREDIENT_HEADER.search(text)
+    if not header:
+        return ""
+    return _END_SECTION.split(text[header.end():], maxsplit=1)[0].strip()
+
+
 def parse_label_lines(
     lines: List[str],
     nutrition_kv: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     full_text = "\n".join(lines).strip()
-    compact_text = " ".join(lines).strip()
 
     # 若未传空间布局抽取值，则退化为文本行级 KV 兜底抽取（兼容单元测试直接传 lines）
     if nutrition_kv is None:
@@ -193,30 +223,29 @@ def parse_label_lines(
         nutrition_kv = extract_nutrition_kv_from_boxes(pseudo_boxes, img_width=1000, img_height=max(100, len(lines) * 45))
 
     # 1. Harkema (2009) ConText 四态否定作用域解析 (PRESENT / MAY_CONTAIN / ABSENT_NEGATED)
-    ctx = analyze_context_assertions(full_text)
+    # 将“可能含有”整段从配方中分离，避免切词或跨行后丢掉修饰词。
+    trace_claims = list(dict.fromkeys(m.group().strip(" \n，,") for m in _TRACE_CLAIM.finditer(full_text)))
+    declared_text = _TRACE_CLAIM.sub("，", _ingredient_section(full_text))
+    ctx = analyze_context_assertions(declared_text)
     negated_claims: List[str] = list(ctx["negatedClaims"])
     present_high: List[str] = list(ctx["presentHighAdditives"])
     present_general: List[str] = list(ctx["presentGeneralAdditives"])
     present_allergens: List[str] = list(ctx["presentAllergens"])
     may_contain_allergens: List[str] = list(ctx["mayContainAllergens"])
 
-    matched_allergens = list(present_allergens)
-    for ma in may_contain_allergens:
-        label = f"{ma}(微量/共线)"
-        if ma not in matched_allergens and label not in matched_allergens:
-            matched_allergens.append(label)
+    for claim in trace_claims:
+        for event in analyze_context_assertions(claim)["events"]:
+            group = event.get("allergenGroup")
+            if group and event["status"] != "ABSENT_NEGATED" and group not in present_allergens and group not in may_contain_allergens:
+                may_contain_allergens.append(group)
 
     # 2. 结构化原料列表切分，剥离尾部营养成分表正文以免 "蛋白质：6.5g" 等指标混入配料实体
-    ingredient_segment = compact_text
-    # 剥离营养成分表之后的内容（但保留“配料表”）
-    nut_split = re.split(r"(?:营养成分表?|nutrition\s*facts|valeurs\s*nutritionnelles)\b", ingredient_segment, maxsplit=1, flags=re.IGNORECASE)
-    if nut_split and nut_split[0].strip():
-        ingredient_segment = nut_split[0]
-
-    match = re.search(r"(?:配料表?|主要原料|成分|ingredients?)\s*[:：]?\s*(.+)", ingredient_segment, re.IGNORECASE)
-    if match:
-        ingredient_segment = match.group(1)
-
+    ingredient_segment = declared_text
+    # 不要删除整条否定证据。例如“鲜牛奶、白砂糖、不含花生”仍有两种明确配料。
+    ingredient_segment = re.sub(
+        r"(?:不含|未添加|无添加|零添加|0添加|不添加|free\s+of|without)\s*"
+        r"[^，,。.;；\n]*?(?=但含|另含|[，,。.;；\n]|$)", "，", ingredient_segment, flags=re.I,
+    )
     ingredient_segment = re.sub(
         r"(?:食品添加剂|营养强化剂|致敏原信息?|致敏物质提示?|过敏原提示?|本产品(?:可能)?含有|本品(?:可能)?含有|可能含有|含有少量)\s*[:：]?",
         "，",
@@ -225,7 +254,7 @@ def parse_label_lines(
     )
     raw_tokens = [
         tok.strip()
-        for tok in re.split(r"[,，、;；。·/\n()（）\[\]:：]+", ingredient_segment)
+        for tok in re.split(r"[,，、;；。·/\n()（）\[\]:：]+|(?<!\d)\.(?!\d)", ingredient_segment)
         if tok.strip() and len(tok.strip()) >= 1
     ]
 
@@ -237,11 +266,14 @@ def parse_label_lines(
     seen_tokens = set()
     detected_ingredients: List[str] = []
     for raw_tok in raw_tokens:
-        if neg_marker_re.search(raw_tok):
+        if neg_marker_re.search(raw_tok) or (raw_tok.startswith("无") and any(raw_tok in x for x in negated_claims)):
             continue
-        cleaned_tok = re.sub(r"^(?:以及|还有|或|含|有|但含有|但含|且含)", "", raw_tok).strip()
+        cleaned_tok = re.sub(r"^(?:以及|还有|或|但含有|但含|且含|另含|含有|含|有)", "", raw_tok).strip()
         cleaned_tok = re.sub(r"(?:成分|等)$", "", cleaned_tok).strip()
         if not cleaned_tok or cleaned_tok in noise_labels or len(cleaned_tok) > 24:
+            continue
+        if not re.search(r"[a-zA-Z\u4e00-\u9fff]", cleaned_tok) or re.fullmatch(
+                r"(?:每)?[\d.]+\s*(?:毫升|克|千克|mg|g|ml|kg|kcal|kj|%)|食品名称|产品名称|本品|本产品", cleaned_tok, re.I):
             continue
         sub_parts = [p.strip() for p in re.split(r"[与及和]", cleaned_tok) if p.strip()] if len(cleaned_tok) <= 10 else [cleaned_tok]
         for tok in sub_parts:
@@ -253,9 +285,9 @@ def parse_label_lines(
     present_canons = {
         str(ev["canonical"])
         for ev in ctx["events"]
-        if str(ev["status"]) in ("PRESENT", "MAY_CONTAIN")
+        if ev["status"] == "PRESENT"
     }
-    lower_text = compact_text.lower()
+    lower_text = ingredient_segment.lower()
     if any(k in lower_text for k in ("腊肉", "火腿", "咸肉", "腌肉", "香肠", "ham", "bacon", "sausage")):
         present_canons.add("nitrite")
     if any(k in lower_text for k in ("酸", "碳酸", "cola", "citric", "phosphoric")):
@@ -296,24 +328,27 @@ def parse_label_lines(
     return {
         "ocrLines": lines,
         "extractedText": full_text,
-        "detectedIngredients": detected_ingredients[:30],
+        "hasIngredientList": bool(detected_ingredients),
+        "detectedIngredients": detected_ingredients,
         "highConcernAdditives": present_high,
-        "matchedAllergenHints": matched_allergens,
+        "matchedAllergenHints": present_allergens,
+        "mayContainClaims": trace_claims,
         "negatedClaims": negated_claims,
         "negatedAllergens": ctx["negatedAllergens"],
         "negatedAdditives": ctx["negatedAdditives"],
         "mayContainAllergens": may_contain_allergens,
+        "presentIllegalSubstances": ctx["presentIllegalSubstances"],
         "contextTokens": ctx["contextTokens"],
         "extractedNutrition": extracted_nutrition_public,
         "predictPayload": {
-            "dishName": lines[0][:40] if lines else "包装食品配料识别",
+            "dishName": "包装食品配料识别",
             "category": inferred_category,
             "ingredients": detected_ingredients[:24],
             "ingredientCount": max(1, len(detected_ingredients)),
             "additivesCount": len(present_general),
             "highConcernAdditives": len(present_high),
             "additiveStackIndex": round(len(present_general) * 0.85 + len(present_high) * 0.7, 2),
-            "hasTraces": 1 if ctx["hasUncertainTraces"] else 0,
+            "hasTraces": int(bool(trace_claims or may_contain_allergens)),
             "crossRuleHits": cross_hits,
             "maxCrossSeverity": max_cross_severity,
             "containsRaw": any(k in lower_text for k in ["生鲜", "刺身", "生食", "未熟"]) and "非生食" not in lower_text,
@@ -323,6 +358,6 @@ def parse_label_lines(
             "saturatedFat100g": sat_fat_val,
             "proteins100g": prot_val,
             "energyKcal100g": kcal_val,
-            "extraText": compact_text[:450],
+            "extraText": declared_text[:450],
         },
     }

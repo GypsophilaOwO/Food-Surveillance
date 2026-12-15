@@ -168,58 +168,88 @@ export function AuthorityKnowledgeBasePanel({
 
   useEffect(() => {
     if (subTab !== 'guides') return
-    setGuideLoading(true)
-    crossHazardApi
-      .pageHazardGuides({
-        page: guidePage,
-        size: 12,
-        keyword: guideKeyword.trim() || undefined,
-        hazardCategory: guideCategory || undefined,
-        severity: guideSeverity || undefined,
-      })
-      .then((res) => {
-        setGuides(res.records || [])
-        setGuideTotal(res.total || 0)
-      })
-      .catch(() => {})
-      .finally(() => setGuideLoading(false))
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      setGuideLoading(true)
+      crossHazardApi
+        .pageHazardGuides({
+          page: guidePage,
+          size: 12,
+          keyword: guideKeyword.trim() || undefined,
+          hazardCategory: guideCategory || undefined,
+          severity: guideSeverity || undefined,
+        })
+        .then((res) => {
+          if (cancelled) return
+          setGuides(res.records || [])
+          setGuideTotal(res.total || 0)
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setGuideLoading(false)
+        })
+    }, guideKeyword.trim() ? 220 : 0)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
   }, [subTab, guidePage, guideKeyword, guideCategory, guideSeverity])
 
   useEffect(() => {
     if (subTab !== 'additives') return
-    setAddLoading(true)
-    crossHazardApi
-      .pageAdditives({
-        page: addPage,
-        size: 12,
-        keyword: addKeyword.trim() || undefined,
-        riskLevel: addRiskLevel || undefined,
-        efsaOverexposure: addOverexposure || undefined,
-      })
-      .then((res) => {
-        setAdditives(res.records || [])
-        setAddTotal(res.total || 0)
-      })
-      .catch(() => {})
-      .finally(() => setAddLoading(false))
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      setAddLoading(true)
+      crossHazardApi
+        .pageAdditives({
+          page: addPage,
+          size: 12,
+          keyword: addKeyword.trim() || undefined,
+          riskLevel: addRiskLevel || undefined,
+          efsaOverexposure: addOverexposure || undefined,
+        })
+        .then((res) => {
+          if (cancelled) return
+          setAdditives(res.records || [])
+          setAddTotal(res.total || 0)
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setAddLoading(false)
+        })
+    }, addKeyword.trim() ? 220 : 0)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
   }, [subTab, addPage, addKeyword, addRiskLevel, addOverexposure])
 
   useEffect(() => {
     if (subTab !== 'drugs') return
-    setDrugLoading(true)
-    crossHazardApi
-      .pageDrugConflicts({
-        page: drugPage,
-        size: 12,
-        keyword: drugKeyword.trim() || undefined,
-        severity: drugSeverity || undefined,
-      })
-      .then((res) => {
-        setDrugConflicts(res.records || [])
-        setDrugTotal(res.total || 0)
-      })
-      .catch(() => {})
-      .finally(() => setDrugLoading(false))
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      setDrugLoading(true)
+      crossHazardApi
+        .pageDrugConflicts({
+          page: drugPage,
+          size: 12,
+          keyword: drugKeyword.trim() || undefined,
+          severity: drugSeverity || undefined,
+        })
+        .then((res) => {
+          if (cancelled) return
+          setDrugConflicts(res.records || [])
+          setDrugTotal(res.total || 0)
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setDrugLoading(false)
+        })
+    }, drugKeyword.trim() ? 220 : 0)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
   }, [subTab, drugPage, drugKeyword, drugSeverity])
 
   return (

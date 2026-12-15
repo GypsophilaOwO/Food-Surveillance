@@ -16,8 +16,6 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sparkles,
-  Thermometer,
-  Timer,
 } from 'lucide-react'
 import { aiGovernanceApi, crossHazardApi, dishApi, mlInspectionApi } from '@/api'
 import { AuthorityKnowledgeBasePanel } from './AuthorityKnowledgeBasePanel'
@@ -33,10 +31,11 @@ import { DomainFilterBar, DomainTag, type DataDomainFilter } from '@/components/
 import { PaginationBar } from '@/components/ui/pagination'
 import { RiskBadge } from '@/components/ui/risk-badge'
 import { Select } from '@/components/ui/select'
-import { Slider } from '@/components/ui/slider'
+import { StorageConditionSlider } from './StorageConditionSlider'
 import { SmartSearchInput } from '@/components/ui/smart-search-input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAuth } from '@/context/AuthContext'
+import { notifyInspection, useInspectionWrite } from '@/lib/inspection'
 import { notify } from '@/lib/notify'
 import { cn } from '@/lib/utils'
 import type {
@@ -71,7 +70,8 @@ function parseSingleDomainParam(raw: string | null): DataDomainFilter {
 }
 
 export function CrossHazardPlaygroundPage() {
-  const { isStaffOrAdmin } = useAuth()
+  const { user, isAdmin, isStaffOrAdmin } = useAuth()
+  const isStallStaff = user?.role === 'STALL_STAFF'
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const urlDishIdParam = searchParams.get('dishId')
@@ -92,12 +92,17 @@ export function CrossHazardPlaygroundPage() {
     }
   }, [searchParams])
 
-  const [dishes, setDishes] = useState<FoodDish[]>([])
+  const [menu, setMenu] = useState<{ key: string; records: FoodDish[]; failed?: boolean } | null>(null)
+  const [reloadMenu, setReloadMenu] = useState(0)
+  const detailRequest = useRef<AbortController | null>(null)
   const [dishCache, setDishCache] = useState<Record<number, FoodDish>>({})
   const [singleDomain, setSingleDomain] = useState<DataDomainFilter>(() =>
     parseSingleDomainParam(searchParams.get('domain')),
   )
   const [singleSearch, setSingleSearch] = useState('')
+  const menuKey = JSON.stringify([singleDomain, singleSearch.trim(), reloadMenu])
+  const menuReady = menu?.key === menuKey
+  const dishes = menuReady ? menu.records : []
   const [multiDomain, setMultiDomain] = useState<DataDomainFilter>('CN')
   const [multiKeyword, setMultiKeyword] = useState('')
   const [multiPage, setMultiPage] = useState(1)
@@ -107,28 +112,43 @@ export function CrossHazardPlaygroundPage() {
   const [knowledgeSummary, setKnowledgeSummary] = useState<KnowledgeSummaryVO | null>(null)
   const [selectedDishId, setSelectedDishId] = useState<number>(initialDishId)
   const pinnedDishIdRef = useRef<number | null>(urlDishIdParam ? initialDishId : null)
+  const selectedDish = dishes.find(d => d.id === selectedDishId) ?? dishCache[selectedDishId]
+  const activeDish = menuReady && !menu.failed && selectedDish &&
+    (!singleDomain || (selectedDish.dataDomain ?? 'CN') === singleDomain) &&
+    (selectedDish.status == null || selectedDish.status === 1) ? selectedDish : null
   const [storageHours, setStorageHours] = useState<number>(1.5)
   const [envTemp, setEnvTemp] = useState<number>(25)
-  const [runningSingle, setRunningSingle] = useState(false)
-  const [singleReport, setSingleReport] = useState<DishSafetyReportVO | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const [savingSingle, setSavingSingle] = useState(false)
+  const [failedPreview, setFailedPreview] = useState<string | null>(null)
+  const [lastSingle, setLastSingle] = useState<{ report: DishSafetyReportVO; hours: number; temp: number } | null>(null)
+  // 同菜品重算时保留报告，避免左栏收起后改变右侧 sticky 滑杆的位置。
+  const displayed = activeDish && lastSingle?.report.dishId === selectedDishId ? lastSingle : null
+  const singleReport = displayed?.report
+  const previewKey = `${selectedDishId}:${storageHours}:${envTemp}`
+  const matchesInputs = displayed?.hours === storageHours && displayed.temp === envTemp
+  const previewFailed = Boolean(activeDish) && !matchesInputs && failedPreview === previewKey
+  const reportReady = matchesInputs && !dragging && !savingSingle
 
   const [multiIds, setMultiIds] = useState<number[]>([])
   const [runningMulti, setRunningMulti] = useState(false)
-  const [multiHazards, setMultiHazards] = useState<CrossHazardDetailVO[] | null>(null)
+  const [lastMulti, setLastMulti] = useState<{ ids: number[]; hazards: CrossHazardDetailVO[] } | null>(null)
+  const multiHazards = lastMulti?.ids === multiIds ? lastMulti.hazards : null
 
   const [ocrScanning, setOcrScanning] = useState(false)
   const [ocrPreviewUrl, setOcrPreviewUrl] = useState<string | null>(null)
   const [ocrResult, setOcrResult] = useState<OcrScanResultVO | null>(null)
   const [importingFromOcr, setImportingFromOcr] = useState(false)
+  const saveInspection = useInspectionWrite(mlInspectionApi.run)
+  const ocrSeq = useRef(0)
   const [activePolicy, setActivePolicy] = useState<AiPolicyConfig | null>(null)
 
   const handleImportOcrToDish = async () => {
-    if (!ocrResult) return
+    if (!ocrResult?.hasIngredientList) return
     const terms = Array.from(
       new Set([
         ...(ocrResult.detectedIngredients || []),
         ...(ocrResult.highConcernAdditives || []),
-        ...(ocrResult.matchedAdditiveStandards || []).map((a) => a.cnName).filter(Boolean),
       ]),
     )
     if (terms.length === 0) {
@@ -142,7 +162,10 @@ export function CrossHazardPlaygroundPage() {
         extractedText: ocrResult.extractedText || undefined,
         extractedNutrition: (ocrResult.extractedNutrition as Record<string, unknown>) || undefined,
       })
-      sessionStorage.setItem('foodsurveillance:ocr_dish_draft', JSON.stringify(matched))
+      sessionStorage.setItem('foodsurveillance:ocr_dish_draft', JSON.stringify({
+        ...matched,
+        mayContainClaims: ocrResult.mayContainClaims || ocrResult.mayContainAllergens,
+      }))
       notify('已自动对齐成分库配料，正在跳转建菜表单', {
         description: `成功对齐 ${matched.matchedCount} 项原料${
           matched.unmatchedCount > 0 ? `，另有 ${matched.unmatchedCount} 项待人工核对` : ''
@@ -162,38 +185,24 @@ export function CrossHazardPlaygroundPage() {
       .catch(() => {})
   }, [])
 
-  const lastDispatchedRef = useRef<string>('')
-
-  const runSingleInspect = useCallback(
-    async (dishId: number, hours: number, temp: number, logToDb = false) => {
-      lastDispatchedRef.current = `${dishId}:${hours}:${temp}`
-      setRunningSingle(true)
-      try {
-        const report = logToDb
-          ? await mlInspectionApi.run({
-              dishId,
-              currentStorageHours: hours,
-              currentEnvTemp: temp,
-            })
-          : await crossHazardApi.inspectDish({
-              dishId,
-              currentStorageHours: hours,
-              currentEnvTemp: temp,
-            })
-        setSingleReport(report)
-        if (logToDb) {
-          const lvl = report.mlPrediction?.predictedLevel || ''
-          notify('已完成巡检并自动建档', {
-            description: `${report.dishName} -> ${RISK_LEVEL_ZH[lvl] || lvl}`,
-            variant: 'success',
-          })
-        }
-      } finally {
-        setRunningSingle(false)
+  const saveCurrentInspection = async () => {
+    if (!reportReady || !singleReport || singleReport.inspectionId) return
+    setSavingSingle(true)
+    try {
+      const report = await saveInspection({
+        dishId: selectedDishId,
+        currentStorageHours: storageHours,
+        currentEnvTemp: envTemp,
+      })
+      if (notifyInspection(report)) {
+        setLastSingle(prev => prev === displayed ? { report, hours: storageHours, temp: envTemp } : prev)
       }
-    },
-    [],
-  )
+    } catch {
+      // 建档失败保留原报告，可用同一请求编号重试。
+    } finally {
+      setSavingSingle(false)
+    }
+  }
 
   const mergeDishCache = useCallback((items: FoodDish[]) => {
     setDishCache((prev) => {
@@ -216,88 +225,92 @@ export function CrossHazardPlaygroundPage() {
       .catch(() => {})
   }, [])
 
+  const loadPinnedDish = useCallback((id: number, followDomain: boolean) => {
+    detailRequest.current?.abort()
+    const request = new AbortController()
+    detailRequest.current = request
+    dishApi.getDetail(id, request.signal).then(({ dish }) => {
+      if (request.signal.aborted || pinnedDishIdRef.current !== id || dish?.id !== id) return
+      const domain = (dish.dataDomain || 'CN').toUpperCase()
+      if (followDomain && (domain === 'US' || domain === 'CN')) setSingleDomain(domain)
+      mergeDishCache([dish])
+    }).catch(() => {
+      if (!request.signal.aborted) pinnedDishIdRef.current = null
+    })
+  }, [mergeDishCache])
+
   useEffect(() => {
-    const hasUrlDish = Boolean(urlDishIdParam)
-    if (hasUrlDish) {
+    if (urlDishIdParam) {
       pinnedDishIdRef.current = initialDishId
       setSelectedDishId(initialDishId)
-      dishApi
-        .getDetail(initialDishId)
-        .then((det) => {
-          const dom = (det.dish?.dataDomain || 'CN').toUpperCase()
-          if (dom === 'US' || dom === 'CN') {
-            setSingleDomain(dom)
-          }
-          if (det.dish) mergeDishCache([det.dish])
-        })
-        .catch(() => {})
+      loadPinnedDish(initialDishId, true)
     }
-    void runSingleInspect(initialDishId, 1.5, 25, false)
-  }, [initialDishId, urlDishIdParam, runSingleInspect, mergeDishCache])
+    return () => detailRequest.current?.abort()
+  }, [initialDishId, urlDishIdParam, loadPinnedDish])
 
   useEffect(() => {
-    const sig = `${selectedDishId}:${storageHours}:${envTemp}`
-    if (!lastDispatchedRef.current || lastDispatchedRef.current === sig) {
-      return
-    }
+    if (activeTab !== 'single' || !activeDish || dragging || matchesInputs || previewFailed) return
+    // 所有预览共用这一处调度。拖动时取消旧预览，键盘连按也只推演最后一组参数。
+    const controller = new AbortController()
+    const { signal } = controller
     const timer = window.setTimeout(() => {
-      void runSingleInspect(selectedDishId, storageHours, envTemp, false)
-    }, 220)
-    return () => window.clearTimeout(timer)
-  }, [storageHours, envTemp, selectedDishId, runSingleInspect])
-
-  useEffect(() => {
-    dishApi
-      .page({
-        page: 1,
-        size: 50,
-        status: 1,
-        keyword: singleSearch.trim() || undefined,
-        dataDomain: singleDomain || undefined,
-      })
-      .then((res) => {
-        setDishes(res.records)
-        mergeDishCache(res.records)
-        // 若用户从外部链接 (?dishId=...) 或智能搜索主动锁定了特定菜品，绝不被前 50 条默认列表覆盖
-        if (pinnedDishIdRef.current !== null) {
+      crossHazardApi.inspectDish({
+        dishId: selectedDishId,
+        currentStorageHours: storageHours,
+        currentEnvTemp: envTemp,
+      }, signal).then(report => {
+        if (signal.aborted) return
+        if (report.dishId !== selectedDishId || (report.mlPrediction?.routedDomain && singleDomain &&
+          report.mlPrediction.routedDomain !== singleDomain)) {
+          setFailedPreview(previewKey)
           return
         }
-        const cached = dishCache[selectedDishId]
-        const cachedFitsDomain =
-          cached && (!singleDomain || (cached.dataDomain || 'CN').toUpperCase() === singleDomain)
-        if (
-          res.records.length > 0 &&
-          !res.records.some((d) => d.id === selectedDishId) &&
-          !cachedFitsDomain
-        ) {
-          if (singleDomain && res.records[0].id && !singleSearch.trim()) {
-            const firstId = res.records[0].id
-            setSelectedDishId(firstId)
-            void runSingleInspect(firstId, storageHours, envTemp, false)
-          } else if (!singleSearch.trim()) {
-            setSelectedDishId((prev) => prev || res.records[0].id!)
-          }
-        }
+        setFailedPreview(null)
+        setLastSingle({ report, hours: storageHours, temp: envTemp })
+      }).catch(() => {
+        if (!signal.aborted) setFailedPreview(previewKey)
       })
-      .catch(() => {})
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [singleSearch, singleDomain, mergeDishCache])
+    }, displayed ? 120 : 0)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [activeTab, activeDish, singleDomain, dragging, matchesInputs, previewFailed, previewKey, selectedDishId, storageHours, envTemp, displayed])
 
   useEffect(() => {
-    dishApi
-      .page({
-        page: multiPage,
-        size: 12,
-        status: 1,
-        keyword: multiKeyword.trim() || undefined,
-        dataDomain: multiDomain || undefined,
-      })
-      .then((res) => {
-        setMultiDishes(res.records)
-        setMultiTotal(res.total)
-        mergeDishCache(res.records)
-      })
-      .catch(() => {})
+    const controller = new AbortController()
+    const { signal } = controller
+    dishApi.page({
+      page: 1, size: 50, status: 1,
+      keyword: singleSearch.trim() || undefined,
+      dataDomain: singleDomain || undefined,
+    }, signal).then(({ records }) => {
+      if (signal.aborted) return
+      const visible = records.filter(d => !singleDomain || (d.dataDomain ?? 'CN') === singleDomain)
+      setMenu({ key: menuKey, records: visible })
+      mergeDishCache(visible)
+      if (pinnedDishIdRef.current == null) {
+        setSelectedDishId(id => visible.some(d => d.id === id) ? id : visible[0]?.id ?? 0)
+      }
+    }).catch(() => {
+      if (!signal.aborted) setMenu({ key: menuKey, records: [], failed: true })
+    })
+    return () => controller.abort()
+  }, [singleSearch, singleDomain, menuKey, mergeDishCache])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    dishApi.page({
+      page: multiPage, size: 12, status: 1,
+      keyword: multiKeyword.trim() || undefined,
+      dataDomain: multiDomain || undefined,
+    }, controller.signal).then((res) => {
+      if (controller.signal.aborted) return
+      setMultiDishes(res.records)
+      setMultiTotal(res.total)
+      mergeDishCache(res.records)
+    }).catch(() => {})
+    return () => controller.abort()
   }, [multiPage, multiKeyword, multiDomain, mergeDishCache])
 
   const handleMultiDetect = async () => {
@@ -308,7 +321,7 @@ export function CrossHazardPlaygroundPage() {
     setRunningMulti(true)
     try {
       const res = await crossHazardApi.detectMultiDish({ dishIds: multiIds })
-      setMultiHazards(res)
+      setLastMulti({ ids: multiIds, hazards: res })
       notify(
         res.length > 0 ? `检出 ${res.length} 项同餐配伍禁忌` : '同餐配伍未见毒理冲突',
         { variant: res.length > 0 ? 'warning' : 'success' },
@@ -318,12 +331,34 @@ export function CrossHazardPlaygroundPage() {
     }
   }
 
+  useEffect(() => {
+    return () => {
+      if (ocrPreviewUrl) {
+        URL.revokeObjectURL(ocrPreviewUrl)
+      }
+    }
+  }, [ocrPreviewUrl])
+
   const runOcrFile = async (file: File) => {
+    if (file.size > 5 * 1024 * 1024) {
+      notify('图片体积超过 5MB 上限，请压缩或裁剪配料表区域后重试', { variant: 'warning' })
+      return
+    }
+    const seq = ++ocrSeq.current
+    setOcrResult(null)
     setOcrScanning(true)
     const localPreview = URL.createObjectURL(file)
-    setOcrPreviewUrl(localPreview)
+    setOcrPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev)
+      return localPreview
+    })
     try {
       const res = await crossHazardApi.scanLabelImage(file)
+      if (seq !== ocrSeq.current) return
+      if (!res.hasIngredientList || !res.detectedIngredients?.length) {
+        notify('未识别到完整配料表，请补拍配料区域', { variant: 'warning' })
+        return
+      }
       setOcrResult(res)
       notify('配料表 OCR 识图评估完成', {
         description: `识别成分 ${res.detectedIngredients.length} 项 -> ${res.mlPrediction?.predictedLevel || '已研判'}`,
@@ -332,7 +367,7 @@ export function CrossHazardPlaygroundPage() {
     } catch {
       // client interceptor already notifies the user on API errors
     } finally {
-      setOcrScanning(false)
+      if (seq === ocrSeq.current) setOcrScanning(false)
     }
   }
 
@@ -377,7 +412,7 @@ export function CrossHazardPlaygroundPage() {
   const microbialCurveOption = useMemo<EChartsCoreOption>(() => {
     const kin = singleReport?.mlPrediction?.microbialKinetics
     const pts = kin?.growthCurve ?? []
-    const curHour = kin?.storageHours ?? storageHours
+    const curHour = kin?.storageHours ?? displayed?.hours ?? 0
     const curDelta = kin?.deltaLogCfu ?? 0
     return {
       tooltip: {
@@ -437,12 +472,13 @@ export function CrossHazardPlaygroundPage() {
         },
       ],
     }
-  }, [singleReport?.mlPrediction?.microbialKinetics, storageHours])
+  }, [singleReport?.mlPrediction?.microbialKinetics, displayed?.hours])
 
   return (
     <Tabs
       value={activeTab}
       onValueChange={(next) => {
+        setDragging(false)
         setActiveTab(next)
         setSearchParams((prev) => {
           const p = new URLSearchParams(prev)
@@ -502,14 +538,24 @@ export function CrossHazardPlaygroundPage() {
       <TabsContent value="single">
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Left Viewport (8 cols) */}
-          <div className="space-y-5 lg:col-span-8">
+          <div
+            aria-busy={!menuReady || dragging || Boolean(activeDish && !matchesInputs && !previewFailed)}
+            className={cn('min-w-0 space-y-5 lg:col-span-8', displayed && (!matchesInputs || dragging) && 'opacity-60')}
+          >
             <Card>
               <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <CardTitle className="flex items-center gap-2">
+                  <CardTitle className="flex flex-wrap items-center gap-2">
                     <span>{singleReport?.dishName || '选择菜品开始检测'}</span>
                     {singleReport?.mlPrediction?.predictedLevel && (
-                      <RiskBadge level={singleReport.mlPrediction.predictedLevel} />
+                      <RiskBadge level={singleReport.mlPrediction.needsHumanReview && singleReport.mlPrediction.predictedLevel === 'SAFE'
+                        ? 'REVIEW_REQUIRED' : singleReport.mlPrediction.predictedLevel} />
+                    )}
+                    {singleReport?.inspectionId && (
+                      <Badge variant="outline">{singleReport.deduplicated ? '复用' : '台账'} #{singleReport.inspectionId}</Badge>
+                    )}
+                    {singleReport?.effectiveLevel && singleReport.effectiveLevel !== singleReport.mlPrediction?.predictedLevel && (
+                      <Badge variant="outline">复核后 {RISK_LEVEL_ZH[singleReport.effectiveLevel]}</Badge>
                     )}
                     {singleReport?.mlPrediction?.novaProcessingLevel && (
                       <Badge variant="outline">
@@ -521,6 +567,11 @@ export function CrossHazardPlaygroundPage() {
                     窗口/专柜：{singleReport?.stallName || '--'} · 原料 {singleReport?.ingredientCount ?? 0} 种 · 添加剂 {singleReport?.additiveCount ?? 0} 种
                     {singleReport?.containsRaw ? ' · 含生鲜冷食成分' : ''}
                   </CardDescription>
+                  {displayed && (
+                    <div className="mt-1 text-xs tabular-nums text-muted-foreground">
+                      {matchesInputs && !dragging ? '本次推演' : '上次推演'} · {displayed.hours.toFixed(1)} h · {displayed.temp} ℃
+                    </div>
+                  )}
                 </div>
               </CardHeader>
 
@@ -537,11 +588,15 @@ export function CrossHazardPlaygroundPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant="ai">生效策略: {activePolicy.policyMode}</Badge>
                       <span className="text-foreground">
-                        {singleReport.mlPrediction.riskScore >= activePolicy.autoBulletinThreshold
-                          ? `当前风险分 (${singleReport.mlPrediction.riskScore}) 已达紧急通告线 (≥${activePolicy.autoBulletinThreshold}分)，建档后将自动触发全校警示`
+                        {singleReport.mlPrediction.needsHumanReview ||
+                         singleReport.mlPrediction.confidence == null ||
+                         singleReport.mlPrediction.confidence < activePolicy.reviewConfidenceFloor
+                          ? '建档后需先人工核验，核验前不扣分、不发通告'
+                          : singleReport.mlPrediction.riskScore >= activePolicy.autoBulletinThreshold
+                          ? `当前风险分 ${singleReport.mlPrediction.riskScore}，已达紧急通告线，处置以建档回执为准`
                           : singleReport.mlPrediction.riskScore >= activePolicy.pendingOrderThreshold
                             ? `当前风险分 (${singleReport.mlPrediction.riskScore}) 已达待整改建档线 (≥${activePolicy.pendingOrderThreshold}分)，建议下发巡检单`
-                            : `当前风险分 (${singleReport.mlPrediction.riskScore}) 低于自动建档线 (${activePolicy.pendingOrderThreshold}分)，处于常态可控区间`}
+                            : `当前风险分 ${singleReport.mlPrediction.riskScore}，低于分数阈值，建档时还将核对风险等级`}
                       </span>
                     </div>
                     {(singleReport.mlPrediction.confidence ?? 1) < activePolicy.reviewConfidenceFloor && (
@@ -557,7 +612,8 @@ export function CrossHazardPlaygroundPage() {
                     <div className="rounded-2xl border border-border bg-background/60 p-4">
                       <RiskGaugeChart
                         score={singleReport.mlPrediction.riskScore}
-                        title={`AI 评估把握度 ${((singleReport.mlPrediction.confidence ?? 0) * 100).toFixed(1)}%`}
+                        needsReview={singleReport.mlPrediction.needsHumanReview === true}
+                        title={singleReport.mlPrediction.confidence == null ? '离线规则估分 · 待核验' : `模型置信度 ${(singleReport.mlPrediction.confidence * 100).toFixed(1)}%`}
                         height={210}
                       />
                     </div>
@@ -590,7 +646,7 @@ export function CrossHazardPlaygroundPage() {
                               ? `系统认为该样本可能介于 ${singleReport.mlPrediction.predictionSet
                                   ?.map((lvl) => RISK_LEVEL_ZH[lvl] || lvl)
                                   .join(' / ')} 之间，建议管理员复检核实。`
-                              : '风险边界清晰，可直接采信当前评级结果（点击右上角 ? 可查看科学量化指标）。'}
+                              : '当前仅有一个候选等级，请结合配方和现场信息核对。'}
                           </div>
                         </div>
                       )}
@@ -818,18 +874,31 @@ export function CrossHazardPlaygroundPage() {
           </div>
 
           {/* Right Environment & Storage Parameter Sidebar (4 cols) */}
-          <div className="lg:col-span-4">
+          <div className="min-w-0 lg:col-span-4">
             <Card className="sticky top-20">
               <CardHeader>
                 <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base">
                   <span>储存条件与环境温度模拟</span>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                    {runningSingle ? '推演中...' : '实时联动'}
+                  <span
+                    role="status"
+                    className={cn(
+                      'inline-flex h-5 w-20 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border text-[10px] font-medium',
+                      previewFailed && !dragging
+                        ? 'border-destructive/30 bg-destructive/10 text-destructive'
+                        : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+                    )}
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                    {dragging ? '调整中' : !menuReady ? '加载中' : !activeDish ? '待选菜品' : previewFailed ? '推演失败' : !matchesInputs ? '推演中' : '实时联动'}
                   </span>
                 </CardTitle>
                 <CardDescription>
-                  拖动温度或存放时长滑块，系统自动实时推演微生物变质趋势与食安风险等级变化
+                  拖动时显示所选数值，松开后自动更新检测结果。
+                  <span className="mt-1 block truncate font-medium tabular-nums">
+                    {displayed
+                      ? `${matchesInputs && !dragging ? '当前报告' : '上次报告'} · ${displayed.hours.toFixed(1)} h · ${displayed.temp} ℃`
+                      : '暂无当前菜品的检测报告'}
+                  </span>
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
@@ -841,7 +910,11 @@ export function CrossHazardPlaygroundPage() {
                     className="w-full"
                     value={singleDomain}
                     onChange={(next) => {
+                      if (next === singleDomain && !singleSearch) return
+                      detailRequest.current?.abort()
                       pinnedDishIdRef.current = null
+                      setMenu(null)
+                      setFailedPreview(null)
                       setSingleSearch('')
                       setSingleDomain(next)
                     }}
@@ -851,7 +924,11 @@ export function CrossHazardPlaygroundPage() {
                     dataDomain={singleDomain}
                     inputClassName="h-8 text-xs"
                     value={singleSearch}
-                    onChange={(next) => setSingleSearch(next)}
+                    onChange={(next) => {
+                      detailRequest.current?.abort()
+                      pinnedDishIdRef.current = null
+                      setSingleSearch(next)
+                    }}
                     onSelectSuggestion={(item) => {
                       setSingleSearch(item.fillValue)
                       if (
@@ -861,32 +938,29 @@ export function CrossHazardPlaygroundPage() {
                       ) {
                         setSingleDomain(item.dataDomain)
                       }
-                      if (item.id) {
+                      if (item.entityType === 'DISH' && item.id) {
                         pinnedDishIdRef.current = item.id
                         setSelectedDishId(item.id)
-                        if (!dishCache[item.id]) {
-                          dishApi
-                            .getDetail(item.id)
-                            .then((det) => {
-                              if (det.dish) mergeDishCache([det.dish])
-                            })
-                            .catch(() => {})
-                        }
-                        void runSingleInspect(item.id, storageHours, envTemp, false)
+                        loadPinnedDish(item.id, !item.dataDomain)
+                      } else {
+                        pinnedDishIdRef.current = null
                       }
                     }}
                     placeholder="搜菜名 / 俗称 / 英文品名 / 拼音"
                   />
                   <Select
-                    value={String(selectedDishId)}
+                    aria-label="待检测菜品"
+                    disabled={!menuReady || menu?.failed}
+                    value={activeDish ? String(selectedDishId) : ''}
                     onChange={(e) => {
                       const nextId = Number(e.target.value)
+                      detailRequest.current?.abort()
                       pinnedDishIdRef.current = nextId
                       setSelectedDishId(nextId)
-                      void runSingleInspect(nextId, storageHours, envTemp, false)
                     }}
                   >
-                    {!dishes.some((d) => d.id === selectedDishId) && dishCache[selectedDishId] && (
+                    {!activeDish && <option value="" disabled>{!menuReady ? '正在加载菜品…' : menu?.failed ? '菜品加载失败' : '请选择当前分区菜品'}</option>}
+                    {activeDish && !dishes.some((d) => d.id === selectedDishId) && dishCache[selectedDishId] && (
                       <option value={String(selectedDishId)}>
                         {dishCache[selectedDishId].dishName} ({dishCache[selectedDishId].category} ·{' '}
                         {dishCache[selectedDishId].storageTemp})
@@ -900,56 +974,18 @@ export function CrossHazardPlaygroundPage() {
                   </Select>
                 </div>
 
-                {/* Slider 1: Storage Hours */}
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="flex items-center gap-1.5 font-semibold">
-                      <Timer className="h-3.5 w-3.5 text-primary" />
-                      出餐后存放时长
-                    </span>
-                    <span className="rounded-md bg-muted px-2 py-0.5 font-mono font-bold tabular-nums">
-                      {storageHours.toFixed(1)} h
-                    </span>
-                  </div>
-                  <Slider
-                    min={0}
-                    max={12}
-                    step={0.5}
-                    value={[storageHours]}
-                    onValueChange={([v]) => setStorageHours(v)}
-                  />
-                  <div className="flex justify-between text-[10px] text-muted-foreground">
-                    <span>0h 刚出锅</span>
-                    <span>2h 临界线</span>
-                    <span>12h 超时</span>
-                  </div>
-                </div>
-
-                {/* Slider 2: Env Temp */}
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="flex items-center gap-1.5 font-semibold">
-                      <Thermometer className="h-3.5 w-3.5 text-[#F97316]" />
-                      环境 / 备餐区温度
-                    </span>
-                    <span className="rounded-md bg-muted px-2 py-0.5 font-mono font-bold tabular-nums">
-                      {envTemp.toFixed(0)} ℃
-                    </span>
-                  </div>
-                  <Slider
-                    min={-5}
-                    max={45}
-                    step={1}
-                    value={[envTemp]}
-                    onValueChange={([v]) => setEnvTemp(v)}
-                  />
-                  <div className="flex justify-between text-[10px] text-muted-foreground">
-                    <span>-5℃ 冷冻</span>
-                    <span>4℃ 冷藏</span>
-                    <span>25℃ 常温</span>
-                    <span>45℃ 高温</span>
-                  </div>
-                </div>
+                <StorageConditionSlider
+                  kind="hours"
+                  value={storageHours}
+                  onCommit={setStorageHours}
+                  onDraggingChange={setDragging}
+                />
+                <StorageConditionSlider
+                  kind="temperature"
+                  value={envTemp}
+                  onCommit={setEnvTemp}
+                  onDraggingChange={setDragging}
+                />
 
                 {/* Scenario Presets */}
                 <div className="space-y-2">
@@ -962,7 +998,7 @@ export function CrossHazardPlaygroundPage() {
                         onClick={() => {
                           setStorageHours(preset.hours)
                           setEnvTemp(preset.temp)
-                          void runSingleInspect(selectedDishId, preset.hours, preset.temp, false)
+                          setFailedPreview(null)
                         }}
                         className="flex items-center justify-between rounded-xl border border-border bg-background px-3 py-2 text-left text-xs hover:border-primary/60 hover:bg-secondary/50"
                       >
@@ -981,33 +1017,48 @@ export function CrossHazardPlaygroundPage() {
                     onClick={() => {
                       setStorageHours(1.5)
                       setEnvTemp(25)
-                      void runSingleInspect(selectedDishId, 1.5, 25, false)
+                      setFailedPreview(null)
                     }}
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
                     重置
                   </Button>
-                  {isStaffOrAdmin ? (
-                    <Button
-                      type="button"
-                      className="min-w-0 flex-1 px-3 text-xs"
-                      disabled={runningSingle}
-                      onClick={() => runSingleInspect(selectedDishId, storageHours, envTemp, true)}
-                    >
-                      <ClipboardPlus className="h-3.5 w-3.5 shrink-0" />
-                      <span className="truncate">{runningSingle ? '建档中...' : '写入巡检台账'}</span>
-                    </Button>
-                  ) : (
-                    <Button
-                      type="button"
-                      className="min-w-0 flex-1 px-3 text-xs"
-                      disabled={runningSingle || !singleReport}
-                      onClick={() => window.print()}
-                    >
-                      <Printer className="h-3.5 w-3.5 shrink-0" />
-                      <span className="truncate">打印 / 导出评估单</span>
-                    </Button>
-                  )}
+                  {(() => {
+                    if (menuReady && menu?.failed) {
+                      return <Button type="button" className="flex-1 text-xs" onClick={() => setReloadMenu(n => n + 1)}>重载菜品</Button>
+                    }
+                    if (previewFailed) {
+                      return (
+                        <Button type="button" className="min-w-0 flex-1 text-xs" disabled={dragging} onClick={() => setFailedPreview(null)}>
+                          重新推演
+                        </Button>
+                      )
+                    }
+                    const canLogCurrentDish =
+                      isAdmin ||
+                      (isStallStaff && user?.stallId != null && activeDish?.stallId === user.stallId)
+                    return canLogCurrentDish ? (
+                      <Button
+                        type="button"
+                        className="min-w-0 flex-1 px-3 text-xs"
+                        disabled={!reportReady || Boolean(singleReport?.inspectionId)}
+                        onClick={saveCurrentInspection}
+                      >
+                        <ClipboardPlus className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">{savingSingle ? '建档中...' : reportReady && singleReport?.inspectionId ? '已建档' : '写入巡检台账'}</span>
+                      </Button>
+                    ) : (
+                      <Button
+                        type="button"
+                        className="min-w-0 flex-1 px-3 text-xs"
+                        disabled={!reportReady}
+                        onClick={() => window.print()}
+                      >
+                        <Printer className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">打印 / 导出评估单</span>
+                      </Button>
+                    )
+                  })()}
                 </div>
               </CardContent>
             </Card>
@@ -1210,7 +1261,7 @@ export function CrossHazardPlaygroundPage() {
                   </span>
                   <input
                     type="file"
-                    accept=".jpg,.jpeg,.png,.gif,image/*"
+                    accept=".jpg,.jpeg,.png,.gif,image/jpeg,image/png,image/gif"
                     className="hidden"
                     disabled={ocrScanning}
                     onChange={(e) => {
@@ -1307,7 +1358,7 @@ export function CrossHazardPlaygroundPage() {
                     </div>
                   )}
                 </div>
-                {ocrResult && isStaffOrAdmin && (
+                {ocrResult?.hasIngredientList && isStaffOrAdmin && (
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
                     <span className="text-muted-foreground">
                       已识别 <strong className="text-foreground">{ocrResult.detectedIngredients?.length ?? 0}</strong> 项配料，可直接自动对齐成分库并预填建菜表单（走防瞎填质检）
@@ -1364,9 +1415,9 @@ export function CrossHazardPlaygroundPage() {
                             {ocrResult.personalHealthCheck.verdict === 'AVOID'
                               ? '不建议食用'
                               : ocrResult.personalHealthCheck.verdict === 'CAUTION'
-                                ? '注意控量 / 间隔服药'
+                                  ? '请核对风险提示'
                                 : ocrResult.personalHealthCheck.verdict === 'SAFE'
-                                  ? '符合您的健康档案'
+                                  ? '未发现已登记的直接冲突'
                                   : '尚未建档'}
                           </Badge>
                         </div>
@@ -1472,17 +1523,24 @@ export function CrossHazardPlaygroundPage() {
                         )}
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                        <span className="font-semibold text-foreground">无添加 / 不含成分确认：</span>
+                        <span className="font-semibold text-foreground">包装否定声明</span>
                         {(ocrResult.negatedClaims?.length ?? 0) === 0 ? (
                           <span className="text-muted-foreground">未检测到否定/零添加豁免声明</span>
                         ) : (
                           ocrResult.negatedClaims?.map((c, idx) => (
                             <Badge key={`${c}-${idx}`} variant="safe">
-                              {c} · 已确认豁免（不误报）
+                              {c}
                             </Badge>
                           ))
                         )}
                       </div>
+                      {Boolean(ocrResult.mayContainClaims?.length || ocrResult.mayContainAllergens?.length) && (
+                        <div className="space-y-1.5 rounded-lg bg-amber-50 p-3 text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+                          <p className="font-semibold">可能含有或共用产线 · 请核对原包装</p>
+                          <p>{(ocrResult.mayContainClaims?.length ? ocrResult.mayContainClaims : ocrResult.mayContainAllergens)?.join('、')}</p>
+                          <p>这些提示单独保留，不自动作为配方导入。</p>
+                        </div>
+                      )}
                       <div className="flex flex-wrap items-center gap-1.5 pt-1">
                         <span className="font-semibold text-foreground">识别配料项：</span>
                         {ocrResult.detectedIngredients.map((item, idx) => (
@@ -1577,46 +1635,56 @@ export function CrossHazardPlaygroundPage() {
                       </div>
                     )}
 
-                    {ocrResult.extractedNutrition && (
-                      <div className="space-y-2.5 rounded-xl border border-border bg-background p-3.5 text-xs">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-semibold text-foreground">
-                            GB 28050 营养成分表结构化解析 ({ocrResult.extractedNutrition.nutritionBasis || '每 100g/100mL'})
-                          </span>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {ocrResult.extractedNutrition.servingSizeRaw && (
-                              <Badge variant="ai">
-                                原包装基准: 每份 {ocrResult.extractedNutrition.servingSizeRaw}
+                    {(() => {
+                      const nut = ocrResult.extractedNutrition
+                      if (!nut) return null
+                      const sodiumMgVal =
+                        nut.sodiumMg100g != null
+                          ? Number(nut.sodiumMg100g)
+                          : nut.sodium100g != null
+                            ? Number(nut.sodium100g) * 1000
+                            : null
+                      const cells = [
+                        { label: '能量', val: nut.energyKcal100g, unit: 'kcal', digits: 1 },
+                        { label: '蛋白质', val: nut.proteins100g, unit: 'g', digits: 1 },
+                        { label: '脂肪', val: nut.fat100g, unit: 'g', digits: 1 },
+                        { label: '饱和脂肪', val: nut.saturatedFat100g, unit: 'g', digits: 1 },
+                        { label: '碳水化合物', val: nut.carbohydrates100g, unit: 'g', digits: 1 },
+                        { label: '糖', val: nut.sugars100g, unit: 'g', digits: 1 },
+                        { label: '钠', val: sodiumMgVal, unit: 'mg', digits: 0 },
+                        { label: '等效食盐', val: nut.salt100g, unit: 'g', digits: 2 },
+                      ].filter((item) => item.val != null)
+                      if (cells.length === 0) return null
+                      return (
+                        <div className="space-y-2.5 rounded-xl border border-border bg-background p-3.5 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold text-foreground">
+                              GB 28050 营养成分表结构化解析 ({nut.nutritionBasis || '每 100g/100mL'})
+                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {nut.servingSizeRaw && (
+                                <Badge variant="ai">
+                                  原包装基准: 每份 {nut.servingSizeRaw}
+                                </Badge>
+                              )}
+                              <Badge variant={nut.parseMethod?.includes('实测') ? 'safe' : 'outline'}>
+                                {nut.parseMethod || '智能营养表结构化解析'}
                               </Badge>
-                            )}
-                            <Badge variant={ocrResult.extractedNutrition.parseMethod?.includes('实测') ? 'safe' : 'outline'}>
-                              {ocrResult.extractedNutrition.parseMethod || '智能营养表结构化解析'}
-                            </Badge>
+                            </div>
                           </div>
-                        </div>
-                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                          {[
-                            { label: '能量', val: ocrResult.extractedNutrition.energyKcal100g, unit: 'kcal' },
-                            { label: '蛋白质', val: ocrResult.extractedNutrition.proteins100g, unit: 'g' },
-                            { label: '脂肪', val: ocrResult.extractedNutrition.fat100g, unit: 'g' },
-                            { label: '饱和脂肪', val: ocrResult.extractedNutrition.saturatedFat100g, unit: 'g' },
-                            { label: '碳水化合物', val: ocrResult.extractedNutrition.carbohydrates100g, unit: 'g' },
-                            { label: '糖', val: ocrResult.extractedNutrition.sugars100g, unit: 'g' },
-                            { label: '钠', val: ocrResult.extractedNutrition.sodium100g, unit: 'g' },
-                            { label: '等效食盐', val: ocrResult.extractedNutrition.salt100g, unit: 'g' },
-                          ]
-                            .filter((item) => item.val != null)
-                            .map((item) => (
+                          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                            {cells.map((item) => (
                               <div key={item.label} className="rounded-lg border border-border/80 bg-muted/20 px-2.5 py-1.5">
                                 <div className="text-[11px] text-muted-foreground">{item.label}</div>
                                 <div className="font-bold tabular-nums text-foreground">
-                                  {Number(item.val).toFixed(item.label === '钠' ? 3 : 1)} {item.unit}
+                                  {Number(item.val).toFixed(item.digits)} {item.unit}
                                 </div>
                               </div>
                             ))}
+                          </div>
                         </div>
-                      </div>
-                    )}
+                      )
+                    })()}
 
                     {ocrResult.mlPrediction && (
                       <>

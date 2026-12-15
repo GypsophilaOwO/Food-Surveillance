@@ -48,14 +48,23 @@ http.interceptors.response.use(
         return response
       }
       const msg = payload.message || '请求处理失败'
+      const isSilent = Boolean(response.config.silentError)
       if (payload.code === 401) {
         handleUnauthorized()
+        if (!isSilent) {
+          notify('认证失败 (401)', {
+            description: msg,
+            variant: 'destructive',
+          })
+        }
       } else if (payload.code === 403) {
-        notify('权限受限 (403)', {
-          description: msg || '当前角色无权执行此操作',
-          variant: 'warning',
-        })
-      } else {
+        if (!isSilent) {
+          notify('权限受限 (403)', {
+            description: msg || '当前角色无权执行此操作',
+            variant: 'warning',
+          })
+        }
+      } else if (!isSilent) {
         notify(`请求失败 (${payload.code})`, {
           description: msg,
           variant: 'destructive',
@@ -85,10 +94,17 @@ http.interceptors.response.use(
       handleUnauthorized()
     }
     if (!error.config?.silentError) {
-      notify(status === 401 ? '未登录或会话过期' : `接口异常 (${status})`, {
-        description: message,
-        variant: 'destructive',
-      })
+      notify(
+        status === 401
+          ? '未登录或会话过期'
+          : status === 403
+            ? '权限受限 (403)'
+            : `接口异常 (${status})`,
+        {
+          description: message,
+          variant: status === 403 ? 'warning' : 'destructive',
+        },
+      )
     }
     return Promise.reject(new ApiError(status, message))
   },

@@ -8,7 +8,7 @@ FoodSurveillance P0~P2 综合数据库校准与数据补强 ETL 脚本 (100% 基
   [P1-3] 创建多成员/家庭关怀健康档案表 user_health_member，并清理误保存的空白 admin 档案。
   [P1-4] 基于扩充后的 222 条成分 ID，将 cross_hazard_rule 从 12 条权威扩充至 30 条
          (全部引自 GB 2760-2024 / EFSA 2019&2023 / EU 1333/2008 / FDA / WS/T 560-2017)。
-  [P2-5] 补齐多档口商户测试账号 (stall_chen -> #2, stall_lin -> #3) 与待监管复核 (SUBMITTED) 审批样本。
+
 """
 
 import glob
@@ -18,7 +18,8 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT_SQL = ROOT / "src" / "main" / "resources" / "db" / "upgrade_p0_p2_comprehensive.sql"
+# 仅用于研究旧版固定主键的校准逻辑。禁止覆盖已发布的迁移和样例。
+OUT_SQL = ROOT / "target" / "legacy-preview" / "upgrade_p0_p2_comprehensive.sql.preview"
 
 
 def find_mysql():
@@ -316,10 +317,6 @@ def main():
     df_cn = pd.read_csv(ROOT / "dl_service" / "data" / "chinese_food_clean.csv",
                         usecols=["product_name", "text", "energy_kcal_100g", "proteins_100g", "fat_100g", "sodium_100g", "sugars_100g"])
     cn_map = df_cn.drop_duplicates("product_name").set_index("product_name").to_dict("index")
-
-    # 读取 stall_wang 的 BCrypt 哈希，确保新增商户账号口令同为标准 BCrypt(123456)
-    hash_rows = run_mysql_query("SELECT password FROM sys_user WHERE username = 'stall_wang' LIMIT 1;")
-    bcrypt_123456 = hash_rows[0][0] if hash_rows else "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"
 
     lines = [
         "-- =============================================================================",
@@ -648,36 +645,7 @@ def main():
     print(f"[ETL] Prepared {added_rules} new authoritative cross_hazard_rule entries.")
 
     # -------------------------------------------------------------------------
-    # [P2-5] 多档口商户账号 (stall_chen / stall_lin) + SUBMITTED 待监管复核工单样本
-    # -------------------------------------------------------------------------
-    lines.extend([
-        "",
-        "-- -----------------------------------------------------------------------------",
-        "-- [P2-5] 补齐多档口商户账号 (统一 BCrypt 密码 123456) 与待监管复核 (SUBMITTED) 工单样本",
-        "-- -----------------------------------------------------------------------------",
-        "INSERT INTO sys_user (username, password, real_name, role, stall_id) "
-        f"SELECT 'stall_chen', {sql_str(bcrypt_123456)}, '陈师傅(潮汕海鲜砂锅粥档店长)', 'STALL_STAFF', 2 "
-        "FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM sys_user WHERE username = 'stall_chen');",
-        "INSERT INTO sys_user (username, password, real_name, role, stall_id) "
-        f"SELECT 'stall_lin', {sql_str(bcrypt_123456)}, '林店长(轻食沙拉与风味工坊店长)', 'STALL_STAFF', 3 "
-        "FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM sys_user WHERE username = 'stall_lin');",
-        "",
-        "-- 当库内尚无 SUBMITTED 待复核工单时，补充 4 条真实场景待监管复核记录",
-        "INSERT INTO hazard_inspection_log (dish_id, stall_id, detected_rules, composite_risk_score, ml_predicted_level, ml_confidence, inspection_status, rectification_remark, create_time) "
-        "SELECT 4, 1, '[]', 72.5, 'MEDIUM_RISK', 0.9100, 'SUBMITTED', '商户已提交整改：四季豆已改为先沸水焯透3分钟再急火干煸焖熟，中心温度实测102℃，申请监管复核。', NOW() - INTERVAL 3 HOUR "
-        "FROM DUAL WHERE (SELECT COUNT(*) FROM hazard_inspection_log WHERE inspection_status = 'SUBMITTED') = 0;",
-        "INSERT INTO hazard_inspection_log (dish_id, stall_id, detected_rules, composite_risk_score, ml_predicted_level, ml_confidence, inspection_status, rectification_remark, create_time) "
-        "SELECT 3, 2, '[]', 78.0, 'HIGH_HAZARD', 0.9400, 'SUBMITTED', '商户已提交整改：海鲜砂锅粥现煮现售并启用65℃恒温保温台，生熟砧板已按红蓝双色彻底隔离，请复核。', NOW() - INTERVAL 2 HOUR "
-        "FROM DUAL WHERE (SELECT COUNT(*) FROM hazard_inspection_log WHERE inspection_status = 'SUBMITTED') <= 1;",
-        "INSERT INTO hazard_inspection_log (dish_id, stall_id, detected_rules, composite_risk_score, ml_predicted_level, ml_confidence, inspection_status, rectification_remark, create_time) "
-        "SELECT 5, 3, '[]', 84.2, 'HIGH_HAZARD', 0.9550, 'SUBMITTED', '商户已提交整改：生鲜三文鱼冷藏展示柜温控校准至3.2℃，已补齐当日报关检验检疫与冷链记录单，申请销号。', NOW() - INTERVAL 1 HOUR "
-        "FROM DUAL WHERE (SELECT COUNT(*) FROM hazard_inspection_log WHERE inspection_status = 'SUBMITTED') <= 2;",
-        "INSERT INTO hazard_inspection_log (dish_id, stall_id, detected_rules, composite_risk_score, ml_predicted_level, ml_confidence, inspection_status, rectification_remark, create_time) "
-        "SELECT 674, 6, '[]', 68.4, 'MEDIUM_RISK', 0.8800, 'SUBMITTED', '商户已提交整改：广式腊味煲仔饭已更换低亚硝酸盐合规品牌腊肠并上传批次检测报告，申请复核。', NOW() - INTERVAL 35 MINUTE "
-        "FROM DUAL WHERE (SELECT COUNT(*) FROM hazard_inspection_log WHERE inspection_status = 'SUBMITTED') <= 3;",
-        "",
-    ])
-
+    OUT_SQL.parent.mkdir(parents=True, exist_ok=True)
     OUT_SQL.write_text("\n".join(lines), encoding="utf-8")
     print(f"[ETL] Generated {OUT_SQL} ({OUT_SQL.stat().st_size / 1024:.1f} KB).")
 

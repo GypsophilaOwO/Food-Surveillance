@@ -10,6 +10,10 @@ import lombok.Data;
 @Schema(description = "环境情景批量在售菜品风险排雷请求参数")
 public class BatchRiskScanDTO {
 
+    @Schema(description = "同一次建档及其重试使用相同编号，批量请求按菜品独立去重")
+    @jakarta.validation.constraints.Size(max = 64)
+    private String requestId;
+
     @Schema(description = "数据域筛选 (CN / US, 为空则全部)", example = "CN")
     private String dataDomain;
 

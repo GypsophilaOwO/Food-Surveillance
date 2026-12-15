@@ -100,7 +100,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 2. JWT Redis 主动登出黑名单失效校验
  * 3. IDOR 资源归属越权拦截（403）
  * 4. 关键管理写接口 @RequireRole RBAC 防护（403）
- * 5. 高危巡检异步事件监听器自动生成通告及去重
+ * 5. 高危巡检事务内事件监听器自动生成通告及去重
  * 6. 配料表拍照 OCR 接口联动契约
  */
 class UpgradeSecurityAndFeaturesTest {
@@ -252,7 +252,7 @@ class UpgradeSecurityAndFeaturesTest {
     }
 
     @Test
-    @DisplayName("测试5：高危巡检异步事件监听应生成预警通告并按同标题+同档口去重")
+    @DisplayName("测试5：高危巡检事务内事件监听应生成预警通告并按同标题+同档口去重")
     void testHighRiskInspectionEventListenerDeduplication() {
         EarlyWarningBulletinService bulletinService = Mockito.mock(EarlyWarningBulletinService.class);
         Mockito.when(bulletinService.count(any())).thenReturn(0L, 1L);
@@ -474,10 +474,11 @@ class UpgradeSecurityAndFeaturesTest {
     void testInspectionFourStateApprovalSeparationOfDuties() {
         HazardInspectionLogMapper inspMapper = Mockito.mock(HazardInspectionLogMapper.class);
         RedisUtil redisUtil = Mockito.mock(RedisUtil.class);
+        CanteenStallMapper stallMapper = Mockito.mock(CanteenStallMapper.class);
         MlInspectionServiceImpl service = new MlInspectionServiceImpl(
                 Mockito.mock(CrossHazardDetectionService.class),
                 Mockito.mock(FoodDishMapper.class),
-                Mockito.mock(CanteenStallMapper.class),
+                stallMapper,
                 Mockito.mock(MlInferenceEngine.class),
                 inspMapper,
                 redisUtil,
@@ -489,9 +490,11 @@ class UpgradeSecurityAndFeaturesTest {
                 .id(101L).stallId(1L).inspectionStatus("PENDING").build();
         HazardInspectionLog stall2Log = HazardInspectionLog.builder()
                 .id(102L).stallId(2L).inspectionStatus("PENDING").build();
-        Mockito.when(inspMapper.selectById(101L)).thenReturn(stall1Log);
-        Mockito.when(inspMapper.selectById(102L)).thenReturn(stall2Log);
+        Mockito.when(inspMapper.lockForUpdate(101L)).thenReturn(stall1Log);
+        Mockito.when(inspMapper.lockForUpdate(102L)).thenReturn(stall2Log);
         Mockito.when(inspMapper.updateById(any(HazardInspectionLog.class))).thenReturn(1);
+        Mockito.when(stallMapper.lockForInspection(1L)).thenReturn(CanteenStall.builder().id(1L).build());
+        Mockito.when(stallMapper.updateById(any(CanteenStall.class))).thenReturn(1);
 
         // STALL_STAFF 绑定 1 号档口：跨档口操作 102 必须抛出 403
         UserContext.setCurrentUserId(4L);
@@ -736,7 +739,12 @@ class UpgradeSecurityAndFeaturesTest {
                         .build())
                 .build();
         Mockito.when(crossService.inspectDish(any(DishCheckDTO.class))).thenReturn(mockReport);
-        Mockito.when(inspMapper.selectCount(any())).thenReturn(0L);
+        Mockito.when(stallMapper.lockForInspection(3L)).thenReturn(CanteenStall.builder().id(3L).build());
+        Mockito.when(stallMapper.updateById(any(CanteenStall.class))).thenReturn(1);
+        Mockito.when(inspMapper.insert(any(HazardInspectionLog.class))).thenAnswer(inv -> {
+            inv.<HazardInspectionLog>getArgument(0).setId(200L);
+            return 1;
+        });
 
         BatchRiskScanDTO adminScan = new BatchRiskScanDTO();
         adminScan.setDataDomain("CN");
@@ -1130,9 +1138,12 @@ class UpgradeSecurityAndFeaturesTest {
                 .id(201L).stallId(2L).mlPredictedLevel("HIGH_HAZARD")
                 .inspectionStatus("SUBMITTED").build();
 
-        Mockito.when(inspMapper.selectById(201L)).thenReturn(highLog);
+        Mockito.when(inspMapper.lockForUpdate(201L)).thenReturn(highLog);
+        Mockito.when(inspMapper.debits(201L)).thenReturn(
+                new HazardInspectionLogMapper.Debits(BigDecimal.valueOf(3), BigDecimal.ZERO));
         Mockito.when(inspMapper.updateById(any(HazardInspectionLog.class))).thenReturn(1);
-        Mockito.when(stallMapper.selectById(2L)).thenReturn(stall2);
+        Mockito.when(stallMapper.lockForInspection(2L)).thenReturn(stall2);
+        Mockito.when(stallMapper.updateById(any(CanteenStall.class))).thenReturn(1);
 
         UserContext.setCurrentUserId(1L);
         UserContext.setCurrentUserRole("ADMIN");
@@ -1145,7 +1156,7 @@ class UpgradeSecurityAndFeaturesTest {
         HazardInspectionLog pendingLog = HazardInspectionLog.builder()
                 .id(202L).stallId(2L).mlPredictedLevel("MEDIUM_RISK")
                 .inspectionStatus("SUBMITTED").build();
-        Mockito.when(inspMapper.selectById(202L)).thenReturn(pendingLog);
+        Mockito.when(inspMapper.lockForUpdate(202L)).thenReturn(pendingLog);
         assertTrue(service.updateRectification(202L, "REJECTED", "台账不完整退回"));
         assertEquals(0, stall2.getHygieneScore().compareTo(BigDecimal.valueOf(89.0)));
         assertEquals("B", stall2.getSafetyGrade());
@@ -1275,7 +1286,7 @@ class UpgradeSecurityAndFeaturesTest {
         Mockito.when(stallMapper.selectById(1L)).thenReturn(stall1);
         Mockito.when(dishMapper.selectList(any())).thenReturn(List.of(beansDish));
         Mockito.when(dishMapper.selectById(4L)).thenReturn(beansDish);
-        Mockito.when(inspMapper.selectList(any())).thenReturn(List.of(
+        Mockito.when(inspMapper.profileHistory(1L)).thenReturn(List.of(
                 HazardInspectionLog.builder()
                         .id(10L).stallId(1L).dishId(4L).mlPredictedLevel("HIGH_HAZARD")
                         .compositeRiskScore(BigDecimal.valueOf(84.0)).inspectionStatus("PENDING")
@@ -1313,7 +1324,15 @@ class UpgradeSecurityAndFeaturesTest {
         assertEquals(1, evalRes.getMatchedCcpGuides().size());
         assertEquals("FHC_001", evalRes.getMatchedCcpGuides().get(0).getHazardCode());
 
-        // 一键转派待整改工单 -> 写入日志、扣 3.0 分（91 -> 88 B级）并触发高危通告
+        // 转单需服务端复算。单独模拟在线高置信度结果，离线规则另测待核验分支。
+        MlInferenceEngine onlineEngine = Mockito.mock(MlInferenceEngine.class);
+        Mockito.when(onlineEngine.predictStallInspection(any())).thenReturn(MlPredictionResultVO.builder()
+                .predictedLevel("HIGH_HAZARD").riskScore(86.0).confidence(0.91).needsHumanReview(false).build());
+        MlInspectionServiceImpl onlineService = new MlInspectionServiceImpl(
+                Mockito.mock(CrossHazardDetectionService.class), dishMapper, stallMapper, onlineEngine,
+                inspMapper, redisUtil, publisher, null, null, guideMapper);
+        Mockito.when(stallMapper.lockForInspection(1L)).thenReturn(stall1);
+        Mockito.when(stallMapper.updateById(any(CanteenStall.class))).thenReturn(1);
         Mockito.when(inspMapper.insert(any(HazardInspectionLog.class))).thenAnswer(inv -> {
             HazardInspectionLog arg = inv.getArgument(0);
             arg.setId(501L);
@@ -1329,7 +1348,7 @@ class UpgradeSecurityAndFeaturesTest {
         woDto.setConfidence(0.91);
         woDto.setMatchedGuideCodes(List.of("FHC_001"));
 
-        Map<String, Object> created = service.createWorkOrderFromEvaluation(woDto);
+        Map<String, Object> created = onlineService.createWorkOrderFromEvaluation(woDto);
         assertEquals(501L, created.get("inspectionId"));
         assertEquals("PENDING", created.get("inspectionStatus"));
         assertEquals(0, stall1.getHygieneScore().compareTo(BigDecimal.valueOf(88.0)));
@@ -1384,9 +1403,14 @@ class UpgradeSecurityAndFeaturesTest {
                 .mlPredictedLevel("HIGH_HAZARD")
                 .compositeRiskScore(BigDecimal.valueOf(83.0))
                 .inspectionStatus("PENDING").build();
-        Mockito.when(inspMapper.selectById(301L)).thenReturn(pendingHigh);
-        Mockito.when(stallMapper.selectById(2L)).thenReturn(stall2);
+        Mockito.when(inspMapper.lockForUpdate(301L)).thenReturn(pendingHigh);
+        Mockito.when(inspMapper.debits(301L)).thenReturn(
+                new HazardInspectionLogMapper.Debits(BigDecimal.valueOf(3), BigDecimal.ZERO));
+        Mockito.when(stallMapper.lockForInspection(2L)).thenReturn(stall2);
         Mockito.when(feedbackMapper.selectOne(any())).thenReturn(null);
+        Mockito.when(stallMapper.updateById(any(CanteenStall.class))).thenReturn(1);
+        Mockito.when(inspMapper.updateById(any(HazardInspectionLog.class))).thenReturn(1);
+        Mockito.when(feedbackMapper.insert(any(AiReviewFeedback.class))).thenReturn(1);
 
         AiReviewSubmitDTO fpDto = new AiReviewSubmitDTO();
         fpDto.setInspectionId(301L);
@@ -1407,7 +1431,7 @@ class UpgradeSecurityAndFeaturesTest {
                 .mlPredictedLevel("LOW_RISK")
                 .compositeRiskScore(BigDecimal.valueOf(32.0))
                 .inspectionStatus("DISMISSED").build();
-        Mockito.when(inspMapper.selectById(302L)).thenReturn(dismissedLog);
+        Mockito.when(inspMapper.lockForUpdate(302L)).thenReturn(dismissedLog);
         Mockito.when(dishMapper.selectById(6L)).thenReturn(
                 FoodDish.builder().id(6L).stallId(2L).dishName("广式腊味煲仔饭").build());
 
@@ -1707,5 +1731,138 @@ class UpgradeSecurityAndFeaturesTest {
         assertEquals(1, committed.get("successCount"));
         assertEquals(0, committed.get("failedCount"));
         assertEquals(2, committed.get("targetStatusOnSave"));
+    }
+
+    @Test
+    @DisplayName("测试32：六大板块联调P0回归校验（策略POST鉴权、OCR五项*100g营养、预包装720h、麸质预警与括号添加剂检索）")
+    void testSixModuleIntegrationP0RegressionFixes() throws Exception {
+        // 1. JwtInterceptor: GET /api/ai-governance/policy 放行公开只读；POST 必须校验 JWT 并注入 ADMIN 角色
+        JwtUtil jwtUtil = new JwtUtil();
+        ReflectionTestUtils.setField(jwtUtil, "secret", "FoodSurveillanceTestSecretKeyMustBeAtLeast32CharsLong123456");
+        ReflectionTestUtils.setField(jwtUtil, "expiration", 3600000L);
+        JwtInterceptor interceptor = new JwtInterceptor(jwtUtil, null);
+
+        org.springframework.mock.web.MockHttpServletRequest getPolicyReq =
+                new org.springframework.mock.web.MockHttpServletRequest("GET", "/api/ai-governance/policy");
+        org.springframework.mock.web.MockHttpServletResponse getPolicyResp =
+                new org.springframework.mock.web.MockHttpServletResponse();
+        assertTrue(interceptor.preHandle(getPolicyReq, getPolicyResp, new Object()),
+                "GET /ai-governance/policy 应允许公开只读");
+
+        org.springframework.mock.web.MockHttpServletRequest postNoTokenReq =
+                new org.springframework.mock.web.MockHttpServletRequest("POST", "/api/ai-governance/policy");
+        org.springframework.mock.web.MockHttpServletResponse postNoTokenResp =
+                new org.springframework.mock.web.MockHttpServletResponse();
+        assertFalse(interceptor.preHandle(postNoTokenReq, postNoTokenResp, new Object()),
+                "POST /ai-governance/policy 无 Token 必须拦截");
+        assertEquals(401, postNoTokenResp.getStatus());
+
+        String adminToken = jwtUtil.generateToken(1L, "admin", "ADMIN", null);
+        org.springframework.mock.web.MockHttpServletRequest postAdminReq =
+                new org.springframework.mock.web.MockHttpServletRequest("POST", "/api/ai-governance/policy");
+        postAdminReq.addHeader("Authorization", "Bearer " + adminToken);
+        org.springframework.mock.web.MockHttpServletResponse postAdminResp =
+                new org.springframework.mock.web.MockHttpServletResponse();
+        try {
+            assertTrue(interceptor.preHandle(postAdminReq, postAdminResp, new Object()),
+                    "POST /ai-governance/policy 携带 ADMIN Token 应放行并填充上下文");
+            assertEquals("ADMIN", UserContext.getCurrentUserRole());
+        } finally {
+            interceptor.afterCompletion(postAdminReq, postAdminResp, new Object(), null);
+        }
+
+        // 2. OCR *100g 键名五项营养全量对齐 + CN 预包装即食 720h 放行
+        CanteenStallMapper stallMapper = Mockito.mock(CanteenStallMapper.class);
+        FoodDishMapper dishMapper = Mockito.mock(FoodDishMapper.class);
+        FoodIngredientMapper ingMapper = Mockito.mock(FoodIngredientMapper.class);
+        FoodHazardControlGuideMapper guideMapper = Mockito.mock(FoodHazardControlGuideMapper.class);
+        CanteenStall cnStall = CanteenStall.builder()
+                .id(1L).canteenName("第一食堂").stallName("川湘家常热炒档").dataDomain("CN").status(1).build();
+        FoodIngredient pork = FoodIngredient.builder().id(10L).name("猪肉").category("肉禽蛋").build();
+        FoodIngredient salt = FoodIngredient.builder().id(11L).name("食用盐").category("调味料").build();
+        Mockito.when(stallMapper.selectById(1L)).thenReturn(cnStall);
+        Mockito.when(stallMapper.selectList(any())).thenReturn(List.of(cnStall));
+        Mockito.when(ingMapper.selectList(any())).thenReturn(List.of(pork, salt));
+        Mockito.when(ingMapper.selectBatchIds(any())).thenReturn(List.of(pork, salt));
+        Mockito.when(dishMapper.selectList(any())).thenReturn(Collections.emptyList());
+        Mockito.when(guideMapper.selectList(any())).thenReturn(Collections.emptyList());
+
+        DishQualityValidator validator = new DishQualityValidator(stallMapper, dishMapper, ingMapper, guideMapper);
+        DishImportService importService = new DishImportService(stallMapper, ingMapper, validator, null, null);
+        OcrIngredientMatchDTO ocrDto = new OcrIngredientMatchDTO();
+        ocrDto.setIngredientNames(List.of("猪肉", "食用盐"));
+        ocrDto.setExtractedText("风味香辣烤肠\n常温避光保存");
+        ocrDto.setExtractedNutrition(Map.of(
+                "energyKcal100g", 285.0,
+                "proteins100g", 13.4,
+                "fat100g", 19.2,
+                "sugars100g", 3.6,
+                "sodium100g", 0.82
+        ));
+        Map<String, Object> ocrMatched = importService.matchIngredientsFromOcr(ocrDto);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> normNut = (Map<String, Object>) ocrMatched.get("extractedNutrition");
+        assertEquals(285.0, ((Number) normNut.get("energyKcal")).doubleValue());
+        assertEquals(13.4, ((Number) normNut.get("proteinG")).doubleValue());
+        assertEquals(19.2, ((Number) normNut.get("fatG")).doubleValue());
+        assertEquals(3.6, ((Number) normNut.get("sugarG")).doubleValue());
+        assertEquals(820.0, ((Number) normNut.get("sodiumMg")).doubleValue());
+
+        DishCreateDTO packagedDto = new DishCreateDTO();
+        packagedDto.setStallId(1L);
+        packagedDto.setDishName("风味香辣烤肠");
+        packagedDto.setCategory("预制即食");
+        packagedDto.setPrice(BigDecimal.valueOf(8.5));
+        packagedDto.setCookingMethod("预包装即食");
+        packagedDto.setStorageTemp("常温避光");
+        packagedDto.setShelfLifeHours(720);
+        DishCreateDTO.IngredientItem i1 = new DishCreateDTO.IngredientItem();
+        i1.setIngredientId(10L); i1.setProportion("主料"); i1.setIsRaw(0);
+        DishCreateDTO.IngredientItem i2 = new DishCreateDTO.IngredientItem();
+        i2.setIngredientId(11L); i2.setProportion("辅料"); i2.setIsRaw(0);
+        packagedDto.setIngredients(List.of(i1, i2));
+        DishValidationResultVO valRes = validator.validateAndEstimate(packagedDto, null);
+        assertTrue(valRes.isValid(), "CN 域预包装即食 720h 应通过质检: " + valRes.getHardErrors());
+
+        // 3. 麸质不耐受(乳糜泻) 预设触发 RED_DANGER
+        UserMapper userMapper = Mockito.mock(UserMapper.class);
+        UserHealthProfileService profileService = Mockito.mock(UserHealthProfileService.class);
+        DishIngredientRelationService relService = Mockito.mock(DishIngredientRelationService.class);
+        CrossHazardDetectionService crossService = Mockito.mock(CrossHazardDetectionService.class);
+        PersonalWarningLogMapper warnLogMapper = Mockito.mock(PersonalWarningLogMapper.class);
+        User celiacUser = User.builder().id(9L).username("celiac_u").realName("陈同学").role("STUDENT").build();
+        UserHealthProfile celiacProfile = UserHealthProfile.builder()
+                .userId(9L).metabolicTraits("麸质不耐受(乳糜泻)").build();
+        FoodDish wheatDish = FoodDish.builder().id(88L).stallId(1L).dishName("红烧牛肉拉面").category("面点主食").build();
+        FoodIngredient wheat = FoodIngredient.builder().id(801L).name("小麦面粉").category("主食谷物").allergenCode("A01").build();
+        DishIngredientRelation rel = DishIngredientRelation.builder().id(1L).dishId(88L).ingredientId(801L).isRaw(0).build();
+        Mockito.when(userMapper.selectById(9L)).thenReturn(celiacUser);
+        Mockito.when(profileService.getByUserId(9L)).thenReturn(celiacProfile);
+        Mockito.when(dishMapper.selectBatchIds(List.of(88L))).thenReturn(List.of(wheatDish));
+        Mockito.when(relService.getByDishId(88L)).thenReturn(List.of(rel));
+        Mockito.when(ingMapper.selectBatchIds(any())).thenReturn(List.of(wheat));
+        Mockito.when(crossService.detectMultiDishCrossHazards(any())).thenReturn(Collections.emptyList());
+
+        DrugFoodConflictMapper drugMapper = Mockito.mock(DrugFoodConflictMapper.class);
+        Mockito.when(drugMapper.selectList(any())).thenReturn(Collections.emptyList());
+        MlInferenceEngine offlineMl = new MlInferenceEngine(new DlServiceClient(false, "http://localhost:8000", 300));
+        offlineMl.init();
+        PersonalWarningServiceImpl warningService = new PersonalWarningServiceImpl(
+                userMapper, profileService, dishMapper, ingMapper, relService, crossService, offlineMl, drugMapper);
+        ReflectionTestUtils.setField(warningService, "baseMapper", warnLogMapper);
+        PersonalCheckDTO checkDto = new PersonalCheckDTO();
+        checkDto.setUserId(9L);
+        checkDto.setDishIds(List.of(88L));
+        PersonalWarningResultVO warnRes = warningService.evaluatePersonalWarning(checkDto);
+        assertEquals("RED_DANGER", warnRes.getWarningLevel());
+        assertTrue(warnRes.getMatchedChronicRisks().stream().anyMatch(s -> s.contains("麸质")));
+
+        // 4. SmartSearchMatcher 括号添加剂名 "硝酸钠(E251)" 精准命中 "硝酸钠"
+        com.campus.foodsurveillance.search.SmartSearchMatcher matcher =
+                new com.campus.foodsurveillance.search.SmartSearchMatcher();
+        com.campus.foodsurveillance.search.SmartSearchMatcher.IndexedDoc doc =
+                com.campus.foodsurveillance.search.SmartSearchMatcher.IndexedDoc.of(
+                        1L, "ADDITIVE", "硝酸钠", "E251 护色剂", "护色剂", "E251", "");
+        assertFalse(matcher.search("硝酸钠(E251)", List.of(doc), null).isEmpty(), "带括号添加剂名应命中标准库词条");
     }
 }

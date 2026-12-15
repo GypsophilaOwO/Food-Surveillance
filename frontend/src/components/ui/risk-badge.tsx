@@ -4,7 +4,7 @@ const LEVEL_MAP: Record<
   string,
   { label: string; variant: BadgeProps['variant'] }
 > = {
-  GREEN_SAFE: { label: '绿色安全', variant: 'safe' },
+  GREEN_SAFE: { label: '未发现已知冲突', variant: 'safe' },
   YELLOW_CARE: { label: '黄灯留意', variant: 'care' },
   ORANGE_WARN: { label: '橙色警惕', variant: 'warn' },
   RED_DANGER: { label: '红色高危', variant: 'danger' },
@@ -19,6 +19,7 @@ const LEVEL_MAP: Record<
   HIGH: { label: '高度相克', variant: 'warn' },
   CRITICAL: { label: '极危毒理', variant: 'danger' },
 
+  REVIEW_REQUIRED: { label: '待人工核验', variant: 'warn' },
   PENDING: { label: '待整改', variant: 'warn' },
   SUBMITTED: { label: '待监管复核', variant: 'care' },
   RECTIFIED: { label: '复核已整改', variant: 'safe' },
@@ -43,7 +44,7 @@ export function RiskBadge({
   labelOverride?: string
   className?: string
 }) {
-  const key = (level || 'SAFE').toUpperCase()
+  const key = (level || '').toUpperCase()
   const config = LEVEL_MAP[key] ?? { label: level || '未知', variant: 'outline' as const }
   return (
     <Badge variant={config.variant} className={className}>

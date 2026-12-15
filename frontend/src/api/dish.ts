@@ -31,7 +31,7 @@ export const dishApi = {
         ...(dataDomain ? { dataDomain } : {}),
       },
     }),
-  getDetail: (id: number) => request.get<DishSingleDetailVO>(`/dish/${id}`),
+  getDetail: (id: number, signal?: AbortSignal) => request.get<DishSingleDetailVO>(`/dish/${id}`, { signal }),
   listDetails: (params?: DishDetailQuery) =>
     request.get<DishDetailJoinItem[]>('/dish/detail-list', { params }),
   page: (params?: {
@@ -43,7 +43,7 @@ export const dishApi = {
     status?: number
     dataDomain?: string
     latest?: boolean
-  }) => request.get<PageResultVO<FoodDish>>('/dish/page', { params }),
+  }, signal?: AbortSignal) => request.get<PageResultVO<FoodDish>>('/dish/page', { params, signal }),
   pageDetails: (params?: DishDetailQuery & { page?: number; size?: number }) =>
     request.get<PageResultVO<DishDetailJoinItem>>('/dish/detail-page', { params }),
   validate: (dto: DishCreateDTO, editingDishId?: number | null) =>

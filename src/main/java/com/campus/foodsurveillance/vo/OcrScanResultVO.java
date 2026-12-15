@@ -27,6 +27,9 @@ public class OcrScanResultVO {
     @Schema(description = "拼接标准化后的完整配料文本")
     private String extractedText;
 
+    @Schema(description = "是否定位到包含配料项的配料表区域")
+    private Boolean hasIngredientList;
+
     @Schema(description = "结构化提取出的食材/配料/添加剂关键词")
     private List<String> detectedIngredients;
 
@@ -50,6 +53,9 @@ public class OcrScanResultVO {
 
     @Schema(description = "仅存在产线共用/微量风险提示的过敏原")
     private List<String> mayContainAllergens;
+
+    @Schema(description = "包装上关于可能含有或共线生产的声明原文，不计入配方")
+    private List<String> mayContainClaims;
 
     @Schema(description = "OCR 坐标表格 + BiGRU 序列标注解析出的每 100g 结构化营养成分表")
     private Map<String, Object> extractedNutrition;

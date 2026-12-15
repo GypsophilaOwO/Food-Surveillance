@@ -158,7 +158,7 @@ export function EngineBenchmarkDialog({
             AI 智能风险引擎精度验证与国标盲测基准报告
           </DialogTitle>
           <DialogDescription>
-            基于 38 万条真实多源食安与巡检语料独立测试集、GB 2760-2024 风险库及 GB 28050 营养标签实测验收，支撑系统分级与预警可靠性
+            食品分级评测使用规则生成的标签，巡检评测使用纽约和芝加哥记录。以下为离线基准，实际档口表现需另行验证。
           </DialogDescription>
         </DialogHeader>
 

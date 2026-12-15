@@ -54,7 +54,7 @@ export interface MicrobialKineticsVO {
 export interface MlPredictionResultVO {
   predictedLevel: InspectionRiskLevel
   levelDescription?: string | null
-  confidence: number
+  confidence: number | null
   riskScore: number
   classProbabilities?: Record<string, number>
   featureVector?: Record<string, number>
@@ -106,6 +106,7 @@ export interface StallInspectionProfileVO {
 }
 
 export interface StallWorkOrderCreateResultVO {
+  deduplicated?: boolean
   inspectionId: number
   stallId: number
   stallName: string
@@ -143,6 +144,10 @@ export interface DrugConflictMatchVO {
 }
 
 export interface DishSafetyReportVO {
+  effectiveLevel?: InspectionRiskLevel
+  inspectionId?: number | null
+  inspectionStatus?: RectificationStatus | null
+  deduplicated?: boolean
   dishId: number
   dishName: string
   stallName?: string | null
@@ -159,17 +164,21 @@ export interface DishSafetyReportVO {
 export interface MealNutritionSummaryVO {
   dishCount: number
   basis: string
-  totalKcal: number
-  totalProteinG: number
-  totalFatG: number
-  totalSodiumMg: number
-  totalSugarG: number
-  sodiumNrvPercent: number
-  sugarWhoPercent: number
+  portionGrams: Record<number, number>
+  totalKcal: number | null
+  totalProteinG: number | null
+  totalFatG: number | null
+  totalSodiumMg: number | null
+  totalSugarG: number | null
+  sodiumNrvPercent: number | null
   nutritionAlerts?: string[]
 }
 
 export interface PersonalWarningResultVO {
+  requestedDishCount: number
+  checkedDishCount: number
+  reviewReasons: string[]
+  historySaved: boolean
   userId: number
   userName?: string | null
   profileLabel?: string | null
@@ -451,13 +460,16 @@ export interface ExtractedNutritionVO {
   nutritionBasis?: string
   servingSizeRaw?: string
   energyKcal100g?: number | null
+  energyKj100g?: number | null
   fat100g?: number | null
   saturatedFat100g?: number | null
   carbohydrates100g?: number | null
   sugars100g?: number | null
   proteins100g?: number | null
   sodium100g?: number | null
+  sodiumMg100g?: number | null
   salt100g?: number | null
+  fieldsMatched?: string[]
   nrvPercent?: Record<string, number>
   kvEvidence?: Array<{ field: string; value: number; unit: string; line: string }>
 }
@@ -474,6 +486,7 @@ export interface OcrPersonalHealthCheckVO {
 }
 
 export interface OcrScanResultVO {
+  hasIngredientList?: boolean
   imageUrl?: string | null
   ocrLines: string[]
   extractedText: string
@@ -484,6 +497,7 @@ export interface OcrScanResultVO {
   negatedAllergens?: string[]
   negatedAdditives?: string[]
   mayContainAllergens?: string[]
+  mayContainClaims?: string[]
   presentIllegalSubstances?: string[]
   extractedNutrition?: ExtractedNutritionVO | null
   matchedAdditiveStandards?: FoodAdditiveStandard[]
@@ -539,6 +553,7 @@ export interface DishSingleDetailVO {
 }
 
 export interface InspectionDetailJoinItem {
+  inspectionSource?: string | null
   inspectionId: number
   dishId: number
   dishName?: string | null
@@ -579,6 +594,8 @@ export interface DlHealthStatus {
 }
 
 export interface OverviewStatsVO {
+  demoInspectionCount?: number
+  reviewRequiredCount?: number
   dataDomain?: string
   totalStalls: number
   excellentStalls: number
@@ -613,6 +630,7 @@ export interface TopRiskIngredientItem {
   hazardLevel: number
   commonAllergen: number
   purineLevel?: string
+  additiveENumber?: string | null
   dishCount: number
   rawUsageCount: number
 }
@@ -638,6 +656,7 @@ export interface AiBusinessAnalyticsVO {
   topRiskIngredients: TopRiskIngredientItem[]
   stallRiskRanking: StallRiskRankItem[]
   rectificationFunnel: {
+    reviewRequiredCount?: number
     totalInspections: number
     pendingCount: number
     submittedCount: number
@@ -679,6 +698,7 @@ export interface AiBusinessAnalyticsVO {
 }
 
 export interface BatchRiskScanItemVO {
+  effectiveLevel?: InspectionRiskLevel
   dishId: number
   dishName: string
   category?: string
@@ -689,16 +709,21 @@ export interface BatchRiskScanItemVO {
   canteenName?: string
   predictedLevel: InspectionRiskLevel
   riskScore: number
-  confidence: number
+  confidence: number | null
   needsHumanReview: boolean
   deltaLogCfu?: number | null
   dangerZoneFlag?: boolean | null
   crossRuleCount: number
   workOrderCreated: boolean
+  workOrderError?: string
+  inspectionStatus?: RectificationStatus
+  deduplicated?: boolean
   inspectionId?: number | null
 }
 
 export interface BatchRiskScanResultVO {
+  reviewRequiredRecords: number
+  failedWorkOrders: number
   scannedCount: number
   highHazardCount: number
   mediumRiskCount: number
@@ -712,6 +737,8 @@ export interface BatchRiskScanResultVO {
 }
 
 export interface AiReviewQueueItemVO {
+  inspectionSource?: string | null
+  inspectionEvidence?: string | null
   inspectionId: number
   dishId: number
   dishName: string
@@ -725,7 +752,7 @@ export interface AiReviewQueueItemVO {
   safetyGrade?: string
   compositeRiskScore: number
   mlPredictedLevel: InspectionRiskLevel
-  mlConfidence: number
+  mlConfidence?: number | null
   inspectionStatus: RectificationStatus
   rectificationRemark?: string
   createTime?: string
@@ -791,6 +818,7 @@ export interface OcrMatchedIngredientItem {
 }
 
 export interface OcrIngredientMatchResultVO {
+  mayContainClaims?: string[]
   matchedCount: number
   unmatchedCount: number
   matched: OcrMatchedIngredientItem[]

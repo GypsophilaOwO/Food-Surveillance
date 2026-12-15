@@ -22,6 +22,7 @@ public class AiReviewSubmitDTO {
     private String correctedLevel;
 
     @Schema(description = "人工复核与现场核验备注", example = "现场留样与温控核查属实，确认AI预警准确")
+    @jakarta.validation.constraints.Size(max = 500)
     private String reviewNote;
 
     @Schema(description = "是否同步联动原巡检工单状态与档口动态卫生分（误报自动豁免回分、漏报自动重开待整改；默认 true）", example = "true")

@@ -13,6 +13,7 @@
             fi.hazard_level AS hazardLevel,
             fi.common_allergen AS commonAllergen,
             fi.purine_level AS purineLevel,
+            fi.additive_e_number AS additiveENumber,
             COUNT(DISTINCT d.id) AS dishCount,
             COALESCE(SUM(CASE WHEN r.is_raw = 1 THEN 1 ELSE 0 END), 0) AS rawUsageCount
         FROM dish_ingredient_relation r
@@ -25,7 +26,7 @@
                 AND d.data_domain = #{dataDomain}
             </if>
         </where>
-        GROUP BY fi.id, fi.name, fi.category, fi.hazard_level, fi.common_allergen, fi.purine_level
+        GROUP BY fi.id, fi.name, fi.category, fi.hazard_level, fi.common_allergen, fi.purine_level, fi.additive_e_number
         ORDER BY dishCount DESC, fi.hazard_level DESC
         LIMIT #{limit}
     </select>
@@ -47,6 +48,7 @@
             ROUND(COALESCE(AVG(h.composite_risk_score), 0), 1) AS avgRiskScore
         FROM canteen_stall s
         LEFT JOIN hazard_inspection_log h ON s.id = h.stall_id
+          AND NOT <include refid="com.campus.foodsurveillance.mapper.HazardInspectionLogMapper.demoRow"/> AND h.inspection_status != 'REVIEW_REQUIRED'
         <where>
             <if test="dataDomain != null and dataDomain != ''">
                 AND s.data_domain = #{dataDomain}
@@ -65,6 +67,7 @@
             COALESCE(SUM(CASE WHEN f.human_verdict = 'FALSE_POSITIVE' THEN 1 ELSE 0 END), 0) AS falsePositiveCount,
             COALESCE(SUM(CASE WHEN f.human_verdict = 'FALSE_NEGATIVE' THEN 1 ELSE 0 END), 0) AS falseNegativeCount
         FROM ai_review_feedback f
+        INNER JOIN hazard_inspection_log h ON h.id = f.inspection_id AND NOT <include refid="com.campus.foodsurveillance.mapper.HazardInspectionLogMapper.demoRow"/>
         LEFT JOIN food_dish d ON f.dish_id = d.id
         <where>
             <if test="dataDomain != null and dataDomain != ''">
@@ -79,7 +82,8 @@
         INNER JOIN food_dish d ON h.dish_id = d.id
         LEFT JOIN ai_review_feedback f ON h.id = f.inspection_id
         WHERE f.id IS NULL
-          AND (h.ml_confidence &lt; #{confidenceFloor} OR h.ml_predicted_level IN ('HIGH_HAZARD', 'MEDIUM_RISK'))
+          AND NOT <include refid="com.campus.foodsurveillance.mapper.HazardInspectionLogMapper.demoRow"/>
+          AND (h.inspection_status = 'REVIEW_REQUIRED' OR h.ml_confidence &lt; #{confidenceFloor} OR h.ml_predicted_level IN ('HIGH_HAZARD', 'MEDIUM_RISK'))
           <if test="dataDomain != null and dataDomain != ''">
               AND d.data_domain = #{dataDomain}
           </if>
@@ -98,8 +102,10 @@
             s.stall_name AS stallName,
             s.canteen_name AS canteenName,
             h.composite_risk_score AS compositeRiskScore,
-            h.ml_predicted_level AS mlPredictedLevel,
+            COALESCE(f.ai_predicted_level, h.ml_predicted_level) AS mlPredictedLevel,
             h.ml_confidence AS mlConfidence,
+            h.inspection_source AS inspectionSource,
+            h.inspection_evidence AS inspectionEvidence,
             h.inspection_status AS inspectionStatus,
             h.rectification_remark AS rectificationRemark,
             h.create_time AS createTime,
@@ -114,7 +120,8 @@
         INNER JOIN canteen_stall s ON h.stall_id = s.id
         LEFT JOIN ai_review_feedback f ON h.id = f.inspection_id
         <where>
-            (h.ml_confidence &lt; #{confidenceFloor}
+            NOT <include refid="com.campus.foodsurveillance.mapper.HazardInspectionLogMapper.demoRow"/> AND
+            (h.inspection_status = 'REVIEW_REQUIRED' OR h.ml_confidence &lt; #{confidenceFloor}
              OR h.ml_predicted_level IN ('HIGH_HAZARD', 'MEDIUM_RISK')
              OR f.id IS NOT NULL)
             <if test="dataDomain != null and dataDomain != ''">
@@ -125,7 +132,7 @@
             </if>
         </where>
         ORDER BY
-            CASE WHEN f.id IS NULL THEN 0 ELSE 1 END ASC,
+            CASE WHEN h.inspection_status = 'REVIEW_REQUIRED' THEN 0 WHEN f.id IS NULL THEN 1 ELSE 2 END,
             h.ml_confidence ASC,
             h.composite_risk_score DESC,
             h.create_time DESC
@@ -147,8 +154,10 @@
             s.hygiene_score AS hygieneScore,
             s.safety_grade AS safetyGrade,
             h.composite_risk_score AS compositeRiskScore,
-            h.ml_predicted_level AS mlPredictedLevel,
+            COALESCE(f.ai_predicted_level, h.ml_predicted_level) AS mlPredictedLevel,
             h.ml_confidence AS mlConfidence,
+            h.inspection_source AS inspectionSource,
+            h.inspection_evidence AS inspectionEvidence,
             h.inspection_status AS inspectionStatus,
             h.rectification_remark AS rectificationRemark,
             h.create_time AS createTime,
@@ -163,7 +172,8 @@
         INNER JOIN canteen_stall s ON h.stall_id = s.id
         LEFT JOIN ai_review_feedback f ON h.id = f.inspection_id
         <where>
-            (h.ml_confidence &lt; #{confidenceFloor}
+            NOT <include refid="com.campus.foodsurveillance.mapper.HazardInspectionLogMapper.demoRow"/> AND
+            (h.inspection_status = 'REVIEW_REQUIRED' OR h.ml_confidence &lt; #{confidenceFloor}
              OR h.ml_predicted_level IN ('HIGH_HAZARD', 'MEDIUM_RISK')
              OR f.id IS NOT NULL)
             <if test="dataDomain != null and dataDomain != ''">
@@ -171,6 +181,9 @@
             </if>
             <if test="stallId != null">
                 AND h.stall_id = #{stallId}
+            </if>
+            <if test="reviewStatus == 'REVIEW_REQUIRED'">
+                AND h.inspection_status = 'REVIEW_REQUIRED'
             </if>
             <if test="reviewStatus == 'UNREVIEWED'">
                 AND f.id IS NULL
@@ -208,7 +221,7 @@
             </if>
         </where>
         ORDER BY
-            CASE WHEN f.id IS NULL THEN 0 ELSE 1 END ASC,
+            CASE WHEN h.inspection_status = 'REVIEW_REQUIRED' THEN 0 WHEN f.id IS NULL THEN 1 ELSE 2 END,
             h.ml_confidence ASC,
             h.composite_risk_score DESC,
             h.create_time DESC
@@ -223,7 +236,7 @@
             COUNT(DISTINCT CASE WHEN fi.clinical_tags LIKE '%高钾%' THEN d.id END) AS highPotassiumDishes,
             COUNT(DISTINCT CASE WHEN fi.glycemic_index = 'HIGH' OR fi.clinical_tags LIKE '%高糖%' THEN d.id END) AS highSugarDishes,
             COUNT(DISTINCT CASE WHEN fi.clinical_tags LIKE '%含维生素K%' THEN d.id END) AS vitaminKDishes,
-            COUNT(DISTINCT CASE WHEN fi.clinical_tags LIKE '%天然毒素%' OR fi.clinical_tags LIKE '%米酵菌酸%' OR fi.clinical_tags LIKE '%冷链高危%' OR fi.clinical_tags LIKE '%组胺%' THEN d.id END) AS ccpHazardDishes,
+            COUNT(DISTINCT CASE WHEN r.is_raw = 1 OR fi.clinical_tags LIKE '%天然毒素%' OR fi.clinical_tags LIKE '%米酵菌酸%' OR fi.clinical_tags LIKE '%冷链%高危%' OR fi.clinical_tags LIKE '%组胺%' OR fi.clinical_tags LIKE '%诺如%' OR fi.clinical_tags LIKE '%弧菌%' THEN d.id END) AS ccpHazardDishes,
             COUNT(DISTINCT CASE WHEN fi.allergen_code IS NOT NULL THEN d.id END) AS gbAllergenDishes
         FROM food_dish d
         INNER JOIN dish_ingredient_relation r ON d.id = r.dish_id
@@ -245,7 +258,7 @@
             s.hygiene_score AS hygieneScore,
             s.safety_grade AS safetyGrade,
             COUNT(DISTINCT CASE WHEN fi.clinical_tags LIKE '%天然毒素%' THEN d.id END) AS toxinDishes,
-            COUNT(DISTINCT CASE WHEN r.is_raw = 1 OR fi.clinical_tags LIKE '%冷链高危%' OR fi.clinical_tags LIKE '%诺如%' OR fi.clinical_tags LIKE '%弧菌%' THEN d.id END) AS coldChainDishes,
+            COUNT(DISTINCT CASE WHEN r.is_raw = 1 OR fi.clinical_tags LIKE '%冷链%高危%' OR fi.clinical_tags LIKE '%诺如%' OR fi.clinical_tags LIKE '%弧菌%' THEN d.id END) AS coldChainDishes,
             COUNT(DISTINCT CASE WHEN fi.clinical_tags LIKE '%组胺%' OR fi.clinical_tags LIKE '%米酵菌酸%' THEN d.id END) AS amineBongkrekDishes,
             COUNT(DISTINCT CASE WHEN fi.clinical_tags LIKE '%含酒精%' THEN d.id END) AS alcoholDrugDishes,
             COUNT(DISTINCT d.id) AS totalActiveDishes

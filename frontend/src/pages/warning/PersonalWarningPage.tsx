@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   AlertOctagon,
   Check,
@@ -63,6 +63,10 @@ const EMPTY_PROFILE_FORM = {
   emergencyPhone: '',
 }
 
+function nutrient(value: number | null, unit: string) {
+  return value == null ? '未知' : `${value.toFixed(1)} ${unit}`
+}
+
 function parseDrugConflictsLog(raw?: string | null): DrugConflictMatchVO[] {
   if (!raw || raw === '无') return []
   try {
@@ -97,8 +101,9 @@ export function PersonalWarningPage() {
   const [dishLoading, setDishLoading] = useState(false)
   const [stalls, setStalls] = useState<CanteenStall[]>([])
   const [selectedDishIds, setSelectedDishIds] = useState<number[]>([])
+  const [portionInputs, setPortionInputs] = useState<Record<number, string>>({})
   const [evaluating, setEvaluating] = useState(false)
-  const [result, setResult] = useState<PersonalWarningResultVO | null>(null)
+  const [report, setResult] = useState<PersonalWarningResultVO | null>(null)
   const [history, setHistory] = useState<PersonalWarningLog[]>([])
 
   const [profileForm, setProfileForm] = useState({ ...EMPTY_PROFILE_FORM })
@@ -109,7 +114,30 @@ export function PersonalWarningPage() {
   const [drugSearch, setDrugSearch] = useState('')
   const [allergenGuides, setAllergenGuides] = useState<FoodHazardControlGuide[]>([])
   const [savingProfile, setSavingProfile] = useState(false)
+  const [deletingProfile, setDeletingProfile] = useState(false)
   const [printedAt, setPrintedAt] = useState('')
+  const loadSeqRef = useRef(0)
+  const evaluationSeq = useRef(0)
+  const [loadingProfile, setLoadingProfile] = useState(true)
+
+  const invalidateReport = () => {
+    evaluationSeq.current++
+    setEvaluating(false)
+    setResult(null)
+  }
+
+  const savedProfile = activeMemberId === null
+    ? primaryProfileSnapshot
+    : members.find((member) => member.id === activeMemberId)
+  const hasUnsavedChanges = !savedProfile || (Object.keys(EMPTY_PROFILE_FORM) as (keyof typeof EMPTY_PROFILE_FORM)[])
+    .some((field) => (savedProfile[field] ?? '') !== profileForm[field])
+  const result = hasUnsavedChanges || report?.userId !== targetUserId ? null : report
+
+  useEffect(() => {
+    if (!isAdmin && user?.id && targetUserId !== user.id) {
+      setTargetUserId(user.id)
+    }
+  }, [isAdmin, user?.id, targetUserId])
 
   const handlePrintReport = () => {
     setPrintedAt(new Date().toLocaleString('zh-CN'))
@@ -145,39 +173,53 @@ export function PersonalWarningPage() {
   }, [isAdmin])
 
   useEffect(() => {
-    setDishLoading(true)
-    dishApi
-      .page({
-        page: dishPage,
-        size: DISH_PAGE_SIZE,
-        status: 1,
-        keyword: dishKeyword.trim() || undefined,
-        category: dishCategoryFilter || undefined,
-        stallId: dishStallFilter ? Number(dishStallFilter) : undefined,
-        dataDomain: dishDomain || undefined,
-      })
-      .then((res) => {
-        const dList = res.records || []
-        setDishes(dList)
-        setDishTotal(res.total ?? dList.length)
-        setDishCache((prev) => {
-          const next = { ...prev }
-          for (const d of dList) {
-            if (d.id) next[d.id] = d
-          }
-          return next
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      setDishLoading(true)
+      dishApi
+        .page({
+          page: dishPage,
+          size: DISH_PAGE_SIZE,
+          status: 1,
+          keyword: dishKeyword.trim() || undefined,
+          category: dishCategoryFilter || undefined,
+          stallId: dishStallFilter ? Number(dishStallFilter) : undefined,
+          dataDomain: dishDomain || undefined,
         })
-      })
-      .catch(() => {})
-      .finally(() => setDishLoading(false))
+        .then((res) => {
+          if (cancelled) return
+          const dList = res.records || []
+          setDishes(dList)
+          setDishTotal(res.total ?? dList.length)
+          setDishCache((prev) => {
+            const next = { ...prev }
+            for (const d of dList) {
+              if (d.id) next[d.id] = d
+            }
+            return next
+          })
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setDishLoading(false)
+        })
+    }, dishKeyword.trim() ? 220 : 0)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
   }, [dishPage, dishKeyword, dishCategoryFilter, dishStallFilter, dishDomain])
 
   const loadUserHealthAndHistory = async (uid: number, preserveMemberId?: number | null) => {
+    const seq = ++loadSeqRef.current
+    setLoadingProfile(true)
     const [pRes, hRes, mRes] = await Promise.allSettled([
       healthProfileApi.getByUserId(uid),
       warningApi.getHistory(uid),
       healthProfileApi.listMembers(uid),
     ])
+    if (seq !== loadSeqRef.current) return
+    setLoadingProfile(false)
     let loadedPrimary = { ...EMPTY_PROFILE_FORM }
     if (pRes.status === 'fulfilled' && pRes.value) {
       const p = pRes.value
@@ -228,17 +270,27 @@ export function PersonalWarningPage() {
       setDrugPickerOpen(Boolean(loadedPrimary.currentMedications.trim()))
     }
 
-    if (hRes.status === 'fulfilled') {
-      setHistory(hRes.value)
-    }
+    setHistory(hRes.status === 'fulfilled' ? hRes.value : [])
   }
 
   useEffect(() => {
-    setResult(null)
+    invalidateReport()
+    setHistory([])
+    setMembers([])
+    setProfileForm({ ...EMPTY_PROFILE_FORM })
+    setActiveMemberId(null)
     void loadUserHealthAndHistory(targetUserId, null)
+    // 序号用于识别用户切换后返回的旧请求，不持有 DOM 节点。
+    const loadSequence = loadSeqRef
+    const assessmentSequence = evaluationSeq
+    return () => {
+      loadSequence.current++
+      assessmentSequence.current++
+    }
   }, [targetUserId])
 
   const selectPrimaryProfile = () => {
+    invalidateReport()
     setActiveMemberId(null)
     setMemberMeta({ memberName: '', relation: '父母' })
     setProfileForm({ ...primaryProfileSnapshot })
@@ -247,6 +299,7 @@ export function PersonalWarningPage() {
 
   const selectMemberProfile = (m: UserHealthMember) => {
     if (!m.id) return
+    invalidateReport()
     setActiveMemberId(m.id)
     setMemberMeta({ memberName: m.memberName, relation: m.relation || '家庭成员' })
     const nextForm = {
@@ -271,6 +324,7 @@ export function PersonalWarningPage() {
       })
       return
     }
+    invalidateReport()
     setActiveMemberId(-1)
     setMemberMeta({ memberName: '', relation: '父母' })
     setProfileForm({ ...EMPTY_PROFILE_FORM })
@@ -287,14 +341,16 @@ export function PersonalWarningPage() {
   }, [stalls])
 
   const toggleDish = (dishId: number) => {
+    invalidateReport()
+    setPortionInputs((prev) => ({ ...prev, [dishId]: '' }))
     setSelectedDishIds((prev) =>
       prev.includes(dishId) ? prev.filter((id) => id !== dishId) : [...prev, dishId],
     )
   }
 
   const handleEvaluate = async () => {
-    if (activeMemberId === -1) {
-      notify('请先在“健康与致敏原档案”页签保存正在新建的成员档案，或切换回已有档案后再评估', {
+    if (hasUnsavedChanges) {
+      notify('当前档案有未保存的修改，请先保存或重新选择已保存的档案', {
         variant: 'warning',
       })
       setActiveTab('profile')
@@ -304,16 +360,29 @@ export function PersonalWarningPage() {
       notify('请先在左侧选择至少 1 道菜品', { variant: 'warning' })
       return
     }
+    const portionGrams: Record<number, number> = {}
+    for (const id of selectedDishIds) {
+      const input = portionInputs[id]
+      if (!input) continue
+      const grams = Number(input)
+      if (!Number.isFinite(grams) || grams < 0.1 || grams > 9999.9 || !Number.isInteger(grams * 10)) {
+        notify('每道菜请填写 0.1 至 9999.9 克，最多一位小数，或留空使用默认份量', { variant: 'warning' })
+        return
+      }
+      portionGrams[id] = grams
+    }
+    const seq = ++evaluationSeq.current
+    setResult(null)
     setEvaluating(true)
     try {
       const vo = await warningApi.evaluate({
         userId: targetUserId,
         memberId: activeMemberId && activeMemberId > 0 ? activeMemberId : undefined,
         dishIds: selectedDishIds,
+        portionGrams,
       })
+      if (seq !== evaluationSeq.current) return
       setResult(vo)
-      const latestHist = await warningApi.getHistory(targetUserId)
-      setHistory(latestHist)
       notify('餐盘个性化安全评估完成', {
         description: vo.warningBadge || vo.warningLevel,
         variant:
@@ -323,8 +392,16 @@ export function PersonalWarningPage() {
               ? 'success'
               : 'warning',
       })
+      if (vo.historySaved) {
+        const ownerSeq = loadSeqRef.current
+        warningApi.getHistory(targetUserId).then((logs) => {
+          if (ownerSeq === loadSeqRef.current && seq === evaluationSeq.current) setHistory(logs)
+        }).catch(() => {})
+      }
+    } catch {
+      // 错误提示由全局拦截器统一展示
     } finally {
-      setEvaluating(false)
+      if (seq === evaluationSeq.current) setEvaluating(false)
     }
   }
 
@@ -428,6 +505,7 @@ export function PersonalWarningPage() {
       notify('请先填写家庭成员姓名或称呼（如：张爸爸、宝宝）', { variant: 'warning' })
       return
     }
+    invalidateReport()
     setSavingProfile(true)
     try {
       if (activeMemberId === null) {
@@ -460,26 +538,44 @@ export function PersonalWarningPage() {
           .then((uList) => setAdminUsers(uList || []))
           .catch(() => {})
       }
+    } catch {
+      // 错误提示由全局拦截器统一展示
     } finally {
       setSavingProfile(false)
     }
   }
 
   const handleDeleteCurrentProfile = async () => {
-    if (activeMemberId === null) {
-      await healthProfileApi.remove(targetUserId)
-      notify('本人健康档案已清空', { variant: 'success' })
-      await loadUserHealthAndHistory(targetUserId, null)
-    } else if (activeMemberId > 0) {
-      await healthProfileApi.deleteMember(activeMemberId)
-      notify('已删除该家庭成员档案', { variant: 'success' })
-      await loadUserHealthAndHistory(targetUserId, null)
+    if (deletingProfile) return
+    const label =
+      activeMemberId === null
+        ? '本人主健康档案（含过敏原、慢病与用药配置）'
+        : `家庭成员「${memberMeta.memberName || '该成员'}」的健康档案`
+    if (!window.confirm(`确认清空/删除${label}吗？此操作不可撤销。`)) {
+      return
     }
-    if (isAdmin) {
-      healthProfileApi
-        .listAdminUsers()
-        .then((uList) => setAdminUsers(uList || []))
-        .catch(() => {})
+    invalidateReport()
+    setDeletingProfile(true)
+    try {
+      if (activeMemberId === null) {
+        await healthProfileApi.remove(targetUserId)
+        notify('本人健康档案已清空', { variant: 'success' })
+        await loadUserHealthAndHistory(targetUserId, null)
+      } else if (activeMemberId > 0) {
+        await healthProfileApi.deleteMember(activeMemberId)
+        notify('已删除该家庭成员档案', { variant: 'success' })
+        await loadUserHealthAndHistory(targetUserId, null)
+      }
+      if (isAdmin) {
+        healthProfileApi
+          .listAdminUsers()
+          .then((uList) => setAdminUsers(uList || []))
+          .catch(() => {})
+      }
+    } catch {
+      // 错误提示由全局拦截器统一展示
+    } finally {
+      setDeletingProfile(false)
     }
   }
 
@@ -491,10 +587,16 @@ export function PersonalWarningPage() {
         return 'border-[#FED7AA] bg-[#FFEDD5] text-[#9A3412] dark:border-orange-800 dark:bg-orange-950/60 dark:text-orange-100'
       case 'YELLOW_CARE':
         return 'border-[#FDE68A] bg-[#FEF3C7] text-[#92400E] dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-100'
-      default:
+      case 'GREEN_SAFE':
         return 'border-[#A7F3D0] bg-[#DCFCE7] text-[#14532D] dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-100'
+      default:
+        return 'border-border bg-muted text-muted-foreground'
     }
   }, [result?.warningLevel])
+
+  if (loadingProfile) {
+    return <p role="status" className="p-6 text-sm text-muted-foreground">正在读取档案与历史记录…</p>
+  }
 
   return (
     <div className="space-y-6">
@@ -538,6 +640,7 @@ export function PersonalWarningPage() {
               {isAdmin || !user ? (
                 <Select
                   className="w-full sm:w-80"
+                  disabled={savingProfile || deletingProfile}
                   value={String(targetUserId)}
                   onChange={(e) => setTargetUserId(Number(e.target.value))}
                 >
@@ -811,7 +914,8 @@ export function PersonalWarningPage() {
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5 text-[11px] text-muted-foreground">
                         <span className="truncate">
                           {dish.cookingMethod || '常规'} · {dish.storageTemp || '常温'}
-                          {dish.energyKcal != null ? ` · ${Math.round(dish.energyKcal)}kcal` : ''}
+                          {dish.energyKcal != null || dish.sodiumMg != null ? ' · 每100g' : ''}
+                          {dish.energyKcal != null ? ` ${Math.round(dish.energyKcal)}kcal` : ''}
                           {dish.sodiumMg != null && dish.sodiumMg >= 400 ? ` · 钠${Math.round(dish.sodiumMg)}mg` : ''}
                         </span>
                         <span
@@ -848,7 +952,7 @@ export function PersonalWarningPage() {
                   {profileForm.emergencyContact ? ` · 紧急联系人：${profileForm.emergencyContact} (${profileForm.emergencyPhone || '--'})` : ''}
                 </p>
                 <p className="mt-0.5 text-xs text-gray-600">
-                  已登记过敏原：{profileForm.allergens || '无'} · 慢病/代谢特质：{profileForm.chronicConditions || '无'} / {profileForm.metabolicTraits || '无'} · 常用药：{profileForm.currentMedications || '无'}
+                  已登记过敏原：{profileForm.allergens || '未登记'} · 慢病/代谢特质：{profileForm.chronicConditions || '未登记'} / {profileForm.metabolicTraits || '未登记'} · 常用药：{profileForm.currentMedications || '未登记'}
                 </p>
               </div>
               <Card className="sticky top-20 print-card print:static">
@@ -875,7 +979,11 @@ export function PersonalWarningPage() {
                           type="button"
                           variant="ghost"
                           size="sm"
-                          onClick={() => setSelectedDishIds([])}
+                          onClick={() => {
+                            invalidateReport()
+                            setSelectedDishIds([])
+                            setPortionInputs({})
+                          }}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           清空
@@ -886,30 +994,57 @@ export function PersonalWarningPage() {
                 </CardHeader>
 
                 <CardContent className="space-y-4 print:space-y-2.5 print:px-4 print:pb-4">
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="space-y-2 text-xs">
                     {selectedDishIds.length === 0 ? (
-                      <span className="text-xs text-muted-foreground">暂未选择菜品</span>
+                      <span className="text-muted-foreground">暂未选择菜品</span>
                     ) : (
-                      selectedDishIds.map((id) => {
-                        const d = dishCache[id] ?? dishes.find((x) => x.id === id)
-                        return (
-                          <Badge
-                            key={id}
-                            variant="secondary"
-                            className="cursor-pointer"
-                            onClick={() => toggleDish(id)}
-                          >
-                            {d?.dishName || `菜品 #${id}`} ×
-                          </Badge>
-                        )
-                      })
+                      <>
+                        <p className="text-muted-foreground no-print">
+                          可填本餐食用克数，留空按预包装约 100 g、其他菜品约 200 g 估算。份量仅用于营养换算。
+                        </p>
+                        {selectedDishIds.map((id) => {
+                          const name = dishCache[id]?.dishName || `菜品 #${id}`
+                          const grams = result?.mealNutritionSummary?.portionGrams?.[id]
+                          return (
+                            <div key={id} className="flex items-center gap-2">
+                              <span className="min-w-0 flex-1 break-words font-medium">{name}</span>
+                              <span className="text-muted-foreground">
+                                {grams != null ? `${portionInputs[id] ? '已填' : '默认'} ${grams} g` : result ? '未核查' : ''}
+                              </span>
+                              <div className="flex items-center gap-1 no-print">
+                                <Input
+                                  type="number"
+                                  className="h-8 w-24 text-right text-xs"
+                                  aria-label={`${name} 本餐份量（克）`}
+                                  placeholder="默认"
+                                  min={0.1}
+                                  step={0.1}
+                                  max={9999.9}
+                                  value={portionInputs[id] ?? ''}
+                                  onChange={(e) => {
+                                    invalidateReport()
+                                    setPortionInputs({ ...portionInputs, [id]: e.target.value })
+                                  }}
+                                />
+                                <span>g</span>
+                                <Button type="button" size="sm" variant="ghost" aria-label={`移除${name}`} onClick={() => toggleDish(id)}>
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </>
                     )}
                   </div>
+                  {hasUnsavedChanges && (
+                    <p className="text-xs text-amber-800 dark:text-amber-300">当前档案有未保存的修改。请先保存或重新选择档案。</p>
+                  )}
 
                   <Button
                     type="button"
                     className="w-full no-print"
-                    disabled={evaluating || selectedDishIds.length === 0}
+                    disabled={loadingProfile || evaluating || savingProfile || deletingProfile || selectedDishIds.length === 0}
                     onClick={handleEvaluate}
                   >
                     <Sparkles className="h-4 w-4" />
@@ -932,21 +1067,31 @@ export function PersonalWarningPage() {
                             评估对象：{result.profileLabel}
                           </div>
                         )}
-                        {result.mlEvaluation?.levelDescription && (
-                          <p className="mt-1 text-xs opacity-90">
-                            {result.mlEvaluation.levelDescription}
-                          </p>
+                        <p className="mt-1 text-xs">
+                          已完整核查配方 {result.checkedDishCount} / {result.requestedDishCount} 道
+                        </p>
+                        {!!result.reviewReasons?.length && (
+                          <ul className="mt-2 list-disc space-y-1 pl-4 text-xs">
+                            {result.reviewReasons.map((reason, index) => <li key={index}>{reason}</li>)}
+                          </ul>
                         )}
                       </div>
+                      {result.historySaved === false && (
+                        <div role="alert" className="rounded-xl border border-amber-400 p-3 text-xs text-amber-800 dark:text-amber-200">
+                          本次评估未保存到历史记录。可先导出报告，再重新评估。
+                        </div>
+                      )}
 
-                      {/* Risk Gauge (unified with CrossHazardPlaygroundPage) */}
-                      {result.mlEvaluation && (
-                        <div className="rounded-2xl border border-border bg-background/60 p-4 print-avoid-break">
-                          <RiskGaugeChart
-                            score={result.mlEvaluation.riskScore}
-                            title={`综合评估把握度 ${((result.mlEvaluation.confidence ?? 0) * 100).toFixed(1)}%`}
-                            height={216}
-                          />
+                      {result.mlEvaluation && !result.reviewReasons?.length && (
+                        <div className="rounded-2xl border border-border bg-background/60 p-4 text-xs print-avoid-break">
+                          {result.mlEvaluation.riskScore > 25 ? (
+                            <RiskGaugeChart score={result.mlEvaluation.riskScore} title="模型风险评分" height={216} />
+                          ) : (
+                            <span>模型风险评分 {result.mlEvaluation.riskScore} / 100</span>
+                          )}
+                          <p className="mt-1 text-muted-foreground">
+                            模型评分仅供参考，个性化结论还包括档案匹配与配方核查。
+                          </p>
                         </div>
                       )}
 
@@ -963,49 +1108,43 @@ export function PersonalWarningPage() {
                             <div className="rounded-lg border border-border/70 bg-muted/20 px-2 py-1.5">
                               <div className="text-[10px] text-muted-foreground">总热量</div>
                               <div className="font-bold tabular-nums text-foreground">
-                                {Math.round(result.mealNutritionSummary.totalKcal)} kcal
+                                {nutrient(result.mealNutritionSummary.totalKcal, 'kcal')}
                               </div>
                             </div>
                             <div className="rounded-lg border border-border/70 bg-muted/20 px-2 py-1.5">
                               <div className="text-[10px] text-muted-foreground">蛋白质</div>
                               <div className="font-bold tabular-nums text-foreground">
-                                {result.mealNutritionSummary.totalProteinG.toFixed(1)} g
+                                {nutrient(result.mealNutritionSummary.totalProteinG, 'g')}
                               </div>
                             </div>
                             <div className="rounded-lg border border-border/70 bg-muted/20 px-2 py-1.5">
                               <div className="text-[10px] text-muted-foreground">脂肪</div>
                               <div className="font-bold tabular-nums text-foreground">
-                                {result.mealNutritionSummary.totalFatG.toFixed(1)} g
+                                {nutrient(result.mealNutritionSummary.totalFatG, 'g')}
                               </div>
                             </div>
-                            <div
-                              className={cn(
-                                'rounded-lg border px-2 py-1.5',
-                                result.mealNutritionSummary.sodiumNrvPercent >= 60
-                                  ? 'border-orange-300 bg-orange-50/60 dark:border-orange-800 dark:bg-orange-950/35'
-                                  : 'border-border/70 bg-muted/20',
-                              )}
-                            >
+                            <div className={cn(
+                              'rounded-lg border px-2 py-1.5',
+                              (result.mealNutritionSummary.sodiumNrvPercent ?? 0) >= 60
+                                ? 'border-orange-300 bg-orange-50/60 dark:border-orange-800 dark:bg-orange-950/35'
+                                : 'border-border/70 bg-muted/20',
+                            )}>
                               <div className="text-[10px] text-muted-foreground">
-                                估算钠 ({result.mealNutritionSummary.sodiumNrvPercent}% NRV)
+                                钠 {result.mealNutritionSummary.sodiumNrvPercent != null && `(${result.mealNutritionSummary.sodiumNrvPercent}% NRV)`}
                               </div>
                               <div className="font-bold tabular-nums text-foreground">
-                                {Math.round(result.mealNutritionSummary.totalSodiumMg)} mg
+                                {nutrient(result.mealNutritionSummary.totalSodiumMg, 'mg')}
                               </div>
                             </div>
-                            <div
-                              className={cn(
-                                'rounded-lg border px-2 py-1.5',
-                                result.mealNutritionSummary.sugarWhoPercent >= 100
-                                  ? 'border-amber-300 bg-amber-50/60 dark:border-amber-800 dark:bg-amber-950/35'
-                                  : 'border-border/70 bg-muted/20',
-                              )}
-                            >
-                              <div className="text-[10px] text-muted-foreground">
-                                估算糖 ({result.mealNutritionSummary.sugarWhoPercent}% WHO)
-                              </div>
+                            <div className={cn(
+                              'rounded-lg border px-2 py-1.5',
+                              (result.mealNutritionSummary.totalSugarG ?? 0) >= 25
+                                ? 'border-amber-300 bg-amber-50/60 dark:border-amber-800 dark:bg-amber-950/35'
+                                : 'border-border/70 bg-muted/20',
+                            )}>
+                              <div className="text-[10px] text-muted-foreground">总糖</div>
                               <div className="font-bold tabular-nums text-foreground">
-                                {result.mealNutritionSummary.totalSugarG.toFixed(1)} g
+                                {nutrient(result.mealNutritionSummary.totalSugarG, 'g')}
                               </div>
                             </div>
                           </div>
@@ -1122,7 +1261,7 @@ export function PersonalWarningPage() {
                       {/* Health Advice List */}
                       {(result.healthAdviceList?.length ?? 0) > 0 && (
                         <div className="space-y-1.5 rounded-xl bg-muted/60 p-3 text-xs print-avoid-break print:p-2.5">
-                          <div className="font-semibold text-foreground">专属防护与急救建议</div>
+                          <div className="font-semibold text-foreground">本次核查提示</div>
                           <ul className="list-disc space-y-1 pl-4 text-muted-foreground">
                             {result.healthAdviceList!.map((tip, idx) => (
                               <li key={idx}>{tip}</li>
@@ -1167,11 +1306,16 @@ export function PersonalWarningPage() {
                       type="button"
                       variant="outline"
                       size="sm"
+                      disabled={deletingProfile}
                       className="text-destructive hover:text-destructive"
                       onClick={() => void handleDeleteCurrentProfile()}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                      {activeMemberId === null ? '清空当前档案' : '删除此成员'}
+                      {deletingProfile
+                        ? '处理中...'
+                        : activeMemberId === null
+                          ? '清空当前档案'
+                          : '删除此成员'}
                     </Button>
                   )}
                 </div>
@@ -1587,7 +1731,7 @@ export function PersonalWarningPage() {
           <Card>
             <CardHeader>
               <CardTitle>消费者历史食安预警流水</CardTitle>
-              <CardDescription>每次点餐风险评估结果自动归档留痕，便于过敏溯源</CardDescription>
+              <CardDescription>显示当前账号最近 50 条已保存的预警记录</CardDescription>
             </CardHeader>
             <CardContent>
               {history.length === 0 ? (
@@ -1634,8 +1778,35 @@ export function PersonalWarningPage() {
                           </div>
                         )
                       })()}
+                      {(() => {
+                        if (!log.matchedCrossHazards || log.matchedCrossHazards === '无') return null
+                        try {
+                          const parsed = JSON.parse(log.matchedCrossHazards) as Array<{
+                            ruleName?: string
+                            ingredientAName?: string
+                            ingredientBName?: string
+                          }>
+                          if (!Array.isArray(parsed) || parsed.length === 0) return null
+                          return (
+                            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+                              <span className="font-semibold text-amber-700 dark:text-amber-300">
+                                命中同餐交叉隐患：
+                              </span>
+                              {parsed.map((ch, idx) => (
+                                <Badge key={`${log.id}-ch-${idx}`} variant="warn">
+                                  {ch.ruleName || `${ch.ingredientAName ?? ''} × ${ch.ingredientBName ?? ''}`}
+                                </Badge>
+                              ))}
+                            </div>
+                          )
+                        } catch {
+                          return null
+                        }
+                      })()}
                       {log.healthAdvice && (
-                        <p className="mt-1.5 text-xs text-muted-foreground">{log.healthAdvice}</p>
+                        <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-muted-foreground">
+                          {log.healthAdvice}
+                        </p>
                       )}
                     </div>
                   ))}

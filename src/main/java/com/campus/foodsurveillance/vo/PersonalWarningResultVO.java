@@ -24,6 +24,18 @@ public class PersonalWarningResultVO {
     @Schema(description = "本次评估使用的档案名称（本人或指定家庭成员）", example = "张爸爸(心血管用药关怀)")
     private String profileLabel;
 
+    @Schema(description = "选中的不同菜品数量")
+    private int requestedDishCount;
+
+    @Schema(description = "已查到菜品、配方和全部关联原料的菜品数量")
+    private int checkedDishCount;
+
+    @Schema(description = "评估覆盖不足或需复核的原因")
+    private List<String> reviewReasons;
+
+    @Schema(description = "本次评估是否已写入预警历史")
+    private boolean historySaved;
+
     @Schema(description = "预警响应等级 (GREEN_SAFE, YELLOW_CARE, ORANGE_WARN, RED_DANGER)", example = "RED_DANGER")
     private String warningLevel;
 
@@ -48,7 +60,7 @@ public class PersonalWarningResultVO {
     @Schema(description = "个性化健康防护与就餐营养建议")
     private List<String> healthAdviceList;
 
-    @Schema(description = "本餐定量营养与钠/糖日推荐量占比估算（按标准餐份估算）")
+    @Schema(description = "按本餐份量估算营养值及钠参考占比。某项数据不完整时对应总计为空。")
     private Map<String, Object> mealNutritionSummary;
 
     @Schema(description = "机器学习个性化综合风险评估推断")

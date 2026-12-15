@@ -15,6 +15,13 @@ import java.util.List;
 @Schema(description = "食品安全检测与智能分析综合评估报告")
 public class DishSafetyReportVO {
 
+    @Schema(description = "建档回执编号，仅实际写入或复用已有记录后返回")
+    private Long inspectionId;
+    private String inspectionStatus;
+    @Schema(description = "台账当前有效等级，人工复核后可能与原始模型预测不同")
+    private String effectiveLevel;
+    private Boolean deduplicated;
+
     @Schema(description = "食品菜品ID", example = "2")
     private Long dishId;
 

@@ -222,10 +222,19 @@ public class DishQualityValidator {
             hardErrors.add("请填写规范的保存环境温控要求（如保温>60℃、低温冷藏2-6℃、常温避光）");
             processPassed = false;
         }
-        int maxShelf = isUs ? 8760 : 48;
+        boolean isPackagedMethod = cookingMethod.contains("预包装")
+                || cookingMethod.contains("即食")
+                || cookingMethod.contains("密封")
+                || cookingMethod.contains("罐装")
+                || cookingMethod.contains("烘烤")
+                || cookingMethod.contains("酱料")
+                || (dto.getCategory() != null && (dto.getCategory().contains("预制")
+                || dto.getCategory().contains("零食")
+                || dto.getCategory().contains("酱料")));
+        int maxShelf = (isUs || isPackagedMethod) ? 8760 : 48;
         if (shelfLife < 1 || shelfLife > maxShelf) {
             hardErrors.add(String.format("建议存放时限 %d 小时超出合理范围（%s）",
-                    shelfLife, isUs ? "1~8760小时" : "1~48小时"));
+                    shelfLife, maxShelf == 8760 ? "1~8760小时" : "1~48小时"));
             processPassed = false;
         }
 
@@ -403,9 +412,16 @@ public class DishQualityValidator {
 
         boolean isStaff = "STALL_STAFF".equalsIgnoreCase(UserContext.getCurrentUserRole());
         int targetStatus = isStaff ? 2 : 1;
-        String targetLabel = isStaff
-                ? "商户提交将进入「待监管审核」，经管理员核验后正式上架"
-                : "监管管理员录入核验通过后将直接上架在售";
+        String targetLabel;
+        if (editingDishId != null) {
+            targetLabel = isStaff
+                    ? "商户修改配方/档案后将进入「待监管审核」，经管理员复核通过后恢复在售"
+                    : "监管管理员在线编辑核验通过后立即保存生效";
+        } else {
+            targetLabel = isStaff
+                    ? "商户提交将进入「待监管审核」，经管理员核验后正式上架"
+                    : "监管管理员录入核验通过后将直接上架在售";
+        }
 
         return DishValidationResultVO.builder()
                 .valid(hardErrors.isEmpty())

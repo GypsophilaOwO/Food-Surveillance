@@ -30,6 +30,13 @@ public class MlFeatureVector {
     private Double purineLoad;             // 11: purine_load
     private Double glycemicLoad;           // 12: glycemic_load
 
+    // 菜品真实 5 项定量营养（可选，供 Python /predict/dish 精准推理使用，不影响 13 维基础向量）
+    private Double energyKcal100g;
+    private Double fat100g;
+    private Double sugars100g;
+    private Double proteins100g;
+    private Double sodium100g;
+
     public double[] toArray() {
         return new double[]{
                 ingredientCount != null ? ingredientCount : 0.0,

@@ -12,6 +12,20 @@ import java.util.List;
 @Schema(description = "将档口现场语义研判结果一键转派为整改巡检工单")
 public class StallInspectionWorkOrderDTO {
 
+    @Schema(description = "同一次建档及其重试使用相同编号，批量请求按菜品独立去重")
+    @jakarta.validation.constraints.Size(max = 64)
+    private String requestId;
+
+    @Schema(description = "完整现场评估参数，建档时由服务端重新研判")
+    @jakarta.validation.Valid
+    private StallInspectionCheckDTO evaluation;
+
+    @Schema(description = "预览结果是否需要复核")
+    private Boolean needsHumanReview;
+
+    @Schema(description = "预览时实际使用的模型或本地规则")
+    private String modelArchitecture;
+
     @Schema(description = "责任档口ID", example = "1")
     @NotNull(message = "责任档口ID不能为空")
     private Long stallId;
@@ -47,6 +61,6 @@ public class StallInspectionWorkOrderDTO {
     @Schema(description = "命中的后厨CCP防控指南编码列表（可选）")
     private List<String> matchedGuideCodes;
 
-    @Schema(description = "是否强制派发为待整改(PENDING)工单；默认 true", example = "true")
-    private Boolean forcePending = true;
+    @Schema(description = "是否请求人工派单，默认按策略判定。待核验记录优先。", example = "false")
+    private Boolean forcePending = false;
 }

@@ -204,14 +204,49 @@ CREATE TABLE IF NOT EXISTS hazard_inspection_log (
     composite_risk_score DECIMAL(5,2) COMMENT '综合危险度评分(0-100)',
     ml_predicted_level VARCHAR(20) COMMENT '机器学习预测等级: SAFE, LOW_RISK, MEDIUM_RISK, HIGH_HAZARD',
     ml_confidence DECIMAL(4,3) COMMENT '机器学习置信度',
-    inspection_status VARCHAR(20) DEFAULT 'PENDING' COMMENT '状态: PENDING(待整改), SUBMITTED(商户已提交待复核), RECTIFIED(复核通过已整改), REJECTED(复核驳回需重改), DISMISSED(已复核安全)',
+    inspection_status VARCHAR(20) DEFAULT 'PENDING' COMMENT '状态: REVIEW_REQUIRED(待人工核验), PENDING(待整改), SUBMITTED(商户已提交待复核), RECTIFIED(复核通过已整改), REJECTED(复核驳回需重改), DISMISSED(已复核安全)',
+    request_key CHAR(64) NULL COMMENT '请求去重标识',
+    input_hash CHAR(64) NULL COMMENT '巡检输入摘要',
+    inspection_source VARCHAR(16) NULL COMMENT '巡检来源',
+    inspection_evidence TEXT NULL COMMENT '建档时的巡检证据',
     rectification_remark VARCHAR(500) COMMENT '整改反馈说明',
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '巡检记录时间',
     PRIMARY KEY (id),
+    UNIQUE KEY uk_insp_request (request_key),
     KEY idx_insp_stall_status (stall_id, inspection_status),
     KEY idx_insp_level_time (ml_predicted_level, create_time),
     KEY idx_insp_dish (dish_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='食品安全隐患智能排查巡检日志';
+
+-- v2.0.2 只添加辅助表，不为旧记录推断来源、历史扣分或请求编号。
+CREATE TABLE IF NOT EXISTS inspection_accounting (
+    inspection_id BIGINT NOT NULL PRIMARY KEY,
+    risk_debit DECIMAL(5,2) NOT NULL DEFAULT 0 COMMENT '实际扣除且尚未退回的风险分',
+    rejection_debit DECIMAL(5,2) NOT NULL DEFAULT 0 COMMENT '本单实际扣除的驳回分',
+    report_snapshot MEDIUMTEXT NULL COMMENT '首次建档时的单菜或批量报告'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS inspection_request_receipt (
+    request_key CHAR(64) NOT NULL PRIMARY KEY,
+    payload_hash CHAR(64) NOT NULL,
+    inspection_id BIGINT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_receipt_inspection (inspection_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS inspection_review_history (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    inspection_id BIGINT NOT NULL,
+    reviewer_id BIGINT NULL,
+    human_verdict VARCHAR(20) NOT NULL,
+    corrected_level VARCHAR(20) NOT NULL,
+    review_note VARCHAR(500) NULL,
+    sync_work_order TINYINT NOT NULL,
+    previous_status VARCHAR(20) NOT NULL,
+    resulting_status VARCHAR(20) NOT NULL,
+    reviewed_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    KEY idx_review_history (inspection_id, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- 9. 消费者饮食个性化食品安全预警记录表
 CREATE TABLE IF NOT EXISTS personal_warning_log (
@@ -220,7 +255,7 @@ CREATE TABLE IF NOT EXISTS personal_warning_log (
     dish_ids VARCHAR(255) NOT NULL COMMENT '选购食品ID集合(逗号分隔)',
     dish_names VARCHAR(500) NOT NULL COMMENT '食品名称组合',
     warning_level VARCHAR(20) NOT NULL COMMENT '预警级别: GREEN_SAFE, YELLOW_CARE, ORANGE_WARN, RED_DANGER',
-    matched_allergens VARCHAR(255) COMMENT '命中就餐者过敏原',
+    matched_allergens TEXT COMMENT '命中就餐者过敏原',
     matched_cross_hazards TEXT COMMENT '命中的成分交叉隐患详情',
     matched_drug_conflicts TEXT COMMENT '命中的NMPA药食冲突明细(JSON)',
     health_advice TEXT COMMENT '个性化饮食营养防范建议',
@@ -249,7 +284,7 @@ CREATE TABLE IF NOT EXISTS sys_ai_policy_config (
     auto_bulletin_threshold DECIMAL(5,2) NOT NULL DEFAULT 80.00 COMMENT '自动签发URGENT紧急通告的风险分数线(50-98)',
     pending_order_threshold DECIMAL(5,2) NOT NULL DEFAULT 55.00 COMMENT '巡检自动建档为PENDING待整改工单的风险分数线(30-90)',
     review_confidence_floor DECIMAL(4,3) NOT NULL DEFAULT 0.780 COMMENT '低于该置信度自动标记需人工重点复核(0.50-0.95)',
-    auto_bulletin_enabled TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否开启高危自动异步发布紧急预警通告(1开启, 0关闭)',
+    auto_bulletin_enabled TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否开启高危自动发布紧急预警通告(1开启, 0关闭)',
     force_rule_fallback TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否强制切换本地毒理规则引擎(0为AI优先自动降级, 1为强制规则容灾演练)',
     default_scan_temp DECIMAL(4,1) NOT NULL DEFAULT 32.0 COMMENT '批量情景排雷默认模拟温度(℃)',
     default_scan_hours DECIMAL(4,1) NOT NULL DEFAULT 4.0 COMMENT '批量情景排雷默认存放时长(小时)',

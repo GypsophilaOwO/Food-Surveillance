@@ -46,8 +46,11 @@ export function EChartBox({ option, className, height = 280, onChartClick }: ECh
   const containerRef = useRef<HTMLDivElement | null>(null)
   const chartRef = useRef<echarts.ECharts | null>(null)
   const clickHandlerRef = useRef(onChartClick)
-  clickHandlerRef.current = onChartClick
   const { theme } = useTheme()
+
+  useEffect(() => {
+    clickHandlerRef.current = onChartClick
+  }, [onChartClick])
 
   useEffect(() => {
     const el = containerRef.current
@@ -55,7 +58,6 @@ export function EChartBox({ option, className, height = 280, onChartClick }: ECh
 
     const instance = echarts.init(el, theme === 'dark' ? 'dark' : undefined)
     chartRef.current = instance
-    instance.setOption({ backgroundColor: 'transparent', ...option }, { notMerge: true })
 
     instance.on('click', (params: unknown) => {
       if (clickHandlerRef.current && params && typeof params === 'object') {
@@ -74,7 +76,13 @@ export function EChartBox({ option, className, height = 280, onChartClick }: ECh
       instance.dispose()
       chartRef.current = null
     }
-  }, [theme, option])
+  }, [theme])
+
+  useEffect(() => {
+    const instance = chartRef.current
+    if (!instance) return
+    instance.setOption({ backgroundColor: 'transparent', ...option }, { notMerge: true })
+  }, [option, theme])
 
   return (
     <div

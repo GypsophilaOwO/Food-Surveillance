@@ -44,9 +44,15 @@ public class JwtInterceptor implements HandlerInterceptor {
 
         // 1. 获取 Authorization 请求头
         String authHeader = request.getHeader("Authorization");
+        boolean publicGetPolicy = "GET".equalsIgnoreCase(request.getMethod())
+                && request.getRequestURI() != null
+                && request.getRequestURI().endsWith("/ai-governance/policy");
 
-        // 2. 检查 Header 格式规范
+        // 2. 检查 Header 格式规范（GET /ai-governance/policy 允许公开只读；POST 等写操作必须严格校验 JWT）
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            if (publicGetPolicy) {
+                return true;
+            }
             log.warn("JWT认证失败: 缺少或格式错误的Authorization请求头, URI={}", request.getRequestURI());
             returnUnauthorized(response, "请先登录获取访问凭证");
             return false;
@@ -55,11 +61,17 @@ public class JwtInterceptor implements HandlerInterceptor {
         // 3. 截取 Token 并验证签名、有效期及 Redis 登出黑名单
         String token = authHeader.substring(7).trim();
         if (!jwtUtil.validateToken(token)) {
+            if (publicGetPolicy) {
+                return true;
+            }
             log.warn("JWT认证失败: Token无效或已过期, URI={}", request.getRequestURI());
             returnUnauthorized(response, "登录已过期或凭证非法，请重新登录");
             return false;
         }
         if (redisUtil != null && Boolean.TRUE.equals(redisUtil.hasKey(BLACKLIST_KEY_PREFIX + JwtUtil.sha256Hex(token)))) {
+            if (publicGetPolicy) {
+                return true;
+            }
             log.warn("JWT认证失败: Token已主动注销进入黑名单, URI={}", request.getRequestURI());
             returnUnauthorized(response, "当前登录凭证已注销，请重新登录");
             return false;

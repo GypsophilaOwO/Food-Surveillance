@@ -6,10 +6,11 @@ interface RiskGaugeChartProps {
   score: number
   title?: string
   height?: number
+  needsReview?: boolean
 }
 
-function resolveRiskVisual(score: number) {
-  if (score <= 25) {
+function resolveRiskVisual(score: number, needsReview: boolean) {
+  if (score <= 25 && !needsReview) {
     return {
       label: '安全可控',
       primary: '#10B981',
@@ -22,7 +23,7 @@ function resolveRiskVisual(score: number) {
   }
   if (score <= 50) {
     return {
-      label: '低度关注',
+      label: needsReview ? '待核验' : '低度关注',
       primary: '#F59E0B',
       start: '#FBBF24',
       end: '#D97706',
@@ -56,9 +57,10 @@ export function RiskGaugeChart({
   score,
   title = '综合危险度指数',
   height = 220,
+  needsReview = false,
 }: RiskGaugeChartProps) {
   const clamped = Math.max(0, Math.min(100, Number(score) || 0))
-  const visual = resolveRiskVisual(clamped)
+  const visual = useMemo(() => resolveRiskVisual(clamped, needsReview), [clamped, needsReview])
   const chartHeight = Math.max(176, height - 30)
 
   const option = useMemo<EChartsCoreOption>(

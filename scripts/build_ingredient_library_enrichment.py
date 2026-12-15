@@ -18,7 +18,8 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT_SQL = ROOT / "src" / "main" / "resources" / "db" / "upgrade_ingredient_library.sql"
+# 仅用于研究旧版固定主键的校准逻辑。禁止覆盖已发布的迁移和样例。
+OUT_SQL = ROOT / "target" / "legacy-preview" / "upgrade_ingredient_library.sql.preview"
 
 
 def sql_str(val):
@@ -546,6 +547,7 @@ def main():
         )
 
     lines.append("")
+    OUT_SQL.parent.mkdir(parents=True, exist_ok=True)
     OUT_SQL.write_text("\n".join(lines), encoding="utf-8")
     print(f"[ETL] Wrote {OUT_SQL} ({OUT_SQL.stat().st_size / 1024:.1f} KB, {inserted_count} new unique ingredients).")
 

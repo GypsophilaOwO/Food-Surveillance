@@ -79,7 +79,7 @@ export function PaginationBar({
             <span className="text-[11px] text-muted-foreground">页</span>
             <button
               type="submit"
-              className="rounded-full bg-primary/12 px-2 py-0.5 text-[11px] font-medium text-primary transition hover:bg-primary hover:text-primary-foreground"
+              className="rounded-full bg-primary/[0.12] px-2 py-0.5 text-[11px] font-medium text-primary transition hover:bg-primary hover:text-primary-foreground"
             >
               跳转
             </button>

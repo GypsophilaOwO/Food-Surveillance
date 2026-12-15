@@ -6,7 +6,6 @@ import com.campus.foodsurveillance.vo.MlPredictionResultVO;
 import com.campus.foodsurveillance.vo.ModelBenchmarkVO;
 import com.campus.foodsurveillance.vo.ModelMetricsVO;
 import com.campus.foodsurveillance.vo.OcrScanResultVO;
-import com.campus.foodsurveillance.vo.TokenAttentionVO;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
@@ -16,6 +15,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.File;
 import java.util.*;
+import java.util.regex.Pattern;
 
 /**
  * 食品安全隐患 智能推理引擎
@@ -33,12 +33,20 @@ public class MlInferenceEngine {
     private volatile boolean forceRuleFallback = false;
 
     private static final String[] CLASSES = {"SAFE", "LOW_RISK", "MEDIUM_RISK", "HIGH_HAZARD"};
-    private static final String[] CLASS_DESC = {
-            "【绿色安全】各项生化指标正常，无交叉冲突",
-            "【低度关注】含微量添加剂或低度过敏风险，建议适量食用",
-            "【中度隐患】存在明显配伍禁忌、代谢冲突或储运隐患，需加强排查",
-            "【高危警报】命中强致癌/中毒生化交叉反应或致命过敏原，严禁加工或食用！"
-    };
+    private static final String FALLBACK_NOTICE = "本次使用离线规则估分，请人工核验现场和原始资料。";
+    // 仅去掉明确否定的短语，不能把后半句的独立问题一起豁免。
+    private static final Pattern CLEAN_INSPECTION = Pattern.compile(
+            "(?:未发现|未见|未检出|无)\\s*(?:任何)?(?:(?:生熟)?交叉污染|污染|生熟混放|蟑螂|老鼠|鼠迹|虫害|温控异常|温度超标|违规)"
+            + "|(?:交叉污染|鼠迹|蟑螂|虫害)\\s*(?:未检出|未发现|未见)"
+            + "|(?:(?:冷藏|冷冻|保温)(?:设备|温度|温控)?|温控)(?:运行|工作)?(?:正常|合格|达标)(?!率)"
+            + "|冷藏温度[0-8](?:\\.\\d+)?\\s*[℃°c]|防鼠网防蝇帘正常|检查合格|检测合格|复核安全"
+            + "|\\b(?:no(?: evidence of)?|without)\\s+(?:cross[- ]contamination|contamination|mice|rodents|roaches|pests|violations)\\b");
+    private static final Pattern MAJOR_VIOLATION = Pattern.compile(
+            "蟑螂|老鼠|鼠迹|鼠患|虫害|生熟混放|生熟砧板混用|交叉污染|未熟|未烧熟|"
+            + "\\b(?:roaches|roach|mice|rodents|contamination|undercooked)\\b");
+    private static final Pattern OTHER_VIOLATION = Pattern.compile(
+            "温控|温度异常|冷藏温度\\s*[-+]?\\d|故障|停机|损坏|积水|未加盖|不当|污渍|不到位|"
+            + "超时|未冷藏|不合格|违规|未达标|超标|不正常|temperature|improper storage|malfunction|broken");
 
     public MlInferenceEngine() {
         this.dlServiceClient = null;
@@ -74,9 +82,29 @@ public class MlInferenceEngine {
             JsonNode inspRoot = inspFile.exists() ? objectMapper.readTree(inspFile) : null;
 
             JsonNode flagship = foodRoot.path("flagship_model");
+            Map<String, String> featZh = Map.ofEntries(
+                    Map.entry("additives_n", "食品添加剂总数"),
+                    Map.entry("high_concern_additives", "高关注毒理添加剂数"),
+                    Map.entry("additive_stack_index", "添加剂叠加风险指数"),
+                    Map.entry("cross_rule_hits", "交叉毒理冲突命中数"),
+                    Map.entry("max_cross_severity", "最高冲突严重度"),
+                    Map.entry("sugars_100g", "含糖量(g/100g)"),
+                    Map.entry("sodium_100g", "含钠量(g/100g)"),
+                    Map.entry("fat_100g", "脂肪含量(g/100g)"),
+                    Map.entry("saturated_fat_100g", "饱和脂肪(g/100g)"),
+                    Map.entry("proteins_100g", "蛋白质(g/100g)"),
+                    Map.entry("energy_kcal_100g", "能量(kcal/100g)"),
+                    Map.entry("allergen_count", "致敏原命中数"),
+                    Map.entry("ingredient_count", "配料总项数"),
+                    Map.entry("category_group", "食品品类分组"),
+                    Map.entry("nova_group", "NOVA加工深度等级"),
+                    Map.entry("contains_raw", "生鲜/未充分熟化标识"),
+                    Map.entry("storage_hours", "现场存放时长"),
+                    Map.entry("env_temp", "环境温度")
+            );
             Map<String, Double> featAttns = new LinkedHashMap<>();
             foodRoot.path("global_feature_attentions").fields().forEachRemaining(
-                    e -> featAttns.put(e.getKey(), e.getValue().asDouble())
+                    e -> featAttns.put(featZh.getOrDefault(e.getKey(), e.getKey()), e.getValue().asDouble())
             );
 
             List<List<Integer>> cm = new ArrayList<>();
@@ -360,30 +388,21 @@ public class MlInferenceEngine {
         }
         String text = dto.getViolationText() != null ? dto.getViolationText().toLowerCase(Locale.ROOT) : "";
         double score = dto.getPrevAvgRiskScore() != null ? dto.getPrevAvgRiskScore() : 20.0;
-        if (text.contains("蟑螂") || text.contains("鼠") || text.contains("roach") || text.contains("mice")
-                || text.contains("交叉污染") || text.contains("contamination") || text.contains("未熟")) {
+        String remaining = CLEAN_INSPECTION.matcher(text).replaceAll(" ");
+        if (MAJOR_VIOLATION.matcher(remaining).find()) {
             score = Math.max(score, 82.0);
-        } else if (text.contains("温控") || text.contains("超时") || text.contains("temperature") || text.contains("冷藏")) {
+        } else if (OTHER_VIOLATION.matcher(remaining).find()) {
             score = Math.max(score, 62.0);
-        } else if (text.contains("无违规") || text.contains("合格") || text.contains("no violations")) {
+        } else if (!remaining.equals(text) && !remaining.matches(".*[\\p{L}\\d].*")) {
             score = Math.min(score, 15.0);
         }
         int idx = score >= 75 ? 3 : (score >= 50 ? 2 : (score >= 25 ? 1 : 0));
-        Map<String, Double> probs = new LinkedHashMap<>();
-        for (int i = 0; i < CLASSES.length; i++) {
-            probs.put(CLASSES[i], i == idx ? 0.82 : 0.06);
-        }
         return MlPredictionResultVO.builder()
                 .predictedLevel(CLASSES[idx])
-                .levelDescription(CLASS_DESC[idx])
-                .confidence(0.82)
+                .levelDescription(FALLBACK_NOTICE)
+                .needsHumanReview(true)
                 .riskScore(Math.round(score * 10.0) / 10.0)
-                .criticalProbability(score >= 50 ? 0.75 : 0.15)
-                .classProbabilities(probs)
                 .modelArchitecture("InspectionRuleFallback (Offline)")
-                .featureAttentions(Map.of("历史平均风险分", 0.45, "历史关键违规率", 0.35, "基础风险等级", 0.20))
-                .tokenAttentions(Collections.singletonList(
-                        TokenAttentionVO.builder().token("fallback").zhHint("本地规则降级").weight(1.0).build()))
                 .build();
     }
 
@@ -435,11 +454,21 @@ public class MlInferenceEngine {
      */
     public MlPredictionResultVO predict(MlFeatureVector featureVector) {
         double[] aggregateProbabilities = new double[CLASSES.length];
+        double storageRiskBonus = 0.0;
+        if (featureVector.getStorageTempRisk() != null) {
+            boolean isRaw = featureVector.getRawIngredientFlag() != null && featureVector.getRawIngredientFlag() > 0.5;
+            if (isRaw && featureVector.getStorageTempRisk() >= 6.0) {
+                storageRiskBonus = 25.0;
+            } else if (featureVector.getStorageTempRisk() >= 8.0) {
+                storageRiskBonus = 22.0;
+            } else if (featureVector.getStorageTempRisk() >= 5.5) {
+                storageRiskBonus = 15.0;
+            }
+        }
         double heuristicRisk = (featureVector.getMaxCrossSeverity() != null ? featureVector.getMaxCrossSeverity() * 25 : 0)
                 + (featureVector.getUserAllergenMatch() != null ? featureVector.getUserAllergenMatch() * 35 : 0)
                 + (featureVector.getCrossRuleHits() != null ? featureVector.getCrossRuleHits() * 10 : 0)
-                + (featureVector.getRawIngredientFlag() != null && featureVector.getRawIngredientFlag() > 0.5
-                && featureVector.getStorageTempRisk() != null && featureVector.getStorageTempRisk() >= 6.0 ? 25.0 : 0.0);
+                + storageRiskBonus;
 
         if (heuristicRisk >= 60) {
             aggregateProbabilities[3] = 0.90; aggregateProbabilities[2] = 0.08; aggregateProbabilities[1] = 0.02;
@@ -465,20 +494,13 @@ public class MlInferenceEngine {
                 aggregateProbabilities[2] * 65.0 +
                 aggregateProbabilities[3] * 95.0;
 
-        Map<String, Double> probMap = new LinkedHashMap<>();
-        for (int c = 0; c < CLASSES.length; c++) {
-            probMap.put(CLASSES[c], Math.round(aggregateProbabilities[c] * 1000.0) / 1000.0);
-        }
-
         return MlPredictionResultVO.builder()
                 .predictedLevel(CLASSES[bestClassIdx])
-                .levelDescription(CLASS_DESC[bestClassIdx])
-                .confidence(Math.round(maxProb * 1000.0) / 1000.0)
+                .levelDescription(FALLBACK_NOTICE)
+                .needsHumanReview(true)
                 .riskScore(Math.round(riskScore * 10.0) / 10.0)
-                .classProbabilities(probMap)
                 .featureVector(featureVector.toMap())
                 .modelArchitecture("ToxicologyRuleFallback")
-                .featureAttentions(offlineDlMetrics != null ? offlineDlMetrics.getFeatureImportances() : Collections.emptyMap())
                 .build();
     }
 }

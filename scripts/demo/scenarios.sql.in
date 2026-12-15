@@ -1,0 +1,43 @@
+UPDATE cross_hazard_rule c JOIN demo_rules r USING (rule_name)
+SET c.ingredient_a_id=r.ingredient_a_id, c.ingredient_b_id=r.ingredient_b_id;
+INSERT INTO cross_hazard_rule (rule_name,ingredient_a_id,ingredient_b_id,hazard_level,rule_category,
+                               toxicology_mechanism,symptoms,preventive_measure,source_standard)
+SELECT r.rule_name,r.ingredient_a_id,r.ingredient_b_id,r.hazard_level,r.rule_category,
+       r.toxicology_mechanism,r.symptoms,r.preventive_measure,r.source_standard
+FROM demo_rules r LEFT JOIN cross_hazard_rule c USING (rule_name) WHERE c.id IS NULL ORDER BY r.id;
+
+-- 两个虚构商户和样例成员沿用 v2.0 的演示入口。
+INSERT INTO sys_user (username, password, real_name, role, stall_id) VALUES
+('stall_chen', '$2a$10$IhqcjprJvyDUT2Qswc/r8.kdzr.X1HR8SsmVqk7EVEyTLFIQAXARW', '陈师傅(演示)', 'STALL_STAFF', 2),
+('stall_lin', '$2a$10$IhqcjprJvyDUT2Qswc/r8.kdzr.X1HR8SsmVqk7EVEyTLFIQAXARW', '林店长(演示)', 'STALL_STAFF', 3);
+INSERT INTO user_health_member (owner_user_id, member_name, relation, allergens, chronic_conditions, current_medications)
+SELECT id, '张爸爸(心血管用药关怀)', '父母', '无', '高血压,高脂血症', '华法林,氨氯地平'
+FROM sys_user WHERE username='student_zhang';
+INSERT INTO user_health_member (owner_user_id, member_name, relation, allergens, chronic_conditions, current_medications)
+SELECT id, '监管测试家庭成员(头孢用药期)', '关怀对象', '坚果,海鲜', '高血压', '头孢克肟,左氧氟沙星'
+FROM sys_user WHERE username='admin';
+
+-- 每道菜 10 个可复现的模拟样本，覆盖 90 天。所有行显式标记 DEMO，不触发扣分和通告。
+INSERT INTO hazard_inspection_log (dish_id, stall_id, inspection_source, detected_rules, composite_risk_score,
+                                   ml_predicted_level, ml_confidence, inspection_status, rectification_remark, create_time)
+SELECT dish_id, stall_id, 'DEMO', '[]', score,
+       CASE WHEN score>=75 THEN 'HIGH_HAZARD' WHEN score>=50 THEN 'MEDIUM_RISK'
+            WHEN score>=25 THEN 'LOW_RISK' ELSE 'SAFE' END,
+       0.85,
+       CASE WHEN n=0 AND source_id IN (3,4,5,674) THEN 'SUBMITTED'
+            WHEN score<50 THEN 'DISMISSED'
+            WHEN n>0 THEN 'RECTIFIED'
+            WHEN MOD(source_id,4)=0 THEN 'REJECTED' ELSE 'PENDING' END,
+       CONCAT('[DEMO] ', data_domain, ' 模拟巡检 · ',dish_name),
+       TIMESTAMPADD(HOUR, -(n*216+MOD(source_id,216)), NOW())
+FROM (
+    SELECT d.id AS dish_id, d.stall_id, d.dish_name, d.data_domain, s.id AS source_id, cycles.n,
+           IF(cycles.n=0 AND s.id IN (3,4,5,674), 79, 8+FLOOR(POW(MOD(s.id*37+cycles.n*73,100)/100,4)*90)) AS score
+    FROM food_dish d JOIN demo_dishes s USING (dish_name,data_domain)
+    CROSS JOIN (SELECT 0 AS n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4
+                UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9) cycles
+) samples;
+UPDATE food_hazard_control_guide SET trigger_keywords = '大米、米饭、炒饭、煲仔饭、粥、面条、湿米粉、河粉、粉丝、年糕、拉面、意面' WHERE hazard_code = 'FHC_007';
+UPDATE food_hazard_control_guide SET trigger_keywords = '鸡蛋、鸭蛋、鹌鹑蛋、鸡肉、鸡翅、鸡腿、鸭肉、鹅肉、蛋液、溏心蛋、沙拉酱、蛋黄酱、提拉米苏' WHERE hazard_code = 'FHC_008';
+UPDATE food_hazard_control_guide SET trigger_keywords = '豆浆、生豆浆、鲜豆浆、豆腐脑' WHERE hazard_code = 'FHC_011';
+UPDATE food_hazard_control_guide SET trigger_keywords = '花生、花生碎、花生酱、核桃仁、巴旦木、腰果、开心果、甜玉米、玉米、芝麻酱' WHERE hazard_code = 'FHC_012';

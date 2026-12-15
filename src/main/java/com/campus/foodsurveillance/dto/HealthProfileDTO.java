@@ -36,8 +36,10 @@ public class HealthProfileDTO {
     private String dietaryPreference;
 
     @Schema(description = "紧急联系人姓名", example = "张先生(父亲)")
+    @Size(max = 50, message = "紧急联系人姓名不能超过50个字符")
     private String emergencyContact;
 
     @Schema(description = "紧急联系人电话", example = "13811112222")
+    @Size(max = 20, message = "紧急联系电话不能超过20个字符")
     private String emergencyPhone;
 }

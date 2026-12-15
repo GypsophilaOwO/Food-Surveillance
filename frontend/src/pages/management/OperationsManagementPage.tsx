@@ -134,7 +134,12 @@ const ING_PAGE_SIZE = 15
 export function OperationsManagementPage() {
   const { isAdmin, isStaffOrAdmin } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
-  const activeTab = searchParams.get('tab') || 'stalls'
+  const rawTab = searchParams.get('tab') || 'stalls'
+  const allowedTabs = isStaffOrAdmin
+    ? ['stalls', 'ingredients', 'bulletins', 'jobs', 'uploads', 'ai-policy']
+    : ['stalls', 'ingredients', 'bulletins', 'jobs', 'ai-policy']
+  const activeTab = allowedTabs.includes(rawTab) ? rawTab : 'stalls'
+  const [submittingAction, setSubmittingAction] = useState(false)
 
   const [stalls, setStalls] = useState<CanteenStall[]>([])
   const [stallDomain, setStallDomain] = useState<DataDomainFilter>(() => {
@@ -316,94 +321,158 @@ export function OperationsManagementPage() {
 
   const handleCreateStall = async (e: FormEvent) => {
     e.preventDefault()
-    await stallApi.create(stallForm)
-    notify('餐饮档口建档成功', { variant: 'success' })
-    setStallModal(false)
-    setStallForm({
-      canteenName: '',
-      stallName: '',
-      managerName: '',
-      contactPhone: '',
-      hygieneScore: 95,
-      safetyGrade: 'A',
-      status: 1,
-      dataDomain: 'CN',
-    })
-    await loadAll()
+    if (submittingAction) return
+    const trimmedPhone = (stallForm.contactPhone || '').trim()
+    if (trimmedPhone && !/^1[3-9]\d{9}$/.test(trimmedPhone)) {
+      notify('请输入有效的 11 位手机号码（或留空）', { variant: 'warning' })
+      return
+    }
+    setSubmittingAction(true)
+    try {
+      await stallApi.create({ ...stallForm, contactPhone: trimmedPhone })
+      notify('餐饮档口建档成功', { variant: 'success' })
+      setStallModal(false)
+      setStallForm({
+        canteenName: '',
+        stallName: '',
+        managerName: '',
+        contactPhone: '',
+        hygieneScore: 95,
+        safetyGrade: 'A',
+        status: 1,
+        dataDomain: 'CN',
+      })
+      await loadAll()
+    } catch {
+      // 错误提示由全局拦截器统一展示
+    } finally {
+      setSubmittingAction(false)
+    }
   }
 
   const handleCreateIngredient = async (e: FormEvent) => {
     e.preventDefault()
-    await ingredientApi.create(ingForm)
-    notify('食品成分添加成功', { variant: 'success' })
-    setIngModal(false)
-    setIngForm({
-      name: '',
-      category: '原料蔬菜',
-      hazardLevel: 0,
-      purineLevel: 'LOW',
-      glycemicIndex: 'LOW',
-      commonAllergen: 0,
-      allergenCode: '',
-      clinicalTags: '',
-      additiveENumber: '',
-      description: '',
-    })
-    await loadIngredients()
+    if (submittingAction) return
+    setSubmittingAction(true)
+    try {
+      const payload = {
+        ...ingForm,
+        allergenCode: ingForm.commonAllergen === 0 ? '' : ingForm.allergenCode,
+      }
+      await ingredientApi.create(payload)
+      notify('食品成分添加成功', { variant: 'success' })
+      setIngModal(false)
+      setIngForm({
+        name: '',
+        category: '原料蔬菜',
+        hazardLevel: 0,
+        purineLevel: 'LOW',
+        glycemicIndex: 'LOW',
+        commonAllergen: 0,
+        allergenCode: '',
+        clinicalTags: '',
+        additiveENumber: '',
+        description: '',
+      })
+      await loadIngredients()
+    } catch {
+      // 错误提示由全局拦截器统一展示
+    } finally {
+      setSubmittingAction(false)
+    }
   }
 
   const handlePublishBulletin = async (e: FormEvent) => {
     e.preventDefault()
-    await bulletinApi.publish(bulForm)
-    notify('风险预警通告已发布生效', { variant: 'success' })
-    setBulModal(false)
-    setBulForm({
-      title: '',
-      level: 'WARNING',
-      publisher: '食品安全质量监管部',
-      content: '',
-      targetStallId: undefined,
-    })
-    await loadAll()
+    if (submittingAction) return
+    setSubmittingAction(true)
+    try {
+      await bulletinApi.publish(bulForm)
+      notify('风险预警通告已发布生效', { variant: 'success' })
+      setBulModal(false)
+      setBulForm({
+        title: '',
+        level: 'WARNING',
+        publisher: '食品安全质量监管部',
+        content: '',
+        targetStallId: undefined,
+      })
+      await loadAll()
+    } catch {
+      // 错误提示由全局拦截器统一展示
+    } finally {
+      setSubmittingAction(false)
+    }
   }
 
   const handleCreateJob = async (e: FormEvent) => {
     e.preventDefault()
-    await jobPositionApi.create(jobForm)
-    notify('岗位新增成功', { variant: 'success' })
-    setJobModal(false)
-    setJobForm({
-      title: '',
-      department: '食品安全质量监管部',
-      description: '',
-      requirements: '',
-      salaryRange: '面议',
-      location: '中心美食街区',
-    })
-    await loadAll()
+    if (submittingAction) return
+    setSubmittingAction(true)
+    try {
+      await jobPositionApi.create(jobForm)
+      notify('岗位新增成功', { variant: 'success' })
+      setJobModal(false)
+      setJobForm({
+        title: '',
+        department: '食品安全质量监管部',
+        description: '',
+        requirements: '',
+        salaryRange: '面议',
+        location: '中心美食街区',
+      })
+      await loadAll()
+    } catch {
+      // 错误提示由全局拦截器统一展示
+    } finally {
+      setSubmittingAction(false)
+    }
   }
 
   const handleDeleteJob = async (id: number) => {
-    await jobPositionApi.remove(id)
-    notify('岗位已删除', { variant: 'success' })
-    await loadAll()
+    if (submittingAction) return
+    setSubmittingAction(true)
+    try {
+      await jobPositionApi.remove(id)
+      notify('岗位已删除', { variant: 'success' })
+      await loadAll()
+    } catch {
+      // 错误提示由全局拦截器统一展示
+    } finally {
+      setSubmittingAction(false)
+    }
   }
 
   const handleToggleStallStatus = async (stall: CanteenStall) => {
-    if (!stall.id) return
-    const nextStatus = stall.status === 0 ? 1 : 0
-    await stallApi.updateStatus(stall.id, nextStatus)
-    notify(nextStatus === 1 ? '档口已恢复营业' : '档口已标记停业整顿', {
-      description: stall.stallName,
-      variant: nextStatus === 1 ? 'success' : 'warning',
-    })
-    await loadAll()
+    if (!stall.id || submittingAction) return
+    setSubmittingAction(true)
+    try {
+      const nextStatus = stall.status === 0 ? 1 : 0
+      await stallApi.updateStatus(stall.id, nextStatus)
+      notify(nextStatus === 1 ? '档口已恢复营业' : '档口已标记停业整顿', {
+        description: stall.stallName,
+        variant: nextStatus === 1 ? 'success' : 'warning',
+      })
+      await loadAll()
+    } catch {
+      // 错误提示由全局拦截器统一展示
+    } finally {
+      setSubmittingAction(false)
+    }
   }
 
   const handleRevokeBulletin = async (id: number) => {
-    await bulletinApi.revoke(id)
-    notify('预警通告已解除', { variant: 'success' })
-    await loadAll()
+    if (submittingAction) return
+    setSubmittingAction(true)
+    try {
+      await bulletinApi.revoke(id)
+      notify('预警通告已解除', { variant: 'success' })
+      await loadAll()
+    } catch {
+      // 错误提示由全局拦截器统一展示
+    } finally {
+      setSubmittingAction(false)
+    }
   }
 
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -414,6 +483,8 @@ export function OperationsManagementPage() {
       const res = await fileApi.uploadImage(file)
       setUploadedFile(res)
       notify('图片上传成功', { description: res.filename, variant: 'success' })
+    } catch {
+      // 错误提示由全局拦截器统一展示
     } finally {
       setUploading(false)
       e.target.value = ''
@@ -432,6 +503,8 @@ export function OperationsManagementPage() {
         variant: 'success',
       })
       await loadAll()
+    } catch {
+      // 错误提示由全局拦截器统一展示
     } finally {
       setSavingPolicy(false)
     }
@@ -460,10 +533,12 @@ export function OperationsManagementPage() {
           <Briefcase className="h-3.5 w-3.5" />
           食安岗位 ({jobs.length})
         </TabsTrigger>
-        <TabsTrigger value="uploads" className="shrink-0 gap-1.5 px-2.5 text-[13px]">
-          <ImagePlus className="h-3.5 w-3.5" />
-          证照上传
-        </TabsTrigger>
+        {isStaffOrAdmin && (
+          <TabsTrigger value="uploads" className="shrink-0 gap-1.5 px-2.5 text-[13px]">
+            <ImagePlus className="h-3.5 w-3.5" />
+            证照上传
+          </TabsTrigger>
+        )}
         <TabsTrigger value="ai-policy" className="shrink-0 gap-1.5 px-2.5 text-[13px]">
           <SlidersHorizontal className="h-3.5 w-3.5" />
           AI 风控策略
@@ -1019,7 +1094,7 @@ export function OperationsManagementPage() {
                     }
                   />
                   <p className="text-[11px] text-muted-foreground">
-                    菜品抽检或批量排雷风险分达到此阈值时，自动生成 PENDING 待整改巡检单。
+                    菜品抽检或批量建档达到此阈值时生成整改任务。存疑或离线结果先进入人工核验。
                   </p>
                 </div>
 
@@ -1045,7 +1120,7 @@ export function OperationsManagementPage() {
                     }
                   />
                   <p className="text-[11px] text-muted-foreground">
-                    达到此分数线时，后台异步线程池自动去重签发全校 URGENT 紧急预警通告。
+                    已开启自动通告时，达到此分数线的有效工单将同步发布紧急通告。
                   </p>
                 </div>
 
@@ -1083,7 +1158,7 @@ export function OperationsManagementPage() {
                       高危隐患自动签发全校紧急通告
                     </div>
                     <div className="text-[11px] text-muted-foreground">
-                      开启后，检出高危记录将通过异步监听器自动发布紧急预警通告
+                      开启后，高危工单与紧急通告一同保存。待核验记录暂不发布。
                     </div>
                   </div>
                   <Button
@@ -1273,9 +1348,14 @@ export function OperationsManagementPage() {
               </Select>
               <Select
                 value={String(ingForm.commonAllergen ?? 0)}
-                onChange={(e) =>
-                  setIngForm({ ...ingForm, commonAllergen: Number(e.target.value) })
-                }
+                onChange={(e) => {
+                  const val = Number(e.target.value)
+                  setIngForm({
+                    ...ingForm,
+                    commonAllergen: val,
+                    allergenCode: val === 0 ? '' : ingForm.allergenCode,
+                  })
+                }}
               >
                 <option value="0">非致敏原</option>
                 <option value="1">常见致敏原</option>
@@ -1352,6 +1432,22 @@ export function OperationsManagementPage() {
                 onChange={(e) => setBulForm({ ...bulForm, publisher: e.target.value })}
               />
             </div>
+            <Select
+              value={bulForm.targetStallId ? String(bulForm.targetStallId) : ''}
+              onChange={(e) =>
+                setBulForm({
+                  ...bulForm,
+                  targetStallId: e.target.value ? Number(e.target.value) : undefined,
+                })
+              }
+            >
+              <option value="">面向全网通告（不限定特定档口）</option>
+              {stalls.map((s) => (
+                <option key={s.id} value={String(s.id)}>
+                  定向档口：[{s.dataDomain || 'CN'}] {s.stallName}（{s.canteenName}）
+                </option>
+              ))}
+            </Select>
             <Textarea
               required
               rows={4}
@@ -1363,7 +1459,9 @@ export function OperationsManagementPage() {
               <Button type="button" variant="outline" onClick={() => setBulModal(false)}>
                 取消
               </Button>
-              <Button type="submit">立即发布</Button>
+              <Button type="submit" disabled={submittingAction}>
+                {submittingAction ? '发布中...' : '立即发布'}
+              </Button>
             </div>
           </form>
         </DialogContent>

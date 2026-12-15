@@ -2,10 +2,15 @@
   "info": {
     "_postman_id": "c1f7b892-e421-4d32-9c9e-food-surveillance-2026",
     "name": "食品安全隐患识别与个性化预警系统 (FoodSurveillance)",
-    "description": "FoodSurveillance 食安智能溯源与 AI 预警平台全量 API 集合 (v2.0)\n覆盖认证鉴权、同账号多成员健康档案、ICD-10 慢病与 NMPA 药食目录、222 成分特征库分页、428 条多维权威毒理/后厨 CCP 知识库、OCR 避雷与 AI 风控治理\nBase URL: http://localhost:8088/api",
+    "description": "FoodSurveillance 食安智能溯源与 AI 预警平台 API 集合 (v2.1.0)\n覆盖认证、健康档案、菜品、风险巡检、OCR、AI 治理、进货验收与供餐追溯。",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
+    {
+      "key": "traceDocument",
+      "value": "SAMPLE-01",
+      "type": "string"
+    },
     {
       "key": "baseUrl",
       "value": "http://localhost:8088/api",
@@ -687,7 +692,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"dishId\": 5,\n  \"currentStorageHours\": 4.5,\n  \"currentEnvTemp\": 31.0\n}"
+              "raw": "{\n  \"requestId\": \"{{$guid}}\",\n  \"dishId\": 5,\n  \"currentStorageHours\": 4.5,\n  \"currentEnvTemp\": 31.0\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/ml-inspection/run",
@@ -1189,7 +1194,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"userId\": 2,\n  \"memberId\": 1,\n  \"dishIds\": [2, 676]\n}"
+              "raw": "{\n  \"userId\": 2,\n  \"memberId\": 1,\n  \"dishIds\": [2, 1],\n  \"portionGrams\": { \"2\": 100, \"1\": 150.5 }\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/warning/evaluate",
@@ -1201,7 +1206,7 @@
       ]
     },
     {
-      "name": "13. AI 风控治理、驾驶舱画像与 OCR 避雷 (v2.0)",
+      "name": "13. AI 风控治理、驾驶舱画像与 OCR 避雷 (v2.0.2)",
       "item": [
         {
           "name": "13.1 获取总览驾驶舱业务分析 (含临床标签分布与档口 CCP 红线)",
@@ -1256,7 +1261,7 @@
           }
         },
         {
-          "name": "13.5 现场语义研判结论一键转派待整改工单 (联动扣分与通告)",
+          "name": "13.5 现场研判建档（服务端复算，存疑记录转人工核验）",
           "request": {
             "method": "POST",
             "header": [
@@ -1265,7 +1270,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"stallId\": 1,\n  \"dishId\": 4,\n  \"dishName\": \"干煸四季豆肉沫\",\n  \"storageTemp\": \"常温备餐台\",\n  \"violationText\": \"扁豆四季豆未充分烧熟煮透且生熟砧板交叉污染\",\n  \"predictedLevel\": \"HIGH_HAZARD\",\n  \"riskScore\": 86.0,\n  \"confidence\": 0.91,\n  \"matchedGuideCodes\": [\"FHC_001\"],\n  \"forcePending\": true\n}"
+              "raw": "{\n  \"requestId\": \"{{$guid}}\",\n  \"stallId\": 1,\n  \"dishId\": 4,\n  \"evaluation\": {\n    \"stallId\": 1,\n    \"dishName\": \"干煸四季豆肉沫\",\n    \"storageTemp\": \"常温备餐台\",\n    \"violationText\": \"未发现鼠迹，但存在生熟交叉污染\"\n  },\n  \"forcePending\": false\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/ml-inspection/create-from-evaluation",
@@ -1280,14 +1285,13 @@
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}", "type": "text" }],
             "url": {
-              "raw": "{{baseUrl}}/ai-governance/review-queue-page?page=1&size=10&reviewStatus=UNREVIEWED&keyword=sanwenyu",
+              "raw": "{{baseUrl}}/ai-governance/review-queue-page?page=1&size=10&reviewStatus=REVIEW_REQUIRED",
               "host": ["{{baseUrl}}"],
               "path": ["ai-governance", "review-queue-page"],
               "query": [
                 { "key": "page", "value": "1" },
                 { "key": "size", "value": "10" },
-                { "key": "reviewStatus", "value": "UNREVIEWED" },
-                { "key": "keyword", "value": "sanwenyu" }
+                { "key": "reviewStatus", "value": "REVIEW_REQUIRED" }
               ]
             }
           }
@@ -1309,6 +1313,347 @@
               "host": ["{{baseUrl}}"],
               "path": ["ai-governance", "review-feedback"]
             }
+          }
+        }
+      ]
+    },
+    {
+      "name": "14. 原料批次与供餐追溯（v2.1）",
+      "description": "请在专用演示环境登录监管账号后按顺序运行。写操作仅针对 DEMO。同一单据重试请保持 traceDocument 不变，新一轮演练请改为新单号。用户摘要仅读取正式记录。其他操作见 docs/trace-v2.1.md。",
+      "item": [
+        {
+          "name": "14.1 演练前读取门店、原料与供应商",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trace/DEMO/options"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('成功', () => pm.expect(body.code).to.eql(200));",
+                  "if (body.code === 200) {",
+                  "  pm.collectionVariables.set('traceSiteId', body.data.sites.find(s => s.name === '川湘家常热炒档').id);",
+                  "  pm.collectionVariables.set('traceEggId', body.data.materials.find(i => i.name === '鸡蛋').id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "14.2 读取菜谱与可用库存",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trace/DEMO/kitchen?stallId={{traceSiteId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('成功', () => pm.expect(body.code).to.eql(200));",
+                  "if (body.code === 200) {",
+                  "  pm.collectionVariables.set('traceDishId', body.data.recipes.find(r => r.dishName === '番茄炒鸡蛋').dishId);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "14.3 统计供餐和按业态复核覆盖率",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trace/DEMO/stats"
+          }
+        },
+        {
+          "name": "14.4 检索鸡蛋示例批号",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trace/DEMO/lots?q=D21-EGG-A"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('成功', () => pm.expect(body.code).to.eql(200));",
+                  "if (body.code === 200) {",
+                  "  pm.collectionVariables.set('traceLotId', body.data.rows[0].lotId);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "14.5 按批次正向追溯混用锅次",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trace/DEMO/lots/{{traceLotId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('成功', () => pm.expect(body.code).to.eql(200));",
+                  "if (body.code === 200) {",
+                  "  pm.collectionVariables.set('traceRunId', body.data.hits[0].runId);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "14.6 按锅反向追溯",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trace/DEMO/runs/{{traceRunId}}"
+          }
+        },
+        {
+          "name": "14.7 列出社会餐厅投料待核实的锅次",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trace/DEMO/runs?scene=RESTAURANT&pending=true"
+          }
+        },
+        {
+          "name": "14.8 新建模拟供应商",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "trace-postman-8-{{traceDocument}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trace/DEMO/suppliers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"ERP-{{traceDocument}}\",\n  \"name\": \"模拟 · 配送中心\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('成功', () => pm.expect(body.code).to.eql(200));",
+                  "if (body.code === 200) {",
+                  "  pm.collectionVariables.set('traceSupplierId', body.data);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "14.9 进货验收",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "trace-postman-9-{{traceDocument}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trace/DEMO/receipts",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stallId\": {{traceSiteId}},\n  \"supplierId\": {{traceSupplierId}},\n  \"ingredientId\": {{traceEggId}},\n  \"externalCode\": \"ERP-LOT-{{traceDocument}}\",\n  \"ticket\": \"R-{{traceDocument}}\",\n  \"receivedAt\": \"2025-01-02T07:00\",\n  \"accepted\": true,\n  \"unit\": \"枚\",\n  \"quantity\": 60\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('成功', () => pm.expect(body.code).to.eql(200));",
+                  "if (body.code === 200) {",
+                  "  pm.collectionVariables.set('traceReceiptId', body.data);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "14.10 登记外卖供餐，缺少其他原料时保留待核实",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "trace-postman-10-{{traceDocument}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trace/DEMO/runs",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stallId\": {{traceSiteId}},\n  \"dishId\": {{traceDishId}},\n  \"scene\": \"DELIVERY\",\n  \"meal\": \"午餐\",\n  \"pot\": \"P-{{traceDocument}}\",\n  \"startsAt\": \"2025-01-02T11:00\",\n  \"endsAt\": \"2025-01-02T12:00\",\n  \"complete\": false,\n  \"items\": [\n    {\n      \"receiptId\": {{traceReceiptId}},\n      \"quantity\": 10\n    }\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('成功', () => pm.expect(body.code).to.eql(200));",
+                  "if (body.code === 200) {",
+                  "  pm.collectionVariables.set('traceNewRunId', body.data);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "14.11 核对后更正实际投料",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "trace-postman-11-{{traceDocument}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trace/DEMO/runs/{{traceNewRunId}}/revise",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revision\": 1,\n  \"reason\": \"核对模拟领用单\",\n  \"complete\": false,\n  \"items\": [\n    {\n      \"receiptId\": {{traceReceiptId}},\n      \"quantity\": 12\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "14.12 退回未使用的原料",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "trace-postman-12-{{traceDocument}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trace/DEMO/receipts/{{traceReceiptId}}/return",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ticket\": \"T-{{traceDocument}}\",\n  \"quantity\": 2,\n  \"occurredAt\": \"2025-01-02T13:00\",\n  \"reason\": \"模拟退回余料\"\n}"
+            }
+          }
+        },
+        {
+          "name": "14.13 消费者按餐次读取正式供餐摘要",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trace/summary?dishId={{traceDishId}}&day=2025-01-02&meal=午餐"
           }
         }
       ]

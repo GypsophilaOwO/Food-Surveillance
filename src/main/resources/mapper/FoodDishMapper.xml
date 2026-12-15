@@ -61,8 +61,11 @@
             <if test="category != null and category != ''">
                 AND d.category = #{category}
             </if>
-            <if test="isRaw != null">
-                AND r.is_raw = #{isRaw}
+            <if test="isRaw != null and isRaw == 1">
+                AND EXISTS (SELECT 1 FROM dish_ingredient_relation r_raw WHERE r_raw.dish_id = d.id AND r_raw.is_raw = 1)
+            </if>
+            <if test="isRaw != null and isRaw == 0">
+                AND NOT EXISTS (SELECT 1 FROM dish_ingredient_relation r_raw WHERE r_raw.dish_id = d.id AND r_raw.is_raw = 1)
             </if>
             <if test="keyword != null and keyword != ''">
                 AND (d.dish_name LIKE CONCAT('%', #{keyword}, '%') OR i.name LIKE CONCAT('%', #{keyword}, '%') OR s.stall_name LIKE CONCAT('%', #{keyword}, '%'))
@@ -90,8 +93,11 @@
             <if test="category != null and category != ''">
                 AND d.category = #{category}
             </if>
-            <if test="isRaw != null">
-                AND r.is_raw = #{isRaw}
+            <if test="isRaw != null and isRaw == 1">
+                AND EXISTS (SELECT 1 FROM dish_ingredient_relation r_raw WHERE r_raw.dish_id = d.id AND r_raw.is_raw = 1)
+            </if>
+            <if test="isRaw != null and isRaw == 0">
+                AND NOT EXISTS (SELECT 1 FROM dish_ingredient_relation r_raw WHERE r_raw.dish_id = d.id AND r_raw.is_raw = 1)
             </if>
             <if test="keyword != null and keyword != ''">
                 AND (d.dish_name LIKE CONCAT('%', #{keyword}, '%') OR i.name LIKE CONCAT('%', #{keyword}, '%') OR s.stall_name LIKE CONCAT('%', #{keyword}, '%'))
@@ -132,7 +138,7 @@
                         AND i.clinical_tags LIKE '%含维生素K%'
                     </when>
                     <when test="clinicalTag == 'CCP_HAZARD'">
-                        AND (i.clinical_tags LIKE '%天然毒素%' OR i.clinical_tags LIKE '%米酵菌酸%' OR i.clinical_tags LIKE '%冷链高危%' OR i.clinical_tags LIKE '%组胺%')
+                        AND (r.is_raw = 1 OR i.clinical_tags LIKE '%天然毒素%' OR i.clinical_tags LIKE '%米酵菌酸%' OR i.clinical_tags LIKE '%冷链%高危%' OR i.clinical_tags LIKE '%组胺%' OR i.clinical_tags LIKE '%诺如%' OR i.clinical_tags LIKE '%弧菌%')
                     </when>
                     <when test="clinicalTag == 'GB_ALLERGEN'">
                         AND i.allergen_code IS NOT NULL

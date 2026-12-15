@@ -8,8 +8,7 @@
 3. 从 Ta-da-recipe-dataset-main.zip (demo-recipe.csv / dishes.csv) 抽取清洗 ~150 道真实中餐代表菜及主辅料关联
 4. 结合 china-food-composition-data-main.zip 营养/GI 规则，补充 1,500 条跨时段拟真档口巡检台账流水
 
-用法:
-  python dl_service/ingest_chinese_cuisine.py --password root --target-dishes 150 --target-inspections 1500
+旧版研究脚本，限独立实验库。v2.0.1 演示导入请使用 ingest_dual_domain_data.py。
 """
 
 import argparse
@@ -268,8 +267,10 @@ def main():
     parser.add_argument("--password", default="root")
     parser.add_argument("--target-dishes", type=int, default=150)
     parser.add_argument("--target-inspections", type=int, default=1500)
-    parser.add_argument("--reset", action="store_true", help="Clean previously imported dishes (>8) & logs (>7) before ingesting")
+    parser.add_argument("--legacy-demo", action="store_true", help="显式选择向独立实验库写入旧版单域样例")
     args = parser.parse_args()
+    if not args.legacy_demo:
+        parser.error("旧脚本已停用默认写入。新演示库请使用 ingest_dual_domain_data.py --apply-demo")
 
     random.seed(20261128)
     tada_zip = os.path.join(DOWNLOADS_DIR, "Ta-da-recipe-dataset-main.zip")
@@ -282,11 +283,6 @@ def main():
 
     # 1. Stalls + Ingredients bootstrap SQL
     sql_parts: List[str] = ["SET NAMES utf8mb4;\nUSE food_surveillance_db;\n"]
-
-    if args.reset:
-        sql_parts.append("DELETE FROM hazard_inspection_log WHERE id > 7;\n")
-        sql_parts.append("DELETE FROM dish_ingredient_relation WHERE dish_id > 8;\n")
-        sql_parts.append("DELETE FROM food_dish WHERE id > 8;\n")
 
     for sid, cname, sname, mgr, phone, score, grade, status in EXTRA_STALLS:
         sql_parts.append(
@@ -461,8 +457,8 @@ def main():
         hours_ago = int(((needed_logs - i) / max(1, needed_logs)) * 90 * 24) + random.randint(0, 6)
         ts = (now - timedelta(hours=hours_ago)).strftime("%Y-%m-%d %H:%M:%S")
         phase3_sql.append(
-            f"INSERT INTO hazard_inspection_log (dish_id, stall_id, composite_risk_score, ml_predicted_level, ml_confidence, inspection_status, rectification_remark, create_time) "
-            f"VALUES ({dish_id}, {stall_id}, {score}, {sql_str(lvl)}, {conf}, {sql_str(status)}, {sql_str(remark)}, {sql_str(ts)});\n"
+            f"INSERT INTO hazard_inspection_log (dish_id, stall_id, composite_risk_score, ml_predicted_level, ml_confidence, inspection_status, rectification_remark, create_time, inspection_source) "
+            f"VALUES ({dish_id}, {stall_id}, {score}, {sql_str(lvl)}, {conf}, {sql_str(status)}, {sql_str(remark)}, {sql_str(ts)}, 'DEMO');\n"
         )
 
     if needed_logs > 0:

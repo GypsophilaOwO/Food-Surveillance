@@ -604,20 +604,25 @@ public class DishImportService {
         if (raw == null || raw.isEmpty()) {
             return out;
         }
-        Double kcal = firstDouble(raw, "energyKcal", "energy_kcal", "kcal", "calories");
+        Double kcal = firstDouble(raw, "energyKcal100g", "energyKcal", "energy_kcal", "energy_kcal_100g", "kcal", "calories");
         if (kcal == null) {
-            Double kj = firstDouble(raw, "energyKj", "energy_kj", "energy_kj_100g", "kj");
+            Double kj = firstDouble(raw, "energyKj100g", "energyKj", "energy_kj", "energy_kj_100g", "kj");
             if (kj != null) {
                 kcal = Math.round((kj / 4.184) * 10.0) / 10.0;
             }
         }
-        Double protein = firstDouble(raw, "proteinG", "protein_g", "proteins_100g", "protein");
-        Double fat = firstDouble(raw, "fatG", "fat_g", "fat_100g", "fat");
-        Double sodium = firstDouble(raw, "sodiumMg", "sodium_mg", "sodium_mg_100g", "sodium");
-        if (sodium != null && sodium > 0 && sodium < 10 && raw.containsKey("sodium_g")) {
-            sodium = sodium * 1000.0;
+        Double protein = firstDouble(raw, "proteins100g", "proteinG", "protein_g", "proteins_100g", "protein");
+        Double fat = firstDouble(raw, "fat100g", "fatG", "fat_g", "fat_100g", "fat");
+        Double sodium = firstDouble(raw, "sodiumMg100g", "sodiumMg", "sodium_mg", "sodium_mg_100g");
+        if (sodium == null) {
+            Double sodiumG = firstDouble(raw, "sodium100g", "sodium_g");
+            if (sodiumG != null) {
+                sodium = sodiumG * 1000.0;
+            } else {
+                sodium = firstDouble(raw, "sodium");
+            }
         }
-        Double sugar = firstDouble(raw, "sugarG", "sugar_g", "sugars_100g", "sugar", "carbohydrate_g");
+        Double sugar = firstDouble(raw, "sugars100g", "sugarG", "sugar_g", "sugars_100g", "sugar");
 
         if (kcal != null) out.put("energyKcal", round1(kcal));
         if (protein != null) out.put("proteinG", round1(protein));

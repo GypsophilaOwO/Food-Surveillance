@@ -4,6 +4,59 @@
 
 <mapper namespace="com.campus.foodsurveillance.mapper.HazardInspectionLogMapper">
 
+    <!-- 兼容旧演示导入。只识别无来源、无请求、无证据且严格匹配原生成模板的记录，不按 ID 推断。 -->
+    <sql id="demoRow">
+        (COALESCE(h.inspection_source, '') = 'DEMO' OR (
+          h.inspection_source IS NULL AND h.request_key IS NULL AND h.inspection_evidence IS NULL
+          AND h.rectification_remark IS NOT NULL AND (
+            (h.detected_rules IS NULL AND (
+              h.rectification_remark LIKE '[CN中餐巡检] 复核通过：【%】明厨亮灶与索证索票合格'
+              OR h.rectification_remark LIKE '[CN中餐巡检] 轻度糖盐/致敏提示：【%】已按要求补充餐牌标注'
+              OR h.rectification_remark LIKE '[CN中餐巡检] 温控与生熟提示：【%】待校准保温槽温度并复检'
+              OR h.rectification_remark LIKE '[CN中餐巡检] 温控与生熟提示：【%】已完成保温校准及留样复检'
+              OR h.rectification_remark LIKE '[CN中餐巡检] 高危拦截预警：【%】疑似配伍/超期存储隐患，待档口立即整改'
+              OR h.rectification_remark LIKE '[CN中餐巡检] 高危拦截预警：【%】已下架清退问题批次并通过复核'
+              OR h.rectification_remark LIKE '[进口专柜例检] 例行核查通过：【%】营养标签、保质期与外包装密封完好'
+              OR h.rectification_remark LIKE '[进口专柜提示] 糖盐与致敏成分提醒：【%】已完善货架中文敏原提示签'
+              OR h.rectification_remark LIKE '[进口冷链与加工核查] 【%】冷链温控与高加工配料复核中，待处理'
+              OR h.rectification_remark LIKE '[进口冷链与加工核查] 【%】已完成冷柜温控校准与标签整改'
+              OR h.rectification_remark LIKE '[进口食安高危拦截] 【%】存在高钠/高危添加剂/致敏原风险，暂停售卖待复检'
+              OR h.rectification_remark LIKE '[进口食安高危拦截] 【%】已下架隔离风险批次并完成抽检复核'
+              OR h.rectification_remark LIKE '例行复核正常：菜品【%】明厨亮灶与索证索票合规'
+              OR h.rectification_remark LIKE '轻度加工/调味钠糖提示：【%】已按建议贴标规范出餐'
+              OR h.rectification_remark LIKE '温控/焯水合规提醒：【%】需限期校准保温档位并复查'
+              OR h.rectification_remark LIKE '温控/焯水合规提醒：【%】已完成保温温度校准与留样复检'
+              OR h.rectification_remark LIKE 'AI巡检高危预警：【%】存在原料配伍/温控超时风险，等待档口整改'
+              OR h.rectification_remark LIKE 'AI巡检高危预警：【%】已完成下架清退、原料隔离与复核通过'
+            ))
+            OR (COALESCE(h.detected_rules, '') = '[]' AND h.rectification_remark IN (
+              '商户已提交整改：四季豆已改为先沸水焯透3分钟再急火干煸焖熟，中心温度实测102℃，申请监管复核。',
+              '商户已提交整改：海鲜砂锅粥现煮现售并启用65℃恒温保温台，生熟砧板已按红蓝双色彻底隔离，请复核。',
+              '商户已提交整改：生鲜三文鱼冷藏展示柜温控校准至3.2℃，已补齐当日报关检验检疫与冷链记录单，申请销号。',
+              '商户已提交整改：广式腊味煲仔饭已更换低亚硝酸盐合规品牌腊肠并上传批次检测报告，申请复核。'
+            ))
+          )
+        ))
+    </sql>
+
+    <select id="isDemoRecord" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM hazard_inspection_log h WHERE h.id=#{id} AND <include refid="demoRow"/>)
+    </select>
+
+    <select id="profileHistory" resultType="com.campus.foodsurveillance.model.HazardInspectionLog">
+        SELECT h.ml_predicted_level,h.inspection_status,h.composite_risk_score,h.create_time
+        FROM hazard_inspection_log h
+        WHERE h.stall_id=#{stallId} AND h.inspection_status != 'REVIEW_REQUIRED'
+          AND NOT <include refid="demoRow"/>
+        ORDER BY h.create_time DESC
+    </select>
+
+    <select id="pendingBusinessInspections" resultType="com.campus.foodsurveillance.model.HazardInspectionLog">
+        SELECT h.* FROM hazard_inspection_log h
+        WHERE h.inspection_status IN ('PENDING','SUBMITTED','REJECTED') AND NOT <include refid="demoRow"/>
+        ORDER BY h.create_time DESC LIMIT 100
+    </select>
+
     <!--
         多表联查：隐患巡检记录 + 食品菜品 + 餐饮商户三表关联查询
         resultType="map"：结果映射为 Map<String, Object>，灵活轻量，无需创建冗余 DTO
@@ -31,6 +84,7 @@
             h.composite_risk_score AS compositeRiskScore,
             h.ml_predicted_level AS mlPredictedLevel,
             h.ml_confidence AS mlConfidence,
+            CASE WHEN <include refid="demoRow"/> THEN 'DEMO' ELSE h.inspection_source END AS inspectionSource,
             h.inspection_status AS inspectionStatus,
             h.rectification_remark AS rectificationRemark,
             h.create_time AS createTime
@@ -38,11 +92,22 @@
         INNER JOIN food_dish d ON h.dish_id = d.id
         INNER JOIN canteen_stall s ON h.stall_id = s.id
         <where>
+            <choose>
+                <when test="inspectionStatus == 'DEMO'"><include refid="demoRow"/></when>
+                <otherwise>NOT <include refid="demoRow"/></otherwise>
+            </choose>
             <if test="stallId != null">
                 AND h.stall_id = #{stallId}
             </if>
-            <if test="inspectionStatus != null and inspectionStatus != ''">
-                AND h.inspection_status = #{inspectionStatus}
+            <if test="inspectionStatus != null and inspectionStatus != '' and inspectionStatus != 'DEMO'">
+                <choose>
+                    <when test="inspectionStatus == 'OPEN'">
+                        AND h.inspection_status IN ('PENDING', 'SUBMITTED', 'REJECTED')
+                    </when>
+                    <otherwise>
+                        AND h.inspection_status = #{inspectionStatus}
+                    </otherwise>
+                </choose>
             </if>
             <if test="mlPredictedLevel != null and mlPredictedLevel != ''">
                 AND h.ml_predicted_level = #{mlPredictedLevel}
@@ -79,6 +144,7 @@
             h.composite_risk_score AS compositeRiskScore,
             h.ml_predicted_level AS mlPredictedLevel,
             h.ml_confidence AS mlConfidence,
+            CASE WHEN <include refid="demoRow"/> THEN 'DEMO' ELSE h.inspection_source END AS inspectionSource,
             h.inspection_status AS inspectionStatus,
             h.rectification_remark AS rectificationRemark,
             h.create_time AS createTime
@@ -86,11 +152,22 @@
         INNER JOIN food_dish d ON h.dish_id = d.id
         INNER JOIN canteen_stall s ON h.stall_id = s.id
         <where>
+            <choose>
+                <when test="inspectionStatus == 'DEMO'"><include refid="demoRow"/></when>
+                <otherwise>NOT <include refid="demoRow"/></otherwise>
+            </choose>
             <if test="stallId != null">
                 AND h.stall_id = #{stallId}
             </if>
-            <if test="inspectionStatus != null and inspectionStatus != ''">
-                AND h.inspection_status = #{inspectionStatus}
+            <if test="inspectionStatus != null and inspectionStatus != '' and inspectionStatus != 'DEMO'">
+                <choose>
+                    <when test="inspectionStatus == 'OPEN'">
+                        AND h.inspection_status IN ('PENDING', 'SUBMITTED', 'REJECTED')
+                    </when>
+                    <otherwise>
+                        AND h.inspection_status = #{inspectionStatus}
+                    </otherwise>
+                </choose>
             </if>
             <if test="mlPredictedLevel != null and mlPredictedLevel != ''">
                 AND h.ml_predicted_level = #{mlPredictedLevel}
@@ -127,16 +204,19 @@
     <select id="selectOverviewCounts" resultType="map">
         SELECT
             COUNT(*) AS totalInspections,
+            (SELECT COUNT(*) FROM hazard_inspection_log h WHERE <include refid="demoRow"/>) AS demoInspectionCount,
             COALESCE(SUM(CASE WHEN inspection_status = 'PENDING' THEN 1 ELSE 0 END), 0) AS pendingInspections,
             COALESCE(SUM(CASE WHEN inspection_status = 'SUBMITTED' THEN 1 ELSE 0 END), 0) AS submittedCount,
             COALESCE(SUM(CASE WHEN inspection_status = 'REJECTED' THEN 1 ELSE 0 END), 0) AS rejectedCount,
             COALESCE(SUM(CASE WHEN inspection_status = 'RECTIFIED' THEN 1 ELSE 0 END), 0) AS rectifiedCount,
             COALESCE(SUM(CASE WHEN inspection_status = 'DISMISSED' THEN 1 ELSE 0 END), 0) AS dismissedCount,
+            COALESCE(SUM(CASE WHEN inspection_status = 'REVIEW_REQUIRED' THEN 1 ELSE 0 END), 0) AS reviewRequiredCount,
             COALESCE(SUM(CASE WHEN ml_predicted_level = 'SAFE' THEN 1 ELSE 0 END), 0) AS safeCount,
             COALESCE(SUM(CASE WHEN ml_predicted_level = 'LOW_RISK' THEN 1 ELSE 0 END), 0) AS lowRiskCount,
             COALESCE(SUM(CASE WHEN ml_predicted_level = 'MEDIUM_RISK' THEN 1 ELSE 0 END), 0) AS mediumRiskCount,
             COALESCE(SUM(CASE WHEN ml_predicted_level = 'HIGH_HAZARD' THEN 1 ELSE 0 END), 0) AS highHazardCount
-        FROM hazard_inspection_log
+        FROM hazard_inspection_log h
+        WHERE NOT <include refid="demoRow"/>
     </select>
 
     <select id="selectRecentPendingSummary" resultType="map">
@@ -157,6 +237,7 @@
         INNER JOIN food_dish d ON h.dish_id = d.id
         INNER JOIN canteen_stall s ON h.stall_id = s.id
         WHERE h.inspection_status IN ('PENDING', 'SUBMITTED', 'REJECTED')
+          AND NOT <include refid="demoRow"/>
         ORDER BY h.create_time DESC
         LIMIT #{limit}
     </select>
@@ -179,6 +260,7 @@
         INNER JOIN food_dish d ON h.dish_id = d.id
         INNER JOIN canteen_stall s ON h.stall_id = s.id
         WHERE h.inspection_status IN ('PENDING', 'SUBMITTED', 'REJECTED')
+          AND NOT <include refid="demoRow"/>
           AND d.data_domain = #{dataDomain}
         ORDER BY h.create_time DESC
         LIMIT #{limit}
@@ -187,11 +269,14 @@
     <select id="selectOverviewCountsByDomain" resultType="map">
         SELECT
             COUNT(*) AS totalInspections,
+            (SELECT COUNT(*) FROM hazard_inspection_log h JOIN food_dish dx ON dx.id=h.dish_id
+             WHERE <include refid="demoRow"/> AND dx.data_domain = #{dataDomain}) AS demoInspectionCount,
             COALESCE(SUM(CASE WHEN h.inspection_status = 'PENDING' THEN 1 ELSE 0 END), 0) AS pendingInspections,
             COALESCE(SUM(CASE WHEN h.inspection_status = 'SUBMITTED' THEN 1 ELSE 0 END), 0) AS submittedCount,
             COALESCE(SUM(CASE WHEN h.inspection_status = 'REJECTED' THEN 1 ELSE 0 END), 0) AS rejectedCount,
             COALESCE(SUM(CASE WHEN h.inspection_status = 'RECTIFIED' THEN 1 ELSE 0 END), 0) AS rectifiedCount,
             COALESCE(SUM(CASE WHEN h.inspection_status = 'DISMISSED' THEN 1 ELSE 0 END), 0) AS dismissedCount,
+            COALESCE(SUM(CASE WHEN h.inspection_status = 'REVIEW_REQUIRED' THEN 1 ELSE 0 END), 0) AS reviewRequiredCount,
             COALESCE(SUM(CASE WHEN h.ml_predicted_level = 'SAFE' THEN 1 ELSE 0 END), 0) AS safeCount,
             COALESCE(SUM(CASE WHEN h.ml_predicted_level = 'LOW_RISK' THEN 1 ELSE 0 END), 0) AS lowRiskCount,
             COALESCE(SUM(CASE WHEN h.ml_predicted_level = 'MEDIUM_RISK' THEN 1 ELSE 0 END), 0) AS mediumRiskCount,
@@ -199,6 +284,7 @@
         FROM hazard_inspection_log h
         INNER JOIN food_dish d ON h.dish_id = d.id
         WHERE d.data_domain = #{dataDomain}
+          AND NOT <include refid="demoRow"/>
     </select>
 
     <select id="selectDomainBreakdownCounts" resultType="map">
@@ -207,8 +293,8 @@
             (SELECT COUNT(*) FROM canteen_stall WHERE data_domain = 'US') AS usStalls,
             (SELECT COUNT(*) FROM food_dish WHERE data_domain = 'CN') AS cnDishes,
             (SELECT COUNT(*) FROM food_dish WHERE data_domain = 'US') AS usDishes,
-            (SELECT COUNT(*) FROM hazard_inspection_log h JOIN food_dish d ON h.dish_id = d.id WHERE d.data_domain = 'CN') AS cnInspections,
-            (SELECT COUNT(*) FROM hazard_inspection_log h JOIN food_dish d ON h.dish_id = d.id WHERE d.data_domain = 'US') AS usInspections
+            (SELECT COUNT(*) FROM hazard_inspection_log h JOIN food_dish d ON h.dish_id = d.id WHERE d.data_domain = 'CN' AND NOT <include refid="demoRow"/>) AS cnInspections,
+            (SELECT COUNT(*) FROM hazard_inspection_log h JOIN food_dish d ON h.dish_id = d.id WHERE d.data_domain = 'US' AND NOT <include refid="demoRow"/>) AS usInspections
     </select>
 
 </mapper>

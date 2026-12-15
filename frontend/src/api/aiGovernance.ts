@@ -27,7 +27,9 @@ export const aiGovernanceApi = {
   },
 
   runBatchScan(dto: BatchRiskScanDTO) {
-    return request.post<BatchRiskScanResultVO>('/ai-governance/batch-scan', dto)
+    return request.post<BatchRiskScanResultVO>('/ai-governance/batch-scan', dto, {
+      timeout: 60000,
+    })
   },
 
   getReviewQueue(params?: { dataDomain?: string; stallId?: number; limit?: number }) {

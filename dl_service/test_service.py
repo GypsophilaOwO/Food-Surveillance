@@ -10,6 +10,7 @@ import os
 import threading
 import time
 import urllib.request
+import urllib.error
 import uuid
 import uvicorn
 from PIL import Image, ImageDraw, ImageFont
@@ -51,7 +52,7 @@ def post_multipart_image(url: str, filename: str, img_bytes: bytes) -> dict:
         return json.loads(resp.read().decode("utf-8"))
 
 
-def build_synthetic_label_png() -> bytes:
+def build_synthetic_label_png(include_ingredients: bool = True, shared_line: bool = False) -> bytes:
     img = Image.new("RGB", (920, 260), color=(255, 255, 255))
     draw = ImageDraw.Draw(img)
     font = None
@@ -66,8 +67,14 @@ def build_synthetic_label_png() -> bytes:
     if font is None:
         font = ImageFont.load_default()
     draw.text((28, 32), "食品名称：海鲜风味即食脆饼", fill=(20, 20, 20), font=font)
-    draw.text((28, 86), "配料：小麦粉、鲜牛奶、花生碎、白砂糖", fill=(20, 20, 20), font=font)
-    draw.text((28, 140), "食品添加剂：亚硝酸钠、日落黄、苯甲酸钠", fill=(20, 20, 20), font=font)
+    if shared_line:
+        draw.text((28, 86), "配料：燕麦、蜂蜜、白砂糖", fill=(20, 20, 20), font=font)
+        draw.text((28, 140), "本品与花生共用生产线。", fill=(20, 20, 20), font=font)
+    elif include_ingredients:
+        draw.text((28, 86), "配料：小麦粉、鲜牛奶、花生碎、白砂糖", fill=(20, 20, 20), font=font)
+        draw.text((28, 140), "食品添加剂：亚硝酸钠、日落黄、苯甲酸钠", fill=(20, 20, 20), font=font)
+    else:
+        draw.text((28, 86), "净含量：100克", fill=(20, 20, 20), font=font)
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
@@ -218,6 +225,44 @@ def main():
     print("\n[INSP - 合规档口]", json.dumps(insp_good, ensure_ascii=False))
     assert insp_good["predictedLevel"] in ("SAFE", "LOW_RISK")
 
+    # 各业态均走实际 HTTP 推理。这里只校验接口一致性，分组模型指标由离线脚本单独复评。
+    for facility in ("restaurant_general", "restaurant_asian", "restaurant_latin_italian",
+                     "fast_food_deli", "grocery_market", "cafe_bakery_drinks", "other"):
+        result = post_json("http://127.0.0.1:18000/predict/inspection", {
+            "facilityCategory": facility, "violationText": "现场检查记录待核实",
+        })
+        assert 0 <= result["riskScore"] <= 100
+        assert result["predictedLevel"] in ("SAFE", "LOW_RISK", "MEDIUM_RISK", "HIGH_HAZARD")
+    print("[PASS] 7 non-campus inspection categories")
+
+    # 固定其他字段，对比肯定、否定和同一备注中独立的违规事实。
+    def inspect_text(text):
+        return post_json("http://127.0.0.1:18000/predict/inspection", {"violationText": text})
+
+    positive = inspect_text("存在交叉污染")
+    print("[INSPECTION] 存在交叉污染", positive["predictedLevel"], positive["riskScore"])
+    for text in ["未发现交叉污染", "未发现鼠迹，无交叉污染，冷藏合格", "冷藏温控合格", "No cross contamination"]:
+        clean = inspect_text(text)
+        print("[INSPECTION]", text, clean["predictedLevel"], clean["riskScore"])
+        assert clean["predictedLevel"] in ("SAFE", "LOW_RISK")
+        assert clean["riskScore"] < positive["riskScore"]
+    assert positive["predictedLevel"] in ("MEDIUM_RISK", "HIGH_HAZARD")
+    assert inspect_text("无交叉污染，但发现蟑螂")["predictedLevel"] in ("MEDIUM_RISK", "HIGH_HAZARD")
+    assert inspect_text("")["needsHumanReview"] is True
+    for text, reference in [
+        ("未发现交叉污染，但冷藏设备故障", "冷藏设备故障"),
+        ("无违规，冷藏温度12℃", "冷藏温度12℃"),
+        ("无违规，发现交叉污染", "发现交叉污染"),
+        ("检查合格，但库房有积水", "库房有积水"),
+        ("No violations except mice", "mice"),
+    ]:
+        mixed = inspect_text(text)
+        standalone = inspect_text(reference)
+        print("[MIXED]", text, mixed["predictedLevel"], mixed["riskScore"], mixed["needsHumanReview"])
+        assert mixed["needsHumanReview"] is True
+        assert mixed["riskScore"] == standalone["riskScore"], text
+    assert inspect_text("未发现鼠迹和交叉污染")["predictedLevel"] in ("SAFE", "LOW_RISK")
+
     # 4. 包装配料表图片 RapidOCR 识图 + PyTorch 多模态评估 + 提示语清洗校验
     parsed_demo = parse_label_lines([
         "风味香辣烤肠（包装示例）",
@@ -229,13 +274,25 @@ def main():
     assert "致敏物质提示" not in parsed_demo["detectedIngredients"]
     assert "本产品含有大豆制品" not in parsed_demo["detectedIngredients"]
     assert "大豆制品" in parsed_demo["detectedIngredients"]
-    assert "花生" in parsed_demo["detectedIngredients"]
-    assert "牛奶" in parsed_demo["detectedIngredients"]
+    assert "花生" not in parsed_demo["detectedIngredients"]
+    assert "牛奶" not in parsed_demo["detectedIngredients"]
+    assert set(parsed_demo["mayContainAllergens"]) == {"花生", "牛奶/乳制品"}
+    assert parsed_demo["mayContainClaims"] == ["可能含有花生与牛奶成分"]
 
     label_png = build_synthetic_label_png()
     ocr_res = post_multipart_image("http://127.0.0.1:18000/predict/ocr-label", "demo_label.png", label_png)
     print("\n[OCR LABEL]", json.dumps(ocr_res, ensure_ascii=False))
     assert len(ocr_res["ocrLines"]) >= 1
+    assert ocr_res["hasIngredientList"] is True
+    trace = post_multipart_image("http://127.0.0.1:18000/predict/ocr-label", "shared.png", build_synthetic_label_png(shared_line=True))
+    assert "花生" in trace["mayContainAllergens"] and "花生" not in trace["matchedAllergenHints"], trace["ocrLines"]
+    assert not any("花生" in ingredient for ingredient in trace["detectedIngredients"])
+    print("[OCR SHARED]", trace["detectedIngredients"], trace["mayContainClaims"])
+    try:
+        post_multipart_image("http://127.0.0.1:18000/predict/ocr-label", "missing.png", build_synthetic_label_png(False))
+        raise AssertionError("只有品名和净含量不能生成检测报告")
+    except urllib.error.HTTPError as error:
+        assert error.code == 422 and "补拍" in json.load(error)["detail"]
     assert any("亚硝酸" in a or "苯甲酸" in a or "日落黄" in a for a in ocr_res["highConcernAdditives"])
     assert ocr_res["mlPrediction"]["predictedLevel"] in ("LOW_RISK", "MEDIUM_RISK", "HIGH_HAZARD")
 

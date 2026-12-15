@@ -42,9 +42,11 @@ export interface PersonalCheckDTO {
   userId: number
   memberId?: number
   dishIds: number[]
+  portionGrams?: Record<number, number>
 }
 
 export interface DishCheckDTO {
+  requestId?: string
   dishId: number
   currentStorageHours?: number
   currentEnvTemp?: number
@@ -110,6 +112,10 @@ export interface StallInspectionCheckDTO {
 }
 
 export interface StallInspectionWorkOrderDTO {
+  requestId?: string
+  evaluation?: StallInspectionCheckDTO
+  needsHumanReview?: boolean
+  modelArchitecture?: string
   stallId: number
   dishId?: number
   dishName?: string
@@ -135,6 +141,7 @@ export interface AiPolicyUpdateDTO {
 }
 
 export interface BatchRiskScanDTO {
+  requestId?: string
   dataDomain?: string
   stallId?: number
   envTemp: number

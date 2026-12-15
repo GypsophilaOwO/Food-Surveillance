@@ -41,6 +41,7 @@ import { RiskBadge } from '@/components/ui/risk-badge'
 import { Select } from '@/components/ui/select'
 import { SmartSearchInput } from '@/components/ui/smart-search-input'
 import { useAuth } from '@/context/AuthContext'
+import { ServingSummary } from '@/pages/trace/TraceLinks'
 import { notify } from '@/lib/notify'
 import { formatDishPrice } from '@/lib/utils'
 import type {
@@ -181,27 +182,44 @@ export function DishTraceabilityPage() {
     return raw === '0' || raw === '1' || raw === '2' ? raw : ''
   })
   const [page, setPage] = useState(1)
+  const [reloadToken, setReloadToken] = useState(0)
+  const localUrlMutationRef = useRef(false)
+  const mountedUrlSyncRef = useRef(false)
 
   useEffect(() => {
+    if (!mountedUrlSyncRef.current) {
+      mountedUrlSyncRef.current = true
+      return
+    }
+    if (localUrlMutationRef.current) {
+      localUrlMutationRef.current = false
+      return
+    }
     const pDomain = searchParams.get('domain')
     const pStall = searchParams.get('stallId')
     const pKw = searchParams.get('keyword')
+    const pCat = searchParams.get('category')
+    const pIsRaw = searchParams.get('isRaw')
     const pIngId = searchParams.get('ingredientId')
     const pIngName = searchParams.get('ingredientName')
     const pTag = searchParams.get('clinicalTag')
     const pStatus = searchParams.get('status')
+    const hasExplicitFilter = Boolean(pKw || pStall || pIngId || pTag)
+
     if (pDomain !== null) {
       setDataDomain(parseDomainParam(pDomain, 'CN'))
-    } else if (pKw || pStall || pIngId || pTag) {
-      setDataDomain('')
+    } else {
+      setDataDomain(hasExplicitFilter ? '' : 'CN')
     }
-    if (pStall !== null) setStallFilter(pStall)
-    if (pKw !== null) setKeyword(pKw)
-    if (pIngId !== null) setIngredientIdFilter(pIngId)
-    if (pIngName !== null) setIngredientNameLabel(pIngName)
-    if (pTag !== null) setClinicalTagFilter(pTag.toUpperCase())
-    if (pStatus !== null) setStatusFilter(pStatus === '0' || pStatus === '1' || pStatus === '2' ? pStatus : '')
-    if (pDomain || pStall || pKw || pIngId || pTag || pStatus) setPage(1)
+    setStallFilter(pStall ?? '')
+    setKeyword(pKw ?? '')
+    setCategoryFilter(pCat ?? '')
+    setRawFilter(pIsRaw ?? '')
+    setIngredientIdFilter(pIngId ?? '')
+    setIngredientNameLabel(pIngName ?? '')
+    setClinicalTagFilter((pTag ?? '').toUpperCase())
+    setStatusFilter(pStatus === '0' || pStatus === '1' || pStatus === '2' ? pStatus : '')
+    setPage(1)
   }, [searchParams])
 
   const [createOpen, setCreateOpen] = useState(false)
@@ -214,6 +232,7 @@ export function DishTraceabilityPage() {
   const [ocrImportBanner, setOcrImportBanner] = useState<{
     matchedCount: number
     unmatched: string[]
+    mayContainClaims: string[]
   } | null>(null)
 
   // CSV Batch Import state
@@ -316,6 +335,8 @@ export function DishTraceabilityPage() {
       })
       setRows(res.records)
       setTotalDishes(res.total)
+    } catch {
+      // 错误提示由全局拦截器统一展示
     } finally {
       setLoading(false)
     }
@@ -323,7 +344,7 @@ export function DishTraceabilityPage() {
 
   useEffect(() => {
     void fetchDetails(page)
-  }, [fetchDetails, page])
+  }, [fetchDetails, page, reloadToken])
 
   useEffect(() => {
     Promise.allSettled([stallApi.list(), ingredientApi.list()]).then(([sRes, iRes]) => {
@@ -393,8 +414,10 @@ export function DishTraceabilityPage() {
       setOcrImportBanner({
         matchedCount: draft.matchedCount ?? draft.matched?.length ?? 0,
         unmatched: draft.unmatched || [],
+        mayContainClaims: draft.mayContainClaims || [],
       })
       setCreateOpen(true)
+      localUrlMutationRef.current = true
       setSearchParams((prev) => {
         const next = new URLSearchParams(prev)
         next.delete('fromOcr')
@@ -444,8 +467,10 @@ export function DishTraceabilityPage() {
       if (result.targetStatusOnSave === 2 && result.successCount > 0) {
         setStatusFilter('2')
       }
-      await fetchDetails(1)
       setPage(1)
+      setReloadToken((n) => n + 1)
+    } catch {
+      // 错误提示由全局拦截器统一展示
     } finally {
       setCsvCommitting(false)
     }
@@ -495,7 +520,6 @@ export function DishTraceabilityPage() {
       .map((d) => d.dishId)
       .filter((id) => !fetchedCcpRef.current.has(id))
     if (pendingIds.length === 0) return
-    pendingIds.forEach((id) => fetchedCcpRef.current.add(id))
     let cancelled = false
     Promise.allSettled(
       pendingIds.map(async (id) => ({
@@ -507,6 +531,7 @@ export function DishTraceabilityPage() {
       const updates: Record<number, FoodHazardControlGuide[]> = {}
       for (const res of results) {
         if (res.status === 'fulfilled') {
+          fetchedCcpRef.current.add(res.value.dishId)
           updates[res.value.dishId] = res.value.guides || []
         }
       }
@@ -645,6 +670,9 @@ export function DishTraceabilityPage() {
           }`,
           variant: 'success',
         })
+        if (updated.status === 2) {
+          setStatusFilter('2')
+        }
       } else {
         const created = await dishApi.create(payload)
         const pendingAudit = created.status === 2
@@ -660,10 +688,13 @@ export function DishTraceabilityPage() {
         if (payload.dataDomain === 'CN' || payload.dataDomain === 'US') {
           setDataDomain(payload.dataDomain)
         }
+        setPage(1)
       }
       setCreateOpen(false)
       setEditingDishId(null)
-      await fetchDetails(page)
+      setReloadToken((n) => n + 1)
+    } catch {
+      // 错误提示由全局拦截器统一展示
     } finally {
       setCreating(false)
     }
@@ -723,6 +754,7 @@ export function DishTraceabilityPage() {
                   setIngredientIdFilter('')
                   setIngredientNameLabel('')
                   setStatusFilter('')
+                  localUrlMutationRef.current = true
                   setSearchParams({})
                   setPage(1)
                 }}
@@ -747,6 +779,7 @@ export function DishTraceabilityPage() {
                   setKeyword('')
                   setIngredientIdFilter(String(item.id))
                   setIngredientNameLabel(item.label)
+                  localUrlMutationRef.current = true
                   setSearchParams((prev) => {
                     const p = new URLSearchParams(prev)
                     p.set('ingredientId', String(item.id))
@@ -851,6 +884,7 @@ export function DishTraceabilityPage() {
                     onClick={() => {
                       const next = active ? '' : tag.code
                       setClinicalTagFilter(next)
+                      localUrlMutationRef.current = true
                       setSearchParams((prev) => {
                         const p = new URLSearchParams(prev)
                         if (next) p.set('clinicalTag', next)
@@ -897,6 +931,7 @@ export function DishTraceabilityPage() {
                   setIngredientIdFilter('')
                   setIngredientNameLabel('')
                   setStatusFilter('')
+                  localUrlMutationRef.current = true
                   setSearchParams({})
                   setPage(1)
                 }}
@@ -1045,11 +1080,12 @@ export function DishTraceabilityPage() {
                         title={
                           (dish.dataDomain ?? dish.stallDomain) === 'US'
                             ? '进口商品参考美元标价 (USD)'
-                            : '食堂参考标价 (RMB)'
+                            : '门店参考标价 (RMB)'
                         }
                       >
                         {formatDishPrice(dish.price, dish.dataDomain ?? dish.stallDomain)}
                       </span>
+                      <ServingSummary dishId={dish.dishId} name={dish.dishName} />
                       {(isAdmin || (isStallStaff && boundStallId != null && dish.stallId === boundStallId)) && (
                         <>
                           <Button
@@ -1177,6 +1213,7 @@ export function DishTraceabilityPage() {
                                             const nextName = ing.ingredientName || ''
                                             setIngredientIdFilter(nextId)
                                             setIngredientNameLabel(nextName)
+                                            localUrlMutationRef.current = true
                                             setSearchParams((prev) => {
                                               const p = new URLSearchParams(prev)
                                               p.set('ingredientId', nextId)
@@ -1363,8 +1400,13 @@ export function DishTraceabilityPage() {
                   已从配料表 OCR 自动对齐导入 {ocrImportBanner.matchedCount} 项成分库原料
                 </div>
                 <p className="text-[11px] text-muted-foreground">
-                  请核对或补全商品名称、售价与温控信息，下方体检面板已同步完成防瞎填与营养估算校验。
+                  自动匹配的配料、默认占比、用量和存放时限仅为草稿估值。请对照原包装修正后再保存。
                 </p>
+                {ocrImportBanner.mayContainClaims.length > 0 && (
+                  <p className="text-amber-700 dark:text-amber-300">
+                    下列包装声明未作为确定配料导入，请单独核对。{ocrImportBanner.mayContainClaims.join('、')}
+                  </p>
+                )}
                 {ocrImportBanner.unmatched.length > 0 && (
                   <p className="text-[11px] text-amber-700 dark:text-amber-300">
                     未在成分库命中的包装原词（可手工搜索替代或先去成分库录入）：
@@ -1378,11 +1420,16 @@ export function DishTraceabilityPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
                 <label className="text-xs font-medium">
-                  所属商户档口 *{isStallStaff ? '（已锁定本人档口）' : ''}
+                  所属商户档口 *
+                  {isStallStaff
+                    ? boundStallId != null
+                      ? '（已锁定本人档口）'
+                      : '（当前账号未绑定档口，请联系管理员）'
+                    : ''}
                 </label>
                 <Select
                   value={String(form.stallId)}
-                  disabled={isStallStaff && boundStallId != null}
+                  disabled={isStallStaff}
                   onChange={(e) => {
                     const sid = Number(e.target.value)
                     const chosen = stalls.find((s) => s.id === sid)
@@ -1397,14 +1444,19 @@ export function DishTraceabilityPage() {
                     }))
                   }}
                 >
-                  {(isStallStaff && boundStallId != null
-                    ? stalls.filter((s) => s.id === boundStallId)
+                  {(isStallStaff
+                    ? boundStallId != null
+                      ? stalls.filter((s) => s.id === boundStallId)
+                      : []
                     : stalls
                   ).map((s) => (
                     <option key={s.id} value={String(s.id)}>
                       [{s.dataDomain || 'CN'}] {s.stallName}（{s.canteenName}）
                     </option>
                   ))}
+                  {isStallStaff && boundStallId == null && (
+                    <option value="">暂未绑定归属档口</option>
+                  )}
                 </Select>
               </div>
               <div className="space-y-1">
@@ -1839,6 +1891,12 @@ export function DishTraceabilityPage() {
               </label>
             )}
 
+            {ocrImportBanner && (
+              <label className="flex items-center gap-2 text-xs font-medium">
+                <input type="checkbox" required className="h-4 w-4 accent-primary" />
+                我已对照原包装核实配方、用量、共线提示及存放条件
+              </label>
+            )}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
                 取消

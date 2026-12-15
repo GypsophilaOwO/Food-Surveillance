@@ -31,7 +31,7 @@ import java.util.regex.Pattern;
 public class SmartSearchMatcher {
 
     private static final Pattern NON_ALNUM_CJK = Pattern.compile("[\\s\\p{Punct}（）()【】\\[\\]、，,。·/\\\\\\-—_：:;；'\"“”]+");
-    private static final Pattern SPLIT_TOKENS = Pattern.compile("[\\s/\\\\、，,;|+\\-]+");
+    private static final Pattern SPLIT_TOKENS = Pattern.compile("[\\s/\\\\、，,;|+\\-（）()【】\\[\\]]+");
     private static final Pattern PURE_ASCII_LETTERS = Pattern.compile("^[a-z]{2,32}$");
     private static final Pattern ASCII_ALNUM = Pattern.compile("^[a-z0-9]{2,32}$");
 

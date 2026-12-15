@@ -30,7 +30,9 @@ from bilingual_mapper import (
     format_token_attentions,
     map_off_category_from_zh,
     translate_food_text,
-    translate_inspection_text,
+    inspection_evidence,
+    translate_inspection_evidence,
+    CLEAN_INSPECTION_TEXT,
 )
 from calibration import predict_conformal_decision, softmax_np
 from context_negation import analyze_context_assertions
@@ -45,7 +47,7 @@ ARTIFACTS_DIR = os.path.join(BASE_DIR, "artifacts")
 
 CLASS_NAMES = ["SAFE", "LOW_RISK", "MEDIUM_RISK", "HIGH_HAZARD"]
 CLASS_DESC = {
-    "SAFE": "【安全可控】菜品配料构成、温控储存与综合排查均处于安全区间，未发现明显食安隐患",
+    "SAFE": "在本次输入的信息中未识别到明显风险，请以实际配方和现场核查为准。",
     "LOW_RISK": "【低度关注】存在轻度加工配料或常规储存提醒，建议敏感人群留意配料说明",
     "MEDIUM_RISK": "【中度隐患】存在较高的成分交叉、添加剂负荷或存放变质风险，建议谨慎搭配或及时核查",
     "HIGH_HAZARD": "【高危预警】检出高风险毒理冲突、变质滋菌隐患或严重食安问题，建议避免食用并及时处置",
@@ -208,7 +210,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="FoodSurveillance PyTorch Deep Learning Service",
     description="基于 8 篇科学/顶刊文献重构的双域多模态食安推理、微生物动力学、ConText 否定识别与保形校准服务",
-    version="3.0.0-Scientific",
+    version="2.1.0",
     lifespan=lifespan,
 )
 
@@ -240,6 +242,7 @@ class DishPredictRequest(BaseModel):
     storageHours: Optional[float] = 1.5
     envTemp: Optional[float] = 25.0
     stallHygieneScore: Optional[float] = 95.0
+    facilityCategory: Optional[str] = "other"
     stallViolationCount: Optional[int] = 0
     userAllergenMatch: Optional[int] = 0
     userChronicConflict: Optional[int] = 0
@@ -258,7 +261,7 @@ class DishPredictRequest(BaseModel):
 class InspectionPredictRequest(BaseModel):
     dishName: Optional[str] = ""
     storageTemp: Optional[str] = ""
-    facilityCategory: Optional[str] = "school_canteen_institution"
+    facilityCategory: Optional[str] = "other"
     inspectionCategory: Optional[str] = "routine_cycle"
     baselineRiskTier: Optional[float] = 2.0
     prevInspections: Optional[float] = 2.0
@@ -407,16 +410,20 @@ def _infer_inspection_internal(req: InspectionPredictRequest) -> dict:
 
     cat_enc = ckpt["cat_encoders"]
     city_idx = cat_enc["city"].index("NYC") if "NYC" in cat_enc["city"] else 0
-    fac_val = req.facilityCategory or "school_canteen_institution"
+    fac_val = req.facilityCategory or "other"
+    if fac_val not in cat_enc["facility_category"]:
+        fac_val = "other"
     insp_val = req.inspectionCategory or "routine_cycle"
     fac_idx = cat_enc["facility_category"].index(fac_val) if fac_val in cat_enc["facility_category"] else 0
     insp_idx = cat_enc["inspection_category"].index(insp_val) if insp_val in cat_enc["inspection_category"] else 0
     x_cat = torch.tensor([[city_idx, fac_idx, insp_idx]], dtype=torch.long, device=registry.device)
 
-    raw_insp_text = " ".join([req.violationText or "", req.dishName or "", req.storageTemp or ""]).strip()
+    evidence, requires_review = inspection_evidence(req.violationText or "")
+    raw_insp_text = " ".join([evidence, req.dishName or "", req.storageTemp or ""]).strip()
     ctx = analyze_context_assertions(raw_insp_text)
     illegal_list = list(ctx.get("presentIllegalSubstances", []))
-    text_en = translate_inspection_text(req.violationText or "", req.dishName or "", req.storageTemp or "")
+    text_en = (CLEAN_INSPECTION_TEXT if not evidence and not requires_review
+               else translate_inspection_evidence(evidence, req.dishName, req.storageTemp))
     ids, tokens = tok.encode(text_en)
     input_ids = torch.tensor([ids], dtype=torch.long, device=registry.device)
 
@@ -454,7 +461,7 @@ def _infer_inspection_internal(req: InspectionPredictRequest) -> dict:
     # 若 ConText 与双语映射器已核验该巡检备注为纯粹的合规/未检出复核句且无任何阳性非法或高危项，
     # 屏蔽词袋探针对“未检出XXX”字符 n-gram 的假阳性兜底
     is_verified_clean_cn = (
-        text_en == "No violations recorded during routine inspection."
+        text_en == CLEAN_INSPECTION_TEXT
         and not illegal_list
         and not ctx.get("presentHighAdditives")
     )
@@ -500,13 +507,14 @@ def _infer_inspection_internal(req: InspectionPredictRequest) -> dict:
 
     return {
         "predictedLevel": CLASS_NAMES[best_idx],
-        "levelDescription": CLASS_DESC[CLASS_NAMES[best_idx]],
+        "levelDescription": ("描述中存在需要核实的内容，请核对原文后人工定级。"
+                             if requires_review else CLASS_DESC[CLASS_NAMES[best_idx]]),
         "confidence": round(float(probs[best_idx]), 4),
         "rawConfidence": round(float(raw_probs[best_idx]), 4),
         "calibrationTemperature": round(temp, 4),
         "uncertaintyEntropy": cp_dec["uncertaintyEntropy"],
         "predictionSet": cp_dec["predictionSet"],
-        "needsHumanReview": cp_dec["needsHumanReview"],
+        "needsHumanReview": bool(cp_dec["needsHumanReview"] or requires_review),
         "riskScore": round(min(100.0, max(0.0, calibrated_score)), 1),
         "criticalProbability": round(min(1.0, max(0.0, calibrated_crit)), 4),
         "classProbabilities": {CLASS_NAMES[i]: round(float(probs[i]), 4) for i in range(4)},
@@ -563,21 +571,14 @@ def _resolve_dish_domain(req: DishPredictRequest):
             ascii_cnt = sum(1 for ch in combined if ch.isascii() and ch.isalpha())
             domain = "CN" if (cjk_cnt >= 2 and cjk_cnt * 2 >= ascii_cnt or cjk_cnt >= 4) else "US"
 
-    if domain == "CN" and registry.food_cn_bundle is not None:
-        return "CN", registry.food_cn_bundle
-    if domain == "US" and registry.food_us_bundle is not None:
-        return "US", registry.food_us_bundle
-    if registry.food_us_bundle is not None:
-        return "US", registry.food_us_bundle
-    if registry.food_cn_bundle is not None:
-        return "CN", registry.food_cn_bundle
-    return domain, None
+    # 缺少对应域的模型时由调用方明确降级，避免静默切换到另一个域。
+    return domain, registry.food_cn_bundle if domain == "CN" else registry.food_us_bundle
 
 
 def _infer_dish_internal(req: DishPredictRequest) -> dict:
     routed_domain, bundle = _resolve_dish_domain(req)
     if bundle is None:
-        return {"error": "Food model not loaded"}
+        raise HTTPException(status_code=503, detail="Food model not loaded")
 
     ckpt = bundle["ckpt"]
     tok = bundle["tokenizer"]
@@ -739,7 +740,7 @@ def _infer_dish_internal(req: DishPredictRequest) -> dict:
     if violation_hints or hygiene < 82.0:
         insp_res = _infer_inspection_internal(InspectionPredictRequest(
             dishName=req.dishName or "",
-            facilityCategory="school_canteen_institution",
+            facilityCategory=req.facilityCategory or "other",
             prevAvgRiskScore=max(5.0, 100.0 - hygiene),
             prevHighRiskCount=float(viol_count),
             prevCriticalRate=min(1.0, viol_count * 0.25),
@@ -876,10 +877,13 @@ async def predict_ocr_label(file: UploadFile = File(...)):
     if not lines:
         raise HTTPException(status_code=400, detail="未能在图片中识别出清晰的中文或英文配料文字，请上传更清晰的配料表图片")
     parsed = parse_label_lines(lines, nutrition_kv=ocr_layout.get("nutritionKv"))
+    if not parsed["hasIngredientList"]:
+        raise HTTPException(status_code=422, detail="未识别到可信配料表，请补拍包含配料标题和完整配料的区域")
     pred_req = DishPredictRequest(**parsed["predictPayload"])
     ml_prediction = _infer_dish_internal(pred_req)
     return {
         "ocrLines": parsed["ocrLines"],
+        "hasIngredientList": True,
         "extractedText": parsed["extractedText"],
         "detectedIngredients": parsed["detectedIngredients"],
         "highConcernAdditives": parsed["highConcernAdditives"],
@@ -888,6 +892,7 @@ async def predict_ocr_label(file: UploadFile = File(...)):
         "negatedAllergens": parsed.get("negatedAllergens", []),
         "negatedAdditives": parsed.get("negatedAdditives", []),
         "mayContainAllergens": parsed.get("mayContainAllergens", []),
+        "mayContainClaims": parsed.get("mayContainClaims", []),
         "presentIllegalSubstances": parsed.get("presentIllegalSubstances", []),
         "extractedNutrition": parsed.get("extractedNutrition"),
         "mlPrediction": ml_prediction,
@@ -897,7 +902,7 @@ async def predict_ocr_label(file: UploadFile = File(...)):
 @app.post("/predict/inspection")
 def predict_inspection(req: InspectionPredictRequest):
     if registry.insp_bundle is None:
-        return {"error": "Inspection model not loaded"}
+        raise HTTPException(status_code=503, detail="Inspection model not loaded")
     return _infer_inspection_internal(req)
 
 
