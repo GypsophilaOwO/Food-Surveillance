@@ -88,6 +88,19 @@ def check(port, mode, label=None):
             "model agreement denominator")
     require((review.get("acceptanceRate") is None) == (review["totalReviewed"] == 0), "review denominator")
     print("Domain metrics and review counts verified", review["modelReviewedCount"], review["ruleReviewedCount"])
+    queue_path = "ai-governance/review-queue-page?size=10&dataDomain=CN"
+    page = api(queue_path)
+    summary = page["summary"]
+    require(page["total"] == summary["scopeTotal"] == summary["totalReviewed"] + summary["uncertainQueueCount"],
+            "review queue scope")
+    require(summary["totalReviewed"] == summary["modelReviewedCount"] + summary["ruleReviewedCount"]
+            + summary["unverifiedReviewedCount"], "review queue evidence counts")
+    require((summary.get("modelAgreementRate") is None) == (summary["modelReviewedCount"] == 0),
+            "review queue agreement denominator")
+    pending = api(queue_path + "&reviewStatus=REVIEW_REQUIRED")
+    require(pending["summary"] == summary and pending["total"] == summary["reviewRequiredCount"],
+            "review queue filter scope")
+    print("Review workbench verified", page["total"], "orders,", pending["total"], "awaiting verification")
     stats = api("ml-inspection/overview-stats")
     require(stats["totalDishes"] == 240 and stats["demoInspectionCount"] == 2400, "demo menu / inspection count")
     require(api("trace/FIELD/runs")["total"] == 0, "expected empty FIELD ledger")

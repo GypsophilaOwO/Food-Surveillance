@@ -25,23 +25,15 @@ public interface AiReviewFeedbackMapper extends BaseMapper<AiReviewFeedback> {
             @Param("confidenceFloor") BigDecimal confidenceFloor
     );
 
-    List<Map<String, Object>> selectReviewQueue(
-            @Param("dataDomain") String dataDomain,
-            @Param("stallId") Long stallId,
-            @Param("confidenceFloor") BigDecimal confidenceFloor,
-            @Param("limit") int limit
-    );
+    record ReviewScope(String dataDomain, Long stallId, BigDecimal confidenceFloor, String keyword,
+                       List<Long> matchedDishIds, List<Long> matchedStallIds) {}
+
+    List<Map<String, Object>> selectReviewQueue(@Param("scope") ReviewScope scope, @Param("limit") int limit);
+
+    Map<String, Object> selectReviewQueueSummary(@Param("scope") ReviewScope scope);
 
     IPage<Map<String, Object>> selectReviewQueuePage(
-            Page<?> page,
-            @Param("dataDomain") String dataDomain,
-            @Param("stallId") Long stallId,
-            @Param("confidenceFloor") BigDecimal confidenceFloor,
-            @Param("reviewStatus") String reviewStatus,
-            @Param("keyword") String keyword,
-            @Param("matchedDishIds") List<Long> matchedDishIds,
-            @Param("matchedStallIds") List<Long> matchedStallIds
-    );
+            Page<?> page, @Param("scope") ReviewScope scope, @Param("reviewStatus") String reviewStatus);
 
     Map<String, Object> selectClinicalTagExposure(@Param("dataDomain") String dataDomain);
 

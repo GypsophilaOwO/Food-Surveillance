@@ -9,13 +9,13 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { RiskBadge } from '@/components/ui/risk-badge'
 import { useAuth } from '@/context/AuthContext'
 import { useInspectionEvidence } from './useInspectionEvidence'
+import { EvidenceSummary } from './EvidenceSummary'
+import { ReportActions } from './ReportActions'
+import { timelineReport } from './redactedReport'
+import { VERDICT_LABELS as verdicts } from './inspectionLabels'
 import type { InspectionEvidenceVO } from '@/types'
 
 const sources = { ON_SITE: '现场研判', DISH: '单菜巡检', BATCH: '情景扫描', LEGACY: '历史记录 · 来源未核实' }
-const basis = { EVIDENCE: '建档证据', REPORT: '首次报告', FEEDBACK: '复核留存', LEDGER: '原始台账' }
-const verdicts: Record<string, string> = {
-  ACCURATE: '确认原判', FALSE_POSITIVE: '原判偏高', FALSE_NEGATIVE: '原判偏低',
-}
 const statuses: Record<string, string> = {
   REVIEW_REQUIRED: '待人工核验', PENDING: '待整改', SUBMITTED: '待监管复核',
   REJECTED: '驳回重改', RECTIFIED: '已整改销号', DISMISSED: '已豁免',
@@ -274,23 +274,12 @@ function Decisions({ data, navigate }: { data: InspectionEvidenceVO; navigate: b
 }
 
 function Panel({ data, navigate = false }: { data: InspectionEvidenceVO; navigate?: boolean }) {
-  const last = data.reviews.at(-1) ?? data.legacyFeedback
   return <div className="min-w-0 space-y-5 text-xs leading-relaxed [overflow-wrap:anywhere]">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-base font-semibold">{data.dishName || '未记录菜品'} · {data.stallName || '未记录门店'}</h2>
       <RiskBadge level={data.status} />
     </div>
-    <div className="grid gap-3 rounded-xl border border-border bg-muted/30 p-4 sm:grid-cols-3">
-      <div className="space-y-1"><div className="text-muted-foreground">建档原判{data.original.basis && ' · ' + basis[data.original.basis]}</div>
-        <RiskBadge level={data.original.level} /></div>
-      <div className="space-y-1"><div className="text-muted-foreground">最近人工结论</div>
-        {last ? <RiskBadge level={last.correctedLevel} /> : <span>暂无记录</span>}</div>
-      <div className="space-y-1"><div className="text-muted-foreground">工单当前等级</div>
-        <RiskBadge level={data.effectiveLevel} /></div>
-      {last && 'synced' in last && !last.synced && (
-        <p className="text-amber-700 sm:col-span-3 dark:text-amber-300">最近一次复核仅记录意见，工单等级未随之变更。</p>
-      )}
-    </div>
+    {navigate && <EvidenceSummary data={data} />}
     <div className="grid min-w-0 gap-6 md:grid-cols-2">
       <Facts data={data} />
       <Decisions data={data} navigate={navigate} />
@@ -310,6 +299,7 @@ export function ReviewEvidence({ query }: { query: Query }) {
   const d = query.data
   if (!d) return <QueryState query={query} />
   return <div className="min-w-0 space-y-2 rounded-xl border bg-muted/30 p-3 text-xs [overflow-wrap:anywhere]">
+    <EvidenceSummary data={d} />
     <div className="font-semibold">{sources[d.source]} · {d.original.model || '未记录引擎'}</div>
     <ReasonList data={d} />
     <p className="whitespace-pre-wrap">{d.observation.description || '未记录现场描述'}</p>
@@ -326,10 +316,11 @@ export function ReviewEvidence({ query }: { query: Query }) {
 export function InspectionEvidenceDialog({ id, onClose }: { id: number; onClose: () => void }) {
   const query = useInspectionEvidence(id)
   return <Dialog open onOpenChange={open => { if (!open) onClose() }}>
-    <DialogContent className="grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] max-w-4xl gap-0 overflow-hidden p-0">
+    <DialogContent className="no-print grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] max-w-4xl gap-0 overflow-hidden p-0">
       <DialogHeader className="border-b border-border px-4 py-4 pr-12 sm:pl-6">
         <DialogTitle>巡检证据详情 <span className="ml-1 font-mono text-sm text-muted-foreground">#{id}</span></DialogTitle>
         <DialogDescription>建档依据与人工复核时间线 · 只读</DialogDescription>
+        {query.data && <ReportActions label="脱敏时间线" build={() => timelineReport(query.data!)} />}
       </DialogHeader>
       <div className="min-h-0 overflow-y-auto overscroll-contain p-4 sm:px-6 sm:py-5" tabIndex={0} role="region" aria-label="巡检证据内容">
         {query.data ? <Panel data={query.data} navigate /> : <QueryState query={query} />}

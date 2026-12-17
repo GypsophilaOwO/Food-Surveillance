@@ -60,8 +60,18 @@
     </select>
 
     <!-- 每单仅计最新复核。以原始快照归类，工单等级可能已按人工结论同步。 -->
-    <select id="selectFeedbackSummary" resultType="map">
-        SELECT COUNT(*) AS totalReviewed,
+    <sql id="reviewEvidenceColumns">
+        SELECT h.inspection_status, h.inspection_source, h.ml_confidence, f.id AS feedback_id,
+               f.human_verdict, f.ai_predicted_level, f.corrected_level,
+               CAST(IF(f.id IS NOT NULL AND JSON_VALID(h.inspection_evidence),
+                       h.inspection_evidence, NULL) AS JSON) AS snapshot
+    </sql>
+
+    <sql id="reviewCounts">
+        SELECT COUNT(*) AS scopeTotal,
+               COUNT(CASE WHEN inspection_status = 'REVIEW_REQUIRED' THEN 1 END) AS reviewRequiredCount,
+               COUNT(CASE WHEN feedback_id IS NULL THEN 1 END) AS uncertainQueueCount,
+               COUNT(feedback_id) AS totalReviewed,
                COUNT(CASE WHEN human_verdict = 'ACCURATE' THEN 1 END) AS accurateCount,
                COUNT(CASE WHEN human_verdict = 'FALSE_POSITIVE' THEN 1 END) AS falsePositiveCount,
                COUNT(CASE WHEN human_verdict = 'FALSE_NEGATIVE' THEN 1 END) AS falseNegativeCount,
@@ -70,8 +80,9 @@
                           AND ai_predicted_level = corrected_level THEN 1 END) AS modelAgreementCount,
                COUNT(CASE WHEN basis = 'RULE' THEN 1 END) AS ruleReviewedCount
         FROM (
-            SELECT human_verdict, ai_predicted_level, corrected_level,
+            SELECT inspection_status, feedback_id, human_verdict, ai_predicted_level, corrected_level,
                    CASE
+                       WHEN feedback_id IS NULL THEN 'PENDING'
                        WHEN LOWER(snapshot->>'$.model') LIKE '%fallback%' THEN 'RULE'
                        WHEN inspection_source IN ('DISH', 'ON_SITE', 'BATCH')
                         AND LOWER(TRIM(snapshot->>'$.model')) NOT IN ('', 'unknown', 'null')
@@ -86,19 +97,22 @@
                        THEN 'MODEL'
                        ELSE 'UNKNOWN'
                    END AS basis
-            FROM (
-                SELECT f.human_verdict, f.ai_predicted_level, f.corrected_level,
-                       h.inspection_source, h.ml_confidence,
-                       CAST(IF(JSON_VALID(h.inspection_evidence), h.inspection_evidence, NULL) AS JSON) AS snapshot
-                FROM ai_review_feedback f
-                INNER JOIN hazard_inspection_log h ON h.id = f.inspection_id
-                    AND NOT <include refid="com.campus.foodsurveillance.mapper.HazardInspectionLogMapper.demoRow"/>
-                LEFT JOIN food_dish d ON f.dish_id = d.id
-                <if test="dataDomain != null and dataDomain != ''">
-                    WHERE d.data_domain = #{dataDomain}
-                </if>
-            ) evidence
+            FROM evidence
         ) reviewed
+    </sql>
+
+    <select id="selectFeedbackSummary" resultType="map">
+        WITH evidence AS (
+            <include refid="reviewEvidenceColumns"/>
+            FROM ai_review_feedback f
+            INNER JOIN hazard_inspection_log h ON h.id = f.inspection_id
+                AND NOT <include refid="com.campus.foodsurveillance.mapper.HazardInspectionLogMapper.demoRow"/>
+            LEFT JOIN food_dish d ON f.dish_id = d.id
+            <if test="dataDomain != null and dataDomain != ''">
+                WHERE d.data_domain = #{dataDomain}
+            </if>
+        )
+        <include refid="reviewCounts"/>
     </select>
 
     <select id="countUncertainInspections" resultType="long">
@@ -114,9 +128,7 @@
           </if>
     </select>
 
-    <!-- 查询待人工复核/已复核的高关注或低置信度巡检记录队列 -->
-    <select id="selectReviewQueue" resultType="map">
-        SELECT
+    <sql id="reviewQueueFields">
             h.id AS inspectionId,
             h.dish_id AS dishId,
             d.dish_name AS dishName,
@@ -135,111 +147,95 @@
             f.human_verdict AS humanVerdict,
             f.corrected_level AS correctedLevel,
             f.create_time AS reviewedTime
-        FROM hazard_inspection_log h
-        INNER JOIN food_dish d ON h.dish_id = d.id
-        INNER JOIN canteen_stall s ON h.stall_id = s.id
-        LEFT JOIN ai_review_feedback f ON h.id = f.inspection_id
-        <where>
-            NOT <include refid="com.campus.foodsurveillance.mapper.HazardInspectionLogMapper.demoRow"/> AND
-            (h.inspection_status = 'REVIEW_REQUIRED' OR h.ml_confidence &lt; #{confidenceFloor}
-             OR h.ml_predicted_level IN ('HIGH_HAZARD', 'MEDIUM_RISK')
-             OR f.id IS NOT NULL)
-            <if test="dataDomain != null and dataDomain != ''">
-                AND d.data_domain = #{dataDomain}
-            </if>
-            <if test="stallId != null">
-                AND h.stall_id = #{stallId}
-            </if>
-        </where>
+    </sql>
+
+    <sql id="reviewQueueOrder">
         ORDER BY
             CASE WHEN h.inspection_status = 'REVIEW_REQUIRED' THEN 0 WHEN f.id IS NULL THEN 1 ELSE 2 END,
             h.ml_confidence ASC,
             h.composite_risk_score DESC,
-            h.create_time DESC
+            h.create_time DESC, h.id DESC
+    </sql>
+
+    <!-- 旧版短列表保留原有字段，和分页查询使用相同的权限范围与同分顺序。 -->
+    <select id="selectReviewQueue" resultType="map">
+        SELECT <include refid="reviewQueueFields"/>
+        <include refid="reviewQueueScope"/>
+        <include refid="reviewQueueOrder"/>
         LIMIT #{limit}
     </select>
 
-    <!-- 真分页 + 智能搜索 + 核验状态筛选查询 AI 存疑复核队列 -->
-    <select id="selectReviewQueuePage" resultType="map">
-        SELECT
-            h.id AS inspectionId,
-            h.dish_id AS dishId,
-            d.dish_name AS dishName,
-            d.category AS dishCategory,
-            d.storage_temp AS storageTemp,
-            d.data_domain AS dataDomain,
-            h.stall_id AS stallId,
-            s.stall_name AS stallName,
-            s.canteen_name AS canteenName,
-            s.hygiene_score AS hygieneScore,
-            s.safety_grade AS safetyGrade,
-            h.composite_risk_score AS compositeRiskScore,
-            COALESCE(f.ai_predicted_level, h.ml_predicted_level) AS mlPredictedLevel,
-            h.ml_confidence AS mlConfidence,
-            h.inspection_source AS inspectionSource,
-            h.inspection_status AS inspectionStatus,
-            h.create_time AS createTime,
-            f.human_verdict AS humanVerdict,
-            f.corrected_level AS correctedLevel,
-            f.create_time AS reviewedTime
+    <!-- 先限定账号、分区和检索范围，再统计所有复核状态。分页额外应用选中的状态。 -->
+    <sql id="reviewQueueScope">
         FROM hazard_inspection_log h
         INNER JOIN food_dish d ON h.dish_id = d.id
         INNER JOIN canteen_stall s ON h.stall_id = s.id
         LEFT JOIN ai_review_feedback f ON h.id = f.inspection_id
-        <where>
+        WHERE
             NOT <include refid="com.campus.foodsurveillance.mapper.HazardInspectionLogMapper.demoRow"/> AND
-            (h.inspection_status = 'REVIEW_REQUIRED' OR h.ml_confidence &lt; #{confidenceFloor}
+            (h.inspection_status = 'REVIEW_REQUIRED' OR h.ml_confidence &lt; #{scope.confidenceFloor}
              OR h.ml_predicted_level IN ('HIGH_HAZARD', 'MEDIUM_RISK')
              OR f.id IS NOT NULL)
-            <if test="dataDomain != null and dataDomain != ''">
-                AND d.data_domain = #{dataDomain}
+            <if test="scope.dataDomain != null and scope.dataDomain != ''">
+                AND d.data_domain = #{scope.dataDomain}
             </if>
-            <if test="stallId != null">
-                AND h.stall_id = #{stallId}
+            <if test="scope.stallId != null">
+                AND h.stall_id = #{scope.stallId}
             </if>
-            <if test="reviewStatus == 'REVIEW_REQUIRED'">
-                AND h.inspection_status = 'REVIEW_REQUIRED'
+            <if test="scope.keyword != null and scope.keyword != ''">
+                AND (d.dish_name LIKE CONCAT('%', #{scope.keyword}, '%') OR s.stall_name LIKE CONCAT('%', #{scope.keyword}, '%'))
             </if>
-            <if test="reviewStatus == 'UNREVIEWED'">
-                AND f.id IS NULL
-            </if>
-            <if test="reviewStatus == 'REVIEWED'">
-                AND f.id IS NOT NULL
-            </if>
-            <if test="reviewStatus == 'CORRECTED'">
-                AND f.human_verdict IN ('FALSE_POSITIVE', 'FALSE_NEGATIVE')
-            </if>
-            <if test="reviewStatus == 'ACCURATE' or reviewStatus == 'FALSE_POSITIVE' or reviewStatus == 'FALSE_NEGATIVE'">
-                AND f.human_verdict = #{reviewStatus}
-            </if>
-            <if test="keyword != null and keyword != ''">
-                AND (d.dish_name LIKE CONCAT('%', #{keyword}, '%') OR s.stall_name LIKE CONCAT('%', #{keyword}, '%'))
-            </if>
-            <if test="(matchedDishIds != null and matchedDishIds.size() > 0) or (matchedStallIds != null and matchedStallIds.size() > 0)">
+            <if test="(scope.matchedDishIds != null and scope.matchedDishIds.size() > 0) or (scope.matchedStallIds != null and scope.matchedStallIds.size() > 0)">
                 AND (
-                <if test="matchedDishIds != null and matchedDishIds.size() > 0">
+                <if test="scope.matchedDishIds != null and scope.matchedDishIds.size() > 0">
                     h.dish_id IN
-                    <foreach collection="matchedDishIds" item="did" open="(" separator="," close=")">
+                    <foreach collection="scope.matchedDishIds" item="did" open="(" separator="," close=")">
                         #{did}
                     </foreach>
                 </if>
-                <if test="matchedDishIds != null and matchedDishIds.size() > 0 and matchedStallIds != null and matchedStallIds.size() > 0">
+                <if test="scope.matchedDishIds != null and scope.matchedDishIds.size() > 0 and scope.matchedStallIds != null and scope.matchedStallIds.size() > 0">
                     OR
                 </if>
-                <if test="matchedStallIds != null and matchedStallIds.size() > 0">
+                <if test="scope.matchedStallIds != null and scope.matchedStallIds.size() > 0">
                     h.stall_id IN
-                    <foreach collection="matchedStallIds" item="sid" open="(" separator="," close=")">
+                    <foreach collection="scope.matchedStallIds" item="sid" open="(" separator="," close=")">
                         #{sid}
                     </foreach>
                 </if>
                 )
             </if>
-        </where>
-        ORDER BY
-            CASE WHEN h.inspection_status = 'REVIEW_REQUIRED' THEN 0 WHEN f.id IS NULL THEN 1 ELSE 2 END,
-            h.ml_confidence ASC,
-            h.composite_risk_score DESC,
-            h.create_time DESC
+    </sql>
+
+    <select id="selectReviewQueueSummary" resultType="map">
+        WITH evidence AS (
+            <include refid="reviewEvidenceColumns"/>
+            <include refid="reviewQueueScope"/>
+        )
+        <include refid="reviewCounts"/>
+    </select>
+
+    <select id="selectReviewQueuePage" resultType="map">
+        SELECT
+            <include refid="reviewQueueFields"/>,
+            s.hygiene_score AS hygieneScore,
+            s.safety_grade AS safetyGrade
+        <include refid="reviewQueueScope"/>
+        <if test="reviewStatus == 'REVIEW_REQUIRED'">
+            AND h.inspection_status = 'REVIEW_REQUIRED'
+        </if>
+        <if test="reviewStatus == 'UNREVIEWED'">
+            AND f.id IS NULL
+        </if>
+        <if test="reviewStatus == 'REVIEWED'">
+            AND f.id IS NOT NULL
+        </if>
+        <if test="reviewStatus == 'CORRECTED'">
+            AND f.human_verdict IN ('FALSE_POSITIVE', 'FALSE_NEGATIVE')
+        </if>
+        <if test="reviewStatus == 'ACCURATE' or reviewStatus == 'FALSE_POSITIVE' or reviewStatus == 'FALSE_NEGATIVE'">
+            AND f.human_verdict = #{reviewStatus}
+        </if>
+        <include refid="reviewQueueOrder"/>
     </select>
 
     <!-- [P2-5] 统计在售菜单中各类临床/药食/致敏原风控标签覆盖菜品数 -->

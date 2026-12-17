@@ -8,9 +8,10 @@ import com.campus.foodsurveillance.dto.BatchRiskScanDTO;
 import com.campus.foodsurveillance.model.AiPolicyConfig;
 import com.campus.foodsurveillance.model.AiReviewFeedback;
 import com.campus.foodsurveillance.service.AiGovernanceService;
-import com.campus.foodsurveillance.vo.PageResultVO;
+import com.campus.foodsurveillance.vo.ReviewQueuePageVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -63,20 +64,22 @@ public class AiGovernanceController {
     public Result<List<Map<String, Object>>> getReviewQueue(
             @RequestParam(required = false) String dataDomain,
             @RequestParam(required = false) Long stallId,
-            @RequestParam(defaultValue = "20") Integer limit) {
+            @RequestParam(defaultValue = "20") Integer limit, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "private, no-store");
         return Result.success(aiGovernanceService.getReviewQueue(dataDomain, stallId, limit));
     }
 
-    @Operation(summary = "真分页多维检索 AI 存疑与高危巡检复核队列", description = "仅 ADMIN 或本人所属档口 STALL_STAFF 可访问；支持智能搜索（菜品/俗称/拼音/档口）、档口筛选、数据域分区与复核状态筛选")
+    @Operation(summary = "分页查询巡检复核工单与同范围状态统计", description = "监管员可筛选档口，商户仅可查看本人档口。summary 统计同一分区、档口和搜索范围的所有状态。records 与 total 额外应用复核状态筛选。")
     @RequireRole({"ADMIN", "STALL_STAFF"})
     @GetMapping("/review-queue-page")
-    public Result<PageResultVO<Map<String, Object>>> getReviewQueuePage(
+    public Result<ReviewQueuePageVO> getReviewQueuePage(
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "10") long size,
             @RequestParam(required = false) String dataDomain,
             @RequestParam(required = false) Long stallId,
             @RequestParam(required = false) String reviewStatus,
-            @RequestParam(required = false) String keyword) {
+            @RequestParam(required = false) String keyword, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "private, no-store");
         return Result.success(aiGovernanceService.getReviewQueuePage(
                 page, size, dataDomain, stallId, reviewStatus, keyword));
     }
@@ -84,7 +87,8 @@ public class AiGovernanceController {
     @Operation(summary = "提交巡检人工复核与纠偏定案", description = "仅 ADMIN。携带本次操作号 requestId 与证据页的 reviewVersion（填入 expectedVersion）。相同操作重试返回首次结果，版本或内容冲突返回 409。")
     @RequireRole("ADMIN")
     @PostMapping("/review-feedback")
-    public Result<AiReviewFeedback> submitFeedback(@Valid @RequestBody AiReviewSubmitDTO dto) {
+    public Result<AiReviewFeedback> submitFeedback(@Valid @RequestBody AiReviewSubmitDTO dto, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "private, no-store");
         return Result.success("人工复核定案已归档", aiGovernanceService.submitReviewFeedback(dto));
     }
 }

@@ -1,7 +1,6 @@
 package com.campus.foodsurveillance.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.campus.foodsurveillance.context.UserContext;
 import com.campus.foodsurveillance.dto.AiPolicyUpdateDTO;
@@ -30,7 +29,7 @@ import com.campus.foodsurveillance.service.CrossHazardDetectionService;
 import com.campus.foodsurveillance.util.RedisUtil;
 import com.campus.foodsurveillance.vo.DishSafetyReportVO;
 import com.campus.foodsurveillance.vo.MlPredictionResultVO;
-import com.campus.foodsurveillance.vo.PageResultVO;
+import com.campus.foodsurveillance.vo.ReviewQueuePageVO;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,6 +51,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 @Slf4j
@@ -246,27 +246,7 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
         funnel.put("reviewRequiredCount", toLong(overviewCounts != null ? overviewCounts.get("reviewRequiredCount") : 0));
         funnel.put("closureRate", closureRate);
 
-        long totalReviewed = toLong(fbSummary != null ? fbSummary.get("totalReviewed") : 0);
-        long accurateCount = toLong(fbSummary != null ? fbSummary.get("accurateCount") : 0);
-        long fpCount = toLong(fbSummary != null ? fbSummary.get("falsePositiveCount") : 0);
-        long fnCount = toLong(fbSummary != null ? fbSummary.get("falseNegativeCount") : 0);
-        long modelReviewed = toLong(fbSummary != null ? fbSummary.get("modelReviewedCount") : 0);
-        long modelAgreement = toLong(fbSummary != null ? fbSummary.get("modelAgreementCount") : 0);
-        long ruleReviewed = toLong(fbSummary != null ? fbSummary.get("ruleReviewedCount") : 0);
-
-        Map<String, Object> feedbackStats = new LinkedHashMap<>();
-        feedbackStats.put("totalReviewed", totalReviewed);
-        feedbackStats.put("accurateCount", accurateCount);
-        feedbackStats.put("falsePositiveCount", fpCount);
-        feedbackStats.put("falseNegativeCount", fnCount);
-        // 保留旧接口的全量复核口径，模型一致率仅使用可核对原始依据的记录。
-        feedbackStats.put("acceptanceRate", rate(accurateCount, totalReviewed));
-        feedbackStats.put("modelReviewedCount", modelReviewed);
-        feedbackStats.put("modelAgreementCount", modelAgreement);
-        feedbackStats.put("ruleReviewedCount", ruleReviewed);
-        feedbackStats.put("unverifiedReviewedCount", totalReviewed - modelReviewed - ruleReviewed);
-        feedbackStats.put("modelAgreementRate", rate(modelAgreement, modelReviewed));
-        feedbackStats.put("uncertainQueueCount", uncertainQueueCount);
+        Map<String, Object> feedbackStats = feedbackStats(fbSummary, uncertainQueueCount);
 
         Map<String, Object> clinicalTagExposure = feedbackMapper.selectClinicalTagExposure(normDomain);
         List<Map<String, Object>> stallCcpExposure = feedbackMapper.selectStallCcpExposure(normDomain, 6);
@@ -453,50 +433,56 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
 
     @Override
     public List<Map<String, Object>> getReviewQueue(String dataDomain, Long stallId, Integer limit) {
-        String normDomain = normalizeDomain(dataDomain);
-        Long effectiveStallId = stallId;
-        if ("STALL_STAFF".equalsIgnoreCase(UserContext.getCurrentUserRole())) {
-            effectiveStallId = UserContext.getCurrentStallId();
-            if (effectiveStallId == null) {
-                return Collections.emptyList();
-            }
-        }
         int safeLimit = limit != null ? Math.min(50, Math.max(1, limit)) : 20;
-        AiPolicyConfig policy = getActivePolicy();
-        BigDecimal floor = policy.getReviewConfidenceFloor() != null
-                ? policy.getReviewConfidenceFloor() : BigDecimal.valueOf(0.78);
-        return feedbackMapper.selectReviewQueue(normDomain, effectiveStallId, floor, safeLimit);
+        return reviewScope(dataDomain, stallId, null)
+                .map(scope -> feedbackMapper.selectReviewQueue(scope, safeLimit))
+                .orElseGet(List::of);
     }
 
-    @Override
-    public PageResultVO<Map<String, Object>> getReviewQueuePage(
-            long page,
-            long size,
-            String dataDomain,
-            Long stallId,
-            String reviewStatus,
-            String keyword) {
-        long safePage = Math.max(1L, page);
-        long safeSize = Math.min(50L, Math.max(1L, size));
+    private static Map<String, Object> feedbackStats(Map<String, Object> raw, long uncertainQueueCount) {
+        Map<String, Object> counts = raw == null ? Map.of() : raw;
+        long totalReviewed = toLong(counts.get("totalReviewed"));
+        long accurateCount = toLong(counts.get("accurateCount"));
+        long fpCount = toLong(counts.get("falsePositiveCount"));
+        long fnCount = toLong(counts.get("falseNegativeCount"));
+        long modelReviewed = toLong(counts.get("modelReviewedCount"));
+        long modelAgreement = toLong(counts.get("modelAgreementCount"));
+        long ruleReviewed = toLong(counts.get("ruleReviewedCount"));
+
+        Map<String, Object> feedbackStats = new LinkedHashMap<>();
+        feedbackStats.put("totalReviewed", totalReviewed);
+        feedbackStats.put("accurateCount", accurateCount);
+        feedbackStats.put("falsePositiveCount", fpCount);
+        feedbackStats.put("falseNegativeCount", fnCount);
+        // 保留旧接口的全量复核口径，模型一致率仅使用可核对原始依据的记录。
+        feedbackStats.put("acceptanceRate", rate(accurateCount, totalReviewed));
+        feedbackStats.put("modelReviewedCount", modelReviewed);
+        feedbackStats.put("modelAgreementCount", modelAgreement);
+        feedbackStats.put("ruleReviewedCount", ruleReviewed);
+        feedbackStats.put("unverifiedReviewedCount", totalReviewed - modelReviewed - ruleReviewed);
+        feedbackStats.put("modelAgreementRate", rate(modelAgreement, modelReviewed));
+        feedbackStats.put("uncertainQueueCount", uncertainQueueCount);
+        return feedbackStats;
+    }
+
+    private static ReviewQueuePageVO emptyQueue(long size) {
+        Map<String, Object> summary = feedbackStats(null, 0);
+        summary.put("scopeTotal", 0L);
+        summary.put("reviewRequiredCount", 0L);
+        return new ReviewQueuePageVO(List.of(), 0, 1, size, summary);
+    }
+
+    // 两个队列入口共用权限和检索范围。无所属档口或检索无结果时，不发起无条件查询。
+    private Optional<AiReviewFeedbackMapper.ReviewScope> reviewScope(String dataDomain, Long stallId, String keyword) {
+        if (!UserContext.isAdmin() && !"STALL_STAFF".equalsIgnoreCase(UserContext.getCurrentUserRole())) {
+            throw new AccessDeniedException("复核队列仅限监管员和档口负责人查看");
+        }
         String normDomain = normalizeDomain(dataDomain);
         Long effectiveStallId = stallId;
         if ("STALL_STAFF".equalsIgnoreCase(UserContext.getCurrentUserRole())) {
             effectiveStallId = UserContext.getCurrentStallId();
             if (effectiveStallId == null) {
-                return PageResultVO.<Map<String, Object>>builder()
-                        .records(Collections.emptyList())
-                        .total(0L)
-                        .page(safePage)
-                        .size(safeSize)
-                        .pages(0L)
-                        .build();
-            }
-        }
-        String normStatus = null;
-        if (reviewStatus != null && !reviewStatus.isBlank()) {
-            String up = reviewStatus.trim().toUpperCase(Locale.ROOT);
-            if (VALID_REVIEW_FILTERS.contains(up)) {
-                normStatus = up;
+                return Optional.empty();
             }
         }
         AiPolicyConfig policy = getActivePolicy();
@@ -511,33 +497,55 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
             matchedStallIds = smartSearchService.matchStallIds(sqlKeyword, normDomain);
             if ((matchedDishIds == null || matchedDishIds.isEmpty())
                     && (matchedStallIds == null || matchedStallIds.isEmpty())) {
-                return PageResultVO.<Map<String, Object>>builder()
-                        .records(Collections.emptyList())
-                        .total(0L)
-                        .page(safePage)
-                        .size(safeSize)
-                        .pages(0L)
-                        .build();
+                return Optional.empty();
             }
             sqlKeyword = null;
         }
 
-        IPage<Map<String, Object>> resultPage = feedbackMapper.selectReviewQueuePage(
-                new Page<>(safePage, safeSize),
-                normDomain,
-                effectiveStallId,
-                floor,
-                normStatus,
-                sqlKeyword,
-                matchedDishIds,
-                matchedStallIds);
-        return PageResultVO.<Map<String, Object>>builder()
-                .records(resultPage.getRecords())
-                .total(resultPage.getTotal())
-                .page(resultPage.getCurrent())
-                .size(resultPage.getSize())
-                .pages(resultPage.getPages())
-                .build();
+        return Optional.of(new AiReviewFeedbackMapper.ReviewScope(
+                normDomain, effectiveStallId, floor, sqlKeyword, matchedDishIds, matchedStallIds));
+    }
+
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public ReviewQueuePageVO getReviewQueuePage(
+            long page,
+            long size,
+            String dataDomain,
+            Long stallId,
+            String reviewStatus,
+            String keyword) {
+        long safePage = Math.max(1L, page);
+        long safeSize = Math.min(50L, Math.max(1L, size));
+        var resolved = reviewScope(dataDomain, stallId, keyword);
+        if (resolved.isEmpty()) return emptyQueue(safeSize);
+        var scope = resolved.get();
+        String normStatus = null;
+        if (reviewStatus != null && !reviewStatus.isBlank()) {
+            String up = reviewStatus.trim().toUpperCase(Locale.ROOT);
+            if (VALID_REVIEW_FILTERS.contains(up)) {
+                normStatus = up;
+            }
+        }
+        var counts = feedbackMapper.selectReviewQueueSummary(scope);
+        var summary = feedbackStats(counts, toLong(counts.get("uncertainQueueCount")));
+        summary.put("scopeTotal", toLong(counts.get("scopeTotal")));
+        summary.put("reviewRequiredCount", toLong(counts.get("reviewRequiredCount")));
+        long total = switch (normStatus == null ? "" : normStatus) {
+            case "REVIEW_REQUIRED" -> toLong(summary.get("reviewRequiredCount"));
+            case "UNREVIEWED" -> toLong(summary.get("uncertainQueueCount"));
+            case "REVIEWED" -> toLong(summary.get("totalReviewed"));
+            case "ACCURATE" -> toLong(summary.get("accurateCount"));
+            case "FALSE_POSITIVE" -> toLong(summary.get("falsePositiveCount"));
+            case "FALSE_NEGATIVE" -> toLong(summary.get("falseNegativeCount"));
+            case "CORRECTED" -> toLong(summary.get("falsePositiveCount")) + toLong(summary.get("falseNegativeCount"));
+            default -> toLong(summary.get("scopeTotal"));
+        };
+        // 复核后最后一页可能变空。统计已给出总数，避免分页插件再做一次 COUNT。
+        long current = Math.min(safePage, Math.max(1, (total + safeSize - 1) / safeSize));
+        List<Map<String, Object>> rows = total == 0 ? List.of()
+                : feedbackMapper.selectReviewQueuePage(new Page<>(current, safeSize, false), scope, normStatus).getRecords();
+        return new ReviewQueuePageVO(rows, total, current, safeSize, summary);
     }
 
     @Override
@@ -721,7 +729,7 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
         return total > 0 ? Math.round(count * 1000.0 / total) / 1000.0 : null;
     }
 
-    private long toLong(Object val) {
+    private static long toLong(Object val) {
         return val instanceof Number n ? n.longValue() : 0L;
     }
 }

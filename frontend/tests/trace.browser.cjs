@@ -3,6 +3,7 @@ const { chromium } = require('playwright')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
+const { inspectReport, checkReviewScope, changeRole, enterReviewFromSecondPage } = require('./review.browser.cjs')
 
 async function run() {
   const { preview } = await import('vite')
@@ -484,6 +485,7 @@ async function run() {
       await received
       await btn(name).waitFor({state:'hidden'})
     }
+    await enterReviewFromSecondPage(page, base)
     await btn('发起抽检并建档').click()
     const inspect = btn('运行巡检并建档')
     const dishSelect = page.getByLabel('在售抽检菜品')
@@ -504,6 +506,8 @@ async function run() {
     assert.ok(await inspect.isEnabled())
     // Real dish inspection in the disposable database, with the Python engine deliberately disabled.
     await choose('[role=dialog] select[aria-label="在售抽检菜品"]', '番茄炒鸡蛋')
+    // 令本次隔离演练产生可下调的原判，真实走误报改判、断线重试、仅记录意见。
+    await page.getByRole('dialog').locator('input[type=number]').first().fill('12')
     const created = page.waitForResponse(r => r.url().endsWith('/api/ml-inspection/run') && r.ok())
     await inspect.click()
     const order = (await (await created).json()).data
@@ -518,6 +522,9 @@ async function run() {
       await page.getByRole('dialog').waitFor({state:'hidden'})
     }
     await dialog.waitFor({state:'hidden'})
+    await detailRow().getByRole('button',{name:'终审核验'}).waitFor()
+    await page.getByRole('tab',{name:/隐患排查台账/}).click()
+    await detailRow().waitFor()
     await page.route('**'+evidenceUrl,route=>route.abort(),{times:1})
     await openEvidence()
     await btn('重新加载证据').waitFor()
@@ -559,7 +566,9 @@ async function run() {
     await btn('刷新复核队列').click()
     await reloadQueue
     await dialog.waitFor({state:'hidden'})
-    const grades = ['MEDIUM_RISK','LOW_RISK','SAFE'].filter(x => x !== before.original.level)
+    assert.notEqual(before.original.level, 'SAFE')
+    const grades = ['SAFE', before.original.level === 'MEDIUM_RISK' ? 'LOW_RISK' : 'MEDIUM_RISK']
+    await checkReviewScope(page, detailRow, checkWidth, snap)
     const stale = await page.context().newPage()
     stale.setDefaultTimeout(12000)
     await stale.goto(base+'/inspections?tab=review')
@@ -592,6 +601,9 @@ async function run() {
         await btn('保存终审核验记录').click()
         await visible('保存结果尚未确认')
         assert.equal(firstResponse.code,200)
+        assert.equal(submitted[0].humanVerdict,'FALSE_POSITIVE')
+        assert.ok(await dialog.locator('textarea').isDisabled())
+        assert.ok(await dialog.locator('#review-grade').isDisabled())
         assert.equal(await dialog.locator('textarea').inputValue(),note)
       }
       const saved = page.waitForResponse(r=>r.url().endsWith('/review-feedback') && r.ok())
@@ -632,6 +644,9 @@ async function run() {
     await page.getByText('AI 复核定案与纠偏已归档',{exact:true}).first().waitFor({state:'hidden'})
     await checkWidth()
     await snap('inspection-evidence')
+    const privateFields = [after.reviewVersion,after.dishName,after.stallName,'验收监管员','trace_tester','模拟留样及温度复查','补录现场复核意见',
+      'dish-rules/1','#'+order.inspectionId,'D21-EGG-', 'UI-R1', 'UI-BATCH']
+    await inspectReport(page,directory,'人工复核时间线',btn('脱敏时间线'),dialog,privateFields,2,'timeline-report')
     await page.setViewportSize({width:390,height:844})
     await checkWidth()
     await dialog.getByText('第 2 次复核').scrollIntoViewIfNeeded()
@@ -640,6 +655,12 @@ async function run() {
     await snap('inspection-evidence-mobile')
     await closeDetail()
     await page.setViewportSize({width:1400,height:950})
+    const visibleRows = await page.getByRole('table',{name:'复核工单'}).locator('tbody tr').count()
+    await inspectReport(page,directory,'巡检复核报告',btn('本页脱敏展示'),page,privateFields,visibleRows,'review-report')
+    await page.goto(base+'/inspections')
+    await detailRow().waitFor()
+    await inspectReport(page,directory,'巡检台账报告',btn('脱敏展示'),page,privateFields,
+      await page.locator('tbody tr').count(),'ledger-report')
     await page.goto(base+'/dishes')
     await btn('CSV 批量导菜').click()
     const csvFile = page.getByRole('dialog').locator('input[type=file]')
@@ -665,7 +686,7 @@ async function run() {
     const scoped = (await (await shopEvidence).json()).data
     assert.ok(!JSON.stringify(scoped).includes('验收监管员'))
     assert.ok(!scoped.reviewVersion)
-    await closeDetail()
+    await changeRole(page,base)
     assert.equal(await btn('重新定案').count(),0)
     await login('trace_other_shop')
     await page.goto(base+'/inspections')

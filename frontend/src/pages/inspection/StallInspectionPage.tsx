@@ -46,19 +46,18 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/context/AuthContext'
 import { useLatestQuery } from '@/hooks/useLatestQuery'
-import { InspectionEvidenceDialog, ReviewEvidence } from './InspectionEvidence'
-import { useInspectionEvidence } from './useInspectionEvidence'
+import { InspectionEvidenceDialog } from './InspectionEvidence'
+import { ReviewWorkbench } from './ReviewWorkbench'
+import { INSPECTION_STATUS_META, RISK_LEVEL_ZH } from './inspectionLabels'
+import { ReportActions } from './ReportActions'
+import { ledgerReport } from './redactedReport'
 import { notifyInspection, useInspectionWrite } from '@/lib/inspection'
-import { ApiError } from '@/api/client'
 import { notify } from '@/lib/notify'
-import { formatDateTime, formatPercent } from '@/lib/utils'
+import { formatDateTime } from '@/lib/utils'
 import type {
-  AiReviewQueueItemVO,
   BatchRiskScanItemVO,
   BatchRiskScanResultVO,
-  CanteenStall,
   InspectionDetailJoinItem,
-  InspectionRiskLevel,
   MlPredictionResultVO,
   StallInspectionCheckDTO,
   StallInspectionProfileVO,
@@ -66,32 +65,6 @@ import type {
 } from '@/types'
 
 const PAGE_SIZE = 8
-const REVIEW_PAGE_SIZE = 10
-
-const INSPECTION_STATUS_META: Record<
-  string,
-  { label: string; variant: 'warn' | 'ai' | 'danger' | 'safe' | 'outline' }
-> = {
-  REVIEW_REQUIRED: { label: '待人工核验', variant: 'warn' },
-  PENDING: { label: '待整改', variant: 'warn' },
-  SUBMITTED: { label: '待监管复核', variant: 'ai' },
-  REJECTED: { label: '驳回重改', variant: 'danger' },
-  RECTIFIED: { label: '已整改销号', variant: 'safe' },
-  DISMISSED: { label: '已复核豁免', variant: 'outline' },
-}
-
-const RISK_LEVEL_ZH: Record<string, string> = {
-  HIGH_HAZARD: '高危警报',
-  MEDIUM_RISK: '中度隐患',
-  LOW_RISK: '低度关注',
-  SAFE: '安全正常',
-}
-
-type GradedReview = AiReviewQueueItemVO & { mlPredictedLevel: InspectionRiskLevel }
-
-function hasOriginalGrade(item: AiReviewQueueItemVO): item is GradedReview {
-  return typeof item.mlPredictedLevel === 'string' && Object.hasOwn(RISK_LEVEL_ZH, item.mlPredictedLevel)
-}
 
 const VIOLATION_PRESETS = [
   {
@@ -156,18 +129,19 @@ const BATCH_SCENARIOS = [
   { label: '冷链冰柜回温故障 (16℃ · 6h)', temp: 16, hours: 6 },
 ]
 
-const VERDICT_LABELS: Record<string, string> = {
-  ACCURATE: '确认原判',
-  FALSE_POSITIVE: '原判偏高',
-  FALSE_NEGATIVE: '原判偏低',
-}
+const loadDirectory = (signal: AbortSignal) => stallApi.list(undefined, signal)
 
 export function StallInspectionPage() {
+  const { user } = useAuth()
+  if (!user) return null
+  return <InspectionWorkspace key={JSON.stringify([user.id, user.role, user.stallId])} />
+}
+
+function InspectionWorkspace() {
   const { user, isAdmin, isStaffOrAdmin } = useAuth()
   const saveInspection = useInspectionWrite(mlInspectionApi.run)
   const saveEvaluation = useInspectionWrite(mlInspectionApi.createFromEvaluation)
   const runBatch = useInspectionWrite(aiGovernanceApi.runBatchScan)
-  const saveReview = useInspectionWrite(aiGovernanceApi.submitReviewFeedback)
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const rawTab = searchParams.get('tab') || 'ledger'
@@ -177,8 +151,10 @@ export function StallInspectionPage() {
       : 'ledger'
   const [policyThreshold, setPolicyThreshold] = useState<number>(55)
 
-  const [stalls, setStalls] = useState<CanteenStall[]>([])
-  const [directoryFailed, setDirectoryFailed] = useState(false)
+  const directory = useLatestQuery(loadDirectory)
+  const stalls = directory.data ?? []
+  const directoryFailed = Boolean(directory.error)
+  const refreshStalls = directory.reload
   const lockedId = user?.role === 'STALL_STAFF' ? user.stallId : undefined
   const boundStall = lockedId ? stalls.find(s => s.id === lockedId) : undefined
   const boundDomain = boundStall ? (boundStall.dataDomain === 'US' ? 'US' : 'CN') : undefined
@@ -202,43 +178,26 @@ export function StallInspectionPage() {
   const [levelFilter, setLevelFilter] = useState(() => searchParams.get('level') || '')
   const [keyword, setKeyword] = useState(() => searchParams.get('keyword') || '')
   const [page, setPage] = useState(1)
-  const [requestedReviewDomain, setReviewDomain] = useState<DataDomainFilter>(() =>
-    searchParams.get('tab') === 'review' ? parseDomain(searchParams.get('domain'), '') : '',
-  )
-  const [reviewStatusFilter, setReviewStatusFilter] = useState<string>(
-    () => searchParams.get('reviewStatus') || '',
-  )
-  const [reviewPage, setReviewPage] = useState<number>(1)
-
+  const [evidenceId, setEvidenceId] = useState<number | null>(null)
   const [lastSearch, setLastSearch] = useState(searchParams)
   if (lastSearch !== searchParams) {
     setLastSearch(searchParams)
+    setEvidenceId(null)
     const pDomain = searchParams.get('domain')
     const pTab = searchParams.get('tab')
     const pStall = searchParams.get('stallId')
     const pStatus = searchParams.get('status')
     const pLevel = searchParams.get('level')
     const pKw = searchParams.get('keyword')
-    const pReviewStatus = searchParams.get('reviewStatus')
-    if (pDomain !== null) {
-      const parsed = parseDomain(pDomain, 'CN')
-      setDataDomain(parsed)
-      if (pTab === 'review') {
-        setReviewDomain(parseDomain(pDomain, ''))
-        setReviewPage(1)
-      }
-    } else if (pKw || pStall) {
-      setDataDomain('')
+    if (pTab !== 'review') {
+      if (pDomain !== null) setDataDomain(parseDomain(pDomain, 'CN'))
+      else if (pKw || pStall) setDataDomain('')
+      if (pStall !== null) setStallFilter(pStall)
+      if (pStatus !== null) setStatusFilter(pStatus)
+      if (pLevel !== null) setLevelFilter(pLevel)
+      if (pKw !== null) setKeyword(pKw)
+      if (pDomain || pStall || pStatus || pLevel || pKw) setPage(1)
     }
-    if (pStall !== null) setStallFilter(pStall)
-    if (pStatus !== null) setStatusFilter(pStatus)
-    if (pLevel !== null) setLevelFilter(pLevel)
-    if (pKw !== null) setKeyword(pKw)
-    if (pReviewStatus !== null) {
-      setReviewStatusFilter(pReviewStatus)
-      setReviewPage(1)
-    }
-    if (pDomain || pStall || pStatus || pLevel || pKw) setPage(1)
   }
 
   const [rectifyItem, setRectifyItem] = useState<InspectionDetailJoinItem | null>(null)
@@ -302,29 +261,7 @@ export function StallInspectionPage() {
   const [batchResult, setBatchResult] = useState<BatchRiskScanResultVO | null>(null)
   const [dispatchingDishId, setDispatchingDishId] = useState<number | null>(null)
 
-  // Human-in-the-Loop AI Review state
-  const [requestedReviewStall, setReviewStallId] = useState('')
-  const reviewDomain = boundDomain ?? requestedReviewDomain
-  const reviewStallId = lockedId ? String(lockedId) : requestedReviewStall
-  const [reviewKeyword, setReviewKeyword] = useState<string>('')
-  const [reviewTarget, setReviewTarget] = useState<GradedReview | null>(null)
-  const [evidenceId, setEvidenceId] = useState<number | null>(null)
-  const reviewEvidence = useInspectionEvidence(reviewTarget?.inspectionId ?? null)
-  const [reviewConflict, setReviewConflict] = useState('')
-  const [reviewUnconfirmed, setReviewUnconfirmed] = useState(false)
-  const latestDecision = reviewEvidence.data?.reviews.at(-1) ?? reviewEvidence.data?.legacyFeedback
-  const evidenceOutdated = reviewTarget && reviewEvidence.data && (
-    !reviewEvidence.data.reviewVersion || !!reviewConflict ||
-    (latestDecision?.verdict ?? null) !== (reviewTarget.humanVerdict ?? null) ||
-    (latestDecision?.correctedLevel ?? null) !== (reviewTarget.correctedLevel ?? null) ||
-    reviewEvidence.data.original.level !== reviewTarget.mlPredictedLevel ||
-    reviewEvidence.data.status !== reviewTarget.inspectionStatus
-  )
-  const [reviewVerdict, setReviewVerdict] = useState<'ACCURATE' | 'FALSE_POSITIVE' | 'FALSE_NEGATIVE'>('ACCURATE')
-  const [reviewCorrectedLevel, setReviewCorrectedLevel] = useState<InspectionRiskLevel>('HIGH_HAZARD')
-  const [reviewNote, setReviewNote] = useState('')
-  const [reviewSyncWorkOrder, setReviewSyncWorkOrder] = useState<boolean>(true)
-  const [submittingReview, setSubmittingReview] = useState(false)
+  const [reviewRevision, refreshReview] = useReducer((revision: number) => revision + 1, 0)
 
   const handlePrintReport = () => {
     setPrintedAt(new Date().toLocaleString('zh-CN'))
@@ -357,17 +294,6 @@ export function StallInspectionPage() {
     window.addEventListener('foodsec:policy-updated', loadPolicy)
     return () => window.removeEventListener('foodsec:policy-updated', loadPolicy)
   }, [])
-
-  const [stallRevision, refreshStalls] = useReducer((revision: number) => revision + 1, 0)
-  useEffect(() => {
-    let active = true
-    stallApi.list().then(items => {
-      if (!active) return
-      setStalls(items)
-      setDirectoryFailed(false)
-    }).catch(() => { if (active) setDirectoryFailed(true) })
-    return () => { active = false }
-  }, [stallRevision])
 
   const selectedStallId = lockedId ?? evalDto.stallId
   const targetStallId = stalls.find(s => s.id === selectedStallId)?.id ?? (lockedId ? undefined : stalls[0]?.id)
@@ -408,24 +334,15 @@ export function StallInspectionPage() {
     requestProfile(prev => ({revision: prev.revision + 1, chooseDish}))
   }
 
-  const queryReview = useCallback((signal: AbortSignal) => aiGovernanceApi.getReviewQueuePage({
-    page: reviewPage, size: REVIEW_PAGE_SIZE, dataDomain: reviewDomain || undefined,
-    stallId: reviewStallId ? Number(reviewStallId) : undefined,
-    reviewStatus: reviewStatusFilter || undefined, keyword: reviewKeyword.trim() || undefined,
-  }, signal), [reviewPage, reviewDomain, reviewStallId, reviewStatusFilter, reviewKeyword])
-  const queryStats = useCallback((signal: AbortSignal) =>
-    aiGovernanceApi.getAnalytics(reviewDomain || undefined, signal), [reviewDomain])
-  const reviews = useLatestQuery(activeTab === 'review' ? queryReview : null, reviewKeyword.trim() ? 200 : 0)
-  const stats = useLatestQuery(activeTab === 'review' ? queryStats : null)
-  const reviewQueue = reviews.data?.records ?? []
-  const reviewTotal = reviews.data?.total ?? 0
-  const reviewAnalytics = stats.data
-
   const refreshQueues = () => {
     list.reload()
-    reviews.reload()
-    stats.reload()
+    refreshReview()
     refreshStalls()
+  }
+
+  const refreshAfterCreate = () => {
+    setPage(1)
+    refreshQueues()
   }
 
   const canQueryDishes = runOpen && isStaffOrAdmin && (isAdmin || !!user?.stallId)
@@ -479,12 +396,7 @@ export function StallInspectionPage() {
       })
       if (!notifyInspection(report)) return
       setRunOpen(false)
-      if (page === 1) {
-        refreshQueues()
-      } else {
-        setPage(1)
-        refreshStalls()
-      }
+      refreshAfterCreate()
     } catch {
       // 错误提示由全局拦截器统一展示
     } finally {
@@ -548,12 +460,7 @@ export function StallInspectionPage() {
       })
       if (!notifyInspection(created)) return
       setCreatedWorkOrder(created)
-      if (page === 1) {
-        refreshQueues()
-      } else {
-        setPage(1)
-        refreshStalls()
-      }
+      refreshAfterCreate()
     } catch {
       // 错误提示由全局拦截器统一展示
     } finally {
@@ -581,12 +488,7 @@ export function StallInspectionPage() {
         variant: res.failedWorkOrders || res.reviewRequiredRecords || res.highHazardCount > 0 ? 'warning' : 'success',
       })
       if (res.createdWorkOrders > 0 || res.reviewRequiredRecords > 0) {
-        if (page === 1) {
-          refreshQueues()
-        } else {
-          setPage(1)
-          refreshStalls()
-        }
+        refreshAfterCreate()
       }
     } catch {
       // 错误提示由全局拦截器统一展示
@@ -632,52 +534,11 @@ export function StallInspectionPage() {
             }
           : prev,
       )
-      if (page === 1) {
-        refreshQueues()
-      } else {
-        setPage(1)
-        refreshStalls()
-      }
+      refreshAfterCreate()
     } catch {
       // 错误提示由全局拦截器统一展示
     } finally {
       setDispatchingDishId(null)
-    }
-  }
-
-  const handleSubmitReview = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!reviewTarget || !reviewEvidence.data?.reviewVersion || evidenceOutdated || submittingReview) return
-    if (reviewTarget.inspectionStatus === 'REVIEW_REQUIRED' && !reviewNote.trim()) {
-      notify('请填写人工核验依据', { variant: 'warning' })
-      return
-    }
-    setSubmittingReview(true)
-    try {
-      await saveReview({
-        inspectionId: reviewTarget.inspectionId,
-        expectedVersion: reviewEvidence.data.reviewVersion,
-        humanVerdict: reviewVerdict,
-        correctedLevel: reviewCorrectedLevel,
-        reviewNote: reviewNote.trim(),
-        syncWorkOrder: reviewTarget.inspectionStatus === 'REVIEW_REQUIRED' || reviewVerdict === 'ACCURATE' || reviewSyncWorkOrder,
-      })
-      notify('AI 复核定案与纠偏已归档', {
-        description: `工单 #${reviewTarget.inspectionId} · ${VERDICT_LABELS[reviewVerdict]}${
-          reviewTarget.inspectionStatus === 'REVIEW_REQUIRED' ? '（已同步巡检状态）' : ''
-        }`,
-        variant: 'success',
-      })
-      setReviewTarget(null)
-      refreshQueues()
-    } catch (err) {
-      if (err instanceof ApiError && err.code === 409) {
-        setReviewConflict(err.message)
-      } else if (!(err instanceof ApiError) || err.code >= 500) {
-        setReviewUnconfirmed(true)
-      }
-    } finally {
-      setSubmittingReview(false)
     }
   }
 
@@ -688,7 +549,7 @@ export function StallInspectionPage() {
       className="space-y-5"
     >
       <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between no-print">
-        <TabsList className="flex-nowrap overflow-x-auto w-fit max-w-full shrink-0">
+        <TabsList className="grid w-full max-w-full shrink-0 grid-cols-2 sm:inline-flex sm:w-fit sm:flex-nowrap sm:overflow-x-auto">
           <TabsTrigger value="ledger" className="shrink-0 gap-1.5">
             <ClipboardCheck className="h-4 w-4" />
             <span>
@@ -713,11 +574,14 @@ export function StallInspectionPage() {
           )}
         </TabsList>
 
-        <div className="flex shrink-0 items-center gap-2">
-          <Button type="button" variant="outline" onClick={handlePrintReport}>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {activeTab === 'ledger' && isStaffOrAdmin &&
+            <ReportActions disabled={!rows.length} build={() => ledgerReport(rows)} />}
+          {activeTab !== 'review' && <Button type="button" variant="outline" onClick={handlePrintReport}
+            title="原始巡检报告包含业务信息，演示请使用脱敏展示">
             <Printer className="h-4 w-4" />
             导出巡检报告 (PDF)
-          </Button>
+          </Button>}
           {isStaffOrAdmin && (
             <Button type="button" onClick={() => setRunOpen(true)}>
               <Plus className="h-4 w-4" />
@@ -960,12 +824,10 @@ export function StallInspectionPage() {
                           ) : row.inspectionStatus === 'REVIEW_REQUIRED' ? (
                             isAdmin ? (
                               <Button type="button" size="sm" variant="outline" onClick={() => {
-                                setReviewStallId(String(row.stallId ?? ''))
-                                setReviewKeyword(row.dishName || '')
-                                setReviewDomain('')
-                                setReviewStatusFilter('REVIEW_REQUIRED')
-                                setReviewPage(1)
-                                setSearchParams({ tab: 'review', reviewStatus: 'REVIEW_REQUIRED' })
+                                setSearchParams({
+                                  tab: 'review', reviewStatus: 'REVIEW_REQUIRED', stallId: String(row.stallId),
+                                  domain: row.dataDomain || 'ALL', keyword: row.dishName || '',
+                                })
                               }}>
                                 去人工核验
                               </Button>
@@ -1284,466 +1146,16 @@ export function StallInspectionPage() {
         </TabsContent>
       )}
 
-      {/* Tab 1c: Human-in-the-Loop AI Review & Calibration Desk */}
-      <TabsContent value="review" className="space-y-5">
-        {reviewAnalytics && (
-          <div className="space-y-1 rounded-xl border border-border bg-muted/30 px-4 py-3 text-sm">
-            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-              <strong>模型与人工复核一致率</strong>
-              <span className="font-semibold tabular-nums text-primary">
-                {reviewAnalytics.feedbackStats.modelAgreementRate == null
-                  ? '暂无可比样本'
-                  : formatPercent(reviewAnalytics.feedbackStats.modelAgreementRate, 1)}
-              </span>
-              <span>一致 {reviewAnalytics.feedbackStats.modelAgreementCount} / 可比 {reviewAnalytics.feedbackStats.modelReviewedCount} 单</span>
-              <span>规则 {reviewAnalytics.feedbackStats.ruleReviewedCount} 单 · 依据不足 {reviewAnalytics.feedbackStats.unverifiedReviewedCount} 单</span>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              同一工单按最新复核计一次。一致率仅统计能核对模型版本和原判的已复核工单，不能推算整体准确率。下方筛选包含规则和历史记录。
-            </p>
-          </div>
-        )}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Card
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setReviewStatusFilter((prev) => (prev === 'ACCURATE' ? '' : 'ACCURATE'))
-              setReviewPage(1)
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                setReviewStatusFilter((prev) => (prev === 'ACCURATE' ? '' : 'ACCURATE'))
-                setReviewPage(1)
-              }
-            }}
-            className={`cursor-pointer transition-colors hover:border-[#059669]/50 ${
-              reviewStatusFilter === 'ACCURATE' ? 'border-[#059669] ring-1 ring-[#059669]/30' : ''
-            }`}
-          >
-            <CardHeader className="pb-2">
-              <CardDescription>与原判一致（含规则）</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold tabular-nums text-[#059669]">
-                {reviewAnalytics?.feedbackStats.accurateCount ?? '—'}
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground">
-                已核验{' '}
-                {reviewAnalytics?.feedbackStats.totalReviewed ?? '—'} 单 · 点击筛选
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setReviewStatusFilter((prev) => (prev === 'UNREVIEWED' ? '' : 'UNREVIEWED'))
-              setReviewPage(1)
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                setReviewStatusFilter((prev) => (prev === 'UNREVIEWED' ? '' : 'UNREVIEWED'))
-                setReviewPage(1)
-              }
-            }}
-            className={`cursor-pointer transition-colors hover:border-[#6366F1]/50 ${
-              reviewStatusFilter === 'UNREVIEWED' ? 'border-[#6366F1] ring-1 ring-[#6366F1]/30' : ''
-            }`}
-          >
-            <CardHeader className="pb-2">
-              <CardDescription>待人工核验高关注队列</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold tabular-nums text-[#6366F1]">
-                {reviewAnalytics?.feedbackStats.uncertainQueueCount ?? '—'}
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground">
-                含低置信边界样本与未复核高危记录 · 点击仅看未核验
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setReviewStatusFilter((prev) => (prev === 'FALSE_POSITIVE' ? '' : 'FALSE_POSITIVE'))
-              setReviewPage(1)
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                setReviewStatusFilter((prev) => (prev === 'FALSE_POSITIVE' ? '' : 'FALSE_POSITIVE'))
-                setReviewPage(1)
-              }
-            }}
-            className={`cursor-pointer transition-colors hover:border-[#F97316]/50 ${
-              reviewStatusFilter === 'FALSE_POSITIVE' ? 'border-[#F97316] ring-1 ring-[#F97316]/30' : ''
-            }`}
-          >
-            <CardHeader className="pb-2">
-              <CardDescription>误报偏严人工纠偏</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold tabular-nums text-[#F97316]">
-                {reviewAnalytics?.feedbackStats.falsePositiveCount ?? '—'}
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground">
-                豁免时按该单实际扣分回补，历史无扣分凭证的记录需人工核对
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setReviewStatusFilter((prev) => (prev === 'FALSE_NEGATIVE' ? '' : 'FALSE_NEGATIVE'))
-              setReviewPage(1)
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                setReviewStatusFilter((prev) => (prev === 'FALSE_NEGATIVE' ? '' : 'FALSE_NEGATIVE'))
-                setReviewPage(1)
-              }
-            }}
-            className={`cursor-pointer transition-colors hover:border-[#EF4444]/50 ${
-              reviewStatusFilter === 'FALSE_NEGATIVE' ? 'border-[#EF4444] ring-1 ring-[#EF4444]/30' : ''
-            }`}
-          >
-            <CardHeader className="pb-2">
-              <CardDescription>漏报偏松人工补录</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold tabular-nums text-[#EF4444]">
-                {reviewAnalytics?.feedbackStats.falseNegativeCount ?? '—'}
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground">
-                支持一键重开待整改工单并联动扣分与通告
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-
-        <Card>
-          <CardHeader className="space-y-3">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <CardTitle className="text-base">
-                  AI 预警人机协同核验与纠偏台账 ({reviewTotal})
-                </CardTitle>
-                <CardDescription>
-                  仅监管管理员终审定案；支持智能检索、真分页翻阅，并可将误报/漏报结论直接联动原整改工单与档口动态卫生分
-                </CardDescription>
-              </div>
-              <DomainFilterBar
-                allowAll
-                compact
-                value={reviewDomain}
-                onChange={(next) => {
-                  setReviewDomain(next)
-                  setReviewPage(1)
-                }}
-              />
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-12">
-              <SmartSearchInput
-                scope="inspection"
-                dataDomain={reviewDomain}
-                className="lg:col-span-4"
-                value={reviewKeyword}
-                onChange={(next) => {
-                  setReviewKeyword(next)
-                  setReviewPage(1)
-                }}
-                onSelectSuggestion={(item) => {
-                  if (
-                    (item.dataDomain === 'CN' || item.dataDomain === 'US') &&
-                    reviewDomain &&
-                    reviewDomain !== item.dataDomain
-                  ) {
-                    setReviewDomain(item.dataDomain)
-                    if (isAdmin) setReviewStallId('')
-                  }
-                  if (item.entityType === 'STALL' && item.id && isAdmin) {
-                    setReviewKeyword('')
-                    setReviewStallId(String(item.id))
-                  } else {
-                    setReviewKeyword(item.fillValue)
-                  }
-                  setReviewPage(1)
-                }}
-                placeholder="搜菜品 / 俗称 / 档口 / 拼音"
-              />
-
-              <Select
-                className="lg:col-span-3"
-                value={reviewStallId}
-                disabled={user?.role === 'STALL_STAFF'}
-                onChange={(e) => {
-                  setReviewStallId(e.target.value)
-                  setReviewPage(1)
-                }}
-              >
-                <option value="">全部档口 / 专柜</option>
-                {stalls
-                  .filter(
-                    (s) =>
-                      !reviewDomain || (s.dataDomain || 'CN').toUpperCase() === reviewDomain,
-                  )
-                  .map((s) => (
-                    <option key={s.id} value={String(s.id)}>
-                      {s.stallName}
-                    </option>
-                  ))}
-              </Select>
-
-              <Select
-                className="lg:col-span-3"
-                value={reviewStatusFilter}
-                onChange={(e) => {
-                  setReviewStatusFilter(e.target.value)
-                  setReviewPage(1)
-                }}
-              >
-                <option value="">全部复核状态</option>
-                <option value="REVIEW_REQUIRED">待人工核验（未扣分）</option>
-                <option value="UNREVIEWED">仅看未核验</option>
-                <option value="REVIEWED">仅看已核验</option>
-                <option value="CORRECTED">仅看已纠偏（误报/漏报）</option>
-                <option value="ACCURATE">仅看确认判准</option>
-                <option value="FALSE_POSITIVE">仅看误报偏严</option>
-                <option value="FALSE_NEGATIVE">仅看漏报偏松</option>
-              </Select>
-
-              <Button
-                type="button"
-                variant="outline"
-                className="lg:col-span-2"
-                onClick={() => {
-                  setReviewKeyword('')
-                  if (isAdmin) setReviewStallId('')
-                  setReviewStatusFilter('')
-                  setReviewDomain('')
-                  setReviewPage(1)
-                }}
-              >
-                清空筛选
-              </Button>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {stats.error && <div role="alert" className="text-sm">复核统计暂不可用
-              <Button variant="outline" className="ml-3" onClick={stats.reload}>重新加载统计</Button>
-            </div>}
-            {reviews.error ? (
-              <div role="alert" className="py-8 text-center text-sm">复核队列加载失败
-                <Button variant="outline" className="ml-3" onClick={reviews.reload}>重新加载队列</Button>
-              </div>
-            ) : reviews.loading ? (
-              <div className="py-10 text-center text-xs text-muted-foreground">正在加载复核队列...</div>
-            ) : reviewQueue.length === 0 ? (
-              <div className="space-y-3 rounded-xl bg-muted/40 py-10 text-center text-xs text-muted-foreground">
-                <div>
-                  {reviewDomain
-                    ? `当前仅在「${reviewDomain === 'US' ? '进口包装专柜' : '现烹中餐窗口'}」分区中检索，暂无待复核记录`
-                    : '当前筛选条件下暂无待复核记录'}
-                </div>
-                {reviewDomain && (reviewKeyword || reviewStallId || reviewStatusFilter) && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setReviewDomain('')
-                      if (isAdmin) setReviewStallId('')
-                      setReviewPage(1)
-                    }}
-                  >
-                    切换到「全部餐饮与商超」继续查找
-                  </Button>
-                )}
-              </div>
-            ) : (
-              <>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="border-b border-border text-muted-foreground">
-                      <tr>
-                        <th className="py-2 pr-3 font-medium">工单 / 菜品</th>
-                        <th className="py-2 pr-3 font-medium">所属档口</th>
-                        <th className="py-2 pr-3 font-medium">建档原判 / 置信度</th>
-                        <th className="py-2 pr-3 font-medium">最近人工结论</th>
-                        <th className="py-2 text-right font-medium">快捷联动 &amp; 核验</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border">
-                      {reviewQueue.map((item) => {
-                        const graded = hasOriginalGrade(item)
-                        const statusMeta = INSPECTION_STATUS_META[item.inspectionStatus] || {
-                          label: item.inspectionStatus,
-                          variant: 'outline' as const,
-                        }
-                        return (
-                          <tr key={item.inspectionId} className="hover:bg-muted/40">
-                            <td className="py-3 pr-3">
-                              <div className="flex flex-wrap items-center gap-1.5 font-semibold text-foreground">
-                                <span className="font-mono text-muted-foreground">#{item.inspectionId}</span>
-                                <DomainTag domain={item.dataDomain} />
-                                <span>{item.dishName}</span>
-                              </div>
-                              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-muted-foreground">
-                                <span className="tabular-nums">风险分 {item.compositeRiskScore ?? '未记录'}</span>
-                                <span>·</span>
-                                <Badge variant={statusMeta.variant} className="px-1.5 py-0 text-[10px]">
-                                  {statusMeta.label}
-                                </Badge>
-                              </div>
-                            </td>
-                            <td className="py-3 pr-3">
-                              <div className="font-medium text-foreground">{item.stallName}</div>
-                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-muted-foreground">
-                                <span>{item.canteenName}</span>
-                                {item.hygieneScore != null && (
-                                  <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground">
-                                    {item.hygieneScore}分{item.safetyGrade && '·' + item.safetyGrade + '级'}
-                                  </span>
-                                )}
-                              </div>
-                            </td>
-                            <td className="py-3 pr-3">
-                              <div className="flex items-center gap-1.5">
-                                <RiskBadge level={graded ? item.mlPredictedLevel : null} />
-                                <span className="tabular-nums text-muted-foreground">
-                                  {item.mlConfidence == null ? '无置信度' : `${(item.mlConfidence * 100).toFixed(0)}%`}
-                                </span>
-                              </div>
-                            </td>
-                            <td className="max-w-xs py-3 pr-3">
-                              {item.humanVerdict ? (
-                                <div className="space-y-1">
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <Badge
-                                      variant={item.humanVerdict === 'ACCURATE' ? 'safe' : 'warn'}
-                                    >
-                                      {VERDICT_LABELS[item.humanVerdict] || item.humanVerdict}
-                                    </Badge>
-                                    {item.correctedLevel && item.correctedLevel !== item.mlPredictedLevel && (
-                                      <span className="inline-flex items-center gap-1">
-                                        <span className="text-muted-foreground">&rarr;</span>
-                                        <RiskBadge level={item.correctedLevel} />
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className="text-muted-foreground">{formatDateTime(item.reviewedTime)}</div>
-                                </div>
-                              ) : (
-                                <Badge variant="outline">待监管终审</Badge>
-                              )}
-                            </td>
-                            <td className="py-3 text-right">
-                              <div className="flex flex-wrap items-center justify-end gap-1.5">
-                                <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-[11px]"
-                                  onClick={() => setEvidenceId(item.inspectionId)}>
-                                  <BookOpen className="h-3.5 w-3.5" />证据详情
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="ghost"
-                                  className="h-7 px-2 text-[11px]"
-                                  onClick={() => {
-                                    const nextDom =
-                                      item.dataDomain === 'US'
-                                        ? 'US'
-                                        : item.dataDomain === 'CN'
-                                          ? 'CN'
-                                          : 'ALL'
-                                    setKeyword(item.dishName)
-                                    setStallFilter(String(item.stallId))
-                                    setDataDomain(nextDom === 'ALL' ? '' : nextDom)
-                                    setStatusFilter('')
-                                    setLevelFilter('')
-                                    setPage(1)
-                                    setSearchParams({
-                                      tab: 'ledger',
-                                      domain: nextDom,
-                                      stallId: String(item.stallId),
-                                      keyword: item.dishName,
-                                    })
-                                  }}
-                                >
-                                  看工单
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="ghost"
-                                  className="h-7 px-2 text-[11px]"
-                                  onClick={() => {
-                                    const dom =
-                                      item.dataDomain === 'US'
-                                        ? 'US'
-                                        : item.dataDomain === 'CN'
-                                          ? 'CN'
-                                          : 'ALL'
-                                    navigate(
-                                      `/dishes?keyword=${encodeURIComponent(item.dishName)}&domain=${dom}`,
-                                    )
-                                  }}
-                                >
-                                  查配方
-                                  <ArrowUpRight className="h-3 w-3" />
-                                </Button>
-                                {!graded ? (
-                                  <span className="text-muted-foreground">原始等级缺失或无效，请核对原工单</span>
-                                ) : isAdmin ? (
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant={item.humanVerdict ? 'outline' : 'default'}
-                                    onClick={() => {
-                                      setReviewTarget(item)
-                                      setReviewConflict('')
-                                      setReviewUnconfirmed(false)
-                                      setReviewVerdict(item.humanVerdict || 'ACCURATE')
-                                      setReviewCorrectedLevel(
-                                        item.correctedLevel || item.mlPredictedLevel,
-                                      )
-                                      setReviewNote('')
-                                      setReviewSyncWorkOrder(true)
-                                    }}
-                                  >
-                                    <ShieldCheck className="h-3.5 w-3.5" />
-                                    {item.humanVerdict ? '重新定案' : '终审核验'}
-                                  </Button>
-                                ) : (
-                                  <Badge variant="outline" className="text-[10px]">
-                                    仅监管员终审
-                                  </Badge>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-
-                <PaginationBar
-                  page={reviewPage}
-                  pageSize={REVIEW_PAGE_SIZE}
-                  total={reviewTotal}
-                  onPageChange={(nextPage) => setReviewPage(nextPage)}
-                />
-              </>
-            )}
-          </CardContent>
-        </Card>
-      </TabsContent>
+      {activeTab === 'review' && isStaffOrAdmin && (
+        <TabsContent value="review">
+          <ReviewWorkbench key={searchParams.toString()} stalls={stalls} directoryFailed={directoryFailed}
+            directoryLoading={directory.loading} reloadDirectory={refreshStalls} revision={reviewRevision} refresh={refreshQueues}
+            openLedger={item => setSearchParams({
+              tab: 'ledger', domain: item.dataDomain || 'ALL', stallId: String(item.stallId),
+              keyword: item.dishName, status: '', level: '',
+            })} />
+        </TabsContent>
+      )}
 
       {/* Tab 2: Live Multimodal Inspection Playground */}
       <TabsContent value="evaluate">
@@ -2518,136 +1930,10 @@ export function StallInspectionPage() {
         </DialogContent>
       </Dialog>
 
-      {isStaffOrAdmin && evidenceId != null && (
+      {activeTab === 'ledger' && isStaffOrAdmin && evidenceId != null && (
         <InspectionEvidenceDialog id={evidenceId} onClose={() => setEvidenceId(null)} />
       )}
 
-      {/* Human-in-the-Loop AI Review Feedback Modal */}
-      <Dialog open={Boolean(reviewTarget)} onOpenChange={(o) => !o && !submittingReview && setReviewTarget(null)}>
-        <DialogContent className="grid-cols-[minmax(0,1fr)]">
-          <DialogHeader>
-            <DialogTitle>
-              AI 巡检预警监管终审与纠偏 · #{reviewTarget?.inspectionId}
-            </DialogTitle>
-            <DialogDescription>
-              {reviewTarget?.stallName} · {reviewTarget?.dishName}（建档原判
-              {reviewTarget ? RISK_LEVEL_ZH[reviewTarget.mlPredictedLevel] || reviewTarget.mlPredictedLevel : '--'}
-              ，风险分 {reviewTarget?.compositeRiskScore ?? '未记录'}，当前状态
-              {reviewTarget
-                ? INSPECTION_STATUS_META[reviewTarget.inspectionStatus]?.label ||
-                  reviewTarget.inspectionStatus
-                : '--'}
-              ）
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleSubmitReview} className="space-y-4">
-            {reviewTarget && <ReviewEvidence query={reviewEvidence} />}
-            {evidenceOutdated && <div role="alert" className="rounded-xl bg-amber-500/10 p-3 text-sm">
-              {reviewConflict || '复核版本缺失或最新证据与队列不一致，请刷新后核对。'}
-              <Button type="button" size="sm" variant="outline" onClick={() => { setReviewTarget(null); reviews.reload() }}>
-                刷新复核队列
-              </Button>
-            </div>}
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold">人工终审核验结论</label>
-              <Select
-                value={reviewVerdict}
-                onChange={(e) => {
-                  const v = e.target.value as 'ACCURATE' | 'FALSE_POSITIVE' | 'FALSE_NEGATIVE'
-                  setReviewVerdict(v)
-                  if (v === 'ACCURATE' && reviewTarget) {
-                    setReviewCorrectedLevel(reviewTarget.mlPredictedLevel)
-                  } else if (v === 'FALSE_POSITIVE') {
-                    setReviewCorrectedLevel(reviewTarget?.mlPredictedLevel === 'LOW_RISK' ? 'SAFE' : 'LOW_RISK')
-                    setReviewSyncWorkOrder(true)
-                  } else if (v === 'FALSE_NEGATIVE') {
-                    setReviewCorrectedLevel('HIGH_HAZARD')
-                    setReviewSyncWorkOrder(true)
-                  }
-                }}
-              >
-                <option value="ACCURATE">确认原判（现场核查一致）</option>
-                <option value="FALSE_POSITIVE" disabled={reviewTarget?.mlPredictedLevel === 'SAFE'}>原判偏高，调低等级</option>
-                <option value="FALSE_NEGATIVE" disabled={reviewTarget?.mlPredictedLevel === 'HIGH_HAZARD'}>原判偏低，调高等级</option>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold">人工确认的实际风险等级</label>
-              <Select
-                value={reviewCorrectedLevel}
-                onChange={(e) => {
-                  const next = e.target.value
-                  setReviewCorrectedLevel(next)
-                  const levels = ['SAFE', 'LOW_RISK', 'MEDIUM_RISK', 'HIGH_HAZARD']
-                  const change = levels.indexOf(next) - levels.indexOf(reviewTarget?.mlPredictedLevel || '')
-                  setReviewVerdict(change === 0 ? 'ACCURATE' : change > 0 ? 'FALSE_NEGATIVE' : 'FALSE_POSITIVE')
-                }}
-              >
-                <option value="HIGH_HAZARD">高危警报</option>
-                <option value="MEDIUM_RISK">中度隐患</option>
-                <option value="LOW_RISK">低度关注</option>
-                <option value="SAFE">安全正常</option>
-              </Select>
-            </div>
-
-            {reviewTarget?.inspectionStatus === 'REVIEW_REQUIRED' ? (
-              <p className="rounded-xl border border-amber-400/40 bg-amber-500/5 p-3 text-xs">
-                当前记录尚未扣分。确认中高危将生成整改任务并联动评分，高危按策略发布通告。低风险或未发现风险则归档。
-              </p>
-            ) : reviewVerdict !== 'ACCURATE' && (
-              <label className="flex items-start gap-2.5 rounded-xl border border-border bg-muted/40 p-3 text-xs cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={reviewSyncWorkOrder}
-                  onChange={(e) => setReviewSyncWorkOrder(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-border accent-primary"
-                />
-                <div className="space-y-0.5">
-                  <div className="font-semibold text-foreground">
-                    同步联动原整改工单状态与档口动态卫生分
-                  </div>
-                  <p className="text-[11px] text-muted-foreground">
-                    {reviewVerdict === 'FALSE_POSITIVE' &&
-                    (reviewCorrectedLevel === 'SAFE' || reviewCorrectedLevel === 'LOW_RISK')
-                      ? '勾选后，将按实际登记的扣分回补。旧记录没有扣分凭证时只更新工单状态。'
-                      : reviewVerdict === 'FALSE_NEGATIVE' &&
-                          (reviewCorrectedLevel === 'HIGH_HAZARD' ||
-                            reviewCorrectedLevel === 'MEDIUM_RISK')
-                        ? '勾选后，若原工单此前已豁免，将自动重新派发为“待整改”并扣减该档口卫生分（高危同时触发通告）。'
-                        : '若待整改工单的风险等级改变，将按新旧等级的扣分差额调整档口评分。'}
-                  </p>
-                </div>
-              </label>
-            )}
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold">现场复核依据与备注说明</label>
-              <Textarea
-                rows={3}
-                value={reviewNote}
-                maxLength={500}
-                required={reviewTarget?.inspectionStatus === 'REVIEW_REQUIRED'}
-                onChange={(e) => setReviewNote(e.target.value)}
-                placeholder="记录现场快检、留样核查或工艺豁免依据..."
-              />
-            </div>
-
-            {reviewUnconfirmed && !evidenceOutdated && <p role="status" className="text-xs text-amber-700 dark:text-amber-300">
-              保存结果尚未确认。保持内容不变再次提交，会核对首次回执。修改意见前请刷新并查看时间线。
-            </p>}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" disabled={submittingReview} onClick={() => setReviewTarget(null)}>
-                取消
-              </Button>
-              <Button type="submit" disabled={submittingReview || !reviewEvidence.data || Boolean(evidenceOutdated)}>
-                <CheckCircle2 className="h-4 w-4" />
-                {submittingReview ? '保存中...' : '保存终审核验记录'}
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
     </Tabs>
   )
 }

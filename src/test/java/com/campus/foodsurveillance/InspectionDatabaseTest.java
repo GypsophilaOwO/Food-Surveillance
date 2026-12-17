@@ -1211,4 +1211,66 @@ class InspectionDatabaseTest {
             analyticsCache.delete(key);
         }
     }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void reviewPageCountsRespectAccessSearchAndStablePagination() throws Exception {
+        db.update("UPDATE hazard_inspection_log SET inspection_source='DEMO' WHERE COALESCE(inspection_source,'') != 'DEMO'");
+        reviewedFixture("DISH", "{broken", false);
+        reviewedFixture("ON_SITE", "{\"model\":\"InspectionRuleFallback\"}", true);
+        reviewedFixture("DEMO", null, true);
+        db.update("""
+                INSERT INTO hazard_inspection_log (dish_id,stall_id,inspection_source,inspection_status,ml_predicted_level)
+                VALUES(1,1,'DISH','REVIEW_REQUIRED','SAFE'),(1,1,'DISH','REVIEW_REQUIRED','SAFE'),
+                      (1,1,'BATCH','PENDING','HIGH_HAZARD'),(1,2,'DISH','REVIEW_REQUIRED','HIGH_HAZARD')
+                """);
+        var first = governance.getReviewQueuePage(1, 1, "CN", 1L, "REVIEW_REQUIRED", "番茄炒鸡蛋");
+        assertEquals(2L, first.getTotal());
+        var shortList = governance.getReviewQueue("CN", 1L, 1);
+        assertEquals(1, shortList.size());
+        assertEquals(first.getRecords().get(0).get("inspectionId"), shortList.get(0).get("inspectionId"));
+        assertFalse(shortList.get(0).containsKey("hygieneScore"));
+        var summary = first.getSummary();
+        assertEquals(5L, summary.get("scopeTotal"));
+        assertEquals(3L, summary.get("uncertainQueueCount"));
+        assertEquals(2L, summary.get("reviewRequiredCount"));
+        assertEquals(2L, summary.get("totalReviewed"));
+        assertEquals(1L, summary.get("ruleReviewedCount"));
+        assertEquals(1L, summary.get("unverifiedReviewedCount"));
+        assertNull(summary.get("modelAgreementRate"));
+        var last = governance.getReviewQueuePage(99, 1, "CN", 1L, "REVIEW_REQUIRED", "番茄炒鸡蛋");
+        assertEquals(2L, last.getPage());
+        assertNotEquals(first.getRecords().get(0).get("inspectionId"), last.getRecords().get(0).get("inspectionId"));
+        for (var entry : Map.of("ACCURATE", 1, "CORRECTED", 1, "FALSE_POSITIVE", 1, "FALSE_NEGATIVE", 0,
+                "REVIEWED", 2, "UNREVIEWED", 3, "REVIEW_REQUIRED", 2, "", 5).entrySet()) {
+            var page = governance.getReviewQueuePage(1, 10, "CN", 1L, entry.getKey(), null);
+            assertEquals(entry.getValue().intValue(), page.getRecords().size());
+            assertEquals(page.getTotal(), page.getRecords().size());
+            assertEquals(summary, page.getSummary());
+        }
+        assertEquals(0L, governance.getReviewQueuePage(1, 10, "US", 1L, null, null).getSummary().get("scopeTotal"));
+        assertEquals(0L, governance.getReviewQueuePage(1, 10, "CN", 1L, null, "不存在xyz9876").getSummary().get("scopeTotal"));
+        assertEquals(6L, governance.getReviewQueuePage(1, 10, "CN", null, null, null).getTotal());
+        UserContext.setCurrentUserRole("STALL_STAFF");
+        UserContext.setCurrentStallId(2L);
+        var own = governance.getReviewQueue("CN", 1L, 20);
+        assertEquals(1, own.size());
+        assertEquals(2L, ((Number) own.get(0).get("stallId")).longValue());
+        api.perform(get("/ai-governance/review-queue-page").param("stallId", "1"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", "private, no-store"))
+                .andExpect(jsonPath("$.data.summary.scopeTotal").value(1))
+                .andExpect(jsonPath("$.data.summary.totalReviewed").value(0))
+                .andExpect(jsonPath("$.data.records[0].stallId").value(2));
+        UserContext.clear();
+        UserContext.setCurrentUserRole("STALL_STAFF");
+        assertTrue(governance.getReviewQueue(null, 1L, 50).isEmpty());
+        assertEquals(0L, governance.getReviewQueuePage(1, 10, null, 1L, null, null).getSummary().get("scopeTotal"));
+        UserContext.setCurrentUserRole("STUDENT");
+        assertThrows(com.campus.foodsurveillance.exception.AccessDeniedException.class,
+                () -> governance.getReviewQueuePage(1, 10, null, null, null, null));
+        assertThrows(com.campus.foodsurveillance.exception.AccessDeniedException.class,
+                () -> governance.getReviewQueue(null, null, null));
+    }
 }

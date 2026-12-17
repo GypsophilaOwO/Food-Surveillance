@@ -61,6 +61,7 @@ dl_service/artifacts/*.zip
 /release/FoodSurveillance-*-Windows-x64*/
 /release/FoodSurveillance-*-Windows-x64*.zip*
 /release/archive-v*/
+/release/preview-v*/
 uploads/*
 !uploads/.gitkeep
 frontend/dist/

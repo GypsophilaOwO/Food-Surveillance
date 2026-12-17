@@ -9,7 +9,7 @@ import type {
   BatchRiskScanDTO,
   BatchRiskScanResultVO,
   InspectionEvidenceVO,
-  PageResultVO,
+  ReviewQueuePageVO,
 } from '@/types'
 
 export const aiGovernanceApi = {
@@ -50,7 +50,7 @@ export const aiGovernanceApi = {
     reviewStatus?: string
     keyword?: string
   }, signal?: AbortSignal) {
-    return request.get<PageResultVO<AiReviewQueueItemVO>>('/ai-governance/review-queue-page', {
+    return request.get<ReviewQueuePageVO>('/ai-governance/review-queue-page', {
       params, signal,
     })
   },

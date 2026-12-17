@@ -740,6 +740,14 @@ export interface BatchRiskScanResultVO {
   items: BatchRiskScanItemVO[]
 }
 
+export interface ReviewQueuePageVO extends PageResultVO<AiReviewQueueItemVO> {
+  // v2.4.x 后端只有分页列表，未升级时不回退到全站统计。
+  summary?: AiBusinessAnalyticsVO['feedbackStats'] & {
+    scopeTotal: number
+    reviewRequiredCount: number
+  }
+}
+
 export interface AiReviewQueueItemVO {
   inspectionSource?: string | null
   inspectionId: number

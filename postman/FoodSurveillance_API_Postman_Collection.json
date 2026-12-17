@@ -1302,6 +1302,7 @@
         {
           "name": "13.6 AI 存疑复核队列真分页检索 (支持智能搜索与核验状态筛选)",
           "request": {
+            "description": "v2.5.0 预览。监管员可按 dataDomain、stallId 和 keyword 组合查询，商家仅能查看本店。summary 统计这个范围内的所有复核状态。total 和 records 进一步应用 reviewStatus。当前示例的 total 应等于 summary.reviewRequiredCount。modelReviewedCount 为零时，一致率无值。",
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}", "type": "text" }],
             "url": {
