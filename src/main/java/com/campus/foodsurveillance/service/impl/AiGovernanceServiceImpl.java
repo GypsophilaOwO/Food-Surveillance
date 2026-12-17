@@ -59,7 +59,7 @@ import java.util.Set;
 public class AiGovernanceServiceImpl implements AiGovernanceService {
 
     public static final String POLICY_CACHE_KEY = "ai:governance:policy";
-    public static final String ANALYTICS_CACHE_PREFIX = "ai:governance:analytics:v202";
+    public static final String ANALYTICS_CACHE_PREFIX = "ai:governance:analytics:v241";
     private static final Set<String> VALID_MODES = Set.of("CAMPUS_STRICT", "BALANCED", "RELAXED_PILOT", "CUSTOM");
     private static final Set<String> VALID_VERDICTS = Set.of("ACCURATE", "FALSE_POSITIVE", "FALSE_NEGATIVE");
     private static final List<String> VALID_LEVELS = List.of("SAFE", "LOW_RISK", "MEDIUM_RISK", "HIGH_HAZARD");
@@ -234,7 +234,7 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
         long rectified = toLong(overviewCounts != null ? overviewCounts.get("rectifiedCount") : 0);
         long dismissed = toLong(overviewCounts != null ? overviewCounts.get("dismissedCount") : 0);
         long actionableTotal = pending + submitted + rejected + rectified;
-        double closureRate = actionableTotal > 0 ? Math.round((rectified * 1000.0) / actionableTotal) / 1000.0 : 1.0;
+        Double closureRate = rate(rectified, actionableTotal);
 
         Map<String, Object> funnel = new LinkedHashMap<>();
         funnel.put("totalInspections", totalInsp);
@@ -250,16 +250,22 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
         long accurateCount = toLong(fbSummary != null ? fbSummary.get("accurateCount") : 0);
         long fpCount = toLong(fbSummary != null ? fbSummary.get("falsePositiveCount") : 0);
         long fnCount = toLong(fbSummary != null ? fbSummary.get("falseNegativeCount") : 0);
-        double acceptanceRate = totalReviewed > 0
-                ? Math.round((accurateCount * 1000.0) / totalReviewed) / 1000.0
-                : 1.0;
+        long modelReviewed = toLong(fbSummary != null ? fbSummary.get("modelReviewedCount") : 0);
+        long modelAgreement = toLong(fbSummary != null ? fbSummary.get("modelAgreementCount") : 0);
+        long ruleReviewed = toLong(fbSummary != null ? fbSummary.get("ruleReviewedCount") : 0);
 
         Map<String, Object> feedbackStats = new LinkedHashMap<>();
         feedbackStats.put("totalReviewed", totalReviewed);
         feedbackStats.put("accurateCount", accurateCount);
         feedbackStats.put("falsePositiveCount", fpCount);
         feedbackStats.put("falseNegativeCount", fnCount);
-        feedbackStats.put("acceptanceRate", acceptanceRate);
+        // 保留旧接口的全量复核口径，模型一致率仅使用可核对原始依据的记录。
+        feedbackStats.put("acceptanceRate", rate(accurateCount, totalReviewed));
+        feedbackStats.put("modelReviewedCount", modelReviewed);
+        feedbackStats.put("modelAgreementCount", modelAgreement);
+        feedbackStats.put("ruleReviewedCount", ruleReviewed);
+        feedbackStats.put("unverifiedReviewedCount", totalReviewed - modelReviewed - ruleReviewed);
+        feedbackStats.put("modelAgreementRate", rate(modelAgreement, modelReviewed));
         feedbackStats.put("uncertainQueueCount", uncertainQueueCount);
 
         Map<String, Object> clinicalTagExposure = feedbackMapper.selectClinicalTagExposure(normDomain);
@@ -709,6 +715,10 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
         }
         String up = dataDomain.trim().toUpperCase(Locale.ROOT);
         return ("CN".equals(up) || "US".equals(up)) ? up : null;
+    }
+
+    private static Double rate(long count, long total) {
+        return total > 0 ? Math.round(count * 1000.0 / total) / 1000.0 : null;
     }
 
     private long toLong(Object val) {

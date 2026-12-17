@@ -51,7 +51,7 @@ import { useInspectionEvidence } from './useInspectionEvidence'
 import { notifyInspection, useInspectionWrite } from '@/lib/inspection'
 import { ApiError } from '@/api/client'
 import { notify } from '@/lib/notify'
-import { formatDateTime } from '@/lib/utils'
+import { formatDateTime, formatPercent } from '@/lib/utils'
 import type {
   AiReviewQueueItemVO,
   BatchRiskScanItemVO,
@@ -1286,6 +1286,23 @@ export function StallInspectionPage() {
 
       {/* Tab 1c: Human-in-the-Loop AI Review & Calibration Desk */}
       <TabsContent value="review" className="space-y-5">
+        {reviewAnalytics && (
+          <div className="space-y-1 rounded-xl border border-border bg-muted/30 px-4 py-3 text-sm">
+            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+              <strong>模型与人工复核一致率</strong>
+              <span className="font-semibold tabular-nums text-primary">
+                {reviewAnalytics.feedbackStats.modelAgreementRate == null
+                  ? '暂无可比样本'
+                  : formatPercent(reviewAnalytics.feedbackStats.modelAgreementRate, 1)}
+              </span>
+              <span>一致 {reviewAnalytics.feedbackStats.modelAgreementCount} / 可比 {reviewAnalytics.feedbackStats.modelReviewedCount} 单</span>
+              <span>规则 {reviewAnalytics.feedbackStats.ruleReviewedCount} 单 · 依据不足 {reviewAnalytics.feedbackStats.unverifiedReviewedCount} 单</span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              同一工单按最新复核计一次。一致率仅统计能核对模型版本和原判的已复核工单，不能推算整体准确率。下方筛选包含规则和历史记录。
+            </p>
+          </div>
+        )}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Card
             role="button"
@@ -1305,16 +1322,14 @@ export function StallInspectionPage() {
             }`}
           >
             <CardHeader className="pb-2">
-              <CardDescription>AI 判准人工采纳率</CardDescription>
+              <CardDescription>与原判一致（含规则）</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold tabular-nums text-[#059669]">
-                {reviewAnalytics
-                  ? `${(reviewAnalytics.feedbackStats.acceptanceRate * 100).toFixed(1)}%`
-                  : '--'}
+                {reviewAnalytics?.feedbackStats.accurateCount ?? '—'}
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
-                确认判准 {reviewAnalytics?.feedbackStats.accurateCount ?? '—'} / 已核验{' '}
+                已核验{' '}
                 {reviewAnalytics?.feedbackStats.totalReviewed ?? '—'} 单 · 点击筛选
               </p>
             </CardContent>

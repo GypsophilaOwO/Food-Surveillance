@@ -96,6 +96,12 @@ public class ModelMetricsVO {
     @Schema(description = "FT-Transformer + XGBoost 异构集成融合指标")
     private Map<String, Object> ensembleFusion;
 
+    @Schema(description = "巡检历史留出集的单模型准确率")
+    private Double inspectionBaselineAccuracy;
+
+    @Schema(description = "巡检历史留出集样本数")
+    private Integer inspectionTestSamples;
+
     @Schema(description = "巡检端 FT-Transformer + XGBoost 异构集成融合指标")
     private Map<String, Object> inspectionEnsembleFusion;
 

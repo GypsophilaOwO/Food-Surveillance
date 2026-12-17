@@ -212,9 +212,6 @@ export interface AdminUserProfileSummary {
   realName?: string | null
   role: string
   hasProfile: boolean
-  allergens?: string | null
-  chronicConditions?: string | null
-  currentMedications?: string | null
   memberCount: number
 }
 

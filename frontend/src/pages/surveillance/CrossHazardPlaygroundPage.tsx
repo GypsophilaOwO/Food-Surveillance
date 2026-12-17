@@ -34,6 +34,7 @@ import { Select } from '@/components/ui/select'
 import { StorageConditionSlider } from './StorageConditionSlider'
 import { SmartSearchInput } from '@/components/ui/smart-search-input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { saveOcrDraft } from '@/lib/ocrDishDraft'
 import { useAuth } from '@/context/AuthContext'
 import { notifyInspection, useInspectionWrite } from '@/lib/inspection'
 import { notify } from '@/lib/notify'
@@ -140,8 +141,13 @@ export function CrossHazardPlaygroundPage() {
   const ocrSeq = useRef(0)
   const [activePolicy, setActivePolicy] = useState<AiPolicyConfig | null>(null)
 
+  const matchSeq = useRef(0)
+  useEffect(() => () => { matchSeq.current++ }, [activeTab])
+  useEffect(() => () => { ocrSeq.current++ }, [])
+
   const handleImportOcrToDish = async () => {
-    if (!ocrResult?.hasIngredientList) return
+    if (!ocrResult?.hasIngredientList || !user || !isStaffOrAdmin || importingFromOcr) return
+    const seq = ++matchSeq.current
     const terms = Array.from(
       new Set([
         ...(ocrResult.detectedIngredients || []),
@@ -159,10 +165,11 @@ export function CrossHazardPlaygroundPage() {
         extractedText: ocrResult.extractedText || undefined,
         extractedNutrition: (ocrResult.extractedNutrition as Record<string, unknown>) || undefined,
       })
-      sessionStorage.setItem('foodsurveillance:ocr_dish_draft', JSON.stringify({
+      if (seq !== matchSeq.current) return
+      saveOcrDraft(user, {
         ...matched,
         mayContainClaims: ocrResult.mayContainClaims || ocrResult.mayContainAllergens,
-      }))
+      })
       notify('已自动对齐成分库配料，正在跳转建菜表单', {
         description: `成功对齐 ${matched.matchedCount} 项原料${
           matched.unmatchedCount > 0 ? `，另有 ${matched.unmatchedCount} 项待人工核对` : ''
@@ -170,6 +177,8 @@ export function CrossHazardPlaygroundPage() {
         variant: 'success',
       })
       navigate('/dishes?fromOcr=1')
+    } catch {
+      // The API client reports failed requests. Keep the current photo available for retry.
     } finally {
       setImportingFromOcr(false)
     }
@@ -344,13 +353,11 @@ export function CrossHazardPlaygroundPage() {
       return
     }
     const seq = ++ocrSeq.current
+    matchSeq.current++
     setOcrResult(null)
     setOcrScanning(true)
     const localPreview = URL.createObjectURL(file)
-    setOcrPreviewUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev)
-      return localPreview
-    })
+    setOcrPreviewUrl(localPreview)
     try {
       const res = await crossHazardApi.scanLabelImage(file)
       if (seq !== ocrSeq.current) return

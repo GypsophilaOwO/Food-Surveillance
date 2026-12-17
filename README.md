@@ -2,11 +2,15 @@
 
 面向消费者、餐饮经营者和食品安全监管人员，覆盖社会餐厅、外卖快餐、社区助餐、企业团餐、中央厨房、商超及校园食堂。按原料批次追踪供餐记录，结合成分规则、模型预警与人工复核处理风险。
 
-**v2.4.0 · 巡检证据与人工复核**
+**v2.4.1 · 工程可靠性与评测可信度**
+
+本版聚焦个人作品、求职面试和竞赛复现。总览按分区呈现历史评测，复核一致率显示可比样本数并区分模型、规则和依据不足的记录。同步加固健康档案权限、OCR 草稿、模型输入输出校验与启动自检。沿用 v2.4.0 的数据库结构和已有权重，完整的 v2.4.0 开发库无需执行新脚本。
+
+[上一版巡检证据与复核验收](docs/quality-v2.4.0.md) · [后续方向](docs/roadmap-v2.5.md)
 
 从「档口巡检与隐患台账 → 证据详情」查看原始输入、模型版本、策略和历次人工结论。监管员核实现场巡检与供餐凭据后，可以从锅次查到实际投料的批次，预览影响范围，人工立案并跟进门店回执和结案。
 
-[五分钟演示](docs/demo-v2.4.0.md) · [独立部署](docs/deployment.md) · [操作与接口](docs/inspection-evidence-v2.4.md) · [验收与归档](docs/quality-v2.4.0.md) · [开发库 37 张表的数据来源](docs/data-provenance-v2.4.md)
+[五分钟演示](docs/demo-v2.4.1.md) · [独立部署](docs/deployment.md) · [操作与接口](docs/inspection-evidence-v2.4.md) · [验收与归档](docs/quality-v2.4.1.md) · [开发库 37 张表的数据来源](docs/data-provenance-v2.4.md)
 
 **[Windows 快速体验](#windows-快速体验)** 需要 Docker Desktop。预置巡检和追溯记录供演练，正式追溯账本初始为空。联网启动不会自动接入商家。模型评测使用各自的数据集，与业务演练分开统计。
 
@@ -218,7 +222,7 @@ docker compose stop
 
 大体积训练权重与数据集独立发布。以下步骤供本机 Python 开发或复现实验使用，Docker 部署可跳过。
 
-1. 下载 [v2.0 模型与数据包](https://github.com/GypsophilaOwO/Food-Surveillance/releases/download/v2.0.0/foodsurveillance-dl-models-v2.0.zip)，按[部署手册](docs/deployment.md)校验 SHA-256。v2.4.0 业务服务沿用该版权重。
+1. 下载 [v2.0 模型与数据包](https://github.com/GypsophilaOwO/Food-Surveillance/releases/download/v2.0.0/foodsurveillance-dl-models-v2.0.zip)，按[部署手册](docs/deployment.md)校验 SHA-256。v2.4.1 业务服务沿用该版权重。
 2. 将压缩包直接解压到**项目根目录**（`FoodSurveillance/`），解压后会自动就位以下全部运行与复现所需文件：
    - `dl_service/artifacts/*.pt`、`*.ubj`、`*.joblib`、`*.json`（中美双域 `MultimodalFTTransformer`、跨城市巡检融合模型、`XGBoost`、营养表布局标注器与非法添加探针）
    - `dl_service/artifacts/pretrained_minilm/`（`paraphrase-multilingual-MiniLM-L12-v2` 双语语义编码骨干，含 PyTorch 与 ONNX 权重）

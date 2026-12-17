@@ -8,7 +8,7 @@ import com.campus.foodsurveillance.dto.HealthMemberDTO;
 import com.campus.foodsurveillance.dto.HealthProfileDTO;
 import com.campus.foodsurveillance.mapper.UserHealthMemberMapper;
 import com.campus.foodsurveillance.mapper.UserMapper;
-import com.campus.foodsurveillance.model.User;
+import com.campus.foodsurveillance.vo.HealthProfileSummaryVO;
 import com.campus.foodsurveillance.model.UserHealthMember;
 import com.campus.foodsurveillance.model.UserHealthProfile;
 import com.campus.foodsurveillance.service.UserHealthProfileService;
@@ -20,13 +20,13 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.*;
-import java.util.stream.Collectors;
 
 /**
  * 消费者个性化健康档案与多成员家庭档案接口
@@ -120,6 +120,7 @@ public class HealthProfileController {
 
     @Operation(summary = "新增或更新家庭成员/关怀对象健康档案", description = "支持在同一账号下为家人/父母/子女创建多份独立健康档案")
     @PostMapping("/member/save")
+    @Transactional
     public Result<UserHealthMember> saveMember(@Valid @RequestBody HealthMemberDTO dto) {
         if (memberMapper == null) {
             return Result.error(500, "多成员档案模块尚未初始化");
@@ -137,6 +138,8 @@ public class HealthProfileController {
             return Result.error(400, "请至少为该成员勾选或填写一项过敏原、慢病、用药或偏好信息");
         }
 
+        // Lock before counting. Two requests cannot both take the last slot for this owner.
+        if (userMapper.lockAccount(ownerId) == null) return Result.error(404, "所属账号不存在");
         if (dto.getId() != null) {
             UserHealthMember existing = memberMapper.selectById(dto.getId());
             if (existing == null) {
@@ -145,17 +148,22 @@ public class HealthProfileController {
             if (!UserContext.isSelfOrAdmin(existing.getOwnerUserId())) {
                 return Result.error(403, "无权修改该成员档案");
             }
+            if (!ownerId.equals(existing.getOwnerUserId())) {
+                return Result.error(409, "成员与当前账号不匹配，请刷新档案后重试");
+            }
             existing.setMemberName(dto.getMemberName().trim());
-            existing.setRelation(dto.getRelation() != null && !dto.getRelation().isBlank() ? dto.getRelation().trim() : "家庭成员");
-            existing.setAllergens(dto.getAllergens());
-            existing.setChronicConditions(dto.getChronicConditions());
-            existing.setMetabolicTraits(dto.getMetabolicTraits());
-            existing.setCurrentMedications(dto.getCurrentMedications());
-            existing.setDietaryPreference(dto.getDietaryPreference());
-            existing.setEmergencyContact(dto.getEmergencyContact());
-            existing.setEmergencyPhone(dto.getEmergencyPhone());
+            if (dto.getRelation() != null) {
+                existing.setRelation(dto.getRelation().isBlank() ? "家庭成员" : dto.getRelation().trim());
+            }
+            if (dto.getAllergens() != null) existing.setAllergens(dto.getAllergens());
+            if (dto.getChronicConditions() != null) existing.setChronicConditions(dto.getChronicConditions());
+            if (dto.getMetabolicTraits() != null) existing.setMetabolicTraits(dto.getMetabolicTraits());
+            if (dto.getCurrentMedications() != null) existing.setCurrentMedications(dto.getCurrentMedications());
+            if (dto.getDietaryPreference() != null) existing.setDietaryPreference(dto.getDietaryPreference());
+            if (dto.getEmergencyContact() != null) existing.setEmergencyContact(dto.getEmergencyContact());
+            if (dto.getEmergencyPhone() != null) existing.setEmergencyPhone(dto.getEmergencyPhone());
             existing.setUpdateTime(LocalDateTime.now());
-            memberMapper.updateById(existing);
+            if (memberMapper.updateById(existing) != 1) return Result.error(409, "成员已变更，请重新加载");
             return Result.success("成员健康档案已更新", existing);
         } else {
             if (!UserContext.isAdmin()) {
@@ -180,7 +188,7 @@ public class HealthProfileController {
                     .emergencyPhone(dto.getEmergencyPhone())
                     .updateTime(LocalDateTime.now())
                     .build();
-            memberMapper.insert(created);
+            if (memberMapper.insert(created) != 1) throw new IllegalStateException("成员档案未保存");
             return Result.success("成员健康档案已创建", created);
         }
     }
@@ -198,47 +206,15 @@ public class HealthProfileController {
         if (!UserContext.isSelfOrAdmin(existing.getOwnerUserId())) {
             return Result.error(403, "无权删除其他账号下的成员档案");
         }
-        memberMapper.deleteById(memberId);
+        if (memberMapper.deleteById(memberId) != 1) return Result.error(404, "成员档案已不存在");
         return Result.success("成员健康档案已删除", null);
     }
 
     @Operation(summary = "管理员动态获取全站注册用户与健康档案摘要", description = "仅 ADMIN 可调用，取代硬编码测试用户列表，实时联动新注册用户")
     @RequireRole({"ADMIN"})
     @GetMapping("/admin/users")
-    public Result<List<Map<String, Object>>> listAllUsersWithProfileSummary() {
-        if (userMapper == null) {
-            return Result.success(Collections.emptyList());
-        }
-        List<User> users = userMapper.selectList(
-                new LambdaQueryWrapper<User>().orderByAsc(User::getId));
-        List<UserHealthProfile> profiles = healthProfileService.list();
-        Map<Long, UserHealthProfile> profileMap = profiles.stream()
-                .filter(p -> p.getUserId() != null)
-                .collect(Collectors.toMap(UserHealthProfile::getUserId, p -> p, (a, b) -> a));
-
-        Map<Long, Long> memberCounts = new HashMap<>();
-        if (memberMapper != null) {
-            for (UserHealthMember m : memberMapper.selectList(null)) {
-                memberCounts.merge(m.getOwnerUserId(), 1L, Long::sum);
-            }
-        }
-
-        List<Map<String, Object>> result = new ArrayList<>();
-        for (User u : users) {
-            UserHealthProfile p = profileMap.get(u.getId());
-            Map<String, Object> item = new LinkedHashMap<>();
-            item.put("id", u.getId());
-            item.put("username", u.getUsername());
-            item.put("realName", u.getRealName());
-            item.put("role", u.getRole());
-            item.put("hasProfile", p != null);
-            item.put("allergens", p != null ? p.getAllergens() : null);
-            item.put("chronicConditions", p != null ? p.getChronicConditions() : null);
-            item.put("currentMedications", p != null ? p.getCurrentMedications() : null);
-            item.put("memberCount", memberCounts.getOrDefault(u.getId(), 0L));
-            result.add(item);
-        }
-        return Result.success(result);
+    public Result<List<HealthProfileSummaryVO>> listAllUsersWithProfileSummary() {
+        return Result.success(userMapper == null ? Collections.emptyList() : userMapper.profileDirectory());
     }
 
     @Operation(summary = "获取标准慢性病与特殊人群标签目录 (ICD-10)", description = "基于国家慢病防治指南与 ICD-10 目录提供前端一键勾选慢病标签")

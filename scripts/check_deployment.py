@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import re
 
-VERSION = "2.4.0"
+VERSION = "2.4.1"
 # Frozen evaluation data have their own release cycle.
 EVALUATION_VERSION = "2.3.1"
 
@@ -71,6 +71,23 @@ def check(port, mode, label=None):
         session = api("auth/login", {"username": user, "password": "123456"})
         token = session["token"]
         require(api("auth/info")["role"] == role, user)
+    # Check both the live service and the offline JSON reader without embedding scores.
+    metrics = api("ml-inspection/model-metrics")
+    for domain in ("CN", "US"):
+        report = metrics["domainModels"][domain]
+        require(report["domainCode"] == domain and report["testSamples"] > 0, domain)
+        require(sum(map(sum, report["confusionMatrix"])) == report["testSamples"], domain + " test counts")
+        require(all(0 <= report[k] <= 1 for k in ("accuracy", "macroF1", "rocAuc")), domain + " report")
+    require(metrics["inspectionTestSamples"] > 0 and 0 <= metrics["inspectionBaselineAccuracy"] <= 1
+            and 0 <= metrics["inspectionEnsembleFusion"]["accuracy"] <= 1, "inspection reports")
+    analytics = api("ai-governance/analytics")
+    review = analytics["feedbackStats"]
+    require(review["modelReviewedCount"] + review["ruleReviewedCount"] + review["unverifiedReviewedCount"]
+            == review["totalReviewed"], "review evidence counts")
+    require((review.get("modelAgreementRate") is None) == (review["modelReviewedCount"] == 0),
+            "model agreement denominator")
+    require((review.get("acceptanceRate") is None) == (review["totalReviewed"] == 0), "review denominator")
+    print("Domain metrics and review counts verified", review["modelReviewedCount"], review["ruleReviewedCount"])
     stats = api("ml-inspection/overview-stats")
     require(stats["totalDishes"] == 240 and stats["demoInspectionCount"] == 2400, "demo menu / inspection count")
     require(api("trace/FIELD/runs")["total"] == 0, "expected empty FIELD ledger")

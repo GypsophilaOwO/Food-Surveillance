@@ -1,5 +1,5 @@
 # Keep existing demo volumes with their original schema when upgrading.
-name: foodsurveillance-demo-v240
+name: foodsurveillance-demo-v241
 
 x-local: &local
   TZ: Asia/Shanghai
@@ -14,7 +14,7 @@ x-local: &local
 
 services:
   mysql:
-    image: foodsurveillance/mysql-demo:2.4.0
+    image: foodsurveillance/mysql-demo:2.4.1
     pull_policy: never
     build:
       context: .
@@ -55,7 +55,7 @@ services:
       retries: 10
 
   backend:
-    image: foodsurveillance/backend:2.4.0
+    image: foodsurveillance/backend:2.4.1
     pull_policy: never
     build: .
     networks: [private]
@@ -79,7 +79,7 @@ services:
       - upload_data:/app/uploads
 
   frontend:
-    image: foodsurveillance/frontend:2.4.0
+    image: foodsurveillance/frontend:2.4.1
     pull_policy: never
     build: ./frontend
     networks: [private, web]

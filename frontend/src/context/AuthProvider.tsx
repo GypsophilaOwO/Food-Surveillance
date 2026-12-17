@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { authApi, TOKEN_STORAGE_KEY, USER_STORAGE_KEY } from '@/api'
+import { clearOcrDraft } from '@/lib/ocrDishDraft'
 import { useLatestQuery } from '@/hooks/useLatestQuery'
 import type { LoginDTO, LoginVO } from '@/types'
 import { AuthContext } from './AuthContext'
@@ -9,8 +10,17 @@ const readToken = () => localStorage.getItem(TOKEN_STORAGE_KEY)
 
 function subscribe(update: () => void) {
   const events = ['storage', 'pageshow', sessionChanged, 'foodsec:unauthorized']
-  events.forEach(event => window.addEventListener(event, update))
-  return () => events.forEach(event => window.removeEventListener(event, update))
+  // Older builds cached an entire login response here, including a second copy of the token.
+  localStorage.removeItem(USER_STORAGE_KEY)
+  const onChange = (event: Event) => {
+    if (event.type === sessionChanged || event.type === 'foodsec:unauthorized' ||
+        (event instanceof StorageEvent && (event.key === TOKEN_STORAGE_KEY || event.key === null))) {
+      clearOcrDraft()
+    }
+    update()
+  }
+  events.forEach(event => window.addEventListener(event, onChange))
+  return () => events.forEach(event => window.removeEventListener(event, onChange))
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -32,7 +42,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (dto: LoginDTO) => {
     const response = await authApi.login(dto)
-    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(response.user))
     localStorage.setItem(TOKEN_STORAGE_KEY, response.token)
     setSession(response)
     window.dispatchEvent(new Event(sessionChanged))
@@ -43,7 +52,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!token || token !== readToken()) return
     const current = await authApi.getCurrentInfo()
     if (token === readToken()) {
-      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(current))
       setSession({ token, user: current })
     }
   }, [token])

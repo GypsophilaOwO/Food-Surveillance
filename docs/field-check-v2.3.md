@@ -1,18 +1,18 @@
-# 第二台电脑断网验收与门店试点清单
+# 第二台电脑断网验收
 
-两件事分开做。先用离线包确认别人能独立运行和复现演示，再用经授权的脱敏资料检查系统与门店实际业务的差距。
+当前仅安排独立演示和离线复现。真实商家试点及商业运营暂停，不作为本次验收条件。
 
 ## 一、在第二台物理电脑做首次断网演示
 
 ### 联网时准备
 
 - [ ] Windows x64 实体电脑。提前安装并初始化 Docker Desktop，切到 Linux 容器，确保重启后能打开。建议预留 12 GB 可用空间、为 Docker 分配 6 GB 以上内存。无需安装 Java、Python、MySQL、Redis 或 Node.js。
-- [ ] 复制 `FoodSurveillance-v2.4.0-Windows-x64.zip` 和同名的 `.zip.sha256`。不要复制已经运行过的目录。备好一张无个人信息的模拟配料表图片。尽量选择从未装过本项目的电脑，若已经用过，记录情况并保留原有数据。
+- [ ] 复制 `FoodSurveillance-v2.4.1-Windows-x64.zip` 和同名的 `.zip.sha256`。不要复制已经运行过的目录。备好一张无个人信息的模拟配料表图片。尽量选择从未装过本项目的电脑，若已经用过，记录情况并保留原有数据。
 - [ ] 在 ZIP 所在目录的 PowerShell 执行以下两行，核对两份摘要相同，解压到新的可写目录。不要提前启动项目。
 
 ```powershell
-certutil -hashfile .\FoodSurveillance-v2.4.0-Windows-x64.zip SHA256
-Get-Content .\FoodSurveillance-v2.4.0-Windows-x64.zip.sha256
+certutil -hashfile .\FoodSurveillance-v2.4.1-Windows-x64.zip SHA256
+Get-Content .\FoodSurveillance-v2.4.1-Windows-x64.zip.sha256
 ```
 
 ### 断网后操作
@@ -38,7 +38,7 @@ Get-Content .\FoodSurveillance-v2.4.0-Windows-x64.zip.sha256
 识图结果 ______    角色切换 ______    发生问题的步骤和脱敏提示 ______
 ```
 
-## 二、在真实门店先做平行核对
+## 附录 · 真实门店平行核对方案（暂停）
 
 建议先找一家愿意配合的社会餐厅或外卖快餐店，一位收货或后厨经办人和一位独立复核人，选 1 至 2 种高频原料、连续 7 天。只有校园资源时可先跑通流程，再找社会餐饮门店复核差异。
 

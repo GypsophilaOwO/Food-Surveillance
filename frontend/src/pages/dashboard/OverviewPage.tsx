@@ -36,6 +36,7 @@ import { DomainFilterBar, DomainTag, type DataDomainFilter } from '@/components/
 import { RiskBadge } from '@/components/ui/risk-badge'
 import { useAuth } from '@/context/AuthContext'
 import { TraceOverview } from '@/pages/trace/TraceLinks'
+import { domainReport, metricPercent } from '@/lib/modelMetrics'
 import { cn, formatDateTime, formatPercent } from '@/lib/utils'
 import type {
   DlHealthStatus,
@@ -350,7 +351,7 @@ export function OverviewPage() {
             onClick={() => setBenchmarkOpen(true)}
           >
             <FileBarChart2 className="h-3.5 w-3.5 text-[#6366F1]" />
-            引擎精度与国标盲测
+            模型评测报告
           </Button>
         </div>
       </div>
@@ -456,25 +457,27 @@ export function OverviewPage() {
           <Card
             className="group cursor-pointer transition hover:border-[#6366F1]/60"
             onClick={() => setBenchmarkOpen(true)}
-            title="点击打开 AI 风险引擎精度验证与国标盲测报告"
+            title="点击查看食品分级与巡检模型的历史评测"
           >
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardDescription>AI 引擎准确度与人机采纳</CardDescription>
+              <CardDescription>食品分级 · 离线准确率</CardDescription>
               <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#EEF2FF] text-[#4338CA]">
                 <BrainCircuit className="h-4 w-4" />
               </div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold tabular-nums text-[#6366F1]">
-                {metrics?.accuracy ? formatPercent(metrics.accuracy, 2) : '--'}
+              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                {(['CN', 'US'] as const).filter((code) => !domainFilter || code === domainFilter).map((code) => (
+                  <span key={code} className="text-xs text-muted-foreground">
+                    {code === 'CN' ? '中餐' : '进口'}{' '}
+                    <strong className="text-lg tabular-nums text-[#6366F1]">
+                      {metricPercent(domainReport(metrics, code)?.accuracy, 2)}
+                    </strong>
+                  </span>
+                ))}
               </div>
               <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
-                <span>
-                  采纳率{' '}
-                  {analytics?.feedbackStats
-                    ? formatPercent(analytics.feedbackStats.acceptanceRate, 1)
-                    : '--'}
-                </span>
+                <span>规则标签 · 历史测试集</span>
                 <span className="inline-flex items-center gap-0.5 font-medium text-[#6366F1] opacity-80 transition group-hover:opacity-100">
                   精度报告 <ArrowUpRight className="h-3 w-3" />
                 </span>
@@ -657,7 +660,7 @@ export function OverviewPage() {
 
       {/* 4. Wide 2-Column Risk Intelligence Row (6 + 6 cols, Zero Truncation, Merged Stall Cockpit) */}
       {analytics && (
-        <div className="grid gap-5 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           {/* Left 6 cols: Top Risk Ingredients with Exact Ingredient Drill-down + Smart Knowledge Link */}
           <Card className="lg:col-span-6">
             <CardHeader className="pb-3">
@@ -966,7 +969,7 @@ export function OverviewPage() {
       )}
 
       {/* 5. Interactive Charts Row */}
-      <div className="grid gap-5 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <Card className="lg:col-span-5">
           <CardHeader className="pb-2">
             <CardTitle className="text-base">AI 巡检风险分级分布</CardTitle>
@@ -1023,7 +1026,9 @@ export function OverviewPage() {
               {analytics && (
                 <Badge variant="safe">
                   <ShieldCheck className="h-3 w-3" />
-                  闭环率 {formatPercent(analytics.rectificationFunnel.closureRate, 1)}
+                  {analytics.rectificationFunnel.closureRate == null
+                    ? '暂无整改工单'
+                    : `闭环率 ${formatPercent(analytics.rectificationFunnel.closureRate, 1)}`}
                 </Badge>
               )}
               {analytics && isStaffOrAdmin && (
@@ -1111,15 +1116,20 @@ export function OverviewPage() {
 
               <button
                 type="button"
+                disabled={!isStaffOrAdmin}
+                title="同一工单按最新复核计一次，仅统计能核对模型版本与原判的记录"
                 onClick={() => navigate(`/inspections?tab=review&domain=${domainQuery}`)}
                 className="col-span-2 rounded-xl border border-[#C7D2FE] bg-[#EEF2FF]/60 p-3 text-left transition hover:border-[#6366F1] dark:border-indigo-900 dark:bg-indigo-950/30 lg:col-span-1"
               >
-                <div className="text-muted-foreground">AI 人工核验采纳率</div>
+                <div className="text-muted-foreground">模型与人工复核一致率</div>
                 <div className="mt-1 text-xl font-bold tabular-nums text-[#4338CA] dark:text-indigo-300">
-                  {formatPercent(analytics.feedbackStats.acceptanceRate, 1)}
+                  {analytics.feedbackStats.modelAgreementRate == null
+                    ? '暂无可比样本'
+                    : formatPercent(analytics.feedbackStats.modelAgreementRate, 1)}
                 </div>
                 <div className="mt-0.5 text-[10px] text-muted-foreground">
-                  采纳 {analytics.feedbackStats.accurateCount}/{analytics.feedbackStats.totalReviewed} · 误报纠偏 {analytics.feedbackStats.falsePositiveCount}
+                  一致 {analytics.feedbackStats.modelAgreementCount}/{analytics.feedbackStats.modelReviewedCount} ·
+                  规则 {analytics.feedbackStats.ruleReviewedCount} · 依据不足 {analytics.feedbackStats.unverifiedReviewedCount}
                 </div>
               </button>
             </div>
@@ -1203,6 +1213,8 @@ export function OverviewPage() {
       </Card>
 
       <EngineBenchmarkDialog
+        key={domainQuery}
+        initialDomain={domainFilter || 'CN'}
         open={benchmarkOpen}
         onOpenChange={setBenchmarkOpen}
         metrics={metrics}

@@ -376,7 +376,7 @@ export interface DomainModelReport {
   datasetSource?: string | null
   trainSamples?: number
   valSamples?: number
-  testSamples?: number
+  testSamples?: number | null
   accuracy?: number | null
   macroF1?: number | null
   rocAuc?: number | null
@@ -439,6 +439,8 @@ export interface ModelMetricsVO {
   inspectionConformal?: ConformalReportVO | null
   semanticEncoder?: DomainModelReport['semanticEncoder']
   ensembleFusion?: DomainModelReport['ensembleFusion']
+  inspectionBaselineAccuracy?: number | null
+  inspectionTestSamples?: number | null
   inspectionEnsembleFusion?: DomainModelReport['ensembleFusion']
   ocrKvMetrics?: Record<string, unknown> | null
   externalAudit?: {
@@ -660,14 +662,19 @@ export interface AiBusinessAnalyticsVO {
     rejectedCount: number
     rectifiedCount: number
     dismissedCount: number
-    closureRate: number
+    closureRate?: number | null
   }
   feedbackStats: {
     totalReviewed: number
     accurateCount: number
     falsePositiveCount: number
     falseNegativeCount: number
-    acceptanceRate: number
+    acceptanceRate?: number | null
+    modelReviewedCount: number
+    modelAgreementCount: number
+    ruleReviewedCount: number
+    unverifiedReviewedCount: number
+    modelAgreementRate?: number | null
     uncertainQueueCount: number
   }
   clinicalTagExposure?: {

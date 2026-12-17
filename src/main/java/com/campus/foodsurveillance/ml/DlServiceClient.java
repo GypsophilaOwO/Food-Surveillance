@@ -30,6 +30,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Semaphore;
 
 /**
@@ -40,6 +41,10 @@ import java.util.concurrent.Semaphore;
 public class DlServiceClient {
 
     private static final int MAX_CONCURRENT_INFERENCE = 32;
+
+    private static final Set<String> GRADES = Set.of("SAFE", "LOW_RISK", "MEDIUM_RISK", "HIGH_HAZARD");
+    // The service rounds each of four probabilities to four decimals.
+    private static final double ROUNDING_ERROR = 4 * 0.00005 + 1e-9;
 
     private final boolean enabled;
     private final String baseUrl;
@@ -82,6 +87,36 @@ public class DlServiceClient {
             this.restTemplate.getInterceptors().add(tokenInterceptor);
             this.ocrRestTemplate.getInterceptors().add(tokenInterceptor);
         }
+    }
+
+    private static boolean inRange(Double value, double max) {
+        return value != null && Double.isFinite(value) && value >= 0 && value <= max;
+    }
+
+    /** Reject partial inference responses before they can be persisted as model evidence. */
+    private static boolean validPrediction(MlPredictionResultVO result) {
+        String level = result.getPredictedLevel();
+        var probabilities = result.getClassProbabilities();
+        var candidates = result.getPredictionSet();
+        if (level == null || !GRADES.contains(level) || !inRange(result.getRiskScore(), 100)
+                || !inRange(result.getConfidence(), 1) || result.getNeedsHumanReview() == null
+                || result.getModelVersion() == null || result.getModelVersion().isBlank()
+                || result.getModelArchitecture() == null || result.getModelArchitecture().isBlank()
+                || probabilities == null || !probabilities.keySet().equals(GRADES)
+                || candidates == null || !candidates.contains(level)
+                || candidates.stream().anyMatch(c -> c == null || !GRADES.contains(c))
+                || candidates.stream().distinct().count() != candidates.size()
+                || (candidates.size() > 1 && !result.getNeedsHumanReview())) return false;
+
+        double total = 0;
+        for (Double p : probabilities.values()) {
+            if (!inRange(p, 1) || p > result.getConfidence()) return false;
+            total += p;
+        }
+        return Math.abs(total - 1) <= ROUNDING_ERROR
+                && result.getConfidence().equals(probabilities.get(level))
+                && (result.getCriticalProbability() == null || inRange(result.getCriticalProbability(), 1))
+                && (result.getUncertaintyEntropy() == null || inRange(result.getUncertaintyEntropy(), 1));
     }
 
     public boolean isEnabled() {
@@ -161,21 +196,23 @@ public class DlServiceClient {
             if (vector.getSodium100g() != null) payload.put("sodium100g", vector.getSodium100g());
             payload.put("extraText", extraText != null ? extraText : "");
             if (dataDomain != null && !dataDomain.isBlank()) {
-                payload.put("dataDomain", dataDomain.trim().toUpperCase());
+                payload.put("dataDomain", dataDomain.trim().toUpperCase(java.util.Locale.ROOT));
             }
 
             ResponseEntity<MlPredictionResultVO> resp = restTemplate.postForEntity(
                     baseUrl + "/predict/dish", payload, MlPredictionResultVO.class);
             if (resp.getStatusCode().is2xxSuccessful() && resp.getBody() != null) {
                 MlPredictionResultVO vo = resp.getBody();
-                if (vo.getPredictedLevel() != null && vo.getRiskScore() != null) {
+                String domain = vo.getRoutedDomain();
+                if (validPrediction(vo) && ("CN".equals(domain) || "US".equals(domain))
+                        && (dataDomain == null || dataDomain.isBlank() || domain.equalsIgnoreCase(dataDomain.trim()))) {
                     vo.setFeatureVector(vector.toMap());
                     return vo;
                 }
-                log.warn("PyTorch /predict/dish 返回空预测结果，自动降级本地引擎");
+                log.warn("PyTorch /predict/dish 返回不完整或不一致的预测结果，自动降级本地引擎");
             }
         } catch (Exception e) {
-            log.warn("PyTorch /predict/dish 调用不可用，自动降级为本地集成引擎: {}", e.getMessage());
+            log.warn("PyTorch /predict/dish 调用不可用，自动降级为本地集成引擎: {}", e.getClass().getSimpleName());
         } finally {
             bulkhead.release();
         }
@@ -191,13 +228,13 @@ public class DlServiceClient {
                     baseUrl + "/predict/inspection", dto, MlPredictionResultVO.class);
             if (resp.getStatusCode().is2xxSuccessful() && resp.getBody() != null) {
                 MlPredictionResultVO vo = resp.getBody();
-                if (vo.getPredictedLevel() != null && vo.getRiskScore() != null) {
+                if (validPrediction(vo)) {
                     return vo;
                 }
-                log.warn("PyTorch /predict/inspection 返回空预测结果，自动降级本地规则评估");
+                log.warn("PyTorch /predict/inspection 返回不完整或不一致的预测结果，自动降级本地规则评估");
             }
         } catch (Exception e) {
-            log.warn("PyTorch /predict/inspection 调用不可用，自动降级为本地规则评估: {}", e.getMessage());
+            log.warn("PyTorch /predict/inspection 调用不可用，自动降级为本地规则评估: {}", e.getClass().getSimpleName());
         } finally {
             bulkhead.release();
         }

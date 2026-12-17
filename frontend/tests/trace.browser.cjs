@@ -64,6 +64,42 @@ async function run() {
   try {
     await login('trace_tester')
     await page.locator('canvas').first().waitFor()
+    // 主页面使用本机报告。缺失分区测试只替换报告响应，保留真实登录和其他数据。
+    await btn('模型评测报告').click()
+    const benchmarkDialog = page.getByRole('dialog')
+    await benchmarkDialog.getByText('12,011 条测试样本',{exact:false}).waitFor()
+    await benchmarkDialog.getByRole('button',{name:'进口预包装',exact:true}).click()
+    await benchmarkDialog.getByText('12,000 条测试样本',{exact:false}).waitFor()
+    await benchmarkDialog.getByText('单模型 90.15%',{exact:false}).waitFor()
+    await benchmarkDialog.getByText('92.38%',{exact:true}).waitFor()
+    await checkWidth()
+    await page.setViewportSize({width:390,height:844})
+    await benchmarkDialog.getByRole('table').waitFor()
+    // 图表在 ResizeObserver 的下一帧重绘，等待实际宽度恢复，而非固定延时。
+    await page.waitForFunction(() => document.documentElement.scrollWidth <= window.innerWidth)
+    await checkWidth()
+    await page.keyboard.press('Escape')
+    await benchmarkDialog.waitFor({state:'hidden'})
+    await checkWidth()
+    await btn('模型评测报告').click()
+    await benchmarkDialog.getByRole('table').waitFor()
+    await page.setViewportSize({width:1400,height:950})
+    await benchmarkDialog.getByRole('table').waitFor({state:'hidden'})
+    await page.keyboard.press('Escape')
+    const metricsPath = '**/api/ml-inspection/model-metrics'
+    await page.route(metricsPath, r=>r.fulfill({json:{code:200,data:{
+      accuracy:0.91,domainModels:{US:{domainCode:'US',accuracy:0,testSamples:12}}
+    }}}))
+    await page.reload()
+    await page.getByText('0.00%',{exact:true}).first().waitFor()
+    await btn('模型评测报告').click()
+    await benchmarkDialog.getByText('样本数未知',{exact:false}).first().waitFor()
+    const absentScores = await benchmarkDialog.innerText()
+    assert.ok(absentScores.includes('暂无数据') && !/91\.00%|92\.38%|6\/6 通过|12,011/.test(absentScores))
+    await benchmarkDialog.getByRole('button',{name:'进口预包装',exact:true}).click()
+    await benchmarkDialog.getByText('0.00%',{exact:true}).waitFor()
+    await page.keyboard.press('Escape')
+    await page.unroute(metricsPath)
     await page.route('**/api/ml-inspection/overview-stats', route=>route.abort(), {times:1})
     await page.reload()
     await btn('重新加载概览').click()
@@ -113,12 +149,60 @@ async function run() {
     await healthSelect.selectOption(otherUser)
     await visible('当前档案视角 · 用户 ID #'+otherUser+' (本人主档案)')
 
-    await page.evaluate(()=>sessionStorage.setItem('foodsurveillance:ocr_dish_draft',
-      JSON.stringify({suggestedDishName:'识别隔离测试草稿',matched:[]})))
-    await page.goto(base+'/dishes?fromOcr=1')
-    await page.getByRole('dialog').locator('input[value="识别隔离测试草稿"]').waitFor()
+    // An old photo's late ingredient match must not navigate away from the current photo.
+    assert.equal(await page.evaluate(()=>localStorage.getItem('foodsec_user')),null)
+    const draftKey='foodsurveillance:ocr_dish_draft'
+    const draftInTab=()=>page.evaluate(key=>sessionStorage.getItem(key),draftKey)
+    await page.goto(base+'/cross-hazard?tab=ocr')
+    let scanIndex=0
+    await page.route('**/api/cross-hazard/scan-label-image',route=>route.fulfill({json:{code:200,data:{
+      hasIngredientList:true,extractedText:'识图样本'+(++scanIndex),detectedIngredients:['鸡蛋'],
+      matchedAllergenHints:[],highConcernAdditives:[],presentIllegalSubstances:[],
+    }}}))
+    const uploadPhoto=()=>page.locator('input[type=file]').first().setInputFiles({name:'ocr.png',mimeType:'image/png',
+      buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')})
+    await uploadPhoto()
+    await visible('识图样本1')
+    const importPhoto=btn('一键导入为新菜品 / 商品')
+    const matchUrl='**/api/dish/match-ingredients'
+    let releaseMatch
+    const waitingForPhoto=new Promise(resolve=>{releaseMatch=resolve})
+    await page.route(matchUrl,async route=>{
+      const response=await route.fetch()
+      await waitingForPhoto
+      await route.fulfill({response})
+    },{times:1})
+    const oldMatch=page.waitForRequest(matchUrl)
+    await importPhoto.click()
+    await oldMatch
+    await uploadPhoto()
+    await visible('识图样本2')
+    const lateMatch=page.waitForResponse(matchUrl)
+    releaseMatch()
+    await (await lateMatch).finished()
+    await importPhoto.waitFor()
+    assert.equal(await draftInTab(),null)
+    await page.route('**/api/ingredient/list*',r=>r.abort(),{times:1})
+    const freshMatch=page.waitForResponse(matchUrl)
+    await importPhoto.click()
+    const suggestion=(await (await freshMatch).json()).data
+    assert.ok(suggestion.matchedCount>0)
+    await btn('重新加载目录').waitFor()
+    assert.ok(await btn('录入新菜品与配方').isDisabled())
+    const storedDraft=JSON.parse(await draftInTab())
+    assert.equal(storedDraft.draft.suggestedDishName,suggestion.suggestedDishName)
+    await btn('重新加载目录').click()
+    await page.getByRole('dialog').getByText(/已从配料表 OCR/).first().waitFor()
     await page.waitForURL(base+'/dishes')
-    assert.equal(await page.evaluate(()=>sessionStorage.getItem('foodsurveillance:ocr_dish_draft')),null)
+    assert.ok(await page.getByRole('dialog').locator('input').evaluateAll(
+      (inputs,name)=>inputs.some(el=>el.value===name),suggestion.suggestedDishName))
+    assert.equal(await draftInTab(),null)
+    await page.evaluate(({key,record})=>sessionStorage.setItem(key,JSON.stringify({...record,ownerId:-1})),
+      {key:draftKey,record:storedDraft})
+    await page.goto(base+'/dishes?fromOcr=1')
+    await page.waitForURL(base+'/dishes')
+    assert.equal(await draftInTab(),null)
+    assert.equal(await page.getByRole('dialog').count(),0)
     await page.goto(base+'/trace')
     await visible('暂无正式记录')
     await btn('模拟账本').click()
@@ -617,9 +701,11 @@ async function run() {
     await other.goto(base + '/dishes')
     await other.getByRole('button',{name:'重新核验'}).click()
     await other.getByRole('button',{name:'按餐次查原料'}).first().waitFor()
+    await page.evaluate(k=>sessionStorage.setItem(k,'obsolete'),draftKey)
     await other.evaluate(()=>localStorage.removeItem('foodsec_token'))
     await page.waitForURL(base+'/login')
     assert.equal(await page.locator('[role=dialog]').count(),0)
+    assert.equal(await draftInTab(),null)
     await other.close()
     assert.deepEqual(errors,[])
     console.log('浏览器联调通过，含双账本、三角色、图片回执、事件结案、餐次公告、移动端、投料、巡检证据、两轮复核和 CSV')

@@ -75,10 +75,13 @@ public class MlInferenceEngine {
         try {
             File foodFile = new File("dl_service/artifacts/food_metrics.json");
             File inspFile = new File("dl_service/artifacts/inspection_metrics.json");
-            if (!foodFile.exists()) {
-                return;
-            }
-            JsonNode foodRoot = objectMapper.readTree(foodFile);
+            File usFile = new File("dl_service/artifacts/food_us_metrics.json");
+            File cnFile = new File("dl_service/artifacts/food_cn_metrics.json");
+            JsonNode combined = foodFile.exists() ? objectMapper.readTree(foodFile) : objectMapper.createObjectNode();
+            JsonNode usNode = usFile.exists() ? objectMapper.readTree(usFile) : combined.path("domain_models").path("US");
+            if (usNode.isMissingNode() && "US".equals(combined.path("domain_code").asText())) usNode = combined;
+            JsonNode cnNode = cnFile.exists() ? objectMapper.readTree(cnFile) : combined.path("domain_models").path("CN");
+            JsonNode foodRoot = isDomain(usNode, "US") ? usNode : objectMapper.createObjectNode();
             JsonNode inspRoot = inspFile.exists() ? objectMapper.readTree(inspFile) : null;
 
             JsonNode flagship = foodRoot.path("flagship_model");
@@ -132,9 +135,9 @@ public class MlInferenceEngine {
                 benchmarks.add(ModelBenchmarkVO.builder()
                         .modelName(b.path("model_name").asText())
                         .datasetDomain("Open Food Facts (食品成分/添加剂)")
-                        .accuracy(b.path("accuracy").asDouble())
-                        .macroF1(b.path("macro_f1").asDouble())
-                        .rocAuc(b.path("roc_auc").asDouble())
+                        .accuracy(ratio(b.path("accuracy")))
+                        .macroF1(ratio(b.path("macro_f1")))
+                        .rocAuc(ratio(b.path("roc_auc")))
                         .latencyMs(b.path("latency_ms").asDouble())
                         .build());
             }
@@ -143,9 +146,9 @@ public class MlInferenceEngine {
                     benchmarks.add(ModelBenchmarkVO.builder()
                             .modelName(b.path("model_name").asText())
                             .datasetDomain("NYC + Chicago (餐饮巡检)")
-                            .accuracy(b.path("accuracy").asDouble())
-                            .macroF1(b.path("macro_f1").asDouble())
-                            .rocAuc(b.path("roc_auc").asDouble())
+                            .accuracy(ratio(b.path("accuracy")))
+                            .macroF1(ratio(b.path("macro_f1")))
+                            .rocAuc(ratio(b.path("roc_auc")))
                             .latencyMs(b.path("latency_ms").asDouble())
                             .build());
                 }
@@ -162,7 +165,7 @@ public class MlInferenceEngine {
                     + (inspRoot != null ? " | " + inspRoot.path("dataset_source").asText("") : "");
 
             Map<String, Object> domainBreakdown = new LinkedHashMap<>();
-            JsonNode domainNode = foodRoot.path("domain_breakdown");
+            JsonNode domainNode = combined.path("domain_breakdown");
             if (domainNode.isObject()) {
                 domainNode.fields().forEachRemaining(entry -> {
                     JsonNode v = entry.getValue();
@@ -178,14 +181,10 @@ public class MlInferenceEngine {
             }
 
             Map<String, Object> domainModels = new LinkedHashMap<>();
-            File usFile = new File("dl_service/artifacts/food_us_metrics.json");
-            File cnFile = new File("dl_service/artifacts/food_cn_metrics.json");
-            JsonNode usNode = usFile.exists() ? objectMapper.readTree(usFile) : foodRoot.path("domain_models").path("US");
-            JsonNode cnNode = cnFile.exists() ? objectMapper.readTree(cnFile) : foodRoot.path("domain_models").path("CN");
-            if (usNode != null && usNode.isObject() && !usNode.isEmpty()) {
+            if (isDomain(usNode, "US")) {
                 domainModels.put("US", parseDomainMetricsNode(usNode, "Open Food Facts (美方独立域)"));
             }
-            if (cnNode != null && cnNode.isObject() && !cnNode.isEmpty()) {
+            if (isDomain(cnNode, "CN")) {
                 domainModels.put("CN", parseDomainMetricsNode(cnNode, "中国食物成分与菜谱 (中方独立域)"));
             }
 
@@ -208,9 +207,9 @@ public class MlInferenceEngine {
                     .modelName("MultimodalFTTransformer (CN + US Dual-Domain · 8-Paper Scientific Architecture)")
                     .version("3.0.0-Scientific")
                     .framework("PyTorch Multimodal FT-Transformer + MiniLM + XGBoost")
-                    .accuracy(flagship.path("accuracy").asDouble(0.9029))
-                    .macroF1(flagship.path("macro_f1").asDouble(0.9074))
-                    .rocAuc(flagship.path("roc_auc").asDouble(0.9858))
+                    .accuracy(ratio(flagship.path("accuracy")))
+                    .macroF1(ratio(flagship.path("macro_f1")))
+                    .rocAuc(ratio(flagship.path("roc_auc")))
                     .nEstimators(3)
                     .datasetSource(datasetSource)
                     .featureImportances(featAttns)
@@ -232,6 +231,8 @@ public class MlInferenceEngine {
                     .inspectionConformal(inspRoot != null ? convertMapIfPresent(inspRoot.path("conformal")) : null)
                     .semanticEncoder(convertMapIfPresent(foodRoot.path("semantic_encoder")))
                     .ensembleFusion(convertMapIfPresent(foodRoot.path("ensemble_fusion")))
+                    .inspectionBaselineAccuracy(inspRoot == null ? null : ratio(inspRoot.path("flagship_model").path("accuracy")))
+                    .inspectionTestSamples(inspRoot == null ? null : samples(inspRoot.path("test_samples")))
                     .inspectionEnsembleFusion(inspRoot != null ? convertMapIfPresent(inspRoot.path("ensemble_fusion")) : null)
                     .ocrKvMetrics(ocrKvMap)
                     .externalAudit(extAuditMap)
@@ -239,6 +240,18 @@ public class MlInferenceEngine {
         } catch (Exception e) {
             log.warn("Could not load offline DL metrics artifacts: {}", e.getMessage());
         }
+    }
+
+    private static boolean isDomain(JsonNode node, String code) {
+        return node != null && node.isObject() && !node.isEmpty() && code.equals(node.path("domain_code").asText(code));
+    }
+
+    private static Double ratio(JsonNode node) {
+        return node.isNumber() && node.asDouble() >= 0 && node.asDouble() <= 1 ? node.asDouble() : null;
+    }
+
+    private static Integer samples(JsonNode node) {
+        return node.isIntegralNumber() && node.canConvertToInt() && node.intValue() >= 0 ? node.intValue() : null;
     }
 
     private Map<String, Object> parseDomainMetricsNode(JsonNode root, String domainLabel) {
@@ -249,10 +262,10 @@ public class MlInferenceEngine {
         map.put("datasetSource", root.path("dataset_source").asText(domainLabel));
         map.put("trainSamples", root.path("train_samples").asInt(0));
         map.put("valSamples", root.path("val_samples").asInt(0));
-        map.put("testSamples", root.path("test_samples").asInt(0));
-        map.put("accuracy", fl.path("accuracy").asDouble(0.0));
-        map.put("macroF1", fl.path("macro_f1").asDouble(0.0));
-        map.put("rocAuc", fl.path("roc_auc").asDouble(0.0));
+        map.put("testSamples", samples(root.path("test_samples")));
+        map.put("accuracy", ratio(fl.path("accuracy")));
+        map.put("macroF1", ratio(fl.path("macro_f1")));
+        map.put("rocAuc", ratio(fl.path("roc_auc")));
 
         List<List<Integer>> dCm = new ArrayList<>();
         for (JsonNode row : fl.path("confusion_matrix")) {
@@ -281,9 +294,9 @@ public class MlInferenceEngine {
             dBms.add(ModelBenchmarkVO.builder()
                     .modelName(b.path("model_name").asText())
                     .datasetDomain(domainLabel)
-                    .accuracy(b.path("accuracy").asDouble())
-                    .macroF1(b.path("macro_f1").asDouble())
-                    .rocAuc(b.path("roc_auc").asDouble())
+                    .accuracy(ratio(b.path("accuracy")))
+                    .macroF1(ratio(b.path("macro_f1")))
+                    .rocAuc(ratio(b.path("roc_auc")))
                     .latencyMs(b.path("latency_ms").asDouble())
                     .build());
         }

@@ -21,7 +21,10 @@ public class ReadinessController {
         try {
             // Validate the migrated schema even on an empty ledger. No business rows are read.
             database.queryForList("""
-                    SELECT u.id, d.id, s.id, g.id, rel.ingredient_id,
+                    SELECT u.id, u.stall_id, d.id, s.id, g.id, rel.ingredient_id,
+                           jp.title, hp.current_medications, hm.owner_user_id, hm.current_medications,
+                           ch.rule_name, ad.cn_name, dc.conflict_code, hg.hazard_code,
+                           w.matched_drug_conflicts, eb.target_stall_id, cfg.review_confidence_floor, cfg.force_rule_fallback,
                            i.inspection_source, i.inspection_evidence, r.request_key, a.risk_debit,
                            h.resulting_status, cr.request_key, cr.payload_hash, cr.response_snapshot,
                            f.human_verdict, p.active, m.unit, l.paused, t.available,
@@ -29,7 +32,10 @@ public class ReadinessController {
                            v.version, il.held, sc.digest, si.confirmed, rt.due_at, rr.media_type,
                            ie.fingerprint, ino.published_at, ig.source
                     FROM sys_user u, food_dish d, canteen_stall s, food_ingredient g,
-                         dish_ingredient_relation rel, hazard_inspection_log i,
+                         job_position jp, user_health_profile hp, user_health_member hm,
+                         cross_hazard_rule ch, food_additive_standard ad, drug_food_conflict dc,
+                         food_hazard_control_guide hg, personal_warning_log w, early_warning_bulletin eb,
+                         sys_ai_policy_config cfg, dish_ingredient_relation rel, hazard_inspection_log i,
                          inspection_request_receipt r, inspection_accounting a,
                          inspection_review_history h, inspection_review_receipt cr, ai_review_feedback f,
                          trace_supplier p, trace_material m, trace_lot l, trace_receipt t,

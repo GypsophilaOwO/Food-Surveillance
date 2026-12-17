@@ -154,7 +154,7 @@ export function AppShell() {
                   FoodSurveillance
                 </div>
                 <div className="truncate text-[11px] text-muted-foreground">
-                  {import.meta.env.VITE_FOOD_DEMO === 'true' ? '本机演示 · v2.4.0' : '食安溯源与预警 · v2.4.0'}
+                  {import.meta.env.VITE_FOOD_DEMO === 'true' ? '本机演示 · v2.4.1' : '食安溯源与预警 · v2.4.1'}
                 </div>
               </div>
             )}

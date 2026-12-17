@@ -29,6 +29,7 @@ const fixture = {
       crossHazardApi.getKnowledgeSummary = async () => ({})
       aiGovernanceApi.getPolicy = async () => ({ reviewConfidenceFloor: 0.78, pendingOrderThreshold: 55, autoBulletinThreshold: 80, policyMode: 'BALANCED' })
       export { act, crossHazardApi, dishApi }
+      export { domainReport, metricPercent, caseCount, sampleLabel } from '@/lib/modelMetrics'
       export function mount(url) {
         const root = createRoot(document.getElementById('root'))
         root.render(<React.StrictMode><MemoryRouter initialEntries={[url]}><CrossHazardPlaygroundPage /></MemoryRouter></React.StrictMode>)
@@ -282,4 +283,19 @@ test('取消拖动、键盘连按和失败重试，旧报告禁止导出', async
   await wait(155)
   assert.equal(value(1), 25)
   assert.equal(pending.length, 4)
+})
+
+test('评测报告按分区读取，缺失或非法数值不会伪装成实测值', () => {
+  const metrics = { accuracy: 0.91, domainModels: { US: { domainCode: 'US', accuracy: 0 } } }
+  assert.equal(app.domainReport(metrics, 'CN'), undefined)
+  assert.equal(app.metricPercent(app.domainReport(metrics, 'US').accuracy), '0.0%')
+  metrics.domainModels.CN = metrics.domainModels.US
+  assert.equal(app.domainReport(metrics, 'CN'), undefined)
+  for (const value of [undefined, null, NaN, Infinity, -0.01, 1.05, '1']) {
+    assert.equal(app.metricPercent(value), '暂无数据')
+  }
+  assert.equal(app.caseCount(0, 6), '0/6 通过')
+  assert.equal(app.caseCount(7, 6), '暂无数据')
+  assert.equal(app.caseCount(0, 0), '暂无数据')
+  assert.equal(app.sampleLabel(null), '样本数未知')
 })

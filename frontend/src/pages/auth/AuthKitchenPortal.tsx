@@ -190,7 +190,7 @@ function createDustMotes(): DustMote[] {
  * 统一承载 /login 与 /register，切换登录/注册时厨房画面与光影零闪烁衔接。
  */
 const brandLine = import.meta.env.VITE_FOOD_DEMO === 'true'
-  ? 'v2.4.0 · 本机演示 · 仅供模拟体验'
+  ? 'v2.4.1 · 本机演示 · 仅供模拟体验'
   : '用心看清每一味食材 · 温柔守护全家三餐'
 
 export function AuthKitchenPortal() {

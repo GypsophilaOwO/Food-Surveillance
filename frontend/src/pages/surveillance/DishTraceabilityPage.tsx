@@ -40,6 +40,7 @@ import { PaginationBar } from '@/components/ui/pagination'
 import { RiskBadge } from '@/components/ui/risk-badge'
 import { Select } from '@/components/ui/select'
 import { SmartSearchInput } from '@/components/ui/smart-search-input'
+import { takeOcrDraft } from '@/lib/ocrDishDraft'
 import { useAuth } from '@/context/AuthContext'
 import { useLatestQuery } from '@/hooks/useLatestQuery'
 import { ServingSummary } from '@/pages/trace/TraceLinks'
@@ -53,7 +54,6 @@ import type {
   DishIngredientItemDTO,
   FoodHazardControlGuide,
   FoodIngredient,
-  OcrIngredientMatchResultVO,
 } from '@/types'
 
 interface GroupedDish {
@@ -143,14 +143,31 @@ function parseDomainParam(raw: string | null, fallback: DataDomainFilter): DataD
   return fallback
 }
 
+const loadStalls = (signal: AbortSignal) => stallApi.list(undefined, signal)
+const loadIngredients = (signal: AbortSignal) => ingredientApi.list(undefined, signal)
+const noStalls: CanteenStall[] = []
+const noIngredients: FoodIngredient[] = []
+
 export function DishTraceabilityPage() {
   const { user, isAdmin, isStaffOrAdmin } = useAuth()
   const isStallStaff = isStaffOrAdmin && !isAdmin
   const boundStallId = user?.stallId ?? null
   const navigate = useNavigate()
   const [searchParams, navigateSearch] = useSearchParams()
-  const [stalls, setStalls] = useState<CanteenStall[]>([])
-  const [allIngredients, setAllIngredients] = useState<FoodIngredient[]>([])
+  const sites = useLatestQuery(loadStalls)
+  const ingredients = useLatestQuery(isStaffOrAdmin ? loadIngredients : null)
+  const stalls = sites.data ?? noStalls
+  const allIngredients = ingredients.data ?? noIngredients
+  const directoryLoading = sites.loading || ingredients.loading
+  const missingSites = !sites.loading && !stalls.length
+  const missingIngredients = isStaffOrAdmin && !ingredients.loading && !allIngredients.length
+  const canEdit = isStaffOrAdmin && !directoryLoading && !missingSites && !missingIngredients &&
+    (!isStallStaff || stalls.some(s => s.id === boundStallId))
+
+  function preferredStallFor(domain: DataDomainFilter) {
+    if (isStallStaff) return stalls.find(s => s.id === boundStallId)
+    return stalls.find(s => (s.dataDomain || 'CN').toUpperCase() === domain) ?? stalls[0]
+  }
   const [expanded, setExpanded] = useState<Record<number, boolean>>({})
   const [ccpGuidesByDish, setCcpGuidesByDish] = useState<Record<number, FoodHazardControlGuide[]>>({})
   const fetchedCcpRef = useRef<Set<number>>(new Set())
@@ -235,7 +252,7 @@ export function DishTraceabilityPage() {
   const [csvSelectedRows, setCsvSelectedRows] = useState<number[]>([])
   const [csvCommitResult, setCsvCommitResult] = useState<CsvDishImportCommitResultVO | null>(null)
   const [form, setForm] = useState({
-    stallId: 1,
+    stallId: 0,
     dishName: '',
     category: '热炒',
     price: '12.00',
@@ -306,27 +323,27 @@ export function DishTraceabilityPage() {
   const rows = details?.records
   const totalDishes = details?.total ?? 0
 
-  // The OCR draft belongs to the current browser session. Consume it once after the stall directory arrives.
-  const importDraft = useEffectEvent((options: CanteenStall[]) => {
-    const raw = sessionStorage.getItem('foodsurveillance:ocr_dish_draft')
-    if (!raw) return
-    sessionStorage.removeItem('foodsurveillance:ocr_dish_draft')
+  const fromOcr = searchParams.get('fromOcr') === '1'
+  const importDraft = useEffectEvent(() => {
+    const draft = takeOcrDraft(user)
+    const next = new URLSearchParams(searchParams)
+    next.delete('fromOcr')
+    setLastSearch(next.toString())
+    navigateSearch(next, { replace: true })
+    const preferredStall = preferredStallFor('CN')
+    if (!draft || !canEdit || !preferredStall?.id) {
+      notify('识图草稿已失效或当前账号没有可用档口，请重新识别', { variant: 'warning' })
+      return
+    }
     try {
-      const draft = JSON.parse(raw) as OcrIngredientMatchResultVO
-      const preferredStall =
-        (isStallStaff && boundStallId != null
-          ? options.find((s) => s.id === boundStallId)
-          : undefined) ??
-        options.find((s) => (s.dataDomain || 'CN').toUpperCase() === 'CN') ??
-        options[0]
       setEditingDishId(null)
       setEditingDishStatus(null)
       setIngredientPickerKw('')
       setForm({
-        stallId: preferredStall?.id ?? 1,
+        stallId: preferredStall.id,
         dishName: draft.suggestedDishName || '',
         category: draft.suggestedCategory || '预制即食',
-        price: preferredStall?.dataDomain === 'US' ? '3.99' : '12.00',
+        price: preferredStall.dataDomain === 'US' ? '3.99' : '12.00',
         cookingMethod: draft.suggestedCookingMethod || '预包装即食',
         shelfLifeHours: String(draft.suggestedShelfLifeHours || 24),
         storageTemp: draft.suggestedStorageTemp || '常温避光',
@@ -362,31 +379,16 @@ export function DishTraceabilityPage() {
         mayContainClaims: draft.mayContainClaims || [],
       })
       setCreateOpen(true)
-      setSearchParams((prev) => {
-        const next = new URLSearchParams(prev)
-        next.delete('fromOcr')
-        return next
-      })
     } catch {
-      // ignore invalid session payload
+      notify('识图草稿无法读取，请重新识别', { variant: 'warning' })
     }
   })
-  const fromOcr = searchParams.get('fromOcr') === '1'
-  const hasDirectory = stalls.length > 0
   useEffect(() => {
-    if (hasDirectory && !fromOcr) return
-    let current = true
-    Promise.allSettled([stallApi.list(), ingredientApi.list()]).then(([sites, ingredients]) => {
-      if (!current) return
-      if (ingredients.status === 'fulfilled') setAllIngredients(ingredients.value)
-      if (sites.status !== 'fulfilled' || !sites.value.length) return
-      const options = sites.value
-      setStalls(options)
-      if (fromOcr) importDraft(options)
-      else setForm(prev => ({ ...prev, stallId: options[0].id! }))
-    })
-    return () => { current = false }
-  }, [fromOcr, hasDirectory])
+    if (!fromOcr || directoryLoading || missingSites || missingIngredients) return
+    // Consume the draft only once the destination has mounted and remains the current route.
+    const frame = requestAnimationFrame(() => importDraft())
+    return () => cancelAnimationFrame(frame)
+  }, [fromOcr, directoryLoading, missingSites, missingIngredients])
 
   const handleCsvFileUpload = async (file: File) => {
     if (csvLoading || csvCommitting) return
@@ -525,24 +527,20 @@ export function DishTraceabilityPage() {
   }
 
   const openCreateModal = () => {
-    const preferredStall =
-      (isStallStaff && boundStallId != null
-        ? stalls.find((s) => s.id === boundStallId)
-        : undefined) ??
-      stalls.find((s) => (s.dataDomain || 'CN').toUpperCase() === dataDomain) ??
-      stalls[0]
+    const preferredStall = preferredStallFor(dataDomain)
+    if (!canEdit || !preferredStall?.id) return
     setEditingDishId(null)
     setEditingDishStatus(null)
     setOcrImportBanner(null)
     setIngredientPickerKw('')
     setForm({
-      stallId: preferredStall?.id ?? 1,
+      stallId: preferredStall.id,
       dishName: '',
       category: '热炒',
-      price: preferredStall?.dataDomain === 'US' ? '3.99' : '12.00',
-      cookingMethod: preferredStall?.dataDomain === 'US' ? '预包装即食' : '爆炒',
-      shelfLifeHours: preferredStall?.dataDomain === 'US' ? '720' : '4',
-      storageTemp: preferredStall?.dataDomain === 'US' ? '常温避光' : '保温>60℃',
+      price: preferredStall.dataDomain === 'US' ? '3.99' : '12.00',
+      cookingMethod: preferredStall.dataDomain === 'US' ? '预包装即食' : '爆炒',
+      shelfLifeHours: preferredStall.dataDomain === 'US' ? '720' : '4',
+      storageTemp: preferredStall.dataDomain === 'US' ? '常温避光' : '保温>60℃',
       energyKcal: '',
       proteinG: '',
       fatG: '',
@@ -612,6 +610,10 @@ export function DishTraceabilityPage() {
 
   const handleSaveDish = async (e: FormEvent) => {
     e.preventDefault()
+    if (!canEdit || !stalls.some(s => s.id === form.stallId) || (isStallStaff && form.stallId !== boundStallId)) {
+      notify('请核对所属档口后再保存', { variant: 'warning' })
+      return
+    }
     const payload = buildDraftPayload()
     if (!payload.dishName || payload.ingredients.length === 0) {
       notify('请填写规范菜品名称并至少添加 1 项配方成分', { variant: 'warning' })
@@ -927,6 +929,7 @@ export function DishTraceabilityPage() {
                   <Button
                     type="button"
                     size="sm"
+                    disabled={!canEdit}
                     onClick={openCreateModal}
                   >
                     <Plus className="h-4 w-4" />
@@ -938,6 +941,18 @@ export function DishTraceabilityPage() {
           </div>
         </CardContent>
       </Card>
+
+      {(missingSites || missingIngredients) && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+          <span>{missingSites ? '档口' : '原料'}目录暂不可用。{fromOcr && '已保留识图草稿，重试后继续。'}</span>
+          <Button variant="outline" size="sm" onClick={() => {
+            if (missingSites) sites.reload()
+            if (missingIngredients) ingredients.reload()
+          }}>重新加载目录</Button>
+        </div>
+      )}
+      {isStallStaff && !directoryLoading && !missingSites && !missingIngredients && !canEdit &&
+        <p role="status" className="text-sm text-muted-foreground">暂未绑定可用档口，无法录入或编辑菜品。</p>}
 
       {/* Traceability List */}
       <Card>
@@ -1058,6 +1073,7 @@ export function DishTraceabilityPage() {
                             type="button"
                             variant="outline"
                             size="sm"
+                            disabled={!canEdit || !stalls.some(s => s.id === dish.stallId)}
                             onClick={() => openEditModal(dish)}
                           >
                             <Pencil className="h-3.5 w-3.5" />

@@ -1,5 +1,7 @@
 package com.campus.foodsurveillance.dto;
 
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
@@ -28,23 +30,30 @@ public class HealthMemberDTO {
     private String relation;
 
     @Size(max = 255, message = "致敏原清单不能超过255个字符")
+    @JsonSetter(nulls = Nulls.AS_EMPTY)
     private String allergens;
 
     @Size(max = 255, message = "慢性健康指标不能超过255个字符")
+    @JsonSetter(nulls = Nulls.AS_EMPTY)
     private String chronicConditions;
 
     @Size(max = 255, message = "代谢特质不能超过255个字符")
+    @JsonSetter(nulls = Nulls.AS_EMPTY)
     private String metabolicTraits;
 
     @Size(max = 500, message = "常用药物不能超过500个字符")
+    @JsonSetter(nulls = Nulls.AS_EMPTY)
     private String currentMedications;
 
     @Size(max = 255, message = "饮食偏好不能超过255个字符")
+    @JsonSetter(nulls = Nulls.AS_EMPTY)
     private String dietaryPreference;
 
     @Size(max = 50, message = "紧急联系人姓名不能超过50个字符")
+    @JsonSetter(nulls = Nulls.AS_EMPTY)
     private String emergencyContact;
 
     @Size(max = 20, message = "紧急联系电话不能超过20个字符")
+    @JsonSetter(nulls = Nulls.AS_EMPTY)
     private String emergencyPhone;
 }

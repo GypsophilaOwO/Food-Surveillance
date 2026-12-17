@@ -41,9 +41,9 @@ function Get-DemoData([string]$Path,$Payload=$null) {
     return $result.data
 }
 try {
-    Write-DemoResult ('FoodSurveillance 2.4.0 · 本机演示自检 · '+(Get-Date -Format 'yyyy-MM-dd HH:mm:ss'))
+    Write-DemoResult ('FoodSurveillance 2.4.1 · 本机演示自检 · '+(Get-Date -Format 'yyyy-MM-dd HH:mm:ss'))
     Write-DemoResult '网络是否完全断开需现场人工确认。请先运行 Start.cmd。'
-    $cfg=ConvertFrom-StringData (Get-Content -LiteralPath (Join-Path $root '.foodsurveillance\runtime-v240.env') -Raw)
+    $cfg=ConvertFrom-StringData (Get-Content -LiteralPath (Join-Path $root '.foodsurveillance\runtime-v241.env') -Raw)
     $project=$cfg.COMPOSE_PROJECT_NAME
     Test-DemoCondition ($project -match '^fsdemo-[0-9a-f]{12}$')
     $stage='匹配当前目录的本机前端容器与端口'
@@ -57,10 +57,10 @@ try {
     $session=$null
     $stage='网页、API 版本和数据库缓存就绪状态'
     $html=Get-DemoPage '/incidents'
-    Test-DemoCondition ($html.Contains('name="application-version" content="2.4.0"'))
+    Test-DemoCondition ($html.Contains('name="application-version" content="2.4.1"'))
     Test-DemoCondition ((Get-DemoPage '/api/ready').Trim() -eq 'UP')
     # Read the version marker even if an older PowerShell JSON parser cannot parse an OpenAPI object.
-    Test-DemoCondition ((Get-DemoPage '/api/v3/api-docs') -match '"version"\s*:\s*"2\.4\.0"')
+    Test-DemoCondition ((Get-DemoPage '/api/v3/api-docs') -match '"version"\s*:\s*"2\.4\.1"')
     Write-DemoResult "通过　前端、后端与就绪检查　$origin"
     $stage='巡检兼容评测页'
     $audit=Get-DemoPage '/inspection-compat-v2.3.1.html'

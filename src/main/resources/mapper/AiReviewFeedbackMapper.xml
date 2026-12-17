@@ -59,21 +59,46 @@
         LIMIT #{limit}
     </select>
 
-    <!-- 汇总人工复核反馈准确率、误报纠偏与漏报补录统计 -->
+    <!-- 每单仅计最新复核。以原始快照归类，工单等级可能已按人工结论同步。 -->
     <select id="selectFeedbackSummary" resultType="map">
-        SELECT
-            COUNT(f.id) AS totalReviewed,
-            COALESCE(SUM(CASE WHEN f.human_verdict = 'ACCURATE' THEN 1 ELSE 0 END), 0) AS accurateCount,
-            COALESCE(SUM(CASE WHEN f.human_verdict = 'FALSE_POSITIVE' THEN 1 ELSE 0 END), 0) AS falsePositiveCount,
-            COALESCE(SUM(CASE WHEN f.human_verdict = 'FALSE_NEGATIVE' THEN 1 ELSE 0 END), 0) AS falseNegativeCount
-        FROM ai_review_feedback f
-        INNER JOIN hazard_inspection_log h ON h.id = f.inspection_id AND NOT <include refid="com.campus.foodsurveillance.mapper.HazardInspectionLogMapper.demoRow"/>
-        LEFT JOIN food_dish d ON f.dish_id = d.id
-        <where>
-            <if test="dataDomain != null and dataDomain != ''">
-                AND d.data_domain = #{dataDomain}
-            </if>
-        </where>
+        SELECT COUNT(*) AS totalReviewed,
+               COUNT(CASE WHEN human_verdict = 'ACCURATE' THEN 1 END) AS accurateCount,
+               COUNT(CASE WHEN human_verdict = 'FALSE_POSITIVE' THEN 1 END) AS falsePositiveCount,
+               COUNT(CASE WHEN human_verdict = 'FALSE_NEGATIVE' THEN 1 END) AS falseNegativeCount,
+               COUNT(CASE WHEN basis = 'MODEL' THEN 1 END) AS modelReviewedCount,
+               COUNT(CASE WHEN basis = 'MODEL' AND human_verdict = 'ACCURATE'
+                          AND ai_predicted_level = corrected_level THEN 1 END) AS modelAgreementCount,
+               COUNT(CASE WHEN basis = 'RULE' THEN 1 END) AS ruleReviewedCount
+        FROM (
+            SELECT human_verdict, ai_predicted_level, corrected_level,
+                   CASE
+                       WHEN LOWER(snapshot->>'$.model') LIKE '%fallback%' THEN 'RULE'
+                       WHEN inspection_source IN ('DISH', 'ON_SITE', 'BATCH')
+                        AND LOWER(TRIM(snapshot->>'$.model')) NOT IN ('', 'unknown', 'null')
+                        AND JSON_TYPE(snapshot->'$.model') = 'STRING'
+                        AND snapshot->>'$.decision.schemaVersion' = '1'
+                        AND snapshot->>'$.decision.modelVersion' REGEXP '^sha256:[0-9a-f]{64}$'
+                        AND JSON_TYPE(snapshot->'$.confidence') IN ('DOUBLE', 'INTEGER')
+                        AND snapshot->'$.confidence' BETWEEN 0 AND 1
+                        AND ABS(snapshot->'$.confidence' - ml_confidence) &lt;= 0.00051
+                        AND snapshot->>'$.predictedLevel' = ai_predicted_level
+                        AND ai_predicted_level IN ('SAFE', 'LOW_RISK', 'MEDIUM_RISK', 'HIGH_HAZARD')
+                       THEN 'MODEL'
+                       ELSE 'UNKNOWN'
+                   END AS basis
+            FROM (
+                SELECT f.human_verdict, f.ai_predicted_level, f.corrected_level,
+                       h.inspection_source, h.ml_confidence,
+                       CAST(IF(JSON_VALID(h.inspection_evidence), h.inspection_evidence, NULL) AS JSON) AS snapshot
+                FROM ai_review_feedback f
+                INNER JOIN hazard_inspection_log h ON h.id = f.inspection_id
+                    AND NOT <include refid="com.campus.foodsurveillance.mapper.HazardInspectionLogMapper.demoRow"/>
+                LEFT JOIN food_dish d ON f.dish_id = d.id
+                <if test="dataDomain != null and dataDomain != ''">
+                    WHERE d.data_domain = #{dataDomain}
+                </if>
+            ) evidence
+        ) reviewed
     </select>
 
     <select id="countUncertainInspections" resultType="long">

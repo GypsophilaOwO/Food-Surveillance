@@ -6,9 +6,41 @@ import unittest
 from unittest.mock import patch
 from fastapi import HTTPException, UploadFile
 import app as service
+from pydantic import ValidationError
 
 
 class RuntimeTest(unittest.IsolatedAsyncioTestCase):
+    def test_missing_reports_do_not_invent_scores_or_borrow_another_domain(self):
+        cn = {"domain_code": "CN", "flagship_model": {"accuracy": 0.0}}
+        with patch.multiple(service.registry, food_us_metrics={}, food_cn_metrics=cn,
+                            food_metrics=cn, insp_metrics={}):
+            result = service.get_metrics()
+            self.assertIsNone(result["accuracy"])
+            self.assertIsNone(result["macroF1"])
+            self.assertIsNone(result["rocAuc"])
+            self.assertIsNone(result["inspectionBaselineAccuracy"])
+            self.assertNotIn("US", result["domainModels"])
+            self.assertEqual(0.0, result["domainModels"]["CN"]["accuracy"])
+            self.assertIsNone(result["domainModels"]["CN"]["testSamples"])
+
+    def test_invalid_inputs_do_not_enter_either_model(self):
+        for kind, wrong in (
+            (service.DishPredictRequest, [{"storageHours": -1}, {"envTemp": "NaN"},
+                                         {"stallHygieneScore": 101}, {"dataDomain": "invalid"}]),
+            (service.InspectionPredictRequest, [{"prevAvgRiskScore": float("inf")}, {"prevCriticalRate": 1.1},
+                                               {"daysSinceLast": -1}, {"baselineRiskTier": 4}]),
+        ):
+            for fields in wrong:
+                with self.subTest(fields=fields), self.assertRaises(ValidationError):
+                    kind(**fields)
+
+    def test_zero_values_and_automatic_routing_survive_validation(self):
+        cold = service.DishPredictRequest(dataDomain=" us ", envTemp=-5, storageHours=0)
+        self.assertEqual((cold.dataDomain, cold.envTemp, cold.storageHours), ("US", -5, 0))
+        self.assertIsNone(service.DishPredictRequest(dataDomain=" ").dataDomain)
+        inspection = service.InspectionPredictRequest(prevInspections=0, prevCriticalRate=0, daysSinceLast=0)
+        self.assertEqual((inspection.prevInspections, inspection.prevCriticalRate, inspection.daysSinceLast), (0, 0, 0))
+
     async def test_warm_inspection_before_readiness_and_report_failure(self):
         with patch.object(service.registry, "load_all"), patch.object(service.registry, "insp_bundle", {"xgb": None}), \
                 patch.object(service, "_infer_inspection_internal") as infer:

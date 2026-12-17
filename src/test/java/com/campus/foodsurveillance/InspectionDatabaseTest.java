@@ -59,6 +59,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @EnabledIfEnvironmentVariable(named = "FOOD_TEST_MYSQL_DIR", matches = ".+")
 class InspectionDatabaseTest {
     @Autowired JdbcTemplate db;
+    @Autowired com.campus.foodsurveillance.util.RedisUtil analyticsCache;
+    @Autowired org.apache.ibatis.session.SqlSession sqlSession;
     @Autowired MlInspectionService inspections;
     @Autowired AiGovernanceService governance;
     @Autowired InspectionEvidenceService evidence;
@@ -1141,6 +1143,72 @@ class InspectionDatabaseTest {
             assertEquals(notices, bulletins());
         } finally {
             db.execute("DROP TRIGGER test_failed_notice");
+        }
+    }
+
+    private long reviewedFixture(String source, String snapshot, boolean agree) {
+        String current = agree ? "HIGH_HAZARD" : "SAFE";
+        db.update("""
+                INSERT INTO hazard_inspection_log (dish_id,stall_id,inspection_source,inspection_evidence,
+                    ml_confidence,ml_predicted_level,inspection_status) VALUES(1,1,?,?,0.96,?,'DISMISSED')
+                """, source, snapshot, current);
+        Long id = db.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        db.update("""
+                INSERT INTO ai_review_feedback (inspection_id,dish_id,stall_id,ai_predicted_level,human_verdict,corrected_level)
+                    VALUES (?,1,1,'HIGH_HAZARD',?,?)
+                """, id, agree ? "ACCURATE" : "FALSE_POSITIVE", current);
+        return id;
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void feedbackCountsOnlyComparableSnapshotsAndNeverManufacturesPerfectResults() {
+        // 本测试只允许在临时实例中运行，事务回滚后保留其他测试的夹具。
+        db.update("UPDATE hazard_inspection_log SET inspection_source='DEMO' WHERE COALESCE(inspection_source,'') != 'DEMO'");
+        String key = com.campus.foodsurveillance.service.impl.AiGovernanceServiceImpl.ANALYTICS_CACHE_PREFIX + ":ALL";
+        try {
+            analyticsCache.delete(key);
+            var empty = governance.getBusinessAnalytics(null);
+            assertNull(((Map<?, ?>) empty.get("rectificationFunnel")).get("closureRate"));
+            var stats = (Map<?, ?>) empty.get("feedbackStats");
+            assertEquals(0L, stats.get("totalReviewed"));
+            assertNull(stats.get("acceptanceRate"));
+            assertNull(stats.get("modelAgreementRate"));
+            String snapshot = """
+                    {"model":"FT-Transformer","predictedLevel":"HIGH_HAZARD","confidence":0.96,
+                     "decision":{"schemaVersion":1,"modelVersion":"sha256:%s"}}
+                    """.formatted("a".repeat(64));
+            reviewedFixture("DEMO", snapshot, true);
+            reviewedFixture("DISH", snapshot.replace("FT-Transformer","ToxicologyRuleFallback"), true);
+            reviewedFixture("DISH", snapshot.replace("sha256:", "legacy:"), true);
+            reviewedFixture("BATCH", snapshot.replace("HIGH_HAZARD", "SAFE"), true);
+            reviewedFixture("ON_SITE", "{broken", true);
+            reviewedFixture(null, null, true);
+            sqlSession.clearCache(); // JDBC 夹具写入不经过当前事务的 MyBatis 一级缓存
+            analyticsCache.delete(key);
+            stats = (Map<?, ?>) governance.getBusinessAnalytics(null).get("feedbackStats");
+            assertEquals(5L, stats.get("totalReviewed"));
+            assertEquals(1L, stats.get("ruleReviewedCount"));
+            assertEquals(4L, stats.get("unverifiedReviewedCount"));
+            assertNull(stats.get("modelAgreementRate"));
+            reviewedFixture("BATCH", snapshot, true);
+            long id = reviewedFixture("ON_SITE", snapshot, false);
+            sqlSession.clearCache(); // JDBC 夹具写入不经过当前事务的 MyBatis 一级缓存
+            analyticsCache.delete(key);
+            stats = (Map<?, ?>) governance.getBusinessAnalytics(null).get("feedbackStats");
+            assertEquals(7L, stats.get("totalReviewed"));
+            assertEquals(2L, stats.get("modelReviewedCount"));
+            assertEquals(1L, stats.get("modelAgreementCount"));
+            assertEquals(0.5, stats.get("modelAgreementRate"));
+            assertEquals(1L, stats.get("falsePositiveCount"));
+            db.update("UPDATE ai_review_feedback SET human_verdict='ACCURATE',corrected_level=ai_predicted_level WHERE inspection_id=?", id);
+            sqlSession.clearCache(); // JDBC 夹具写入不经过当前事务的 MyBatis 一级缓存
+            analyticsCache.delete(key);
+            stats = (Map<?, ?>) governance.getBusinessAnalytics(null).get("feedbackStats");
+            assertEquals(2L, stats.get("modelReviewedCount"));
+            assertEquals(1.0, stats.get("modelAgreementRate"));
+        } finally {
+            analyticsCache.delete(key);
         }
     }
 }

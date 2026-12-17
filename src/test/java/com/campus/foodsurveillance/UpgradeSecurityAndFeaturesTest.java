@@ -1238,6 +1238,8 @@ class UpgradeSecurityAndFeaturesTest {
         UserMapper userMapper = Mockito.mock(UserMapper.class);
         HealthProfileController controller = new HealthProfileController(profileService, memberMapper, userMapper);
 
+        Mockito.when(userMapper.lockAccount(2L)).thenReturn(2L);
+        Mockito.when(memberMapper.insert(any(UserHealthMember.class))).thenReturn(1);
         Mockito.when(memberMapper.selectCount(any())).thenReturn(10L);
 
         HealthMemberDTO dto = new HealthMemberDTO();

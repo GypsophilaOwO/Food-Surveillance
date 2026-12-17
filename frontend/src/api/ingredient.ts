@@ -2,8 +2,9 @@ import { request } from './client'
 import type { FoodIngredient, PageResultVO } from '@/types'
 
 export const ingredientApi = {
-  list: (category?: string) =>
+  list: (category?: string, signal?: AbortSignal) =>
     request.get<FoodIngredient[]>('/ingredient/list', {
+      signal,
       params: category ? { category } : undefined,
     }),
   page: (params: {

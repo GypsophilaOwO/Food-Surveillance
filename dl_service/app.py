@@ -26,7 +26,7 @@ import torch
 import torch.nn.functional as F
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from xgboost import XGBClassifier
 
 from bilingual_mapper import (
@@ -244,7 +244,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="FoodSurveillance · AI 推理服务",
     description="基于 8 篇科学/顶刊文献重构的双域多模态食安推理、微生物动力学、ConText 否定识别与保形校准服务",
-    version="2.4.0",
+    version="2.4.1",
     lifespan=lifespan,
 )
 
@@ -261,23 +261,28 @@ async def verify_internal_token(request: Request, call_next):
     return await call_next(request)
 
 
-class DishPredictRequest(BaseModel):
+class InferenceRequest(BaseModel):
+    # Non-finite features are not missing data. Reject them before feature building.
+    model_config = ConfigDict(allow_inf_nan=False)
+
+
+class DishPredictRequest(InferenceRequest):
     dishName: Optional[str] = ""
     category: Optional[str] = ""
     ingredients: Optional[List[str]] = []
-    ingredientCount: Optional[int] = 3
-    additivesCount: Optional[int] = 0
+    ingredientCount: Optional[int] = Field(default=3, ge=0)
+    additivesCount: Optional[int] = Field(default=0, ge=0)
     highConcernAdditives: Optional[int] = None
     additiveStackIndex: Optional[float] = 0.0
     hasTraces: Optional[int] = None
-    crossRuleHits: Optional[int] = 0
+    crossRuleHits: Optional[int] = Field(default=0, ge=0)
     maxCrossSeverity: Optional[int] = 0
     containsRaw: Optional[bool] = False
-    storageHours: Optional[float] = 1.5
+    storageHours: Optional[float] = Field(default=1.5, ge=0)
     envTemp: Optional[float] = 25.0
-    stallHygieneScore: Optional[float] = 95.0
+    stallHygieneScore: Optional[float] = Field(default=95.0, ge=0, le=100)
     facilityCategory: Optional[str] = "other"
-    stallViolationCount: Optional[int] = 0
+    stallViolationCount: Optional[int] = Field(default=0, ge=0)
     userAllergenMatch: Optional[int] = 0
     userChronicConflict: Optional[int] = 0
     purineLoad: Optional[float] = 20.0
@@ -291,18 +296,26 @@ class DishPredictRequest(BaseModel):
     extraText: Optional[str] = ""
     dataDomain: Optional[str] = None
 
+    @field_validator("dataDomain")
+    @classmethod
+    def validate_domain(cls, value: Optional[str]) -> Optional[str]:
+        domain = (value or "").strip().upper()
+        if domain and domain not in {"CN", "US"}:
+            raise ValueError("Unknown food domain")
+        return domain or None
 
-class InspectionPredictRequest(BaseModel):
+
+class InspectionPredictRequest(InferenceRequest):
     dishName: Optional[str] = ""
     storageTemp: Optional[str] = ""
     facilityCategory: Optional[str] = "other"
     inspectionCategory: Optional[str] = "routine_cycle"
-    baselineRiskTier: Optional[float] = 2.0
-    prevInspections: Optional[float] = 2.0
-    prevHighRiskCount: Optional[float] = 0.0
-    prevAvgRiskScore: Optional[float] = 20.0
-    prevCriticalRate: Optional[float] = 0.0
-    daysSinceLast: Optional[float] = 90.0
+    baselineRiskTier: Optional[float] = Field(default=2.0, ge=1, le=3)
+    prevInspections: Optional[float] = Field(default=2.0, ge=0)
+    prevHighRiskCount: Optional[float] = Field(default=0.0, ge=0)
+    prevAvgRiskScore: Optional[float] = Field(default=20.0, ge=0, le=100)
+    prevCriticalRate: Optional[float] = Field(default=0.0, ge=0, le=1)
+    daysSinceLast: Optional[float] = Field(default=90.0, ge=0)
     violationText: Optional[str] = ""
 
 
@@ -1019,7 +1032,7 @@ def _format_domain_metrics_payload(raw_m: dict, domain_label: str) -> dict:
         "datasetSource": raw_m.get("dataset_source", domain_label),
         "trainSamples": raw_m.get("train_samples", 0),
         "valSamples": raw_m.get("val_samples", 0),
-        "testSamples": raw_m.get("test_samples", 0),
+        "testSamples": raw_m.get("test_samples"),
         "accuracy": fl.get("accuracy"),
         "macroF1": fl.get("macro_f1"),
         "rocAuc": fl.get("roc_auc"),
@@ -1053,8 +1066,15 @@ def _load_json_if_exists(fname: str) -> Optional[dict]:
 
 @app.get("/metrics")
 def get_metrics():
-    us_raw = registry.food_us_metrics or registry.food_metrics
-    cn_raw = registry.food_cn_metrics or registry.food_metrics.get("domain_models", {}).get("CN", {})
+    combined = registry.food_metrics or {}
+    domains = combined.get("domain_models") or {}
+    us_raw = registry.food_us_metrics or domains.get("US") or (
+        combined if combined.get("domain_code") == "US" else {})
+    cn_raw = registry.food_cn_metrics or domains.get("CN") or {}
+    if us_raw.get("domain_code", "US") != "US":
+        us_raw = {}
+    if cn_raw.get("domain_code", "CN") != "CN":
+        cn_raw = {}
     food_m = registry.food_metrics or us_raw
     insp_m = registry.insp_metrics
 
@@ -1101,9 +1121,9 @@ def get_metrics():
         "modelName": "MultimodalFTTransformer + MiniLM + XGBoost Stacking (CN+US+Inspection)",
         "version": "4.0.0-PretrainedStacking",
         "framework": f"PyTorch {torch.__version__} + MiniLM + XGBoost + FastAPI ({torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CPU'})",
-        "accuracy": us_payload.get("accuracy", 0.9029),
-        "macroF1": us_payload.get("macroF1", 0.9074),
-        "rocAuc": us_payload.get("rocAuc", 0.9858),
+        "accuracy": us_payload.get("accuracy"),
+        "macroF1": us_payload.get("macroF1"),
+        "rocAuc": us_payload.get("rocAuc"),
         "nEstimators": 3,
         "datasetSource": f"{food_m.get('dataset_source', '')} | {insp_m.get('dataset_source', '')}".strip(" |"),
         "featureImportances": us_payload.get("featureImportances", {}),
@@ -1125,6 +1145,8 @@ def get_metrics():
         "inspectionConformal": insp_m.get("conformal"),
         "semanticEncoder": us_payload.get("semanticEncoder"),
         "ensembleFusion": us_payload.get("ensembleFusion"),
+        "inspectionBaselineAccuracy": (insp_m.get("flagship_model") or {}).get("accuracy"),
+        "inspectionTestSamples": insp_m.get("test_samples"),
         "inspectionEnsembleFusion": insp_m.get("ensemble_fusion"),
         "ocrKvMetrics": ocr_kv_m or None,
         "externalAudit": ext_audit,
