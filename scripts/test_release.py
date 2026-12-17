@@ -15,6 +15,21 @@ def read(name):
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_documentation_entry_points(self):
+        self.assertIn("CHANGELOG.md", TOP)
+        self.assertIn("v" + VERSION, read("CHANGELOG.md"))
+        self.assertIn("CHANGELOG.md", read("README.md"))
+        # Resolve local links as they appear in the source archive, including the project logo.
+        for name in ("README.md", "CHANGELOG.md", "docs/README.md",
+                     "docs/development.md", "docs/evaluation.md"):
+            text = read(name)
+            for link in re.findall(r'(?:\]\(|(?:href|src)=")([^)"\s]+)', text):
+                path = link.split("#", 1)[0]
+                if not path or "://" in path:
+                    continue
+                target = (ROOT / name).parent / path
+                self.assertTrue(target.exists(), f"{name} -> {link}")
+
     def test_project_versions(self):
         pom = ElementTree.parse(ROOT / "pom.xml").getroot()
         self.assertEqual(pom.findtext("{*}version"), VERSION)

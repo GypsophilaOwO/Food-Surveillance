@@ -13,7 +13,7 @@ BASENAME = f"FoodSurveillance-v{VERSION}"
 ARCHIVE = ROOT / "release" / f"archive-v{VERSION}"
 DEMO = ROOT / "release" / (BASENAME + "-Windows-x64.zip")
 PROJECT = {"docs", "src", "frontend", "scripts", "deploy", "postman", "dl_service"}
-TOP = {".dockerignore", ".gitattributes", ".gitignore", "Dockerfile", "README.md", "pom.xml",
+TOP = {".dockerignore", ".gitattributes", ".gitignore", "Dockerfile", "README.md", "CHANGELOG.md", "pom.xml",
        "Check-Offline.cmd", "Start-Core.cmd", "Start.cmd", "Stop.cmd", "compose.ai.yml", "docker-compose.yml"}
 EXT = {".cjs", ".cmd", ".conf", ".css", ".html", ".in", ".java", ".js", ".json", ".md", ".mjs",
        ".ps1", ".py", ".sha256", ".sql", ".svg", ".ts", ".tsx", ".txt", ".xml", ".yml"}
