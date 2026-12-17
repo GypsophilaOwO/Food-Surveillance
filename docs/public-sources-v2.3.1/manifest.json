@@ -1,0 +1,640 @@
+{
+  "sz10.html": {
+    "url": "https://amr.sz.gov.cn/xxgk/qt/ztlm/spaqjg1/spaqcj/cyjytg/content/post_13082669.html",
+    "form": null,
+    "label": null,
+    "fetched_utc": "2026-12-17T09:19:19.132923+00:00",
+    "bytes": 27477,
+    "sha256": "8e083a9506e7ffa61dcc97995cd7f38103c797377c8b0b78950b09538476189f"
+  },
+  "sz10_01.xlsx": {
+    "url": "https://amr.sz.gov.cn/attachment/1/1772/1772475/13082669.xlsx",
+    "form": null,
+    "label": "附件1.抽检结果明细表.xlsx",
+    "fetched_utc": "2026-12-17T09:19:19.761552+00:00",
+    "bytes": 487072,
+    "sha256": "e5e62e85bf741d9fe362b7785354a6a9551792111c91335248f99af2a2397564"
+  },
+  "sz11.html": {
+    "url": "https://amr.sz.gov.cn/xxgk/qt/ztlm/spaqjg1/spaqcj/cyjytg/content/post_13099172.html",
+    "form": null,
+    "label": null,
+    "fetched_utc": "2026-12-17T09:19:20.059514+00:00",
+    "bytes": 27819,
+    "sha256": "5f5accd7c4b77939ed32994944b11cd739539e2132ab93afc062d50ba5d69760"
+  },
+  "sz11_01.xlsx": {
+    "url": "https://amr.sz.gov.cn/attachment/1/1778/1778038/13099172.xlsx",
+    "form": null,
+    "label": "附件1.抽检结果明细表.xlsx",
+    "fetched_utc": "2026-12-17T09:19:20.992118+00:00",
+    "bytes": 400984,
+    "sha256": "9bc25a3a9c980adb778b752b69efa072fe311e19b5daa0f55c7cc6955fcff55c"
+  },
+  "sh31.html": {
+    "url": "https://scjgj.sh.gov.cn/922/20261216/2c984ad6a25fa42901a27d96b853672a.html",
+    "form": null,
+    "label": null,
+    "fetched_utc": "2026-12-17T09:19:21.962397+00:00",
+    "bytes": 11472,
+    "sha256": "863366a20a3bf9a8321d8efd1300665392ef6f757a47d3f60cfb8a11b1e5ee6b"
+  },
+  "sh31_01.xls": {
+    "url": "https://scjgj.sh.gov.cn/cmsres/15/1516a8ba803148b38b646ef5da0e2059/c58f8d9e8dbac879fd9194af32d64a92.xls",
+    "form": null,
+    "label": "炒货食品及坚果制品监督抽检信息（合格）.xls",
+    "fetched_utc": "2026-12-17T09:19:22.093438+00:00",
+    "bytes": 31744,
+    "sha256": "d0bba0c8c95d0def3c71f267ba5d1c2eb6d23c285fd2538cdfe35cfc0a8ba83c"
+  },
+  "sh31_02.xls": {
+    "url": "https://scjgj.sh.gov.cn/cmsres/19/19868ead526d41b483e67b4c24bf8718/2ab853cbc09648f94015b71c673320ed.xls",
+    "form": null,
+    "label": "饼干监督抽检信息（合格）.xls",
+    "fetched_utc": "2026-12-17T09:19:22.869488+00:00",
+    "bytes": 37376,
+    "sha256": "72e7f694d2fa0d8b03cc6a8e3362d05530471b527f676ba46a5611070f01ad70"
+  },
+  "sh31_03.xls": {
+    "url": "https://scjgj.sh.gov.cn/cmsres/db/dbfeadc1fc244965a86dc474e472ecff/2d71a91ac443c75785a8429622d60f0b.xls",
+    "form": null,
+    "label": "淀粉及淀粉制品监督抽检信息（合格）.xls",
+    "fetched_utc": "2026-12-17T09:19:24.419534+00:00",
+    "bytes": 32256,
+    "sha256": "ec9e9478b4d155df980cc311ca8aeba7e46702478e8ef0a699ebd127a4e5f841"
+  },
+  "sh31_04.xls": {
+    "url": "https://scjgj.sh.gov.cn/cmsres/38/3835e3992d01419fa99c335792347487/608d8d0f55f14198b65c9d19c0e327e2.xls",
+    "form": null,
+    "label": "乳制品监督抽检信息（合格）.xls",
+    "fetched_utc": "2026-12-17T09:19:24.773442+00:00",
+    "bytes": 51712,
+    "sha256": "fe289d15517431b237b6b627d3ee92c1fe00d1ab59d7c665aa89a0d672a94116"
+  },
+  "sh31_05.xls": {
+    "url": "https://scjgj.sh.gov.cn/cmsres/95/9587c82ed2834356aa7d162abebb076f/f7c85565acfa20eaad20d7fe602680a3.xls",
+    "form": null,
+    "label": "罐头监督抽检信息（合格）.xls",
+    "fetched_utc": "2026-12-17T09:19:25.556430+00:00",
+    "bytes": 31232,
+    "sha256": "2d0d5be3de6c5c131ec92f76487cebf93962ec1701ec2e42e7e98298c45bf873"
+  },
+  "sh31_06.xls": {
+    "url": "https://scjgj.sh.gov.cn/cmsres/ee/eeae22174fbe455ba9de5fdc88d95b06/60f94b8bcc1dea0ed0c5334de518ee2a.xls",
+    "form": null,
+    "label": "糕点监督抽检信息（合格）.xls",
+    "fetched_utc": "2026-12-17T09:19:26.204607+00:00",
+    "bytes": 64512,
+    "sha256": "eac431f9620eca44d9755b90777a898fb27c9ba4e6ea7c79bd6a68f8ba2e8a8f"
+  },
+  "sh31_07.xls": {
+    "url": "https://scjgj.sh.gov.cn/cmsres/62/624e8414677945949db3fedfcfed8c43/ba7d0e6de9a8084f583e41301beab1ff.xls",
+    "form": null,
+    "label": "酒类监督抽检信息（合格）.xls",
+    "fetched_utc": "2026-12-17T09:19:26.994429+00:00",
+    "bytes": 52736,
+    "sha256": "c6b1e5119504e1dd90b6d0f6f2bcd7c45ed51d9a8d2a0d93a1d02d3afa8da353"
+  },
+  "sh31_08.xls": {
+    "url": "https://scjgj.sh.gov.cn/cmsres/8d/8db89aed3f174d0f9aaba361f6d3fea6/7b11031abb2b450b16f5f69bf49e82a2.xls",
+    "form": null,
+    "label": "水产制品监督抽检信息（合格）.xls",
+    "fetched_utc": "2026-12-17T09:19:27.722643+00:00",
+    "bytes": 38400,
+    "sha256": "bb5483c416876f64bda339a3a8759d60adb1da1c04379bd2460a21a540224dd2"
+  },
+  "sh31_09.xls": {
+    "url": "https://scjgj.sh.gov.cn/cmsres/0c/0cd06872393c44feb61d50b7d2c917a0/4bcb016c8109b198f2a2dc3c1aee099e.xls",
+    "form": null,
+    "label": "肉制品监督抽检信息（合格）.xls",
+    "fetched_utc": "2026-12-17T09:19:29.022334+00:00",
+    "bytes": 55808,
+    "sha256": "23727130919e9de099037826f19469969e8bbe34baaedc115437e5a8319c1383"
+  },
+  "sh31_10.xls": {
+    "url": "https://scjgj.sh.gov.cn/cmsres/9e/9ed0fab18c444e63875d0d9ca6130968/d6b56e512ce7788f240b1df5369e43b5.xls",
+    "form": null,
+    "label": "速冻食品监督抽检信息（合格）.xls",
+    "fetched_utc": "2026-12-17T09:19:29.458365+00:00",
+    "bytes": 56832,
+    "sha256": "db1367dbea2d616bc65c224bb8d3aedd843e839968cf931101dae7a11b40470e"
+  },
+  "sh31_11.xls": {
+    "url": "https://scjgj.sh.gov.cn/cmsres/dc/dc40f44ed70c495eba822a8612c6302d/6fc692ccc9890b124a7cafeab0e47d22.xls",
+    "form": null,
+    "label": "食用农产品监督抽检信息（合格）.xls",
+    "fetched_utc": "2026-12-17T09:19:30.143618+00:00",
+    "bytes": 69120,
+    "sha256": "c7c30e9660b93032ef2a6e102fce470809d09e43b2a8453b7539a2394e627cbc"
+  },
+  "sh31_12.xls": {
+    "url": "https://scjgj.sh.gov.cn/cmsres/20/20d79a1b640749b0a0ab514ea4c479fb/7e98dd54fbc989fea9f98d51572cce69.xls",
+    "form": null,
+    "label": "饮料监督抽检信息（合格）.xls",
+    "fetched_utc": "2026-12-17T09:19:30.929210+00:00",
+    "bytes": 55296,
+    "sha256": "9d71cd9dbd3f96516a20466b63d12f7098e3e8787be404a6757fac0f2cc8bcea"
+  },
+  "sh31_13.xls": {
+    "url": "https://scjgj.sh.gov.cn/cmsres/17/1737a73bb32948d7a41d7bec09cef39e/716b71416059b8e48f5f5e9fa7da677c.xls",
+    "form": null,
+    "label": "特殊膳食食品监督抽检信息（合格）.xls",
+    "fetched_utc": "2026-12-17T09:19:31.692066+00:00",
+    "bytes": 32768,
+    "sha256": "58d6e30d7e72d09b6d5c02fa2976ff5500c629ecffc046693cd60829bd35c75d"
+  },
+  "sh31_14.xls": {
+    "url": "https://scjgj.sh.gov.cn/cmsres/b2/b2e533b9a08d46f3bdea737ef7cabf02/c8227f07df847441ea0db2ad62f5abff.xls",
+    "form": null,
+    "label": "调味品监督抽检信息（合格）.xls",
+    "fetched_utc": "2026-12-17T09:19:32.528470+00:00",
+    "bytes": 38912,
+    "sha256": "d5d386de2cfb6b0c85b43f4569d569ad4fd4d880022c8cbc003ae60670a90495"
+  },
+  "sh31_15.xls": {
+    "url": "https://scjgj.sh.gov.cn/cmsres/11/118e28315e004258ba842da6a98f27be/8306acb4ce1ff05cdad7cb1ccd2c22dd.xls",
+    "form": null,
+    "label": "薯类和膨化食品监督抽检信息（合格）.xls",
+    "fetched_utc": "2026-12-17T09:19:33.546495+00:00",
+    "bytes": 29696,
+    "sha256": "860a077bbec2a00972f128cba1d80aa3475fc9b171ebb45c5904c4f96cb083b6"
+  },
+  "sh31_16.xls": {
+    "url": "https://scjgj.sh.gov.cn/cmsres/83/83b7144ee30a41d9b7c620900883288c/88006a459e46c4e7a856d222f4727710.xls",
+    "form": null,
+    "label": "饮料监督抽检信息（不合格）.xls",
+    "fetched_utc": "2026-12-17T09:19:34.168341+00:00",
+    "bytes": 24576,
+    "sha256": "b0acd7795ece01b9f60c7c4292965868302e0f7cf28787a03ffbcd1ea3ae92ef"
+  },
+  "sh31_17.xls": {
+    "url": "https://scjgj.sh.gov.cn/cmsres/3d/3d18ed6ca463477a900c28b0f6edfea0/23f4b32546fbfeaac43475b27c6f3344.xls",
+    "form": null,
+    "label": "调味品监督抽检信息（不合格）.xls",
+    "fetched_utc": "2026-12-17T09:19:35.271627+00:00",
+    "bytes": 24064,
+    "sha256": "14bbeb3481519d99788e988c37e33e66089ef1173fdcfefe75b2ee31fbf7c934"
+  },
+  "sh31_18.xls": {
+    "url": "https://scjgj.sh.gov.cn/cmsres/a3/a3fee2689a00439e963b1797f129fd4c/373ac536b809a029d4aaea7f3dab93a4.xls",
+    "form": null,
+    "label": "速冻食品监督抽检信息（不合格）.xls",
+    "fetched_utc": "2026-12-17T09:19:36.011295+00:00",
+    "bytes": 24576,
+    "sha256": "76755dcc31e46764ab4df11c62b7ca268323e1b4d9bf64a33113b6c9b987eb00"
+  },
+  "sh31_19.xls": {
+    "url": "https://scjgj.sh.gov.cn/cmsres/b4/b4eacd5fddae4ecbb6e0e51d66102a4d/2a5613ffb4e46801de218e0dfe40c65d.xls",
+    "form": null,
+    "label": "食用农产品监督抽检信息（不合格）.xls",
+    "fetched_utc": "2026-12-17T09:19:36.561960+00:00",
+    "bytes": 24576,
+    "sha256": "67f314883661d60116b217112cc576ca31f9e2bdf06d04537358807dd25ca5b4"
+  },
+  "sh31_20.xls": {
+    "url": "https://scjgj.sh.gov.cn/cmsres/71/713daeb1e97a4e03bb49d8c67c9f3dae/9547875674e8f4e9ed0da7c9c88eb073.xls",
+    "form": null,
+    "label": "酒类监督抽检信息（不合格）.xls",
+    "fetched_utc": "2026-12-17T09:19:37.368419+00:00",
+    "bytes": 24576,
+    "sha256": "b319a6e59fb7b8b92cf7f2e464c794eaa233d4cecbf38724d4a76b17b7711734"
+  },
+  "samr.html": {
+    "url": "https://www.samr.gov.cn/zw/zfxxgk/fdzdgknr/spcjs/art/2026/art_72ebc93349174d019025379a91df5c7b.html",
+    "form": null,
+    "label": null,
+    "fetched_utc": "2026-12-17T09:19:38.227847+00:00",
+    "bytes": 42127,
+    "sha256": "ba9ec63e8f4478ddb16d755b31dc607de86b2eff5d6d78f55a1c0352fdfb75f8"
+  },
+  "samr_01.xlsx": {
+    "url": "https://www.samr.gov.cn/cms_files/filemanager/1647978232/attach/202611/f2f73ed18a29427b825f9e4c39217c61.xlsx?fileName=附件2 酒类监督抽检不合格产品信息.xlsx",
+    "form": null,
+    "label": "附件2 酒类监督抽检不合格产品信息.xlsx",
+    "fetched_utc": "2026-12-17T09:19:38.301167+00:00",
+    "bytes": 14420,
+    "sha256": "7b348af9eb38778da827071a2712aa0035f1ef8c8b17019268c8368025895eaf"
+  },
+  "samr_02.xlsx": {
+    "url": "https://www.samr.gov.cn/cms_files/filemanager/1647978232/attach/202611/95e48c22266440c7869c8de5a4c6e802.xlsx?fileName=附件3 肉制品监督抽检不合格产品信息.xlsx",
+    "form": null,
+    "label": "附件3 肉制品监督抽检不合格产品信息.xlsx",
+    "fetched_utc": "2026-12-17T09:19:39.106781+00:00",
+    "bytes": 13914,
+    "sha256": "f753627f6448d2d3be5e0905938ec6ff440e9e531fd6f5ac100a7863edcdd8af"
+  },
+  "samr_03.xlsx": {
+    "url": "https://www.samr.gov.cn/cms_files/filemanager/1647978232/attach/202611/81c47813a31e4892b49cb1b43d9a77d8.xlsx?fileName=附件4 糕点监督抽检不合格产品信息.xlsx",
+    "form": null,
+    "label": "附件4 糕点监督抽检不合格产品信息.xlsx",
+    "fetched_utc": "2026-12-17T09:19:39.923625+00:00",
+    "bytes": 15231,
+    "sha256": "cd989b05b43051a82e4881c858f2ec6577558eb4710a04d83b83be80f7c1f102"
+  },
+  "samr_04.xlsx": {
+    "url": "https://www.samr.gov.cn/cms_files/filemanager/1647978232/attach/202611/926091f08d894a75bf3eb80362f01f7d.xlsx?fileName=附件5 蔬菜制品监督抽检不合格产品信息.xlsx",
+    "form": null,
+    "label": "附件5 蔬菜制品监督抽检不合格产品信息.xlsx",
+    "fetched_utc": "2026-12-17T09:19:40.704340+00:00",
+    "bytes": 14903,
+    "sha256": "4652aced62933be313c7a446ac214b366f74b4acf56e9aee6a1c3c65d65f7e8a"
+  },
+  "samr_05.xlsx": {
+    "url": "https://www.samr.gov.cn/cms_files/filemanager/1647978232/attach/202611/11bbc86ba16c4f5c80a3d40ef88f0896.xlsx?fileName=附件6 粮食加工品监督抽检不合格产品信息.xlsx",
+    "form": null,
+    "label": "附件6 粮食加工品监督抽检不合格产品信息.xlsx",
+    "fetched_utc": "2026-12-17T09:19:41.508859+00:00",
+    "bytes": 13370,
+    "sha256": "5b9ad60efa1a3cb0c96fac68e78d7fdc998dd8893f4b9987896ef48fadd5dfb6"
+  },
+  "samr_06.xlsx": {
+    "url": "https://www.samr.gov.cn/cms_files/filemanager/1647978232/attach/202611/69b8efa54e4c4cd5a8b06a81d007e4a9.xlsx?fileName=附件7 餐饮食品监督抽检不合格产品信息.xlsx",
+    "form": null,
+    "label": "附件7 餐饮食品监督抽检不合格产品信息.xlsx",
+    "fetched_utc": "2026-12-17T09:19:42.300448+00:00",
+    "bytes": 11419,
+    "sha256": "b12ed21ace795905ac36eb8e82e073175bb9083466a053bb905e528071860960"
+  },
+  "samr_07.xlsx": {
+    "url": "https://www.samr.gov.cn/cms_files/filemanager/1647978232/attach/202611/8a8d98f7b03a442eadc48ec0c113143a.xlsx?fileName=附件8 豆制品监督抽检不合格产品信息.xlsx",
+    "form": null,
+    "label": "附件8 豆制品监督抽检不合格产品信息.xlsx",
+    "fetched_utc": "2026-12-17T09:19:43.097318+00:00",
+    "bytes": 11431,
+    "sha256": "a7bc00586c0af0c885c9ce995b98aa3efab5852d6a02efb3f9f080e0acc13ae5"
+  },
+  "samr_08.xlsx": {
+    "url": "https://www.samr.gov.cn/cms_files/filemanager/1647978232/attach/202611/7bcba25d7de24932a22a18b01e815c23.xlsx?fileName=附件9 调味品监督抽检不合格产品信息.xlsx",
+    "form": null,
+    "label": "附件9 调味品监督抽检不合格产品信息.xlsx",
+    "fetched_utc": "2026-12-17T09:19:43.909913+00:00",
+    "bytes": 14134,
+    "sha256": "b0a79e95e598b93bc61ccb38ef48be5456f4057b5ad668512248b4df955d2583"
+  },
+  "samr_09.xlsx": {
+    "url": "https://www.samr.gov.cn/cms_files/filemanager/1647978232/attach/202611/920e594627604bddad4679799f2de80a.xlsx?fileName=附件10 水产制品监督抽检不合格产品信息.xlsx",
+    "form": null,
+    "label": "附件10 水产制品监督抽检不合格产品信息.xlsx",
+    "fetched_utc": "2026-12-17T09:19:44.812931+00:00",
+    "bytes": 12531,
+    "sha256": "70ed7176cf89706593f51ee04fa9bb7cd69c2848a09d4c00f12c5cad20b9985e"
+  },
+  "samr_10.xlsx": {
+    "url": "https://www.samr.gov.cn/cms_files/filemanager/1647978232/attach/202611/2a723807e3fb450ab15adfd8a2549e31.xlsx?fileName=附件11 罐头监督抽检不合格产品信息.xlsx",
+    "form": null,
+    "label": "附件11 罐头监督抽检不合格产品信息.xlsx",
+    "fetched_utc": "2026-12-17T09:19:45.573735+00:00",
+    "bytes": 11632,
+    "sha256": "0cd30f00de07aa0abf2f42836dc79ef2ff27fd83e609d2006cbcf42683c11842"
+  },
+  "samr_11.xlsx": {
+    "url": "https://www.samr.gov.cn/cms_files/filemanager/1647978232/attach/202611/de7e5f6a0d7d4de19dc60ed5a260ed38.xlsx?fileName=附件12 饮料监督抽检不合格产品信息.xlsx",
+    "form": null,
+    "label": "附件12 饮料监督抽检不合格产品信息.xlsx",
+    "fetched_utc": "2026-12-17T09:19:46.322207+00:00",
+    "bytes": 15302,
+    "sha256": "a5a6de8d41070ce4fa8c5ca4c453fad60f05ec2808e578377739b609df63f6c8"
+  },
+  "samr_12.xlsx": {
+    "url": "https://www.samr.gov.cn/cms_files/filemanager/1647978232/attach/202611/998778e3fe4c47d3bd8195409f2d0f28.xlsx?fileName=附件13 方便食品监督抽检不合格产品信息.xlsx",
+    "form": null,
+    "label": "附件13 方便食品监督抽检不合格产品信息.xlsx",
+    "fetched_utc": "2026-12-17T09:19:47.167104+00:00",
+    "bytes": 12549,
+    "sha256": "a91859cc925238abf9939b56569a099f097a0a08eb3aa507997b7efc80f8c0dd"
+  },
+  "samr_13.xlsx": {
+    "url": "https://www.samr.gov.cn/cms_files/filemanager/1647978232/attach/202611/ea5fbeca6fdf45d1b263cbbe49025e61.xlsx?fileName=附件14 蜂产品监督抽检不合格产品信息.xlsx",
+    "form": null,
+    "label": "附件14 蜂产品监督抽检不合格产品信息.xlsx",
+    "fetched_utc": "2026-12-17T09:19:47.937216+00:00",
+    "bytes": 14778,
+    "sha256": "e61121d78b51723ac73eac66d6cfac3fb5702d91d8df10a5c10010b38b3b6738"
+  },
+  "samr_14.xlsx": {
+    "url": "https://www.samr.gov.cn/cms_files/filemanager/1647978232/attach/202611/30975b8f98b44cafb7104b7cdf6421fd.xlsx?fileName=附件15 薯类和膨化食品监督抽检不合格产品信息.xlsx",
+    "form": null,
+    "label": "附件15 薯类和膨化食品监督抽检不合格产品信息.xlsx",
+    "fetched_utc": "2026-12-17T09:19:48.696456+00:00",
+    "bytes": 12394,
+    "sha256": "b55aa54ab2b3a39b50375286590e34366fb182cc54e9379b52e35c63889ad553"
+  },
+  "samr_15.xlsx": {
+    "url": "https://www.samr.gov.cn/cms_files/filemanager/1647978232/attach/202611/307136565c6749ba973214cde573f5b5.xlsx?fileName=附件16 茶叶及相关制品监督抽检不合格产品信息.xlsx",
+    "form": null,
+    "label": "附件16 茶叶及相关制品监督抽检不合格产品信息.xlsx",
+    "fetched_utc": "2026-12-17T09:19:49.491893+00:00",
+    "bytes": 11086,
+    "sha256": "37c8b9f8bdc50b6300d3f7dc2d7c56e531c3deefbda252b39972d41289b2e56e"
+  },
+  "samr_16.xlsx": {
+    "url": "https://www.samr.gov.cn/cms_files/filemanager/1647978232/attach/202611/0135e986d7924ed282cd741504944419.xlsx?fileName=附件17 饼干监督抽检不合格产品信息.xlsx",
+    "form": null,
+    "label": "附件17 饼干监督抽检不合格产品信息.xlsx",
+    "fetched_utc": "2026-12-17T09:19:50.306961+00:00",
+    "bytes": 11771,
+    "sha256": "e601d7823e2ec0148af0b15b20317a98163119e1f7e4f2e9828c3de47c3c6af8"
+  },
+  "samr_17.xlsx": {
+    "url": "https://www.samr.gov.cn/cms_files/filemanager/1647978232/attach/202611/d7cd07aeaf3b466daafba3dd17befe2e.xlsx?fileName=附件18 炒货食品及坚果制品监督抽检不合格产品信息.xlsx",
+    "form": null,
+    "label": "附件18 炒货食品及坚果制品监督抽检不合格产品信息.xlsx",
+    "fetched_utc": "2026-12-17T09:19:51.132765+00:00",
+    "bytes": 11657,
+    "sha256": "1e2ceed891d754b3ccc00658cfca4ecdd463ccaee3559cb0623e1133c057dc94"
+  },
+  "samr_18.xlsx": {
+    "url": "https://www.samr.gov.cn/cms_files/filemanager/1647978232/attach/202611/d0a62056039f4e20b560723e3add4ddc.xlsx?fileName=附件19 特殊膳食食品监督抽检不合格产品信息.xlsx",
+    "form": null,
+    "label": "附件19 特殊膳食食品监督抽检不合格产品信息.xlsx",
+    "fetched_utc": "2026-12-17T09:19:51.909043+00:00",
+    "bytes": 16010,
+    "sha256": "c5aac64beac270e26aaeed3f79376598aff07d34c44a7151b5d31499cdaa677a"
+  },
+  "nyc_2025-04.json": {
+    "url": "https://data.cityofnewyork.us/resource/43nn-pn8j.json?%24select=camis%2Cinspection_date%2Cinspection_type%2Ccuisine_description%2Cviolation_code%2Cviolation_description%2Ccritical_flag%2Cscore%2Caction%2Crecord_date&%24where=inspection_date+%3E%3D+%272025-04-01T00%3A00%3A00%27+AND+inspection_date+%3C+%272025-05-01T00%3A00%3A00%27&%24order=inspection_date%2Ccamis%2Cinspection_type%2Cviolation_code%2Cscore&%24limit=50000",
+    "form": null,
+    "label": null,
+    "fetched_utc": "2026-12-17T09:19:55.765958+00:00",
+    "bytes": 3653589,
+    "sha256": "81feb08ccd628aff90f938d34bae5b1ff850690c59776796ee3d410f5efd6f5b"
+  },
+  "nyc_2025-10.json": {
+    "url": "https://data.cityofnewyork.us/resource/43nn-pn8j.json?%24select=camis%2Cinspection_date%2Cinspection_type%2Ccuisine_description%2Cviolation_code%2Cviolation_description%2Ccritical_flag%2Cscore%2Caction%2Crecord_date&%24where=inspection_date+%3E%3D+%272025-10-01T00%3A00%3A00%27+AND+inspection_date+%3C+%272025-11-01T00%3A00%3A00%27&%24order=inspection_date%2Ccamis%2Cinspection_type%2Cviolation_code%2Cscore&%24limit=50000",
+    "form": null,
+    "label": null,
+    "fetched_utc": "2026-12-17T09:19:56.987597+00:00",
+    "bytes": 4093053,
+    "sha256": "aeb25c9fc719fbfdcdbe7b143fba06c580df486053fb0f9010b7bf74d5f8e4f8"
+  },
+  "nyc_2026-04.json": {
+    "url": "https://data.cityofnewyork.us/resource/43nn-pn8j.json?%24select=camis%2Cinspection_date%2Cinspection_type%2Ccuisine_description%2Cviolation_code%2Cviolation_description%2Ccritical_flag%2Cscore%2Caction%2Crecord_date&%24where=inspection_date+%3E%3D+%272026-04-01T00%3A00%3A00%27+AND+inspection_date+%3C+%272026-05-01T00%3A00%3A00%27&%24order=inspection_date%2Ccamis%2Cinspection_type%2Cviolation_code%2Cscore&%24limit=50000",
+    "form": null,
+    "label": null,
+    "fetched_utc": "2026-12-17T09:19:57.899953+00:00",
+    "bytes": 4580435,
+    "sha256": "adcf51387f8fd2bdc9db5c15faccd18f4bd80495d97dcfd94a196cf5c4414b6a"
+  },
+  "chi_2025-04.json": {
+    "url": "https://data.cityofchicago.org/resource/4ijn-s7e5.json?%24select=inspection_id%2Clicense_%2Cinspection_date%2Cinspection_type%2Cfacility_type%2Crisk%2Cresults%2Cviolations&%24where=inspection_date+%3E%3D+%272025-04-01T00%3A00%3A00%27+AND+inspection_date+%3C+%272025-05-01T00%3A00%3A00%27&%24order=inspection_date%2Cinspection_id&%24limit=50000",
+    "form": null,
+    "label": null,
+    "fetched_utc": "2026-12-17T09:20:00.911713+00:00",
+    "bytes": 1704891,
+    "sha256": "391ceba0d6936bd748501f6e607e31d36d07c93a44aa57f122c1c51ea112179a"
+  },
+  "chi_2025-10.json": {
+    "url": "https://data.cityofchicago.org/resource/4ijn-s7e5.json?%24select=inspection_id%2Clicense_%2Cinspection_date%2Cinspection_type%2Cfacility_type%2Crisk%2Cresults%2Cviolations&%24where=inspection_date+%3E%3D+%272025-10-01T00%3A00%3A00%27+AND+inspection_date+%3C+%272025-11-01T00%3A00%3A00%27&%24order=inspection_date%2Cinspection_id&%24limit=50000",
+    "form": null,
+    "label": null,
+    "fetched_utc": "2026-12-17T09:20:01.841438+00:00",
+    "bytes": 1663518,
+    "sha256": "65900047f5ce97bd147a14cf3e8cc17de67c9cf9a3a96060f24177da5a53b390"
+  },
+  "chi_2026-04.json": {
+    "url": "https://data.cityofchicago.org/resource/4ijn-s7e5.json?%24select=inspection_id%2Clicense_%2Cinspection_date%2Cinspection_type%2Cfacility_type%2Crisk%2Cresults%2Cviolations&%24where=inspection_date+%3E%3D+%272026-04-01T00%3A00%3A00%27+AND+inspection_date+%3C+%272026-05-01T00%3A00%3A00%27&%24order=inspection_date%2Cinspection_id&%24limit=50000",
+    "form": null,
+    "label": null,
+    "fetched_utc": "2026-12-17T09:20:02.789835+00:00",
+    "bytes": 1650827,
+    "sha256": "e822cfce4ed1f020438169a84f586f0e1cbabbc5819c4c0971b5adc4ab68946d"
+  },
+  "fda_202504.json": {
+    "url": "https://api.fda.gov/food/enforcement.json?search=report_date%3A%5B20250401+TO+20250630%5D&limit=1000",
+    "form": null,
+    "label": null,
+    "fetched_utc": "2026-12-17T09:20:05.085422+00:00",
+    "bytes": 456856,
+    "sha256": "4263b18b8cd01117bc519a14bfaa9fa4008d5707eaa66abf7f5c32e72a95da69"
+  },
+  "fda_202510.json": {
+    "url": "https://api.fda.gov/food/enforcement.json?search=report_date%3A%5B20251001+TO+20251231%5D&limit=1000",
+    "form": null,
+    "label": null,
+    "fetched_utc": "2026-12-17T09:20:05.919122+00:00",
+    "bytes": 503419,
+    "sha256": "00901c70ca8ecfcdbe11eecf971715524a1ce0c55c0359850de6b3abd38ac234"
+  },
+  "nutri_1.json": {
+    "url": "https://nlc.chinanutri.cn/fq/FoodInfoQueryAction!queryFoodInfoList.do",
+    "form": {
+      "categoryOne": 1,
+      "categoryTwo": 0,
+      "foodName": "0",
+      "pageNum": 1,
+      "field": 0,
+      "flag": 0
+    },
+    "label": "谷类",
+    "fetched_utc": "2026-12-17T09:20:06.870578+00:00",
+    "bytes": 2087,
+    "sha256": "6d0f7b91c1a42e14e4d29b174c3b312853f95bf44dd1843ae2661dc12871083f"
+  },
+  "nutri_11.json": {
+    "url": "https://nlc.chinanutri.cn/fq/FoodInfoQueryAction!queryFoodInfoList.do",
+    "form": {
+      "categoryOne": 11,
+      "categoryTwo": 0,
+      "foodName": "0",
+      "pageNum": 1,
+      "field": 0,
+      "flag": 0
+    },
+    "label": "干豆",
+    "fetched_utc": "2026-12-17T09:20:07.000330+00:00",
+    "bytes": 2109,
+    "sha256": "403b02c56f6360b826b6532d09dc1061dcd14710e70830b4a728eb7ffe01fef9"
+  },
+  "nutri_12.json": {
+    "url": "https://nlc.chinanutri.cn/fq/FoodInfoQueryAction!queryFoodInfoList.do",
+    "form": {
+      "categoryOne": 12,
+      "categoryTwo": 0,
+      "foodName": "0",
+      "pageNum": 1,
+      "field": 0,
+      "flag": 0
+    },
+    "label": "蔬菜",
+    "fetched_utc": "2026-12-17T09:20:07.735568+00:00",
+    "bytes": 1998,
+    "sha256": "f4831b7a795173736fa3da875d4082418aa3a9c01dfe5fe8f3b18d4833a1e3cd"
+  },
+  "nutri_15.json": {
+    "url": "https://nlc.chinanutri.cn/fq/FoodInfoQueryAction!queryFoodInfoList.do",
+    "form": {
+      "categoryOne": 15,
+      "categoryTwo": 0,
+      "foodName": "0",
+      "pageNum": 1,
+      "field": 0,
+      "flag": 0
+    },
+    "label": "坚果种子",
+    "fetched_utc": "2026-12-17T09:20:08.575500+00:00",
+    "bytes": 1991,
+    "sha256": "5947bef7b5ed02f3424c3f8893017aeb31ffc501c9831aacf3dafec5554d1162"
+  },
+  "nutri_16.json": {
+    "url": "https://nlc.chinanutri.cn/fq/FoodInfoQueryAction!queryFoodInfoList.do",
+    "form": {
+      "categoryOne": 16,
+      "categoryTwo": 0,
+      "foodName": "0",
+      "pageNum": 1,
+      "field": 0,
+      "flag": 0
+    },
+    "label": "畜肉",
+    "fetched_utc": "2026-12-17T09:20:09.343719+00:00",
+    "bytes": 2144,
+    "sha256": "77be08687c8138b94253fbd4cf92576369dcdc22a438c021b19e1b0a233ac1bf"
+  },
+  "nutri_18.json": {
+    "url": "https://nlc.chinanutri.cn/fq/FoodInfoQueryAction!queryFoodInfoList.do",
+    "form": {
+      "categoryOne": 18,
+      "categoryTwo": 0,
+      "foodName": "0",
+      "pageNum": 1,
+      "field": 0,
+      "flag": 0
+    },
+    "label": "乳类",
+    "fetched_utc": "2026-12-17T09:20:10.140071+00:00",
+    "bytes": 2472,
+    "sha256": "f24b0ffecf965328c1ad441aebbde431a6175c1cbb9b3cdc9409b5b9b491defd"
+  },
+  "nutri_19.json": {
+    "url": "https://nlc.chinanutri.cn/fq/FoodInfoQueryAction!queryFoodInfoList.do",
+    "form": {
+      "categoryOne": 19,
+      "categoryTwo": 0,
+      "foodName": "0",
+      "pageNum": 1,
+      "field": 0,
+      "flag": 0
+    },
+    "label": "蛋类",
+    "fetched_utc": "2026-12-17T09:20:10.947134+00:00",
+    "bytes": 2118,
+    "sha256": "f52a149fb8756d015933fce72a3198037c6a8a74e9476fd417ea725a611ddbf3"
+  },
+  "nutri_20.json": {
+    "url": "https://nlc.chinanutri.cn/fq/FoodInfoQueryAction!queryFoodInfoList.do",
+    "form": {
+      "categoryOne": 20,
+      "categoryTwo": 0,
+      "foodName": "0",
+      "pageNum": 1,
+      "field": 0,
+      "flag": 0
+    },
+    "label": "鱼虾蟹贝",
+    "fetched_utc": "2026-12-17T09:20:11.738320+00:00",
+    "bytes": 2160,
+    "sha256": "b405e48912d5e855f0a2fb31ad9bc00d3ddbe0bb455168b402f4a647b2575f44"
+  },
+  "nutri_22.json": {
+    "url": "https://nlc.chinanutri.cn/fq/FoodInfoQueryAction!queryFoodInfoList.do",
+    "form": {
+      "categoryOne": 22,
+      "categoryTwo": 0,
+      "foodName": "0",
+      "pageNum": 1,
+      "field": 0,
+      "flag": 0
+    },
+    "label": "小吃甜饼",
+    "fetched_utc": "2026-12-17T09:20:12.542511+00:00",
+    "bytes": 1972,
+    "sha256": "c5b0423a1bdcb57a0065bf1b0a952ca589030555ef0d64a265e0c9c2906646d5"
+  },
+  "nutri_23.json": {
+    "url": "https://nlc.chinanutri.cn/fq/FoodInfoQueryAction!queryFoodInfoList.do",
+    "form": {
+      "categoryOne": 23,
+      "categoryTwo": 0,
+      "foodName": "0",
+      "pageNum": 1,
+      "field": 0,
+      "flag": 0
+    },
+    "label": "速食",
+    "fetched_utc": "2026-12-17T09:20:13.335798+00:00",
+    "bytes": 2150,
+    "sha256": "cf6fb1a179518665036d9805166107708c21c49b83293f97b5d8e4dcd01476d9"
+  },
+  "recipe_10000.json": {
+    "url": "https://datasets-server.huggingface.co/rows?dataset=xzm1999%2FXiaChuFang_Recipe_Corpus&config=default&split=train&offset=10000&length=100",
+    "form": null,
+    "label": null,
+    "fetched_utc": "2026-12-17T09:20:15.093011+00:00",
+    "bytes": 126580,
+    "sha256": "4ec1e8b7922aa6e9b1134bd10d30a4f29d38df99c4ff98de8b33276e6bf2bbd7"
+  },
+  "recipe_600000.json": {
+    "url": "https://datasets-server.huggingface.co/rows?dataset=xzm1999%2FXiaChuFang_Recipe_Corpus&config=default&split=train&offset=600000&length=100",
+    "form": null,
+    "label": null,
+    "fetched_utc": "2026-12-17T09:20:16.037217+00:00",
+    "bytes": 132928,
+    "sha256": "3b4a7c868413a908e2cf53188d85664e3031513331c1da1aca68d4d4fd842616"
+  },
+  "recipe_1400000.json": {
+    "url": "https://datasets-server.huggingface.co/rows?dataset=xzm1999%2FXiaChuFang_Recipe_Corpus&config=default&split=train&offset=1400000&length=100",
+    "form": null,
+    "label": null,
+    "fetched_utc": "2026-12-17T09:20:17.302074+00:00",
+    "bytes": 122482,
+    "sha256": "87ed2b66a093649fad14a0241c57acdebd3e237b64e9b457c6191f8d31686bf8"
+  },
+  "off_general.json": {
+    "url": "https://world.openfoodfacts.org/api/v2/search?countries_tags_en=united-states&page_size=100&page=1&fields=code%2Cproduct_name%2Ccountries_tags%2Callergens_tags%2Ctraces_tags%2Cingredients_text%2Cnutriscore_grade%2Cnova_group%2Cadditives_n%2Cnutriments%2Clast_modified_t",
+    "form": null,
+    "label": null,
+    "fetched_utc": "2026-12-17T09:21:49.538872+00:00",
+    "bytes": 403170,
+    "sha256": "422f7cf7651f22cca27f855340a1229df0a566b3def2a359d02222c29162e491"
+  },
+  "off_peanut.json": {
+    "url": "https://world.openfoodfacts.org/api/v2/search?countries_tags_en=united-states&page_size=100&page=1&allergens_tags_en=peanuts&fields=code%2Cproduct_name%2Ccountries_tags%2Callergens_tags%2Ctraces_tags%2Cingredients_text%2Cnutriscore_grade%2Cnova_group%2Cadditives_n%2Cnutriments%2Clast_modified_t",
+    "form": null,
+    "label": null,
+    "fetched_utc": "2026-12-17T09:21:56.063487+00:00",
+    "bytes": 406919,
+    "sha256": "3fd48bb4e4497f1f00ff70f1d9f0219ac8085cbc3223a9621c4a7cba1e392220"
+  },
+  "sc07.html": {
+    "url": "https://www.shucheng.gov.cn/public/6618011/38841055.html",
+    "form": null,
+    "label": null,
+    "fetched_utc": "2026-12-17T09:22:31.212026+00:00",
+    "bytes": 1173009,
+    "sha256": "9666f9b76844a0b664ab1d65acec9df7903e71f083c6939e2f2e1a93ca5f47f3"
+  },
+  "sc08.html": {
+    "url": "https://www.shucheng.gov.cn/public/6618011/38855626.html",
+    "form": null,
+    "label": null,
+    "fetched_utc": "2026-12-17T09:22:31.736698+00:00",
+    "bytes": 5251618,
+    "sha256": "6801257cfbbb93c9eeb7d6ad97de98eb4dc67b4bf1faf058496e07b188b5c439"
+  },
+  "sc09.html": {
+    "url": "https://www.shucheng.gov.cn/public/6618011/38885923.html",
+    "form": null,
+    "label": null,
+    "fetched_utc": "2026-12-17T09:22:32.388233+00:00",
+    "bytes": 1052764,
+    "sha256": "cbaf1a9811253035d46dcf1988cf50a12566400bc27b102d89b1128da9148e7e"
+  },
+  "xz08.html": {
+    "url": "https://www.xuanzhou.gov.cn/OpennessContent/show/3815258.html",
+    "form": null,
+    "label": null,
+    "fetched_utc": "2026-12-17T09:22:33.398079+00:00",
+    "bytes": 507077,
+    "sha256": "b2d9f2a981802bedc5faf1d74101f23defb0231837967dd7d3af601ec808ba62"
+  }
+}

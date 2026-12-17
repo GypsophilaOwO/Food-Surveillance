@@ -1,5 +1,6 @@
+import { useLatestQuery } from '@/hooks/useLatestQuery'
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useOutletContext, useSearchParams } from 'react-router-dom'
 import {
   BrainCircuit,
   Briefcase,
@@ -148,14 +149,11 @@ export function OperationsManagementPage() {
     if (raw === 'US' || raw === 'CN') return raw
     return 'CN'
   })
-  const [ingredients, setIngredients] = useState<FoodIngredient[]>([])
-  const [ingTotal, setIngTotal] = useState(0)
   const [ingPage, setIngPage] = useState(1)
   const [ingCategory, setIngCategory] = useState(() => searchParams.get('category') || '')
   const [ingKeyword, setIngKeyword] = useState(() => searchParams.get('keyword') || '')
   const [ingAllergenOnly, setIngAllergenOnly] = useState(() => searchParams.get('allergenOnly') === '1')
   const [ingMinHazard, setIngMinHazard] = useState(() => searchParams.get('minHazard') || '')
-  const [ingLoading, setIngLoading] = useState(false)
 
   useEffect(() => {
     const pKw = searchParams.get('keyword')
@@ -252,37 +250,25 @@ export function OperationsManagementPage() {
   })
   const [policyMeta, setPolicyMeta] = useState<AiPolicyConfig | null>(null)
   const [savingPolicy, setSavingPolicy] = useState(false)
-  const [dlHealth, setDlHealth] = useState<DlHealthStatus | null>(null)
+  const dlHealth = useOutletContext<DlHealthStatus | null>()
   const [modelMetrics, setModelMetrics] = useState<ModelMetricsVO | null>(null)
   const [benchmarkOpen, setBenchmarkOpen] = useState(false)
 
-  const loadIngredients = useCallback(async () => {
-    setIngLoading(true)
-    try {
-      const res = await ingredientApi.page({
-        page: ingPage,
-        size: ING_PAGE_SIZE,
-        category: ingCategory || undefined,
-        keyword: ingKeyword.trim() || undefined,
-        commonAllergen: ingAllergenOnly ? 1 : undefined,
-        minHazardLevel: ingMinHazard !== '' ? Number(ingMinHazard) : undefined,
-      })
-      setIngredients(res.records || [])
-      setIngTotal(res.total || 0)
-    } catch {
-      // ignore transient error
-    } finally {
-      setIngLoading(false)
-    }
-  }, [ingPage, ingCategory, ingKeyword, ingAllergenOnly, ingMinHazard])
+  const queryIngredients = useCallback((signal: AbortSignal) => ingredientApi.page({
+    page: ingPage, size: ING_PAGE_SIZE, category: ingCategory || undefined,
+    keyword: ingKeyword.trim() || undefined, commonAllergen: ingAllergenOnly ? 1 : undefined,
+    minHazardLevel: ingMinHazard !== '' ? Number(ingMinHazard) : undefined,
+  }, signal), [ingPage, ingCategory, ingKeyword, ingAllergenOnly, ingMinHazard])
+  const ingredientQuery = useLatestQuery(queryIngredients, ingKeyword.trim() ? 200 : 0)
+  const ingredients = ingredientQuery.data?.records ?? []
+  const ingTotal = ingredientQuery.data?.total ?? 0
 
   const loadAll = useCallback(async () => {
-    const [sRes, bRes, jRes, pRes, hRes, mRes] = await Promise.allSettled([
+    const [sRes, bRes, jRes, pRes, mRes] = await Promise.allSettled([
       stallApi.list(),
       bulletinApi.getActive(),
       jobPositionApi.list(true),
       aiGovernanceApi.getPolicy(),
-      mlInspectionApi.getDlHealth(),
       mlInspectionApi.getModelMetrics(),
     ])
     if (sRes.status === 'fulfilled') setStalls(sRes.value)
@@ -307,17 +293,12 @@ export function OperationsManagementPage() {
         defaultScanHours: Number(p.defaultScanHours ?? 4),
       })
     }
-    if (hRes.status === 'fulfilled') setDlHealth(hRes.value)
     if (mRes.status === 'fulfilled') setModelMetrics(mRes.value)
   }, [])
 
   useEffect(() => {
     void loadAll()
   }, [loadAll])
-
-  useEffect(() => {
-    void loadIngredients()
-  }, [loadIngredients])
 
   const handleCreateStall = async (e: FormEvent) => {
     e.preventDefault()
@@ -374,7 +355,7 @@ export function OperationsManagementPage() {
         additiveENumber: '',
         description: '',
       })
-      await loadIngredients()
+      ingredientQuery.reload()
     } catch {
       // 错误提示由全局拦截器统一展示
     } finally {
@@ -696,7 +677,11 @@ export function OperationsManagementPage() {
 
         <Card>
           <CardContent className="space-y-4 overflow-x-auto pt-5">
-            {ingLoading ? (
+            {ingredientQuery.error ? (
+              <div role="alert" className="py-8 text-center text-sm">成分库加载失败
+                <Button variant="outline" className="ml-3" onClick={ingredientQuery.reload}>重新加载成分库</Button>
+              </div>
+            ) : ingredientQuery.loading ? (
               <div className="py-10 text-center text-xs text-muted-foreground">
                 正在加载食品成分与添加剂特征库...
               </div>

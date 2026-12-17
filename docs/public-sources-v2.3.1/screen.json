@@ -1,0 +1,444 @@
+{
+  "version": "2.3.1-screen.1",
+  "input_sha256": {
+    "chinese_food_clean.csv": "663954728aba5d6026cfd089057923d76ca09b136442d888990d8fb3c389a335",
+    "off_food_clean.csv": "eb54e6cbc96cbc05b6721e11ba493f22fc17f20d7d15536dace62e8862afe27d",
+    "inspection_unified_clean.csv": "1ba4f866e563729d913c34bea548da60cee3ff0790fc4ada1b72bbc6a51f03a0"
+  },
+  "response_count": 71,
+  "manifest_sha256": "abbc6d4c29724104f9f49742c1234a4c624fab9090372cfa8f81db83deb4cd69",
+  "shenzhen": {
+    "sz10": {
+      "rows": 3547,
+      "declared": 3547,
+      "distinct_ids": 3547,
+      "qualified": 3546,
+      "failed": 1,
+      "failed_by_category": {
+        "蔬菜制品": 1
+      },
+      "notice_listed": 1,
+      "attachment_minus_notice": {},
+      "discrepancy_rows": [],
+      "catering": 683,
+      "catering_failed": 0,
+      "bowl_plate_failed": 0,
+      "filled": {
+        "抽样单号": 3547,
+        "受检单位名称": 3547,
+        "样品名称": 3547,
+        "批号/生产日期/购进日期": 3547,
+        "食品分类": 3547,
+        "检验结果": 3547,
+        "标称生产单位名称": 2498
+      }
+    },
+    "sz11": {
+      "rows": 3242,
+      "declared": 3242,
+      "distinct_ids": 3242,
+      "qualified": 3210,
+      "failed": 32,
+      "failed_by_category": {
+        "冷冻饮品": 1,
+        "水果制品": 1,
+        "粮食加工品": 3,
+        "蔬菜制品": 1,
+        "调味品": 2,
+        "食用农产品": 5,
+        "餐饮食品": 17,
+        "饮料": 2
+      },
+      "notice_listed": 31,
+      "attachment_minus_notice": {
+        "冷冻饮品": 1
+      },
+      "discrepancy_rows": [
+        2917
+      ],
+      "catering": 447,
+      "catering_failed": 17,
+      "bowl_plate_failed": 15,
+      "filled": {
+        "抽样单号": 3242,
+        "受检单位名称": 3242,
+        "样品名称": 3242,
+        "批号/生产日期/购进日期": 3242,
+        "食品分类": 3242,
+        "检验结果": 3242,
+        "标称生产单位名称": 1554
+      }
+    },
+    "shared_ids": 0,
+    "shared_unit_names": 16
+  },
+  "shanghai": {
+    "rows": 1341,
+    "qualified": 1335,
+    "failed": 6,
+    "declared": [
+      1341,
+      1335,
+      6
+    ],
+    "complete_failure_triples": 6,
+    "filled": {
+      "被抽样单位名称": 1341,
+      "食品名称": 1341,
+      "规格型号": 1098,
+      "生产日期/批号": 1341,
+      "分类": 1341,
+      "抽样编号": 0
+    },
+    "weak_key_extra": 0,
+    "classes_with_both": [
+      "调味品",
+      "速冻食品",
+      "酒类",
+      "食用农产品",
+      "饮料"
+    ]
+  },
+  "samr": {
+    "declared_total": 2289,
+    "declared_failed": 67,
+    "rows": 85,
+    "distinct_failed_ids": 67,
+    "distinct_item_pairs": 85,
+    "multi_item_ids": 8,
+    "filled": {
+      "样品名称": 85,
+      "抽样编号": 85,
+      "生产日期": 85,
+      "不合格项目": 85,
+      "检验值": 85,
+      "标准值": 85
+    },
+    "complete_triples": 85
+  },
+  "anhui": {
+    "sc07": {
+      "rows": 418,
+      "results": {
+        "基本符合": 383,
+        "符合": 35
+      },
+      "categories": {
+        "CY小餐饮": 2,
+        "JY小餐饮": 4,
+        "中型餐馆": 10,
+        "小型餐馆": 30,
+        "批发": 4,
+        "批发和零售": 55,
+        "机关企事业单位食堂": 1,
+        "零售": 175,
+        "食品批发企业": 1,
+        "食品批零兼营": 15,
+        "食品生产加工企业": 12,
+        "食品生产加工小作坊": 2,
+        "食品零售": 107
+      },
+      "check_types": {
+        "日常检查": 418
+      },
+      "masked": 0,
+      "usable_id_rows": 418,
+      "distinct_unmasked": 416,
+      "key_extra": 0
+    },
+    "sc08": {
+      "rows": 1917,
+      "results": {
+        "基本符合": 1507,
+        "符合": 410
+      },
+      "categories": {
+        "CY小餐饮": 515,
+        "JY小餐饮": 95,
+        "中型餐馆": 48,
+        "中央厨房": 3,
+        "其他食堂": 3,
+        "养老机构食堂": 12,
+        "大型餐馆": 3,
+        "学校食堂": 9,
+        "小型餐馆": 78,
+        "幼托机构食堂": 1,
+        "批发": 12,
+        "批发和零售": 84,
+        "机关企事业单位食堂": 5,
+        "零售": 524,
+        "食品批发企业": 2,
+        "食品批零兼营": 60,
+        "食品生产加工企业": 38,
+        "食品生产加工小作坊": 76,
+        "食品零售": 349
+      },
+      "check_types": {
+        "日常检查": 1916,
+        "飞行检查": 1
+      },
+      "masked": 0,
+      "usable_id_rows": 1917,
+      "distinct_unmasked": 1884,
+      "key_extra": 28
+    },
+    "sc09": {
+      "rows": 374,
+      "results": {
+        "基本符合": 268,
+        "符合": 106
+      },
+      "categories": {
+        "CY小餐饮": 138,
+        "JY小餐饮": 1,
+        "中型餐馆": 3,
+        "其他食堂": 4,
+        "养老机构食堂": 2,
+        "大型餐馆": 1,
+        "学校食堂": 140,
+        "小型餐馆": 15,
+        "幼托机构食堂": 6,
+        "批发和零售": 8,
+        "机关企事业单位食堂": 5,
+        "零售": 29,
+        "食品批零兼营": 2,
+        "食品生产加工企业": 5,
+        "食品生产加工小作坊": 7,
+        "食品零售": 8
+      },
+      "check_types": {
+        "日常检查": 374
+      },
+      "masked": 0,
+      "usable_id_rows": 374,
+      "distinct_unmasked": 369,
+      "key_extra": 4
+    },
+    "xz08": {
+      "rows": 249,
+      "results": {
+        "基本符合": 137,
+        "符合": 112
+      },
+      "categories": {
+        "CY小餐饮": 79,
+        "JY小餐饮": 6,
+        "中型餐馆": 15,
+        "其他食堂": 1,
+        "养老机构食堂": 1,
+        "大型餐馆": 3,
+        "小型餐馆": 52,
+        "建筑工地食堂": 1,
+        "机关企事业单位食堂": 4,
+        "食品批发企业": 2,
+        "食品批零兼营": 4,
+        "食品生产加工企业": 8,
+        "食品生产加工小作坊": 8,
+        "食品零售": 65
+      },
+      "check_types": {
+        "日常检查": 247,
+        "飞行检查": 2
+      },
+      "masked": 244,
+      "usable_id_rows": 5,
+      "distinct_unmasked": 4,
+      "key_extra": 1
+    },
+    "shucheng_ids_in_multiple_months": 6
+  },
+  "nyc": {
+    "rows": 23799,
+    "months": {
+      "2025-04": 7047,
+      "2025-10": 7921,
+      "2026-04": 8831
+    },
+    "no_score": 1257,
+    "no_score_actions": {
+      "Establishment Closed by DOHMH. Violations were cited in the following area(s) and those requiring immediate action were addressed.": 4,
+      "Establishment re-closed by DOHMH.": 1,
+      "Establishment re-opened by DOHMH.": 2,
+      "No violations were recorded at the time of this inspection.": 96,
+      "Violations were cited in the following area(s).": 1154
+    },
+    "no_id": 0,
+    "scored_with_id": 22542,
+    "critical_flags": {
+      "Critical": 12646,
+      "Not Applicable": 443,
+      "Not Critical": 10710
+    },
+    "retrieval_dates": {
+      "2026-12-16": 23799
+    },
+    "subject_days": 6606,
+    "multiline_days": 5726,
+    "multi_type_days": 0,
+    "differing_scores": 0,
+    "subject_day_types": 6606,
+    "subjects": 6020,
+    "overlap_rows": {
+      "test": 534,
+      "train": 4517,
+      "unseen": 998,
+      "val": 557
+    },
+    "overlap_subjects": 5114,
+    "unseen_subjects": 906,
+    "unseen_multi_date_subjects": 79,
+    "unseen_same_day_rows": 0
+  },
+  "chicago": {
+    "rows": 5262,
+    "months": {
+      "2025-04": 1876,
+      "2025-10": 1740,
+      "2026-04": 1646
+    },
+    "distinct_events": 5262,
+    "missing_inspection_id": 0,
+    "outcomes": {
+      "Fail": 913,
+      "No Entry": 356,
+      "Not Ready": 128,
+      "Out of Business": 331,
+      "Pass": 2923,
+      "Pass w/ Conditions": 611
+    },
+    "invalid_license": 19,
+    "skipped_by_result": 815,
+    "invalid_license_in_scope": 15,
+    "usable_rows": 4432,
+    "same_day_groups": 9,
+    "same_day_extras": 9,
+    "same_day_different_results": 1,
+    "missing_description": {
+      "Fail": 22,
+      "Pass": 866,
+      "Pass w/ Conditions": 17
+    },
+    "over_900": 1598,
+    "subjects": 3344,
+    "overlap_rows": {
+      "test": 104,
+      "train": 807,
+      "unseen": 3417,
+      "val": 104
+    },
+    "overlap_subjects": 739,
+    "unseen_subjects": 2605,
+    "unseen_multi_date_subjects": 660,
+    "unseen_same_day_rows": 18
+  },
+  "fda": {
+    "rows": 710,
+    "windows": {
+      "20250401 TO 20250630": 334,
+      "20251001 TO 20251231": 376
+    },
+    "events": 301,
+    "multi_line_events": 82,
+    "largest_event": 86,
+    "distinct_recall_numbers": 710,
+    "status": {
+      "Completed": 14,
+      "Ongoing": 60,
+      "Terminated": 636
+    },
+    "classifications": {
+      "Class I": 403,
+      "Class II": 280,
+      "Class III": 27
+    },
+    "filled": {
+      "event_id": 710,
+      "recall_number": 710,
+      "reason_for_recall": 710,
+      "code_info": 710,
+      "report_date": 710,
+      "recall_initiation_date": 710,
+      "product_description": 710,
+      "termination_date": 636
+    },
+    "structured_lot": 0
+  },
+  "nutrition": {
+    "rows": 80,
+    "categories": {
+      "谷类": 8,
+      "干豆": 8,
+      "蔬菜": 8,
+      "坚果种子": 8,
+      "畜肉": 8,
+      "乳类": 8,
+      "蛋类": 8,
+      "鱼虾蟹贝": 8,
+      "小吃甜饼": 8,
+      "速食": 8
+    },
+    "distinct_ids": 80,
+    "numeric_with_units": {
+      "energy_kJ": 80,
+      "protein_g": 80,
+      "fat_g": 76,
+      "sodium_mg": 78,
+      "saturated_pct": 42
+    }
+  },
+  "recipes": {
+    "rows": 300,
+    "offsets": [
+      10000,
+      600000,
+      1400000
+    ],
+    "with_ingredients": 300,
+    "with_steps": 300,
+    "distinct_clean_titles": 300,
+    "title_in_old": 79,
+    "nonblank_lines": 2090,
+    "numeric_mass_lines": 528,
+    "all_lines_numeric_mass": 15,
+    "vague_quantity": 162,
+    "over_12_nonblank_lines": 22
+  },
+  "off": {
+    "general": {
+      "rows": 100,
+      "distinct_codes": 100,
+      "peanut_tags": 12,
+      "no_nuts_tag_among_peanut": 8,
+      "traces_only_nuts_among_peanut": 3,
+      "no_allergen_tags": 28,
+      "eligible_approx": 80,
+      "name_ingredient_in_old": 54,
+      "filled": {
+        "code": 100,
+        "last_modified_t": 100,
+        "ingredients_text": 100,
+        "nova_group": 96
+      }
+    },
+    "peanut": {
+      "rows": 100,
+      "distinct_codes": 100,
+      "peanut_tags": 100,
+      "no_nuts_tag_among_peanut": 75,
+      "traces_only_nuts_among_peanut": 12,
+      "no_allergen_tags": 0,
+      "eligible_approx": 77,
+      "name_ingredient_in_old": 54,
+      "filled": {
+        "code": 100,
+        "last_modified_t": 100,
+        "ingredients_text": 100,
+        "nova_group": 99
+      }
+    },
+    "shared_codes": 12,
+    "peanut_review_links": 40,
+    "peanut_review_distinct_old_rows": 39,
+    "peanut_review_with_nuts_trace": 4
+  }
+}

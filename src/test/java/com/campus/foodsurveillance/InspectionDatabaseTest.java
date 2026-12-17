@@ -13,6 +13,9 @@ import com.campus.foodsurveillance.dto.StallInspectionWorkOrderDTO;
 import com.campus.foodsurveillance.ml.MlInferenceEngine;
 import com.campus.foodsurveillance.service.AiGovernanceService;
 import com.campus.foodsurveillance.service.MlInspectionService;
+import com.campus.foodsurveillance.trace.TraceCommand.*;
+import com.campus.foodsurveillance.trace.TraceQueries;
+import com.campus.foodsurveillance.trace.TraceService;
 import com.campus.foodsurveillance.vo.DishSafetyReportVO;
 import com.campus.foodsurveillance.vo.MlPredictionResultVO;
 import org.junit.jupiter.api.AfterEach;
@@ -27,8 +30,11 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.math.BigDecimal;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -49,6 +55,8 @@ class InspectionDatabaseTest {
     @Autowired MlInspectionService inspections;
     @Autowired AiGovernanceService governance;
     @Autowired PersonalWarningService warnings;
+    @Autowired TraceService trace;
+    @Autowired TraceQueries traceQueries;
     @MockBean MlInferenceEngine engine;
     private MockMvc api;
 
@@ -495,6 +503,23 @@ class InspectionDatabaseTest {
     }
 
     @Test
+    @org.springframework.transaction.annotation.Transactional
+    void missingOriginalGradeCannotBeRecordedAsSafeOrCompared() {
+        fixed("HIGH_HAZARD", 91, 0.4);
+        long id = inspections.inspectAndLog(input("review-missing-grade", 26.3)).getInspectionId();
+        double before = score();
+        for (String legacy : new String[]{null, "", "UNKNOWN"}) {
+            db.update("UPDATE hazard_inspection_log SET ml_predicted_level=? WHERE id=?", legacy, id);
+            var error = assertThrows(IllegalArgumentException.class, () -> revise(id, "ACCURATE", "SAFE"));
+            assertTrue(error.getMessage().contains("原始预测等级"));
+            assertEquals("REVIEW_REQUIRED", inspections.getById(id).getInspectionStatus());
+            assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM ai_review_feedback WHERE inspection_id=?", Integer.class, id));
+            assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM inspection_review_history WHERE inspection_id=?", Integer.class, id));
+            assertEquals(before, score());
+        }
+    }
+
+    @Test
     void reviewHistoryFailureRollsBackDecisionScoreAndNotice() {
         double start = score();
         int notices = bulletins();
@@ -512,6 +537,50 @@ class InspectionDatabaseTest {
         }
         revise(id, "FALSE_POSITIVE", "SAFE");
         assertDisposition(id, "DISMISSED", "SAFE", start, notices);
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void onSiteReviewUsesRealDeliveryRunAndDoesNotUndoManualPause() {
+        long supplier = trace.supplier(Ledger.FIELD, "chain-vendor", new Supplier("V221", "流程联调供应商"));
+        long egg = db.queryForObject("SELECT id FROM food_ingredient WHERE name='鸡蛋'", Long.class);
+        UserContext.setCurrentUserRole("STALL_STAFF");
+        UserContext.setCurrentStallId(1L);
+        UserContext.setCurrentUserId(2L);
+        var now = LocalDateTime.now().withNano(0);
+        long receipt = trace.receive(Ledger.FIELD, "chain-in", new Receipt(1L, supplier, egg, "CHAIN-A",
+                "R-221", now.minusHours(2), true, Unit.枚, BigDecimal.TEN));
+        long run = trace.serve(Ledger.FIELD, "chain-out", new Serving(1L, 1L, Scene.DELIVERY, Meal.配送,
+                "DEL-221", now, now.plusMinutes(30), false, List.of(new Usage(receipt, BigDecimal.ONE))));
+
+        UserContext.clear();
+        UserContext.setCurrentUserRole("ADMIN");
+        UserContext.setCurrentUserId(1L);
+        long lot = db.queryForObject("SELECT lot_id FROM trace_receipt WHERE id=?", Long.class, receipt);
+        trace.lotState(Ledger.FIELD, "chain-hold", lot, new Switch(false, "另有批次凭证待核对"));
+        var request = new StallInspectionWorkOrderDTO();
+        request.setStallId(1L);
+        request.setDishId(1L);
+        request.setRequestId("chain-inspection");
+        request.setViolationText("核查配送餐次的交接记录");
+        when(engine.predictStallInspection(any())).thenReturn(prediction("HIGH_HAZARD", 89, 0.98));
+        long id = (Long) inspections.createWorkOrderFromEvaluation(request).get("inspectionId");
+        trace.linkReview(Ledger.FIELD, "chain-link", run, new Review(id, "按原始记录核对门店、菜品和日期"));
+        revise(id, "FALSE_POSITIVE", "SAFE");
+        var scenes = (List<?>) traceQueries.stats(Ledger.FIELD, 1L).get("scenes");
+        var delivery = (Map<?,?>) scenes.stream().filter(o -> "DELIVERY".equals(((Map<?,?>) o).get("scene")))
+                .findFirst().orElseThrow();
+        assertEquals(1L, delivery.get("reviewed"));
+        assertEquals(1, ((Number)delivery.get("falsePositive")).intValue());
+
+        UserContext.clear();
+        UserContext.setCurrentUserRole("STUDENT");
+        UserContext.setCurrentUserId(3L);
+        var summary = traceQueries.publicSummary(1L, now.toLocalDate(), Meal.配送).stream()
+                .filter(row -> "DEL-221".equals(row.get("pot"))).findFirst().orElseThrow();
+        assertEquals(1, ((Number)summary.get("paused")).intValue());
+        assertEquals("鸡蛋", summary.get("ingredients"));
+        assertFalse(summary.toString().contains("CHAIN-A"));
     }
 
     @Test

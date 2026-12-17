@@ -1,0 +1,51 @@
+{
+  "rows": 1562,
+  "subjects": 1385,
+  "flow": {
+    "nyc": {
+      "raw": 27143,
+      "eligible": 26018,
+      "old": 22084,
+      "third": 774,
+      "development": 0,
+      "retained": 3160,
+      "events": 899,
+      "history_rows": 9200,
+      "history_events": 2529
+    },
+    "chi": {
+      "raw": 4223,
+      "eligible": 3539,
+      "old": 677,
+      "third": 637,
+      "development": 1562,
+      "retained": 663,
+      "events": 663,
+      "history_rows": 1154,
+      "history_events": 958
+    }
+  },
+  "subject_overlap": 0,
+  "previous_cohort": "d039575a6fcd2f681ac954a79a3b2abef33844d24673cc62e94813a884aa1790",
+  "model": "c510e67f1efedd597fd5401a59172234f13db6b497fd345024f0b0acb4666076",
+  "response_hashes": {
+    "chi_0000.json": "f71399ef85ad42fcd2f46edfec0fedcc8af6ac9c1994a10ba20bb29a1736227c",
+    "chi_0170.json": "5205e286d0577431bfb9af5e9a1081cbfe6dd383e1481aa592c5914487a03af3",
+    "chi_0340.json": "a1f34915ba3656ea2cecfe29f9b7f45a6c55e68e32097cfed05cb40f6ff2dfdd",
+    "chi_0510.json": "2eca156560152d75fc12825505531c995faf39d942b2a0646a0361603c32ee9a",
+    "chi_2026-06.json": "10ff19c7695f561cddada644d82c41e9e90990b02a101f3739a44bed4bbe06b3",
+    "chi_2026-08.json": "58e5a4cb642a37a32c628559a9f69de56558187815d443f29aaccfc83faa3f40",
+    "chi_2026-10.json": "65188ec06e5c829b3da69876d22429e0fe11687652dfb9d920ce39a75e86054e",
+    "names_2024.json": "110a5b4188091bc6e7455a0f31bd44d72836c3d855d8aea8002d7a022c2df3aa",
+    "names_2025.json": "c073b1450da1bae93ebfd844c1dbaae9c0a9f23044d71e4831d2677465642776",
+    "nyc_0000.json": "0bf216b7fc9368dbe6babba8b7da2f6bee6acf7bedb49ff800c733b033d86ef4",
+    "nyc_0170.json": "0bd923472f089832f92a715fff25d8459103eb95c168b39f0cee6c121fe880f5",
+    "nyc_0340.json": "0a43b9451df154ca871988cccff3c97e5a427e732b0a88da76b96472277aa513",
+    "nyc_0510.json": "e77a94ec09b83c635e7db0e2885cd7d81cc25a5ab29777ec5c8e117e9d3733f1",
+    "nyc_0680.json": "89c2166e25c84b2232de1a64eddd25e31985f59866120f37daf659213638ee93",
+    "nyc_2026-06.json": "d81ccff140948af7f68403f131095df69bbd6c0ac8a3362bb5d1bf96ea25e317",
+    "nyc_2026-08.json": "1383fe24df172a7d71e54a9b42587ea4b54d7654438769404122d3e97f0bb87a",
+    "nyc_2026-10.json": "9fd9aee4471cc90fe44663b99f999d01bb6a5e114fabf87fb86445de1bd3c83e"
+  },
+  "cohort_sha256": "5ccfb848bf5d9caf5360dd20666e38d0efe929dab16d2a79cc9fb89015934d90"
+}

@@ -1,8 +1,8 @@
 {
   "info": {
     "_postman_id": "c1f7b892-e421-4d32-9c9e-food-surveillance-2026",
-    "name": "食品安全隐患识别与个性化预警系统 (FoodSurveillance)",
-    "description": "FoodSurveillance 食安智能溯源与 AI 预警平台 API 集合 (v2.1.0)\n覆盖认证、健康档案、菜品、风险巡检、OCR、AI 治理、进货验收与供餐追溯。",
+    "name": "FoodSurveillance · 食安智能溯源与 AI 预警平台",
+    "description": "v2.3.1 覆盖认证、健康档案、菜品、风险巡检、OCR、AI 治理、进货验收、供餐追溯及事件范围预览。独立演示版请将 baseUrl 设为 http://127.0.0.1:18080/api。",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -1655,6 +1655,133 @@
             ],
             "url": "{{baseUrl}}/trace/summary?dishId={{traceDishId}}&day=2025-01-02&meal=午餐"
           }
+        }
+      ]
+    },
+    {
+      "name": "15. 事件处置与召回 · 模拟账本只读验收",
+      "description": "先用演示监管员登录，在全新演示账本依次请求。以下请求不立案或派发。可在平台演练后重新请求第 4 项查看事件进度。",
+      "item": [
+        {
+          "name": "15.1 查找模拟A批",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trace/DEMO/lots?q=D21-EGG-A"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('成功', () => pm.expect(body.code).to.eql(200));",
+                  "const lot = body.data.rows.find(r => r.code === 'D21-EGG-A');",
+                  "pm.test('匹配内部批号', () => pm.expect(lot).to.be.an('object'));",
+                  "if (lot) pm.collectionVariables.set('recallLotA', lot.lotId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "15.2 查找模拟B批",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trace/DEMO/lots?q=D21-EGG-B"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('成功', () => pm.expect(body.code).to.eql(200));",
+                  "const lot = body.data.rows.find(r => r.code === 'D21-EGG-B');",
+                  "pm.test('匹配内部批号', () => pm.expect(lot).to.be.an('object'));",
+                  "if (lot) pm.collectionVariables.set('recallLotB', lot.lotId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "15.3 核对初始混批范围",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/incidents/DEMO/preview",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lotIds\": [{{recallLotA}}, {{recallLotB}}]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('成功', () => pm.expect(body.code).to.eql(200));",
+                  "const scope = body.data.scope;",
+                  "pm.test('去重后确认 3 锅，待核实 1 锅', () => {",
+                  "  pm.expect(scope.confirmed).to.eql(3);",
+                  "  pm.expect(scope.pending).to.eql(1);",
+                  "});",
+                  "pm.test('核对库存和历史退货', () => pm.expect(scope.totals['枚']).to.deep.equal({incoming:153, used:53, available:95, returned:5}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "15.4 查看模拟事件与复核进度",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/incidents/DEMO"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('成功', () => pm.expect(body.code).to.eql(200));",
+                  "pm.test('返回事件列表', () => pm.expect(body.data).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
         }
       ]
     }

@@ -41,6 +41,7 @@ import { RiskBadge } from '@/components/ui/risk-badge'
 import { Select } from '@/components/ui/select'
 import { SmartSearchInput } from '@/components/ui/smart-search-input'
 import { useAuth } from '@/context/AuthContext'
+import { useLatestQuery } from '@/hooks/useLatestQuery'
 import { ServingSummary } from '@/pages/trace/TraceLinks'
 import { notify } from '@/lib/notify'
 import { formatDishPrice } from '@/lib/utils'
@@ -50,7 +51,6 @@ import type {
   CsvDishImportPreviewVO,
   DishDetailJoinItem,
   DishIngredientItemDTO,
-  DishValidationResultVO,
   FoodHazardControlGuide,
   FoodIngredient,
   OcrIngredientMatchResultVO,
@@ -149,15 +149,12 @@ export function DishTraceabilityPage() {
   const boundStallId = user?.stallId ?? null
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const [rows, setRows] = useState<DishDetailJoinItem[]>([])
-  const [totalDishes, setTotalDishes] = useState(0)
   const [stalls, setStalls] = useState<CanteenStall[]>([])
   const [allIngredients, setAllIngredients] = useState<FoodIngredient[]>([])
   const [expanded, setExpanded] = useState<Record<number, boolean>>({})
   const [ccpGuidesByDish, setCcpGuidesByDish] = useState<Record<number, FoodHazardControlGuide[]>>({})
   const fetchedCcpRef = useRef<Set<number>>(new Set())
   const searchBoxWrapRef = useRef<HTMLDivElement | null>(null)
-  const [loading, setLoading] = useState(true)
 
   const [dataDomain, setDataDomain] = useState<DataDomainFilter>(() => {
     const pDomain = searchParams.get('domain')
@@ -227,8 +224,6 @@ export function DishTraceabilityPage() {
   const [editingDishStatus, setEditingDishStatus] = useState<number | null>(null)
   const [creating, setCreating] = useState(false)
   const [ingredientPickerKw, setIngredientPickerKw] = useState('')
-  const [validatingDraft, setValidatingDraft] = useState(false)
-  const [validationResult, setValidationResult] = useState<DishValidationResultVO | null>(null)
   const [ocrImportBanner, setOcrImportBanner] = useState<{
     matchedCount: number
     unmatched: string[]
@@ -295,56 +290,24 @@ export function DishTraceabilityPage() {
     }
   }, [form, recipeItems, stalls, dataDomain])
 
-  useEffect(() => {
-    if (!createOpen) {
-      setValidationResult(null)
-      return
-    }
-    let cancelled = false
-    const timer = window.setTimeout(async () => {
-      setValidatingDraft(true)
-      try {
-        const res = await dishApi.validate(buildDraftPayload(), editingDishId)
-        if (!cancelled) setValidationResult(res)
-      } catch {
-        // ignore transient validation errors while typing
-      } finally {
-        if (!cancelled) setValidatingDraft(false)
-      }
-    }, 320)
-    return () => {
-      cancelled = true
-      window.clearTimeout(timer)
-    }
-  }, [createOpen, buildDraftPayload, editingDishId])
-
-  const fetchDetails = useCallback(async (targetPage: number) => {
-    setLoading(true)
-    try {
-      const res = await dishApi.pageDetails({
-        page: targetPage,
-        size: PAGE_SIZE,
-        keyword: keyword.trim() || undefined,
-        stallId: stallFilter ? Number(stallFilter) : undefined,
-        category: categoryFilter || undefined,
-        isRaw: rawFilter !== '' ? Number(rawFilter) : undefined,
-        dataDomain: dataDomain || undefined,
-        ingredientId: ingredientIdFilter ? Number(ingredientIdFilter) : undefined,
-        clinicalTag: clinicalTagFilter || undefined,
-        status: statusFilter !== '' ? Number(statusFilter) : undefined,
-      })
-      setRows(res.records)
-      setTotalDishes(res.total)
-    } catch {
-      // 错误提示由全局拦截器统一展示
-    } finally {
-      setLoading(false)
-    }
-  }, [keyword, stallFilter, categoryFilter, rawFilter, dataDomain, ingredientIdFilter, clinicalTagFilter, statusFilter])
-
-  useEffect(() => {
-    void fetchDetails(page)
-  }, [fetchDetails, page, reloadToken])
+  const validateDraft = useCallback((signal: AbortSignal) =>
+    dishApi.validate(buildDraftPayload(), editingDishId, signal), [buildDraftPayload, editingDishId])
+  const {data: validationResult, loading: validatingDraft} = useLatestQuery(createOpen ? validateDraft : null, 320)
+  const fetchDetails = useCallback((signal: AbortSignal) => dishApi.pageDetails({
+    page,
+    size: PAGE_SIZE,
+    keyword: keyword.trim() || undefined,
+    stallId: stallFilter ? Number(stallFilter) : undefined,
+    category: categoryFilter || undefined,
+    isRaw: rawFilter !== '' ? Number(rawFilter) : undefined,
+    dataDomain: dataDomain || undefined,
+    ingredientId: ingredientIdFilter ? Number(ingredientIdFilter) : undefined,
+    clinicalTag: clinicalTagFilter || undefined,
+    status: statusFilter !== '' ? Number(statusFilter) : undefined,
+  }, signal), [page, keyword, stallFilter, categoryFilter, rawFilter, dataDomain, ingredientIdFilter, clinicalTagFilter, statusFilter])
+  const {data: details, error: listError, loading} = useLatestQuery(fetchDetails, keyword.trim() ? 220 : 0, reloadToken)
+  const rows = details?.records
+  const totalDishes = details?.total ?? 0
 
   useEffect(() => {
     Promise.allSettled([stallApi.list(), ingredientApi.list()]).then(([sRes, iRes]) => {
@@ -429,23 +392,28 @@ export function DishTraceabilityPage() {
   }, [searchParams, stalls, isStallStaff, boundStallId, setSearchParams])
 
   const handleCsvFileUpload = async (file: File) => {
+    if (csvLoading || csvCommitting) return
     setCsvLoading(true)
+    setCsvPreview(null)
+    setCsvSelectedRows([])
     setCsvCommitResult(null)
     try {
       const preview = await dishApi.previewCsvImport(file)
       setCsvPreview(preview)
       setCsvSelectedRows(preview.rows.filter((r) => r.valid).map((r) => r.rowNumber))
-      notify('CSV 逐行防瞎填质检完成', {
-        description: `共 ${preview.totalRows} 行：通过 ${preview.validRows} 行，红线拦截 ${preview.invalidRows} 行`,
+      notify('CSV 逐行校验完成', {
+        description: `共 ${preview.totalRows} 行，通过 ${preview.validRows} 行，拦截 ${preview.invalidRows} 行`,
         variant: preview.invalidRows > 0 ? 'warning' : 'success',
       })
+    } catch {
+      // 保持空预览，避免新文件解析失败后误导入上一个文件。
     } finally {
       setCsvLoading(false)
     }
   }
 
   const handleCommitCsvImport = async () => {
-    if (!csvPreview) return
+    if (!csvPreview || csvLoading || csvCommitting || csvCommitResult) return
     const selectedDtos = csvPreview.rows
       .filter((r) => r.valid && r.dto && csvSelectedRows.includes(r.rowNumber))
       .map((r) => r.dto!)
@@ -478,7 +446,7 @@ export function DishTraceabilityPage() {
 
   const groupedDishes = useMemo<GroupedDish[]>(() => {
     const map = new Map<number, GroupedDish>()
-    for (const row of rows) {
+    for (const row of rows ?? []) {
       let entry = map.get(row.dishId)
       if (!entry) {
         entry = {
@@ -556,7 +524,7 @@ export function DishTraceabilityPage() {
       description: dish.dishName,
       variant: nextStatus === 1 ? 'success' : nextStatus === 2 ? 'default' : 'warning',
     })
-    await fetchDetails(page)
+    setReloadToken(n => n + 1)
   }
 
   const openCreateModal = () => {
@@ -989,6 +957,11 @@ export function DishTraceabilityPage() {
         <CardContent className="space-y-3">
           {loading ? (
             <div className="py-12 text-center text-xs text-muted-foreground">正在加载全息档案...</div>
+          ) : listError ? (
+            <div role="alert" className="space-x-3 py-10 text-center text-sm">
+              <span>菜品档案查询失败</span>
+              <Button variant="outline" size="sm" onClick={() => setReloadToken(n=>n+1)}>重新查询</Button>
+            </div>
           ) : groupedDishes.length === 0 ? (
             <div className="space-y-3 rounded-xl bg-muted/50 py-10 text-center text-xs text-muted-foreground">
               <div>
@@ -1919,12 +1892,12 @@ export function DishTraceabilityPage() {
       </Dialog>
 
       {/* CSV Batch Import Wizard Modal */}
-      <Dialog open={csvOpen} onOpenChange={setCsvOpen}>
+      <Dialog open={csvOpen} onOpenChange={open => { if (!csvLoading && !csvCommitting) setCsvOpen(open) }}>
         <DialogContent className="max-w-4xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <FileSpreadsheet className="h-5 w-5 text-primary" />
-              CSV 批量导入菜品与配方（统一防瞎填质检）
+              CSV 批量导入菜品与配方
             </DialogTitle>
             <DialogDescription>
               自动兼容 Excel UTF-8 / GBK 编码，原料列支持俗称与 E 编码（生鲜可加 <code className="rounded bg-muted px-1">:生鲜</code>），每行均经过与手动录入相同的防瞎填校验与营养自动估算
@@ -1956,7 +1929,7 @@ export function DishTraceabilityPage() {
               <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-border bg-muted/25 p-4 text-center text-xs transition hover:border-primary/60">
                 <Upload className="h-6 w-6 text-primary" />
                 <div className="font-semibold text-foreground">
-                  {csvLoading ? '正在解析并逐行防瞎填质检...' : '第二步：点击选择填写好的 .csv 文件上传预检'}
+                  {csvLoading ? '正在解析并逐行校验…' : '第二步，选择填写好的 .csv 文件上传预检'}
                 </div>
                 <div className="text-[11px] text-muted-foreground">
                   单次最多 100 道菜品 · 上传仅预检不写库，确认后再提交
@@ -1965,7 +1938,7 @@ export function DishTraceabilityPage() {
                   type="file"
                   accept=".csv,.txt,text/csv"
                   className="hidden"
-                  disabled={csvLoading}
+                  disabled={csvLoading || csvCommitting}
                   onChange={(e) => {
                     const f = e.target.files?.[0]
                     if (f) void handleCsvFileUpload(f)
@@ -2136,18 +2109,18 @@ export function DishTraceabilityPage() {
             )}
 
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setCsvOpen(false)}>
+              <Button type="button" variant="outline" disabled={csvLoading || csvCommitting} onClick={() => setCsvOpen(false)}>
                 关闭
               </Button>
               <Button
                 type="button"
-                disabled={csvCommitting || !csvPreview || csvSelectedRows.length === 0}
+                disabled={csvLoading || csvCommitting || !!csvCommitResult || !csvPreview || csvSelectedRows.length === 0}
                 onClick={() => void handleCommitCsvImport()}
               >
                 <CheckCircle2 className="h-4 w-4" />
                 {csvCommitting
                   ? '正在批量写入...'
-                  : `确认导入选中通过行 (${csvSelectedRows.length} 道)`}
+                  : csvCommitResult ? '本次导入已完成' : `确认导入选中通过行 (${csvSelectedRows.length} 道)`}
               </Button>
             </div>
           </div>

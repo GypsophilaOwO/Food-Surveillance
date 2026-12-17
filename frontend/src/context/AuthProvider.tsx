@@ -1,0 +1,72 @@
+import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { authApi, TOKEN_STORAGE_KEY, USER_STORAGE_KEY } from '@/api'
+import { useLatestQuery } from '@/hooks/useLatestQuery'
+import type { LoginDTO, LoginVO } from '@/types'
+import { AuthContext } from './AuthContext'
+
+const sessionChanged = 'foodsec:session-changed'
+const readToken = () => localStorage.getItem(TOKEN_STORAGE_KEY)
+
+function subscribe(update: () => void) {
+  const events = ['storage', 'pageshow', sessionChanged, 'foodsec:unauthorized']
+  events.forEach(event => window.addEventListener(event, update))
+  return () => events.forEach(event => window.removeEventListener(event, update))
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  // A cached user belongs to one token only. Verify sessions received from another tab.
+  const token = useSyncExternalStore(subscribe, readToken)
+  const [session, setSession] = useState<LoginVO | null>(null)
+  const local = token && session?.token === token ? session.user : null
+  const loadProfile = useCallback((signal: AbortSignal) => authApi.getCurrentInfo(signal, token), [token])
+  const profile = useLatestQuery(token && !local ? loadProfile : null)
+  const user = local ?? profile.data ?? null
+  const logout = useCallback(() => {
+    if (token !== readToken()) return
+    localStorage.removeItem(TOKEN_STORAGE_KEY)
+    localStorage.removeItem(USER_STORAGE_KEY)
+    setSession(null)
+    window.dispatchEvent(new Event(sessionChanged))
+    if (token) void authApi.logout(token).catch(() => {})
+  }, [token])
+
+  const login = useCallback(async (dto: LoginDTO) => {
+    const response = await authApi.login(dto)
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(response.user))
+    localStorage.setItem(TOKEN_STORAGE_KEY, response.token)
+    setSession(response)
+    window.dispatchEvent(new Event(sessionChanged))
+    return response.user
+  }, [])
+
+  const refreshProfile = useCallback(async () => {
+    if (!token || token !== readToken()) return
+    const current = await authApi.getCurrentInfo()
+    if (token === readToken()) {
+      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(current))
+      setSession({ token, user: current })
+    }
+  }, [token])
+
+  const value = useMemo(() => {
+    const role = user?.role?.toUpperCase()
+    return {
+      user, token, loading: profile.loading,
+      isAuthenticated: Boolean(token && user),
+      isAdmin: role === 'ADMIN',
+      isStaffOrAdmin: role === 'ADMIN' || role === 'STALL_STAFF',
+      login, register: authApi.register, logout, refreshProfile,
+    }
+  }, [user, token, profile.loading, login, logout, refreshProfile])
+
+  if (profile.error) {
+    return <main className="flex min-h-screen flex-col items-center justify-center gap-4 text-sm">
+      <p role="alert">暂时无法核验登录状态，请检查服务后重试。</p>
+      <div className="flex gap-5">
+        <button className="text-primary underline" onClick={profile.reload}>重新核验</button>
+        <button onClick={logout}>退出登录</button>
+      </div>
+    </main>
+  }
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+}

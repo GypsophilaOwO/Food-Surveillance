@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>巡检模型复评 · FoodSurveillance</title>
+<style>
+:root {
+ color-scheme:light dark;
+ --paper:light-dark(#fff,#162628);--bg:light-dark(#f1f5f4,#0e181a);--ink:light-dark(#142e32,#edfaf9);
+ --sub:light-dark(#4a6468,#b6cccb);--edge:light-dark(#d6e3e0,#344949);--brand:light-dark(#006b58,#77dfc6);
+ --warn:light-dark(#ae3a29,#ffab94);--past:light-dark(#607e96,#86adc8);
+ --tint:color-mix(in srgb,var(--brand) 8%,var(--paper));
+}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--bg);font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1120px;padding:22px 26px 38px;margin:auto}
+header,.line,nav,.legend{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+header{padding-bottom:15px;border-bottom:1px solid var(--edge)}
+.brand{display:flex;gap:9px;align-items:center;font-size:17px;letter-spacing:-.025em}
+svg{color:var(--brand)}
+code,small,.legend,footer{font-size:13px;color:var(--sub)}
+h1,h2,p{margin:0}h1{font-size:clamp(25px,3vw,33px);letter-spacing:-.035em}h2{font-size:18px}
+p{color:var(--sub);font-size:14px}
+.intro{padding:25px 0 18px;gap:15px}
+nav{gap:4px;background:var(--paper);padding:4px;border-radius:10px;border:1px solid var(--edge)}
+button{border:0;border-radius:7px;padding:8px 17px;font:inherit;background:none;color:var(--sub);cursor:pointer}
+button[aria-pressed=true]{background:var(--tint);color:var(--brand);font-weight:700;box-shadow:inset 0 -2px var(--brand)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+.legend{justify-content:flex-start;gap:18px;margin-bottom:14px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;background:var(--past)}
+.legend span+span i{background:var(--brand)}
+section{border:1px solid var(--edge);border-radius:15px;background:var(--paper);padding:21px 25px}
+section+section{margin-top:16px}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:25px}
+.label{font-weight:600;display:flex;justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap}
+.label span{font-size:13px;font-weight:500}
+.value{font-weight:660;line-height:1.5;letter-spacing:-.04em;font-size:clamp(26px,3.4vw,38px)}
+.prior{color:var(--sub);font-size:15px;margin-left:10px;letter-spacing:0;font-weight:450}
+.track{background:var(--bg);border-radius:2px;height:7px;margin-top:6px;overflow:hidden}
+.track div{background:var(--past);height:100%}
+.track + .track div{background:var(--brand)}
+.up{color:var(--brand)}.down{color:var(--warn)}
+.detail{font-size:13px;color:var(--sub);padding-top:9px}
+#mix{border-top:1px solid var(--edge);padding-top:15px;margin-top:18px;color:var(--sub);font-size:14px}
+.groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:34px;margin:15px 0}
+.check{font-size:14px;display:flex;align-items:center;gap:7px}
+input{accent-color:var(--brand);height:17px;width:17px}
+table{width:100%;border-spacing:4px;table-layout:fixed;font-size:15px}
+caption{text-align:left;padding:0 4px 3px;font-weight:600}
+th{color:var(--sub);font-weight:500;font-size:13px}
+th:first-child{width:19%;text-align:left}
+td{padding:8px 0;text-align:center;border-radius:6px;background:color-mix(in srgb,var(--shade) var(--amount),var(--paper))}
+tr:last-child td{font-weight:650}
+.note{background:var(--tint);border-radius:9px;padding:13px 16px;font-size:14px}
+.note b{color:var(--brand)}
+footer{padding:17px 4px;line-height:1.9}
+@media(max-width:830px){.metrics{gap:13px}.groups{gap:15px}.label span{display:block;width:100%}.prior{display:block;margin-left:0}}
+@media(max-width:680px){
+ main{padding:14px 12px 28px}section{padding:17px 14px}.groups{grid-template-columns:1fr}
+ .metrics{grid-template-columns:1fr;gap:20px}.label span{width:auto}.prior{display:inline;margin-left:12px}
+ .track{height:6px}.intro{padding:18px 0 14px}nav{width:100%;justify-content:space-evenly}
+ button{flex:1;font-size:14px;padding:10px 4px}table{font-size:13px;border-spacing:3px}th{font-size:12px}
+ .check{min-height:44px}.legend{gap:8px 14px}.line{gap:5px}.brand{font-size:16px}
+}
+@media print{section{break-inside:avoid}*{print-color-adjust:exact}}
+</style></head>
+<body><main>
+<header><div class="brand"><svg width="24" height="26" viewBox="0 0 26 28" aria-hidden="true"><path d="M13 2 24 6v7q0 8-11 13Q2 21 2 13V6Z" fill="currentColor"/><path d="m7.8 13.4 3.5 3.5 7-7" stroke="var(--paper)" fill="none" stroke-width="2.5" stroke-linecap="round"/></svg><b>FoodSurveillance</b></div><code>v2.3.1　/　03　巡检复评</code></header>
+<div class="line intro"><div><h1>新主体巡检分级表现</h1><p>固定原模型与四级标签口径，比较检查后的记录分级。</p></div>
+<nav aria-label="城市范围"><button id="both" aria-pressed="true">两城合计</button><button id="CHICAGO" aria-pressed="false">芝加哥</button><button id="NYC" aria-pressed="false">纽约</button></nav></div>
+<section aria-live="polite">
+<div class="legend" id="sample"></div><div id="summary" class="metrics"></div><div id="mix"></div>
+</section>
+<section>
+<div class="line"><h2>各等级预测去向</h2><label class="check"><input id="rate" type="checkbox">显示每行百分比</label></div>
+<p>每行代表参考等级，每列代表模型预测。绿色为预测正确，橙色为分级偏差。</p>
+<div class="groups" id="tables"></div><div class="note" id="explain" aria-live="polite"></div>
+</section>
+<footer>样本来自 2025 年 4 月、10 月和 2026 年 4 月。新主体按旧训练、验证和测试三组均未见的公开标识筛选。区间按城市分层、主体重采样 2,000 次。结果限于本次回溯，国内现场表现与检查前预警能力仍待验证。</footer>
+</main>
+<script id="data" type="application/json">__COMPARISON_JSON__</script>
+<script>
+const get=id=>document.getElementById(id)
+const d=JSON.parse(get("data").textContent)
+const fmt=n=>n.toLocaleString("zh-CN")
+const pc=n=>(n*100).toFixed(2)+"%"
+const signed=(n,f)=> (n>0?"+":"")+(n*(f?1:100)).toFixed(f?4:2)+(f?"":" 个百分点")
+const names={both:"两城合计",CHICAGO:"芝加哥",NYC:"纽约"}
+let city="both"
+function table(r,title) {
+ const head="<tr><th scope='col'>参考</th>"+[0,1,2,3].map(k=>"<th scope='col'>预测 "+k+"</th>").join("")+"</tr>"
+ return "<table><caption>"+title+"</caption><thead>"+head+"</thead><tbody>"+r.confusion.map((row,i)=>{
+  const count=row.reduce((sum,x)=>sum+x,0)
+  return "<tr><th scope='row'>等级 "+i+"</th>"+row.map((n,j)=>{
+    const rate=count?n/count:0
+    const value=get("rate").checked?(count?(rate*100).toFixed(1)+"%":"—"):fmt(n)
+    return "<td style='--amount:"+(n?7+Math.sqrt(rate)*18:0)+"%;--shade:var(--"+(i===j?"brand":"warn")+")'>"+value+"</td>"
+  }).join("")+"</tr>"
+ }).join("")+"</tbody></table>"
+}
+function update(){
+ for (const k of Object.keys(names)) get(k).setAttribute("aria-pressed",String(city===k))
+ const [a,b]=[d.old,d.new].map(x=>city==="both"?x.overall:x.cities[city])
+ const c=city==="both"?d.comparisons:d.comparisons.city[city]
+ get("sample").innerHTML=[a,b].map((v,i)=>"<span><i></i>"+(i?"新样本":"旧测试集")+"　"+fmt(v.rows)+" 条 · "+fmt(v.subjects)+" 个主体</span>").join("")
+ get("summary").innerHTML=[["四级准确率","accuracy"],["Macro-F1","macro_f1"],["最高等级召回率","highest_recall"]].map(([title,key],i)=>{
+  const f=i===1, render=x=>f?x.toFixed(4):pc(x), delta=b[key]-a[key]
+  return "<div><div class='label'>"+title+"<span class='"+(delta<0?"down":"up")+"'>"+signed(delta,f)+"</span></div>"+
+   "<div class='value'>"+render(b[key])+"<span class='prior'>原 "+render(a[key])+"</span></div>"+
+   [a,b].map(r=>"<div class='track'><div style='width:"+pc(r[key])+"'></div></div>").join("")+
+   "<div class='detail'>95% 区间　"+c.new_ci95[i].map(render).join(" – ")+"</div></div>"
+ }).join("")
+ get("mix").textContent=city==="both"?"按旧测试集的城市比例重算，新样本准确率为 "+pc(c.old_mix_new_accuracy)+"，相对旧分数 "+signed(c.old_mix_delta,false)+"。":
+   names[city]+"的新样本共判对 "+fmt(b.correct)+" 条，准确率变化的 95% 区间为 "+c.delta_ci95[0].map(x=>(x*100).toFixed(2)).join(" 至 ")+" 个百分点。"
+ get("tables").innerHTML=table(a,"旧测试集")+table(b,"新主体样本")
+ const row=b.confusion[3]
+ get("explain").innerHTML="<b>"+names[city]+" · 最高等级</b>　"+fmt(b.highest_count)+" 条记录中正确识别 "+fmt(row[3])+" 条，"+fmt(row[2])+" 条判为等级 2，"+fmt(row[1])+" 条判为等级 1，"+fmt(row[0])+" 条判为等级 0。"
+}
+for(const k of Object.keys(names)) get(k).addEventListener("click",()=>{city=k;update()})
+get("rate").addEventListener("change",update)
+update()
+</script>
+</body></html>

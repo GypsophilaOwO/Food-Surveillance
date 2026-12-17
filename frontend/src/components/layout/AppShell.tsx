@@ -15,6 +15,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   PackageSearch,
+  ShieldAlert,
   SlidersHorizontal,
   Sun,
   UtensilsCrossed,
@@ -42,6 +43,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/personal-warning', label: '个人健康与点餐预警', icon: HeartPulse },
   { to: '/dishes', label: '菜品成分溯源档案', icon: UtensilsCrossed },
   { to: '/trace', label: '原料批次与供餐追溯', icon: PackageSearch, staffOnly: true },
+  { to: '/incidents', label: '事件处置与召回', icon: ShieldAlert, staffOnly: true },
   { to: '/cross-hazard', label: '智能食安检测', icon: FlaskConical, badge: 'AI' },
   { to: '/inspections', label: '档口巡检与隐患台账', icon: ClipboardCheck },
   { to: '/management', label: '基础档案与风控策略', icon: Database },
@@ -70,15 +72,26 @@ export function AppShell() {
   }, [location.pathname, location.search])
 
   useEffect(() => {
-    const refreshHealth = () => {
-      mlInspectionApi
-        .getDlHealth()
-        .then(setDlHealth)
-        .catch(() => setDlHealth({ status: 'OFFLINE' }))
+    let pending: AbortController | undefined
+    const refreshHealth = async () => {
+      pending?.abort()
+      if (document.hidden) return
+      const controller = new AbortController()
+      pending = controller
+      const state = await mlInspectionApi.getDlHealth(controller.signal).catch(() => ({ status: 'UNKNOWN' }))
+      if (!controller.signal.aborted) setDlHealth(state)
     }
-    refreshHealth()
+    const initial = window.setTimeout(refreshHealth, 0)
+    const interval = window.setInterval(refreshHealth, 30000)
+    document.addEventListener('visibilitychange', refreshHealth)
     window.addEventListener('foodsec:policy-updated', refreshHealth)
-    return () => window.removeEventListener('foodsec:policy-updated', refreshHealth)
+    return () => {
+      pending?.abort()
+      window.clearTimeout(initial)
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', refreshHealth)
+      window.removeEventListener('foodsec:policy-updated', refreshHealth)
+    }
   }, [])
 
   useEffect(() => {
@@ -109,7 +122,13 @@ export function AppShell() {
     navigate('/login')
   }
 
-  const dlOnline = dlHealth?.status === 'UP'
+  const dlOnline = dlHealth?.status === 'UP' && !dlHealth.forceRuleFallback
+    && Boolean(dlHealth.cnFoodModelLoaded && dlHealth.usFoodModelLoaded && dlHealth.inspectionModelLoaded)
+  const engineLabel = !dlHealth ? '正在检查引擎'
+    : dlHealth.status === 'UNKNOWN' ? '引擎状态未知'
+    : dlOnline ? 'AI 引擎在线'
+    : ['UP', 'DEGRADED'].includes(dlHealth.status) && !dlHealth.forceRuleFallback ? '部分模型未就绪'
+    : dlHealth.status === 'DISABLED' ? '本地规则模式' : '规则引擎备援中'
   const hasCuda = Boolean(dlHealth?.cudaAvailable)
   const hardwareLabel = hasCuda
     ? dlHealth?.gpuName || 'CUDA GPU'
@@ -117,9 +136,7 @@ export function AppShell() {
       ? dlHealth.gpuName
       : 'CPU 本地计算'
   const runtimeModeLabel = !dlOnline
-    ? dlHealth?.forceRuleFallback
-      ? '本地毒理规则容灾模式'
-      : '离线自动降级规则底座'
+    ? dlHealth?.forceRuleFallback ? '管理员已启用规则模式' : engineLabel
     : hasCuda
       ? '服务端 GPU 加速实时推理'
       : '服务端 CPU 实时推理'
@@ -137,7 +154,7 @@ export function AppShell() {
                   FoodSurveillance
                 </div>
                 <div className="truncate text-[11px] text-muted-foreground">
-                  食安智能溯源与 AI 预警
+                  {import.meta.env.VITE_FOOD_DEMO === 'true' ? '本机演示 · v2.3.1' : '食安溯源与预警 · v2.3.1'}
                 </div>
               </div>
             )}
@@ -227,30 +244,22 @@ export function AppShell() {
                     : 'bg-[#FEF3C7] text-[#92400E]',
                 )}
               >
-                {dlOnline ? '实时在线' : '规则兜底'}
+                {engineLabel}
               </span>
             </div>
             <div
               className="mt-1 truncate text-[11px] text-muted-foreground"
-              title={
-                dlOnline
-                  ? `服务端算力：${hardwareLabel} · ${runtimeModeLabel}`
-                  : '深度学习服务离线或开启容灾时自动启用本地食安规则兜底'
-              }
+              title={runtimeModeLabel}
             >
               {dlOnline
-                ? '全天实时风险研判与保底守护'
-                : '本地规则引擎无缝护航中'}
+                ? hardwareLabel
+                : '请以每次检测标注的引擎为准'}
             </div>
           </div>
         ) : (
           <div
             className="flex justify-center"
-            title={
-              dlOnline
-                ? `AI 智能引擎在线 (${hardwareLabel})`
-                : '本地食安规则兜底模式'
-            }
+            title={runtimeModeLabel}
           >
             <span className="relative flex h-2.5 w-2.5">
               {dlOnline && (
@@ -335,7 +344,7 @@ export function AppShell() {
                     )}
                   />
                 </span>
-                <span>{dlOnline ? 'AI 智能引擎在线' : '规则引擎备援中'}</span>
+                <span>{engineLabel}</span>
               </div>
 
               <div className="pointer-events-none invisible absolute right-0 top-full z-40 mt-2 w-72 translate-y-1 rounded-xl border border-border bg-card p-3 text-[11px] opacity-0 shadow-lg transition-all group-hover:visible group-hover:translate-y-0 group-hover:opacity-100">
@@ -353,9 +362,9 @@ export function AppShell() {
                       <span className="font-mono text-foreground">{hardwareLabel}</span>
                     </div>
                   )}
-                  <div>服务能力：现烹中餐 &amp; 进口食品双域评估</div>
+                  <div>{dlOnline ? '中餐、进口食品及现场巡检模型已加载' : '模型不可用时，风险评估使用本地规则。图片识别需要推理服务。'}</div>
                   <div className="pt-0.5 text-[10px] opacity-80">
-                    动态探测推理服务所在主机硬件（支持 CUDA GPU / 纯 CPU 自动适配）
+                    每 30 秒刷新，实际使用的引擎以检测结果为准。
                   </div>
                 </div>
               </div>
@@ -483,7 +492,7 @@ export function AppShell() {
 
         <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">
           <Suspense fallback={<p role="status" className="p-6 text-sm text-muted-foreground">正在加载页面…</p>}>
-            <Outlet />
+            <Outlet context={dlHealth} />
           </Suspense>
         </main>
       </div>

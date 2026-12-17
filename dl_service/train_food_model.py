@@ -27,7 +27,7 @@ from scipy.stats import pearsonr, spearmanr
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, roc_auc_score
-from sklearn.model_selection import StratifiedShuffleSplit
+from data_quality import food_for_training, grouped
 from sklearn.preprocessing import LabelEncoder, QuantileTransformer, StandardScaler
 from torch.utils.data import DataLoader, Dataset
 from xgboost import XGBClassifier
@@ -96,13 +96,20 @@ def compute_metrics(y_true, y_pred, y_prob) -> dict:
     return {"accuracy": round(acc, 4), "macro_f1": round(macro_f1, 4), "roc_auc": round(auc, 4), "confusion_matrix": cm}
 
 
+def masked_allergen_loss(logits, labels, pos_weight=None):
+    known = labels.ge(0)
+    loss = F.binary_cross_entropy_with_logits(logits, labels.clamp(min=0), reduction="none", pos_weight=pos_weight)
+    return (loss * known).sum() / known.sum().clamp(min=1)
+
+
 def safe_multilabel_metrics(y_true: np.ndarray, y_prob: np.ndarray, cutoff: float = 0.5):
     y_bin = (y_prob >= cutoff).astype(int)
     f1s, aucs = [], []
     for c in range(y_true.shape[1]):
-        if len(np.unique(y_true[:, c])) > 1:
-            f1s.append(f1_score(y_true[:, c], y_bin[:, c], zero_division=0))
-            aucs.append(roc_auc_score(y_true[:, c], y_prob[:, c]))
+        valid = y_true[:, c] >= 0
+        if len(np.unique(y_true[valid, c])) > 1:
+            f1s.append(f1_score(y_true[valid, c], y_bin[valid, c], zero_division=0))
+            aucs.append(roc_auc_score(y_true[valid, c], y_prob[valid, c]))
     return (
         float(np.mean(f1s)) if f1s else 0.0,
         float(np.mean(aucs)) if aucs else 0.0,
@@ -416,7 +423,7 @@ def run_ablation_probe(
                 out = model(xn, xc, xid, sem_emb=xsem_t)
                 loss = loss_fn(out["risk_logits"], yr) + 0.15 * F.smooth_l1_loss(out["score_pred"], ys.to(device)) / 50.0
                 if use_multitask:
-                    loss = loss + 0.45 * F.cross_entropy(out["aux_logits"], yn.to(device)) + 0.55 * F.binary_cross_entropy_with_logits(out["multilabel_logits"], ya.to(device))
+                    loss = loss + 0.45 * F.cross_entropy(out["aux_logits"], yn.to(device)) + 0.55 * masked_allergen_loss(out["multilabel_logits"], ya.to(device))
             amp_scaler.scale(loss).backward()
             amp_scaler.step(opt)
             amp_scaler.update()
@@ -691,15 +698,12 @@ def train_single_domain(
 
     df = df.copy()
     df["text"] = df["text"].fillna("")
-    train_df = df[df["split"] == "train"].reset_index(drop=True)
+    train_df = df[df["split"].eq("train") & ~df.nutrition_review & ~df.label_review].reset_index(drop=True)
     raw_val_df = df[df["split"] == "val"].reset_index(drop=True)
     test_df = df[df["split"] == "test"].reset_index(drop=True)
 
     # 严格零泄漏划分: val_temp (early stop + Temp Scaling) 与 cal_cp (保形分位数 & 多标签 CRC) 物理隔离
-    val_splitter = StratifiedShuffleSplit(n_splits=1, test_size=0.5, random_state=42)
-    vt_idx, cal_idx = next(val_splitter.split(raw_val_df, raw_val_df["risk_level"].values))
-    val_temp_df = raw_val_df.iloc[vt_idx].reset_index(drop=True)
-    cal_cp_df = raw_val_df.iloc[cal_idx].reset_index(drop=True)
+    val_temp_df, cal_cp_df = grouped(raw_val_df, .5, "food_group")
 
     cat_encoder = LabelEncoder()
     x_cat_tr = cat_encoder.fit_transform(train_df["category_group"].astype(str)).reshape(-1, 1)
@@ -722,7 +726,7 @@ def train_single_domain(
 
     import joblib
     from sklearn.decomposition import TruncatedSVD
-    from semantic_encoder import EMBEDDING_DIM, encode_texts_with_cache
+    from semantic_encoder import EMBEDDING_DIM, encode_texts_with_cache, get_semantic_encoder
 
     n_tr, n_va, n_cal, n_te = len(train_df), len(val_temp_df), len(cal_cp_df), len(test_df)
     all_domain_texts = (
@@ -753,6 +757,10 @@ def train_single_domain(
     all_va = val_temp_df[ALLERGEN_COLS].values
     all_cal = cal_cp_df[ALLERGEN_COLS].values
     all_te = test_df[ALLERGEN_COLS].values
+    valid_te = (all_te >= 0).any(axis=1)
+    valid_cal = (all_cal >= 0).any(axis=1)
+    if not (all_te > 0).any() or not (all_cal > 0).any():
+        raise ValueError("Insufficient declared allergen labels for evaluation or calibration")
 
     # ------------------------------------------------------------------
     # 实验 A: Gorishniy (2021) Sec. 4.3 数值预处理消融 (StandardScaler vs QuantileTransformer)
@@ -894,8 +902,8 @@ def train_single_domain(
     raw_weights = counts.sum() / (4.0 * counts)
     cls_weights = torch.tensor(np.power(raw_weights, 0.55), dtype=torch.float32, device=device)
 
-    pos_counts = all_tr.sum(axis=0).clip(min=1.0)
-    neg_counts = np.maximum(1.0, len(all_tr) - pos_counts)
+    pos_counts = (all_tr > 0).sum(axis=0).clip(min=1.0)
+    neg_counts = (all_tr == 0).sum(axis=0).clip(min=1.0)
     allergen_pos_weights = torch.tensor(np.clip(neg_counts / pos_counts, 1.0, 15.0), dtype=torch.float32, device=device)
 
     model = MultimodalFTTransformer(
@@ -908,7 +916,6 @@ def train_single_domain(
     ).to(device)
 
     risk_loss_fn = FocalCrossEntropyLoss(weight=cls_weights, gamma=1.5, label_smoothing=0.04).to(device)
-    bce_allergen_fn = nn.BCEWithLogitsLoss(pos_weight=allergen_pos_weights).to(device)
 
     optimizer = torch.optim.AdamW(build_adamw_param_groups(model, lr=lr, weight_decay=2e-4))
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=5e-5)
@@ -935,7 +942,7 @@ def train_single_domain(
                 out = model(xb_num, xb_cat, xb_ids, sem_emb=xb_sem)
                 l_risk = risk_loss_fn(out["risk_logits"], yb_risk)
                 l_nova = F.cross_entropy(out["aux_logits"], yb_nova, label_smoothing=0.04)
-                l_all = bce_allergen_fn(out["multilabel_logits"], yb_all)
+                l_all = masked_allergen_loss(out["multilabel_logits"], yb_all, allergen_pos_weights)
                 l_score = F.smooth_l1_loss(out["score_pred"], yb_score) / 50.0
                 loss = l_risk + 0.45 * l_nova + 0.55 * l_all + 0.15 * l_score
 
@@ -1012,7 +1019,7 @@ def train_single_domain(
         cal_probs_calibrated, y_cal, te_probs_calibrated, y_te, CLASS_NAMES, alpha=alpha_eff
     )
     allergen_crc = fit_allergen_conformal_risk_control(
-        cal_out["allergen_prob"], all_cal, te_out["allergen_prob"], all_te, alpha_fnr=0.10
+        cal_out["allergen_prob"][valid_cal], all_cal[valid_cal], te_out["allergen_prob"][valid_te], all_te[valid_te], alpha_fnr=0.10
     )
 
     dl_metrics = compute_metrics(y_te, te_probs_calibrated.argmax(axis=1), te_probs_calibrated)
@@ -1059,7 +1066,7 @@ def train_single_domain(
     )
 
     nova_acc = float(accuracy_score(nova_te, te_out["nova_pred"]))
-    allergen_f1, allergen_auc = safe_multilabel_metrics(all_te, te_out["allergen_prob"], cutoff=0.5)
+    allergen_f1, allergen_auc = safe_multilabel_metrics(all_te[valid_te], te_out["allergen_prob"][valid_te], cutoff=0.5)
 
     mean_attn = te_out["feature_attn"].mean(axis=0)
     attn_labels = NUM_COLS + CAT_COLS
@@ -1077,7 +1084,7 @@ def train_single_domain(
 
     # SemEval-2025 分层条件评分与双语否定压力测试
     semeval_hier = compute_semeval_hierarchical_score(
-        test_df, y_te, te_ens_probs.argmax(axis=1), all_te, te_out["allergen_prob"],
+        test_df.loc[valid_te], y_te[valid_te], te_ens_probs.argmax(axis=1)[valid_te], all_te[valid_te], te_out["allergen_prob"][valid_te],
         allergen_cutoff=float(allergen_crc["probCutoff"]),
     )
     neg_stress = run_negation_stress_test(domain_code)
@@ -1098,6 +1105,7 @@ def train_single_domain(
         "num_cols": NUM_COLS,
         "cat_cols": CAT_COLS,
         "allergen_cols": [c.replace("allergen_", "") for c in ALLERGEN_COLS],
+        "independent_nut_labels": domain_code == "CN" or "declaration_known" in df,
         "class_names": CLASS_NAMES,
         "temperature": float(T_opt),
         "conformal_alpha": float(alpha_eff),
@@ -1118,7 +1126,8 @@ def train_single_domain(
         "test_samples": int(len(test_df)),
         "flagship_model": dl_metrics,
         "semantic_encoder": {
-            "backbone": "paraphrase-multilingual-MiniLM-L12-v2 (INT8 ONNX)",
+            "backbone": "paraphrase-multilingual-MiniLM-L12-v2",
+            "backend": get_semantic_encoder().backend,
             "embeddingDim": sem_dim,
             "meanClsToSemanticAttnWeight": sem_token_attn_mean,
             "xgbSvdComponents": 32,
@@ -1153,6 +1162,9 @@ def train_single_domain(
         },
         "conformal": conformal_res,
         "allergen_crc": allergen_crc,
+        "allergen_evaluation_rows": int(valid_te.sum()),
+        "allergen_evaluation_known_per_label": dict(zip(ALLERGEN_COLS, (all_te >= 0).sum(axis=0).tolist())),
+        "allergen_calibration_rows": int(valid_cal.sum()),
         "explainability_validation": explainability_val,
         "semeval_hierarchical": semeval_hier,
         "negation_stress_test": neg_stress,
@@ -1181,11 +1193,11 @@ def run(cn_only: bool = False, us_only: bool = False):
             us_report = json.load(f)
         print(f"[DualDomainFoodModel] 复用已收敛的美方 US 模型指标: Acc={us_report['flagship_model']['accuracy']}")
     else:
-        df_off = pd.read_csv(DATA_PATH)
+        df_off = food_for_training(DATA_PATH)
         us_report = train_single_domain(
             domain_code="US",
             df=df_off,
-            dataset_label=f"Open Food Facts 纯美方原生域 (United States · {len(df_off):,} 条)",
+            dataset_label=f"Open Food Facts 美国销售商品域 (United States · {len(df_off):,} 条)",
             ckpt_filename="food_us_ft.pt",
             metrics_filename="food_us_metrics.json",
             device=device,
@@ -1205,7 +1217,7 @@ def run(cn_only: bool = False, us_only: bool = False):
             cn_report = json.load(f)
         print(f"[DualDomainFoodModel] 复用已收敛的中方 CN 模型指标: Acc={cn_report['flagship_model']['accuracy']}")
     elif os.path.exists(CN_DATA_PATH):
-        df_cn = pd.read_csv(CN_DATA_PATH)
+        df_cn = food_for_training(CN_DATA_PATH)
         cn_report = train_single_domain(
             domain_code="CN",
             df=df_cn,

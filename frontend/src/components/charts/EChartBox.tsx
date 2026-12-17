@@ -66,13 +66,23 @@ export function EChartBox({ option, className, height = 280, onChartClick }: ECh
       }
     })
 
+    let frame = 0
     const observer = new ResizeObserver(() => {
-      instance.resize()
+      if (frame) return
+      frame = window.requestAnimationFrame(() => {
+        frame = 0
+        const width = el.clientWidth
+        const height = el.clientHeight
+        if (width && height && (width !== instance.getWidth() || height !== instance.getHeight())) {
+          instance.resize()
+        }
+      })
     })
     observer.observe(el)
 
     return () => {
       observer.disconnect()
+      window.cancelAnimationFrame(frame)
       instance.dispose()
       chartRef.current = null
     }

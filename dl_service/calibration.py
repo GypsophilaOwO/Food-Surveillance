@@ -346,6 +346,11 @@ def fit_allergen_conformal_risk_control(
     Angelopoulos & Bates (2021) Sec. 4.3 Eq. (11) Conformal Risk Control (多标签过敏原假阴性率控制):
       寻找最优阈值 lambda_hat，使 C_lambda(x) = {k : p_k >= 1 - lambda} 的期望漏报率 E[FNR] <= alpha_fnr。
     """
+    # -1 denotes an unknown target. Only recorded positive labels enter the FNR.
+    cal_known = cal_allergen_targets >= 0
+    test_known = test_allergen_targets >= 0
+    cal_allergen_targets = (cal_allergen_targets > 0).astype(float)
+    test_allergen_targets = (test_allergen_targets > 0).astype(float)
     pos_mask_cal = cal_allergen_targets.sum(axis=1) > 0
     if not np.any(pos_mask_cal):
         return {
@@ -384,13 +389,15 @@ def fit_allergen_conformal_risk_control(
         y_te = test_allergen_targets[pos_mask_te]
         pred_te = (p_te >= prob_cutoff).astype(float)
         fnr_te = float(np.mean(1.0 - np.sum(pred_te * y_te, axis=1) / y_te.sum(axis=1)))
-        avg_labels = float(np.mean(pred_te.sum(axis=1)))
+        avg_labels = float(np.mean((pred_te * test_known[pos_mask_te]).sum(axis=1)))
     else:
         fnr_te = 0.0
         avg_labels = 0.0
 
     return {
         "targetFnr": alpha_fnr,
+        "calKnownLabels": int(cal_known.sum()),
+        "testKnownLabels": int(test_known.sum()),
         "lambdaHat": round(best_lam, 4),
         "probCutoff": round(prob_cutoff, 4),
         "calEmpiricalFnr": round(best_r, 4),

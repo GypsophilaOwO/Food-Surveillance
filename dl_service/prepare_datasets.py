@@ -14,7 +14,11 @@ import re
 import zipfile
 import numpy as np
 import pandas as pd
-from sklearn.model_selection import GroupShuffleSplit, StratifiedShuffleSplit
+from sklearn.model_selection import GroupShuffleSplit
+if __package__:
+    from .data_quality import food_partitions, file_hash
+else:
+    from data_quality import food_partitions, file_hash
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, "data")
@@ -44,7 +48,7 @@ ALLERGEN_KEYS = [
     ("milk", ["milk"]),
     ("gluten", ["gluten", "wheat", "barley", "rye", "oats"]),
     ("soybeans", ["soybean", "soy"]),
-    ("nuts", ["nuts", "almond", "hazelnut", "walnut", "cashew", "pecan", "pistachio"]),
+    ("nuts", ["nut", "macadamia", "almond", "hazelnut", "walnut", "cashew", "pecan", "pistachio"]),
     ("peanuts", ["peanut"]),
     ("eggs", ["egg"]),
     ("seafood", ["fish", "crustacean", "mollusc", "shrimp", "crab", "salmon", "tuna", "shellfish"]),
@@ -67,10 +71,18 @@ CROSS_RULE_PATTERNS = [
 ]
 
 
+def declaration_masks(series, keywords):
+    # OFF taxonomy tokens can be plural or preceded by a language tag.
+    pattern = r"(?<![a-z])(?:" + "|".join(map(re.escape, keywords)) + r")s?(?![a-z])"
+    return series.fillna("").str.contains(pattern, regex=True, case=False)
+
+
 def map_off_category(cat_text: str) -> str:
     if not isinstance(cat_text, str):
         return "other"
     c = cat_text.lower()
+    if re.search(r"\b(?:nuts?|peanuts?|almonds?|walnuts?|seeds?|tofu|soybeans?|plant[- ]proteins?)\b", c):
+        return "plant_protein_nuts"
     if any(k in c for k in ["beverage", "drink", "juice", "soda", "tea", "coffee", "water"]):
         return "beverages"
     if any(k in c for k in ["dairy", "milk", "cheese", "yogurt", "butter", "ice cream"]):
@@ -87,7 +99,7 @@ def map_off_category(cat_text: str) -> str:
         return "fruits_vegetables"
     if any(k in c for k in ["meal", "pizza", "sandwich", "soup", "prepared"]):
         return "prepared_meals"
-    if any(k in c for k in ["nut", "seed", "tofu", "soy", "plant-based"]):
+    if "plant-based" in c:
         return "plant_protein_nuts"
     return "other"
 
@@ -109,10 +121,11 @@ def ascii_ratio(s: str) -> float:
 
 def prepare_open_food_facts(max_scan_rows: int = 5_500_000, target_samples: int = 120_000) -> dict:
     off_path = resolve_source_file("en.openfoodfacts.org.products.csv.gz")
-    print(f"[OFF] 正在流式扫描 {off_path} (严格筛选 United States 原生商品) ...")
+    print(f"[OFF] 正在流式扫描 {off_path} (筛选销售地包含美国的商品) ...")
 
     usecols = [
-        "product_name", "countries_en", "categories_en", "ingredients_text", "allergens_en", "traces_en",
+        "code", "last_modified_t", "brands", "product_name", "countries_en", "categories_en",
+        "ingredients_text", "allergens_en", "traces_en",
         "additives_n", "additives_en", "nutriscore_grade", "nova_group",
         "energy-kcal_100g", "fat_100g", "saturated-fat_100g", "sugars_100g",
         "proteins_100g", "sodium_100g",
@@ -126,7 +139,8 @@ def prepare_open_food_facts(max_scan_rows: int = 5_500_000, target_samples: int 
         usecols=usecols,
         chunksize=150_000,
         low_memory=False,
-        on_bad_lines="skip",
+        dtype={"code": str},
+        on_bad_lines="error",
     ):
         scanned += len(chunk)
         chunk = chunk[
@@ -177,7 +191,8 @@ def prepare_open_food_facts(max_scan_rows: int = 5_500_000, target_samples: int 
             break
 
     df = pd.concat(chunks, ignore_index=True)
-    df = df.drop_duplicates(subset=["product_name", "ingredients_text"]).reset_index(drop=True)
+    df = df.drop_duplicates().reset_index(drop=True)
+    df["source_sha256"] = file_hash(off_path)
 
     # 衍生特征与标准化字段
     df["additives_en"] = df["additives_en"].fillna("").astype(str)
@@ -277,12 +292,13 @@ def prepare_open_food_facts(max_scan_rows: int = 5_500_000, target_samples: int 
     df["risk_level"] = risk_level
     df["nova_label"] = df["nova_group"].astype(int) - 1
 
-    # 8 类官方过敏原多标签目标
+    # An absent declaration is unknown. Traces are separate from declared allergens.
+    df["declaration_known"] = df["allergens_en"].str.strip().ne("")
     for allergen_name, keywords in ALLERGEN_KEYS:
-        pattern = "|".join(keywords)
-        df[f"allergen_{allergen_name}"] = df["allergens_en"].str.contains(pattern, regex=True).astype(int)
+        df[f"allergen_{allergen_name}"] = declaration_masks(df["allergens_en"], keywords).astype(int)
+        df[f"trace_{allergen_name}"] = declaration_masks(df["traces_en"], keywords).astype(int)
 
-    # 贴近真实商超食品安全分布的分层抽样（~45% SAFE / ~27% LOW / ~17% MEDIUM / ~11% HIGH）
+    # Experimental quotas, not population prevalence.
     if len(df) > target_samples:
         class_caps = {
             0: int(target_samples * 0.45),
@@ -306,17 +322,12 @@ def prepare_open_food_facts(max_scan_rows: int = 5_500_000, target_samples: int 
         "saturated-fat_100g": "saturated_fat_100g",
     })
 
-    splitter1 = StratifiedShuffleSplit(n_splits=1, test_size=0.2, random_state=42)
-    train_idx, temp_idx = next(splitter1.split(df, df["risk_level"]))
-    temp_df = df.iloc[temp_idx]
-    splitter2 = StratifiedShuffleSplit(n_splits=1, test_size=0.5, random_state=42)
-    val_rel_idx, test_rel_idx = next(splitter2.split(temp_df, temp_df["risk_level"]))
-
-    df["split"] = "train"
-    df.loc[temp_df.iloc[val_rel_idx].index, "split"] = "val"
-    df.loc[temp_df.iloc[test_rel_idx].index, "split"] = "test"
+    df = food_partitions(df)
 
     keep_cols = [
+        "code", "last_modified_t", "brands", "source_sha256", "countries_en", "categories_en",
+        "ingredients_text", "allergens_en", "traces_en", "declaration_known", "food_group",
+        *[f"trace_{k}" for k, _ in ALLERGEN_KEYS],
         "product_name", "category_group", "text",
         "ingredient_count", "additives_n", "high_concern_additives", "additive_stack_index",
         "has_traces", "cross_rule_hits",
@@ -380,57 +391,24 @@ def map_inspection_type(text: str) -> str:
 
 def compute_prior_history(df: pd.DataFrame, entity_col: str, date_col: str) -> pd.DataFrame:
     """严格按时间先后顺序计算每次巡检之前的历史记录（绝对无当前检查泄漏）"""
-    df = df.sort_values([entity_col, date_col]).reset_index(drop=True)
-    prev_insp = np.zeros(len(df), dtype=float)
-    prev_high = np.zeros(len(df), dtype=float)
-    prev_avg_score = np.full(len(df), 20.0, dtype=float)
-    prev_crit_rate = np.zeros(len(df), dtype=float)
-    days_since = np.full(len(df), 180.0, dtype=float)
-
-    entity_ids = df[entity_col].values
-    dates = df[date_col].values
-    risk_levels = df["risk_level"].values
-    risk_scores = df["risk_score_target"].values
-    is_crit = df["is_critical_event"].values
-
-    last_entity = None
-    cnt = 0
-    high_cnt = 0
-    score_sum = 0.0
-    crit_cnt = 0
-    last_dt = None
-
-    for i in range(len(df)):
-        ent = entity_ids[i]
-        dt = dates[i]
-        if ent != last_entity:
-            last_entity = ent
-            cnt = 0
-            high_cnt = 0
-            score_sum = 0.0
-            crit_cnt = 0
-            last_dt = None
-
-        prev_insp[i] = cnt
-        prev_high[i] = high_cnt
-        if cnt > 0:
-            prev_avg_score[i] = score_sum / cnt
-            prev_crit_rate[i] = crit_cnt / cnt
-            delta_days = (dt - last_dt) / np.timedelta64(1, "D")
-            days_since[i] = float(np.clip(delta_days, 0.0, 1095.0))
-
-        cnt += 1
-        if risk_levels[i] >= 2:
-            high_cnt += 1
-        score_sum += risk_scores[i]
-        crit_cnt += is_crit[i]
-        last_dt = dt
-
-    df["prev_inspections"] = prev_insp
-    df["prev_high_risk_count"] = prev_high
-    df["prev_avg_risk_score"] = np.round(prev_avg_score, 2)
-    df["prev_critical_rate"] = np.round(prev_crit_rate, 4)
-    df["days_since_last"] = np.round(days_since, 1)
+    if df[[entity_col, date_col]].isna().any().any():
+        raise ValueError("Inspection history requires entity and date")
+    df = df.copy()
+    df[date_col] = pd.to_datetime(df[date_col]).dt.normalize()
+    df = df.sort_values([entity_col, date_col], kind="stable").reset_index(drop=True)
+    daily = df.assign(high=df.risk_level.ge(2)).groupby([entity_col, date_col], sort=False).agg(
+        n=("high", "size"), high=("high", "sum"), score=("risk_score_target", "sum"),
+        crit=("is_critical_event", "sum")).reset_index()
+    keys = ["n", "high", "score", "crit"]
+    groups = daily.groupby(entity_col, sort=False)
+    prev = groups[keys].cumsum() - daily[keys]
+    count = prev.n.replace(0, np.nan)
+    daily["prev_inspections"] = prev.n
+    daily["prev_high_risk_count"] = prev.high
+    daily["prev_avg_risk_score"] = (prev.score / count).fillna(20.).round(2)
+    daily["prev_critical_rate"] = (prev.crit / count).fillna(0.).round(4)
+    daily["days_since_last"] = groups[date_col].diff().dt.days.fillna(180).clip(upper=1095)
+    df = df.merge(daily.drop(columns=keys), on=[entity_col, date_col], validate="many_to_one")
     return df
 
 
@@ -448,6 +426,8 @@ def prepare_inspections(nyc_cap: int = 70_000, chi_cap: int = 70_000) -> dict:
         ],
         low_memory=False,
     )
+    nyc = nyc.dropna(subset=["CAMIS"])
+    nyc["CAMIS"] = nyc["CAMIS"].astype("int64")
     nyc = nyc[(nyc["INSPECTION DATE"] != "01/01/1900") & nyc["SCORE"].notna()].copy()
     nyc["insp_dt"] = pd.to_datetime(nyc["INSPECTION DATE"], format="%m/%d/%Y", errors="coerce")
     nyc = nyc[nyc["insp_dt"].notna()].copy()
@@ -462,13 +442,13 @@ def prepare_inspections(nyc_cap: int = 70_000, chi_cap: int = 70_000) -> dict:
         violation_text=("VIOLATION DESCRIPTION", lambda s: " | ".join(dict.fromkeys([str(x).strip() for x in s.dropna() if str(x).strip()]))),
     )
 
-    nyc_events["violation_text"] = np.where(
-        nyc_events["violation_text"].str.len() > 0,
-        nyc_events["violation_text"],
-        "No violations recorded during routine inspection.",
-    )
+    nyc_events["description_missing"] = nyc_events.violation_text.eq("")
+    nyc_events["native_score"] = nyc_events.score
+    nyc_events["native_result"] = ""
+    nyc_events["source_key"] = "NYC_" + nyc_events.CAMIS.astype(str) + "_" + nyc_events.insp_dt.dt.strftime("%Y-%m-%d")
+    nyc_events["source_sha256"] = file_hash(nyc_path)
 
-    # 4 级官方阈值映射 (NYC 0-13=A, 14-27=B, >=28=C)
+    # Project-defined mapping, only used as a target.
     sc = nyc_events["score"].values
     crit = nyc_events["is_critical_event"].values
     nyc_risk = np.zeros(len(nyc_events), dtype=int)
@@ -497,21 +477,24 @@ def prepare_inspections(nyc_cap: int = 70_000, chi_cap: int = 70_000) -> dict:
         with z.open("food-inspections.csv") as f:
             chi = pd.read_csv(
                 f,
-                usecols=["DBA Name", "License #", "Facility Type", "Risk", "Inspection Date", "Inspection Type", "Results", "Violations"],
+                usecols=["Inspection ID", "DBA Name", "License #", "Facility Type", "Risk", "Inspection Date", "Inspection Type", "Results", "Violations"],
                 low_memory=False,
             )
 
-    chi = chi[chi["Results"].isin(["Pass", "Pass w/ Conditions", "Fail"]) & chi["License #"].notna()].copy()
+    chi = chi[chi["Results"].isin(["Pass", "Pass w/ Conditions", "Fail"]) & chi["License #"].gt(0) & chi["Inspection ID"].notna()].copy()
     chi["insp_dt"] = pd.to_datetime(chi["Inspection Date"], errors="coerce")
     chi = chi[chi["insp_dt"].notna()].copy()
 
-    # 剥离芝加哥文本里可能带有的纯条例编号前缀，保留核心违规描述语料
-    chi["has_viol"] = chi["Violations"].notna() & (chi["Violations"].astype(str).str.strip() != "")
-    chi["violation_text"] = np.where(
-        chi["has_viol"],
-        chi["Violations"].astype(str).str.replace(r"\b\d+-\d+-\d+\b", "", regex=True).str.slice(0, 900),
-        "No violations recorded during routine inspection.",
-    )
+    chi["source_key"] = "CHI_" + chi["Inspection ID"].astype("int64").astype(str)
+    chi = chi.drop_duplicates()
+    if not chi.source_key.is_unique:
+        raise ValueError("Conflicting rows for a Chicago inspection ID")
+    chi["source_sha256"] = file_hash(chi_zip_path)
+    chi["native_result"] = chi["Results"]
+    chi["native_score"] = np.nan
+    chi["violation_text"] = chi["Violations"].fillna("").str.strip()
+    chi["description_missing"] = chi.violation_text.eq("")
+    chi["has_viol"] = ~chi.description_missing
 
     res = chi["Results"].values
     hv = chi["has_viol"].values
@@ -542,7 +525,7 @@ def prepare_inspections(nyc_cap: int = 70_000, chi_cap: int = 70_000) -> dict:
     chi["baseline_risk_tier"] = chi["Risk"].map({"Risk 1 (High)": 1.0, "Risk 2 (Medium)": 2.0, "Risk 3 (Low)": 3.0}).fillna(2.0)
     chi = compute_prior_history(chi, "License #", "insp_dt")
     chi["city"] = "CHICAGO"
-    chi["entity_id"] = "CHI_" + chi["License #"].astype(str)
+    chi["entity_id"] = "CHI_" + chi["License #"].astype("int64").astype(str) + ".0"
     chi["dba"] = chi["DBA Name"].fillna("Unknown")
     chi["facility_category"] = chi["Facility Type"].apply(map_facility_category)
     chi["inspection_category"] = chi["Inspection Type"].apply(map_inspection_type)
@@ -562,7 +545,8 @@ def prepare_inspections(nyc_cap: int = 70_000, chi_cap: int = 70_000) -> dict:
         "entity_id", "city", "dba", "facility_category", "inspection_category",
         "baseline_risk_tier", "prev_inspections", "prev_high_risk_count",
         "prev_avg_risk_score", "prev_critical_rate", "days_since_last",
-        "violation_text", "risk_score_target", "risk_level",
+        "violation_text", "risk_score_target", "risk_level", "insp_dt", "source_key",
+        "native_result", "native_score", "is_critical_event", "description_missing", "source_sha256",
     ]
     unified = pd.concat([nyc_sub[cols], chi_sub[cols]], ignore_index=True)
 

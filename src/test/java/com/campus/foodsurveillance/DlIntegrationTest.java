@@ -114,7 +114,9 @@ class DlIntegrationTest {
         Mockito.when(mockClient.checkHealth()).thenReturn(Map.of("status", "UP", "cudaAvailable", true));
 
         MlInferenceEngine engine = new MlInferenceEngine(mockClient);
-        MlPredictionResultVO out = engine.predictStallInspection(new StallInspectionCheckDTO());
+        StallInspectionCheckDTO input = new StallInspectionCheckDTO();
+        input.setViolationText("现场发现温度异常");
+        MlPredictionResultVO out = engine.predictStallInspection(input);
         assertEquals("MultimodalFTTransformer (PyTorch + Cross-Attention)", out.getModelArchitecture());
         assertEquals(0.89, out.getCriticalProbability());
         assertEquals("temperature", out.getTokenAttentions().get(0).getToken());

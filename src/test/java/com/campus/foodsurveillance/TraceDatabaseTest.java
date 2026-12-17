@@ -2,6 +2,7 @@ package com.campus.foodsurveillance;
 
 import com.campus.foodsurveillance.context.UserContext;
 import com.campus.foodsurveillance.controller.TraceController;
+import com.campus.foodsurveillance.controller.ReadinessController;
 import com.campus.foodsurveillance.exception.AccessDeniedException;
 import com.campus.foodsurveillance.exception.GlobalExceptionHandler;
 import com.campus.foodsurveillance.exception.ResourceNotFoundException;
@@ -13,6 +14,9 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.RedisCallback;
+import static org.mockito.Mockito.*;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -173,6 +177,95 @@ class TraceDatabaseTest {
         assertTrue(Collections.disjoint(Set.of("operatorId","ticket","history","supplier","quantity"),published.keySet()));
         assertEquals(notices,db.queryForObject("SELECT COUNT(*) FROM early_warning_bulletin",Integer.class));
         assertEquals(score,db.queryForObject("SELECT hygiene_score FROM canteen_stall WHERE id=1",Double.class));
+    }
+
+    @Test void pageTotalMatchesEmptyLastAndOutOfRangePages() {
+        var full=read.lots(DEMO,null,"","all",44);
+        assertEquals(528L,full.get("total"));
+        var rows=(List<?>)full.get("rows");
+        assertEquals(12,rows.size());
+        assertFalse(((Map<?,?>)rows.get(0)).containsKey("pageTotal"));
+        var missing=read.lots(DEMO,null,"","all",45);
+        assertEquals(528L,missing.get("total"));
+        assertEquals(List.of(),missing.get("rows"));
+        assertEquals(0L,read.lots(DEMO,null,"no-match-demo-221","all",1).get("total"));
+        var last=read.runs(DEMO,null,"",null,null,false,169);
+        assertEquals(2020L,last.get("total"));
+        assertEquals(4,((List<?>)last.get("rows")).size());
+    }
+
+    @Test void consumerSummaryDoesNotTruncateLongIngredientNames() {
+        long p=supplier("wide-summary");
+        var items=new ArrayList<Usage>();
+        var names=new HashSet<String>();
+        for(int i=0;i<7;i++){
+            String name="模拟原料"+i+"长".repeat(70);
+            names.add(name);
+            db.update("INSERT INTO food_ingredient(name,category) VALUES(?,?)",name,"测试");
+            long id=db.queryForObject("SELECT id FROM food_ingredient WHERE name=?",Long.class,name);
+            long receipt=service.receive(FIELD,"wide-in-"+i,
+                    new Receipt(1L,p,id,"wide-"+i,"ticket-"+i,ARRIVAL,true,Unit.克,BigDecimal.TEN));
+            items.add(new Usage(receipt,BigDecimal.ONE));
+        }
+        service.serve(FIELD,"wide-pot",serve("wide",items.toArray(Usage[]::new)));
+        var summary=read.publicSummary(1,ARRIVAL.toLocalDate(),Meal.午餐).stream()
+                .filter(row->"wide".equals(row.get("pot"))).findFirst().orElseThrow();
+        assertEquals(names,new HashSet<>(Arrays.asList(summary.get("ingredients").toString().split("、"))));
+    }
+
+    @Test void duplicateReturnAfterConfirmationCannotReduceStockTwice() {
+        long supplier = supplier("refund");
+        long original = service.receive(FIELD,"refund-known",receipt(supplier,"first","lot-42"));
+        long later = service.receive(FIELD,"refund-pending",receipt(supplier,"later",null));
+        var first = new Movement(BigDecimal.valueOf(3),null," R-01 ",ARRIVAL.plusHours(1),"退回");
+        service.move(FIELD,"return-1",later,first,false);
+        assertEquals(later,service.move(FIELD,"return-1",later,first,false));
+        service.confirm(FIELD,"refund-confirm",lot(later),new Confirm("lot-42","同批到货"));
+        assertEquals(lot(original),lot(later));
+        var repeat = new Movement(BigDecimal.valueOf(3),null,"R-01",ARRIVAL.plusHours(1),"另一终端重录");
+        assertThrows(IllegalArgumentException.class,()->service.move(FIELD,"return-2",later,repeat,false));
+        assertEquals(7,left(later));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM trace_event WHERE request_id='return-2'",Integer.class));
+        service.move(FIELD,"return-3",original,repeat,false);
+        assertEquals(7,left(original));
+    }
+
+    @Test void concurrentReturnOnSameVoucherHasOneEffect() throws Exception {
+        long r=service.receive(FIELD,"return-in",receipt(supplier("return-race"),"in","K"));
+        var dto=new Movement(BigDecimal.valueOf(4),null,"T1",ARRIVAL.plusHours(1),"原路退回");
+        var pool=Executors.newFixedThreadPool(2);
+        var start=new CyclicBarrier(2);
+        try {
+            List<Future<Boolean>> results=new ArrayList<>();
+            for (long actor : new long[]{1,2}) results.add(pool.submit(()->{
+                admin();
+                UserContext.setCurrentUserId(actor);
+                try {
+                    start.await(10,TimeUnit.SECONDS);
+                    service.move(FIELD,"return-race-"+actor,r,dto,false);
+                    return true;
+                } catch (IllegalArgumentException e) {
+                    assertTrue(e.getMessage().contains("退货凭证"));
+                    return false;
+                } finally { UserContext.clear(); }
+            }));
+            assertNotEquals(results.get(0).get(15,TimeUnit.SECONDS),results.get(1).get(15,TimeUnit.SECONDS));
+            assertEquals(6,left(r));
+        } finally { pool.shutdownNow(); }
+    }
+
+    @Test void readinessIncludesTheActualUsageTableAndRedis() {
+        var redis=mock(StringRedisTemplate.class);
+        when(redis.execute(org.mockito.ArgumentMatchers.<RedisCallback<String>>any())).thenReturn("PONG");
+        var health=new ReadinessController(db,redis);
+        assertEquals(200,health.ready().getStatusCode().value());
+        // @BeforeEach verifies that this is the disposable food-demo-* database.
+        db.execute("RENAME TABLE trace_usage TO trace_usage_maintenance");
+        try { assertEquals(503,health.ready().getStatusCode().value()); }
+        finally { db.execute("RENAME TABLE trace_usage_maintenance TO trace_usage"); }
+        assertEquals(200,health.ready().getStatusCode().value());
+        reset(redis);
+        assertEquals(503,health.ready().getStatusCode().value());
     }
 
     @Test void transferIsNotUsageAndStaffIsScoped() {

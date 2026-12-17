@@ -14,6 +14,7 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes('node_modules/zrender')) return 'zrender'
+          if (/node_modules\/echarts\/lib\/(chart|component)\//.test(id)) return 'echarts-charts'
           if (id.includes('node_modules/echarts')) return 'echarts'
           if (id.includes('node_modules/react') || id.includes('node_modules/react-router-dom')) {
             return 'react-vendor'

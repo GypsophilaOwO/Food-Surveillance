@@ -1,0 +1,107 @@
+{
+  "version": "2.3.1-compat.1",
+  "policy": "1e3e6ffc1acf5be40b0b5b9700597dc2da5a79e2b427c8e3542ab84643ab919a",
+  "assembly": "9c936df96ea014d25ce4c1365973cf76c938d13077d9fb57e3f51cc83f0776c6",
+  "previous_cohorts": [
+    "d039575a6fcd2f681ac954a79a3b2abef33844d24673cc62e94813a884aa1790",
+    "3e7680a86844138fd2830b19378a970f84706d25539520a275b921111478206b"
+  ],
+  "recent": {
+    "months": [
+      "2026-05",
+      "2026-07",
+      "2026-09",
+      "2026-11"
+    ],
+    "rows": 1682,
+    "subjects": 1491,
+    "flow": {
+      "nyc": {
+        "raw": 34101,
+        "eligible": 32723,
+        "retained": 3524,
+        "old": 27643,
+        "third": 868,
+        "development": 0,
+        "fourth": 688,
+        "events": 1034,
+        "history_rows": 9301,
+        "history_events": 2646
+      },
+      "chi": {
+        "raw": 5223,
+        "eligible": 4389,
+        "retained": 648,
+        "old": 968,
+        "third": 777,
+        "development": 1889,
+        "fourth": 107,
+        "events": 648,
+        "history_rows": 1129,
+        "history_events": 907
+      }
+    },
+    "subject_overlap": 0,
+    "earlier_event_overlap": 0,
+    "response_hashes": {
+      "chi_0000.json": "b7490ed1d37e9f919b7432a2c3039441276f53f41c3d3d59d53f83ac29ca583d",
+      "chi_0170.json": "68f4a3dd67983c7d36ef73a428bded6eae85f9d108091f55ea816b6d6e9ab546",
+      "chi_0340.json": "0fa49df5edde034c40a32ad6e849e41190bbba734e8ed41ac1e828bda3323129",
+      "chi_0510.json": "371f7a2cdb4ef368d8ba092257455dd6e68a4a16200c77717ea50ab3c55a4473",
+      "chi_2026-05.json": "86796324b8130f5f85429205c9e82e1eff1b11272ebb0fb5fa839a2b629b9656",
+      "chi_2026-07.json": "009c856774cb0f38bac04ec81adaeac827a15a20758fb9d776628838564599fd",
+      "chi_2026-09.json": "9230e0582afb8c7f86302f2daafdb3a3f39c194b1189816e0642fde52ac26750",
+      "chi_2026-11.json": "6921525b7ebad2ca2a73ebe8ae8e3fe26a3907ec25fb1169aebaf27c79f200dc",
+      "nyc_0000.json": "769d42bf17286fa4cd10e06dfe553f2620edb03cea00f4bfe1f94908828324e5",
+      "nyc_0170.json": "ffcd43570fab2be2cd46f95838782507880e2b423b7e6648b1a22f726e02088a",
+      "nyc_0340.json": "be4ac5a902901d9734ba07a79ec43cd9f142e6c368b34b7b60dd0dd818cca305",
+      "nyc_0510.json": "1b2bd5c2e76d40ce548987988eb5a450ef2429d9aaeebc9b62d1f28dd2c77fd2",
+      "nyc_0680.json": "76254f8fdb84df4db756b49657f64c87c29e7981d53b3f6cb752e0e4996ce817",
+      "nyc_0850.json": "2a867df0daf392fbd6ef641aa2a1704cf2523bb07df84cab9ac5009368815d90",
+      "nyc_2026-05.json": "d9c8f336b157a58f8e2d84717676c161ac163edfe716c9f5a98ed82e18ef4e9c",
+      "nyc_2026-07.json": "064a78730f80ad496d01435819951cfe62affa93edd9bde7573bb2796589bcb7",
+      "nyc_2026-09.json": "42fe90c70eccf82cd393a618753ddbd4ea42614a80170a8c69c84dc9a05c2d0d",
+      "nyc_2026-11.json": "5bd382ad6209f73d355230ad9f05d67b1f80fe834eb957a76c1931b5ab7551f2"
+    },
+    "cohort_sha256": "222c7d7d31bd15aa4daca16b91c44bbe477f36df84e5697b951a1dd1c02119bf"
+  },
+  "historical": {
+    "months": [
+      "2017-03",
+      "2017-07",
+      "2017-11"
+    ],
+    "rows": 1407,
+    "subjects": 1111,
+    "flow": {
+      "chi": {
+        "raw": 5220,
+        "eligible": 4511,
+        "retained": 1407,
+        "old": 1807,
+        "third": 360,
+        "development": 924,
+        "fourth": 4,
+        "recent": 9,
+        "events": 1407,
+        "history_rows": 8122,
+        "history_events": 7691
+      }
+    },
+    "subject_overlap": 0,
+    "earlier_event_overlap": 0,
+    "response_hashes": {
+      "chi_0000.json": "c4fbb0e5769402ddfbe68875c70c3734886c8389abe31cb74af9a42dd152c10f",
+      "chi_0170.json": "fc5b52c64fe2a4ffe21312cb6c193e6d91bed351b0d5cd93f48ccb1d8649d263",
+      "chi_0340.json": "2157e1480a60cce87fde479ee5dff573ca1f128c9da89a732b0896ab69df9ded",
+      "chi_0510.json": "86fc41a69c53d1840b589ecdecfab83ee9799d49ddc21c15f51aac2b020a029c",
+      "chi_0680.json": "b0d936c59fed4b5c8f3218a59304c6b2b61bc3f3371a15af744b3b654adaa3b0",
+      "chi_0850.json": "eca623b37ce8a2c0681ce64a59040ff95618532e8e372b8c0272b2c9ed743a99",
+      "chi_1020.json": "e5b642c67479757c8f01ed2ba772fe6c42560ba26d6d1168747027dffb9af6f3",
+      "chi_2017-03.json": "dbc3d117556432bb9633f70bf72613fa17026df517c8cf2f57f57946efe7be14",
+      "chi_2017-07.json": "4a919a21d0c6e161e875289bae7a5f8ce0f749e678fbe1cc5b2ee7ce1fab5aa9",
+      "chi_2017-11.json": "a179e9cc94ed387ed4abf684f670d6acdc390a9a57a2c195dc91ee31a542fee0"
+    },
+    "cohort_sha256": "67a8293067bec272d9761b4f5f8e9729e25451b4871fc4925910f68e7ec8c017"
+  }
+}

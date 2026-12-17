@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>巡检分级复评 · FoodSurveillance</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f6f3;--surface:#fff;--fg:#182e28;--secondary:#51665f;--edge:#dae4df;--green:#006752;--rose:#a4322d;--soft:#e1f0e8;--danger:#fae6df;--band:#133b31;--on:#f4fff9;--accent:#a8ebc0}
+@media(prefers-color-scheme:dark){:root{--bg:#111c19;--surface:#182622;--fg:#e5f4ee;--secondary:#b0c5bd;--edge:#344a42;--green:#8cdfb5;--rose:#ffb49e;--soft:#223e34;--danger:#482b26;--band:#18382e}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1072px,94%);margin:auto;padding:32px 0 40px}header,.controls,.row,.key{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{margin-bottom:20px;color:var(--green)}.brand{display:flex;gap:8px;font-weight:720;align-items:center;letter-spacing:.02em}small,footer,.text,dt{font-size:13px;color:var(--secondary)}
+h1,h2,h3,p,dl,dd{margin:0}h1{font-size:clamp(23px,4.5vw,36px);letter-spacing:.02em}h2{font-size:18px}h3{font-size:15px}
+.controls{margin:22px 0 12px}.controls div{display:flex;flex-wrap:wrap;gap:5px}button,select{font:inherit;font-size:14px;min-height:42px;background:var(--surface);border:1px solid var(--edge);color:var(--fg);border-radius:9px;padding:6px 14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--band);color:var(--on);font-weight:700;border-color:var(--band)}:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+.band,section,article{border-radius:16px;padding:22px;background:var(--surface);border:1px solid var(--edge)}
+.band{background:var(--band);color:var(--on);border:0;padding:25px 28px}.band .row{align-items:baseline}.band small,.band dt{color:var(--accent)}.band dl{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:24px}
+dd{font-size:clamp(24px,4vw,40px);line-height:1.35;font-weight:650;letter-spacing:-.03em}.band dd span{font-size:14px;letter-spacing:0;font-weight:400}.band p{font-size:14px;margin-top:18px;border-top:1px solid color-mix(in srgb,var(--on) 20%,transparent);padding-top:14px}
+.minus{color:var(--rose)}.plus{color:var(--green)}.band .plus{color:var(--accent)}.band .minus{color:#ffc4ac}
+section{margin-top:14px}.two{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px;text-align:right}th,td{padding:9px 4px;border-bottom:1px solid var(--edge)}th{font-weight:500;color:var(--secondary)}th:first-child{text-align:left}tbody th{color:var(--fg)}tbody tr:last-child>*{border:0}tbody td:last-child{font-weight:650}
+.table th:first-child{width:33%}.matrix{text-align:center;border-spacing:4px;border-collapse:separate}.matrix td,.matrix th,.matrix tbody td:last-child{border:none;border-radius:6px;text-align:center;font-weight:500;padding:9px 1px}.matrix td{background:color-mix(in srgb,var(--secondary) 6%,transparent)}.matrix td.hit{background:var(--soft);color:var(--green);font-weight:700}.matrix td.miss{background:var(--danger);color:var(--rose);font-weight:700}
+.key{margin:12px 0 6px;gap:4px}.key span{padding:2px 7px;border-radius:4px;background:var(--soft);color:var(--green);font-size:12px}.key span:last-child{background:var(--danger);color:var(--rose)}
+.note{margin-top:10px;font-size:14px}.muted{color:var(--secondary)}footer{margin:18px 2px}#review{border-left:4px solid var(--green)}[hidden]{display:none}
+@media(max-width:670px){main{padding-top:15px}.two{grid-template-columns:1fr}.band,section,article{padding:16px}.band dl{margin-top:15px;grid-template-columns:1fr 1fr;gap:12px}.band dl div:last-child{grid-column:1/-1}.controls div{width:100%}button{padding:6px 9px;flex:1;min-height:44px;white-space:nowrap}select{min-height:44px}table{font-size:13px}td,th{padding:8px 1px}.table th:first-child{width:28%}#numbers{font-size:12px}.controls{margin-top:14px}.matrix{border-spacing:3px}.brand{font-size:14px}}
+@media print{.band{background:var(--surface);color:var(--fg);border:1px solid var(--edge)}.band dt,.band small,.band dd{color:var(--fg)}main{width:100%;padding:0}section,article,.two{break-inside:avoid}}
+</style>
+<main>
+<header><div class="brand"><svg width="24" height="26" viewBox="0 0 24 26" fill="none" aria-hidden="true"><path stroke="currentColor" stroke-width="2" d="M12 2 2 6v6q0 7 10 12 10-5 10-12V6Z M7 12l4 4 6-7"/></svg>FoodSurveillance</div><small>v2.3.1　/　2026.12.17</small></header>
+<h1>巡检分级复评</h1>
+<p class="muted">比较同一批检查记录上的四级预测。所有缺失描述和待复核记录均计入分母。</p>
+<div class="controls">
+<div id="cohorts" role="group" aria-label="选择样本"><button data-id="original">旧测试集</button><button data-id="third">第三阶段</button><button data-id="independent" aria-pressed="true">新独立集</button></div>
+<label>城市　<select id="city"><option value="all">两城合计</option><option value="CHICAGO">芝加哥</option><option value="NYC">纽约</option></select></label>
+</div>
+<div class="band" aria-live="polite">
+<div class="row"><h2 id="scope"></h2><small id="numbers"></small></div>
+<dl><div><dt>原模型准确率</dt><dd id="before"></dd></div><div><dt>候选方案准确率</dt><dd id="after"></dd></div><div><dt>配对差值</dt><dd id="change"></dd></div></dl>
+<p id="interval"></p>
+</div>
+<section><div class="row"><h2>识别效果</h2><small>最高等级指项目映射的等级 3</small></div>
+<table class="table"><thead><tr><th>指标</th><th>原模型</th><th>候选方案</th><th>变化</th></tr></thead><tbody id="scores"></tbody></table>
+<p class="text" id="help"></p></section>
+<div class="two" id="matrices"></div>
+<section id="review"><h2>人工复核</h2><p id="reason" class="note"></p><p class="text" id="caution"></p></section>
+<footer>来源为纽约市卫生部门和芝加哥市公开巡检记录。纽约沿用 FT 主模型，芝加哥候选分支读取新版原始描述。该回溯实验评估检查后的记录分级，无法据此推断国内现场表现或检查前预警能力。</footer>
+</main>
+<script type="application/json" id="snapshot">__SNAPSHOT__</script>
+<script>
+const el=id=>document.getElementById(id), data=JSON.parse(el('snapshot').textContent)
+const names={original:'旧测试集 · 兼容性测试',third:'第三阶段 · 历史回放',independent:'新独立集 · 2026 年 6、8、10 月'}
+const pct=n=>(n*100).toFixed(2)+'%', count=n=>n.toLocaleString('zh-CN')
+const delta=(n,d=2)=>(n>0?'+':'')+n.toFixed(d), tone=n=>n>0?'plus':n<0?'minus':''
+const fp=m=>m.confusion.slice(0,3).reduce((s,r)=>s+r[3],0), precision=m=>m.highest_hits/(fp(m)+m.highest_hits)
+let which='independent'
+function matrix(m,label){
+  const options=[0,1,2,3]
+  return '<article><h3>'+label+'</h3><div class="key"><small>行是参考等级，列是预测等级</small><span>正确</span><span>最高级判低</span></div><table class="matrix" aria-label="'+label+'混淆矩阵"><thead><tr><th>↓ / →</th>'+options.map(i=>'<th>'+i+'</th>').join('')+'</tr></thead><tbody>'+m.confusion.map((r,i)=>'<tr><th scope="row">'+i+'</th>'+r.map((n,j)=>'<td class="'+(i===j?'hit':i===3&&n?'miss':'')+'">'+count(n)+'</td>').join('')+'</tr>').join('')+'</tbody></table></article>'
+}
+function show(){
+  document.querySelectorAll('button').forEach(btn=>btn.setAttribute('aria-pressed',btn.dataset.id===which))
+  const c=el('city').value, row=data[which], all=c==='all', ny=c==='NYC'
+  const [a,b]=[row.baseline,row.candidate].map(m=>all?m.overall:m.cities[c])
+  const diff=(b.accuracy-a.accuracy)*100
+  el('scope').textContent=names[which]+' · '+el('city').selectedOptions[0].text
+  el('numbers').textContent=count(a.rows)+' 条记录　/　'+count(a.subjects)+' 个主体标识'
+  el('before').textContent=pct(a.accuracy)
+  el('after').textContent=pct(b.accuracy)
+  el('change').className=tone(diff)
+  el('change').innerHTML=delta(diff)+' <span>个百分点</span>'
+  const ci=(all?row.pair:row.chicago_pair).delta_ci[0]
+  el('interval').textContent=ny?'纽约保留原模型，两套预测逐条相同。':('按主体配对抽样 2,000 次，准确率差值的 95% 区间为 '+delta(ci[0]*100)+' 至 '+delta(ci[1]*100)+' 个百分点。'+(which==='original'?' 旧表缺少完整原文，不应使用新分支。':which==='third'?' 该批样本曾用于定位问题。':''))
+  const parts=[['正确记录',m=>m.correct,count],['宏平均 F1',m=>m.macro_f1,v=>v.toFixed(4)],['最高级召回',m=>m.highest_recall,pct],['最高级精确率',precision,pct],['最高级漏判',m=>m.highest_count-m.highest_hits,count,true],['最高级误报',fp,count,true]]
+  el('scores').innerHTML=parts.map(([name,get,fmt,invert])=>{
+    const d=get(b)-get(a)
+    return '<tr><th scope="row">'+name+'</th><td>'+fmt(get(a))+'</td><td>'+fmt(get(b))+'</td><td class="'+tone(invert?-d:d)+'">'+(fmt===pct?delta(d*100):delta(d,fmt===count?0:4))+'</td></tr>'
+  }).join('')
+  el('help').textContent='百分率变化按百分点显示。最高等级共 '+count(b.highest_count)+' 条，原模型命中 '+count(a.highest_hits)+' 条，候选方案命中 '+count(b.highest_hits)+' 条。'
+  el('matrices').innerHTML=matrix(a,'原模型')+matrix(b,'候选方案')
+  const r=row.review
+  el('reason').textContent=!r?'旧表缺少日期和原始结论，无法复原当时的处置流程。':all?
+    '缺失描述 '+r.missing+' 条，低置信度 '+r.low+' 条。合并去重后 '+r.missing_or_low+' 条，再加入芝加哥未通过及有条件通过的原始结论，共 '+r.combined+' 条需复核（'+pct(r.fraction)+'）。':
+    '该城市需复核 '+r.by_city[c]+' 条，占 '+pct(r.by_city[c]/b.rows)+'。'
+  el('caution').textContent=!r?'保留旧版基准，严禁用新分支重写历史判定。':'人工复核不增加命中数。'+(all?'仍有 '+r.downgraded_without_any_alert+' 条最高级漏判未触发上述复核条件。':'原始结论独立保留，不作模型输入。')
+}
+el('cohorts').addEventListener('click',e=>{if(e.target.dataset.id){which=e.target.dataset.id;show()}})
+el('city').addEventListener('change',show)
+show()
+</script>
+</html>

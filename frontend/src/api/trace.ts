@@ -20,9 +20,9 @@ export interface Stats {
 }
 export interface Lot {
   lotId: number; ingredientId: number; ingredient: string; code: string; externalCode?: string
-  supplier: string; supplierCode: string; unit: string; paused: number
+  supplier: string; supplierCode: string; unit: string; paused: number; manualPaused: number; held: number
 }
-export interface LotRow extends Lot { sites: string; available: number; deliveries: number; lastReceived: string }
+export interface LotRow extends Lot { sites: string; available: number; deliveries: number; acceptedDeliveries: number; lastReceived: string }
 export interface Receipt {
   receiptId: number; stallId: number; stallName: string; ticket: string; quantity: number
   available: number; returned: number; accepted: number; parentId?: number; receivedAt: string
@@ -44,6 +44,7 @@ export interface RunTrace extends Run { recipe: string; items: (Stock & {used: n
 export interface Page<T> { rows: T[]; total: number }
 export interface Summary extends Pick<Run, 'stallName'|'dishName'|'scene'|'meal'|'pot'|'startsAt'|'endsAt'|'complete'> {
   ingredients?: string; paused: number; lots: number
+  notices?: {content: string; contact: string; publishedAt: string}[]
 }
 export function localTime(date = new Date()) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)

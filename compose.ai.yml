@@ -1,0 +1,24 @@
+# Overlay for the complete CPU demo. The core can keep serving during an AI outage.
+services:
+  dl-service:
+    image: foodsurveillance/dl-service:2.3.1
+    pull_policy: never
+    build: ./dl_service
+    platform: linux/amd64
+    networks: [private]
+    environment:
+      TZ: Asia/Shanghai
+      DL_INTERNAL_TOKEN: ${DL_INTERNAL_TOKEN:-}
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      ALL_PROXY: ""
+      http_proxy: ""
+      https_proxy: ""
+      all_proxy: ""
+      NO_PROXY: "*"
+      no_proxy: "*"
+  backend:
+    environment:
+      DL_ENABLED: "true"
+      DL_BASE_URL: http://dl-service:8000
+      DL_INTERNAL_TOKEN: ${DL_INTERNAL_TOKEN:-}

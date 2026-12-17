@@ -26,9 +26,10 @@ export interface InspectionDetailQuery {
 export const mlInspectionApi = {
   run: (dto: DishCheckDTO) => request.post<DishSafetyReportVO>('/ml-inspection/run', dto),
   getModelMetrics: () => request.get<ModelMetricsVO>('/ml-inspection/model-metrics'),
-  getDlHealth: () => request.get<DlHealthStatus>('/ml-inspection/dl-health'),
-  getOverviewStats: (dataDomain?: string) =>
+  getDlHealth: (signal?: AbortSignal) => request.get<DlHealthStatus>('/ml-inspection/dl-health', { silentError: true, signal }),
+  getOverviewStats: (dataDomain?: string, signal?: AbortSignal) =>
     request.get<import('@/types').OverviewStatsVO>('/ml-inspection/overview-stats', {
+      signal,
       params: dataDomain ? { dataDomain } : undefined,
     }),
   evaluateStall: (dto: StallInspectionCheckDTO) =>
@@ -40,7 +41,7 @@ export const mlInspectionApi = {
   getPendingList: () => request.get<HazardInspectionLog[]>('/ml-inspection/pending-list'),
   listDetails: (params?: InspectionDetailQuery) =>
     request.get<InspectionDetailJoinItem[]>('/ml-inspection/detail-list', { params }),
-  pageDetails: (params?: InspectionDetailQuery & { page?: number; size?: number }) =>
-    request.get<PageResultVO<InspectionDetailJoinItem>>('/ml-inspection/detail-page', { params }),
+  pageDetails: (params?: InspectionDetailQuery & { page?: number; size?: number }, signal?: AbortSignal) =>
+    request.get<PageResultVO<InspectionDetailJoinItem>>('/ml-inspection/detail-page', { params, signal }),
   rectify: (dto: RectificationDTO) => request.post<boolean>('/ml-inspection/rectify', dto),
 }

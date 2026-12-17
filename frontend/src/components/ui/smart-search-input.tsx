@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useState, type KeyboardEvent } from 'react'
+import { useLatestQuery } from '@/hooks/useLatestQuery'
 import { Search, Sparkles, X } from 'lucide-react'
 import { searchApi, type SearchScope } from '@/api'
 import { Input } from '@/components/ui/input'
@@ -39,61 +40,13 @@ export function SmartSearchInput({
   compact = false,
 }: SmartSearchInputProps) {
   const [open, setOpen] = useState(false)
-  const [focused, setFocused] = useState(false)
-  const [items, setItems] = useState<SearchSuggestionVO[]>([])
   const [activeIdx, setActiveIdx] = useState(-1)
-  const containerRef = useRef<HTMLDivElement | null>(null)
-  const skipNextFetchRef = useRef(false)
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false)
-        setFocused(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
-
-  useEffect(() => {
-    const q = value.trim()
-    if (!q || !focused) {
-      setItems([])
-      setOpen(false)
-      return
-    }
-    if (skipNextFetchRef.current) {
-      skipNextFetchRef.current = false
-      return
-    }
-    let cancelled = false
-    const timer = window.setTimeout(() => {
-      searchApi
-        .suggest({ scope, q, dataDomain: dataDomain || undefined, limit: 8 })
-        .then((res) => {
-          if (cancelled) return
-          const list = Array.isArray(res) ? res : []
-          setItems(list)
-          setActiveIdx(-1)
-          setOpen(list.length > 0)
-        })
-        .catch(() => {
-          if (!cancelled) {
-            setItems([])
-            setOpen(false)
-          }
-        })
-    }, 150)
-
-    return () => {
-      cancelled = true
-      window.clearTimeout(timer)
-    }
-  }, [value, scope, dataDomain, focused])
+  const q = value.trim()
+  const suggest = useCallback((signal: AbortSignal) =>
+    searchApi.suggest({scope, q, dataDomain: dataDomain || undefined, limit: 8}, signal), [scope, q, dataDomain])
+  const {data: items = []} = useLatestQuery(open && q ? suggest : null, 150)
 
   const pickItem = (item: SearchSuggestionVO) => {
-    skipNextFetchRef.current = true
     setOpen(false)
     setActiveIdx(-1)
     if (onSelectSuggestion) {
@@ -104,7 +57,7 @@ export function SmartSearchInput({
   }
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (!open || items.length === 0) return
+    if (e.nativeEvent.isComposing || !open || items.length === 0) return
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       setActiveIdx((prev) => (prev + 1) % items.length)
@@ -115,12 +68,16 @@ export function SmartSearchInput({
       e.preventDefault()
       pickItem(items[activeIdx])
     } else if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
       setOpen(false)
     }
   }
 
   return (
-    <div ref={containerRef} className={cn('relative', className)}>
+    <div className={cn('relative', className)} onBlur={e => {
+      if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false)
+    }}>
       <Search
         className={cn(
           'pointer-events-none absolute z-10 text-muted-foreground',
@@ -130,10 +87,14 @@ export function SmartSearchInput({
       <Input
         value={value}
         onFocus={() => {
-          setFocused(true)
-          if (items.length > 0 && value.trim()) setOpen(true)
+          setActiveIdx(-1)
+          setOpen(true)
         }}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => {
+          setActiveIdx(-1)
+          setOpen(true)
+          onChange(e.target.value)
+        }}
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
         className={cn(
@@ -153,7 +114,7 @@ export function SmartSearchInput({
           aria-label="清空搜索"
           onClick={() => {
             onChange('')
-            setItems([])
+            setActiveIdx(-1)
             setOpen(false)
           }}
           className={cn(
@@ -172,10 +133,8 @@ export function SmartSearchInput({
               <button
                 key={`${item.entityType}-${item.id ?? idx}-${item.label}`}
                 type="button"
-                onMouseDown={(e) => {
-                  e.preventDefault()
-                  pickItem(item)
-                }}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pickItem(item)}
                 className={cn(
                   'flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition',
                   idx === activeIdx

@@ -28,6 +28,14 @@ class AssertionReliabilityTest {
     void cleanup() { UserContext.clear(); }
 
     @ParameterizedTest
+    @ValueSource(strings = {"", "   ", "N/A", "暂无描述", "No violations recorded during routine inspection."})
+    void missingDescriptionNeverBecomesAnOfflineSafetyVerdict(String text) {
+        var input = new StallInspectionCheckDTO();
+        input.setViolationText(text);
+        assertThrows(IllegalArgumentException.class, () -> new MlInferenceEngine().predictStallInspection(input));
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"未发现交叉污染", "冷藏温控合格", "未发现鼠迹，无交叉污染，冷藏合格",
             "No cross contamination", "No evidence of mice"})
     void negatedInspectionDoesNotTriggerAction(String text) {

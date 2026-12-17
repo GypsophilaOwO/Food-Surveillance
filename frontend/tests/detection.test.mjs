@@ -24,6 +24,7 @@ const fixture = {
       import { MemoryRouter } from 'react-router-dom'
       import { CrossHazardPlaygroundPage } from '@/pages/surveillance/CrossHazardPlaygroundPage'
       import { crossHazardApi, dishApi, aiGovernanceApi } from '@/api'
+      export { http, TOKEN_STORAGE_KEY, USER_STORAGE_KEY } from '@/api/client'
       crossHazardApi.listRules = async () => []
       crossHazardApi.getKnowledgeSummary = async () => ({})
       aiGovernanceApi.getPolicy = async () => ({ reviewConfidenceFloor: 0.78, pendingOrderThreshold: 55, autoBulletinThreshold: 80, policyMode: 'BALANCED' })
@@ -93,6 +94,31 @@ after(() => {
   for (const channel of channels) {
     channel.port1.close()
     channel.port2.close()
+  }
+})
+
+test('旧账号的业务和 HTTP 401 均不影响新登录，当前账号过期仍正常退出', async () => {
+  const { http, TOKEN_STORAGE_KEY: token, USER_STORAGE_KEY: user } = app
+  const simulate = (transport, changeAccount, headers) => http.get('/fixture', {
+    silentError: true, headers, adapter: async config => {
+      if (changeAccount) {
+        localStorage.setItem(token, 'new')
+        localStorage.setItem(user, 'second')
+      }
+      const data = {code:401, message:'expired'}
+      if (transport) throw { config, response: {status:401, data} }
+      return {config, data, status:200, headers:{}, statusText:'OK'}
+    },
+  })
+  for (const transport of [true, false]) {
+    localStorage.setItem(token, 'old')
+    await assert.rejects(simulate(transport, true), {code:401})
+    assert.equal(localStorage.getItem(token), 'new')
+    await assert.rejects(simulate(transport, false, {Authorization:'Bearer old'}), {code:401})
+    assert.equal(localStorage.getItem(user), 'second')
+    await assert.rejects(simulate(transport, false), {code:401})
+    assert.equal(localStorage.getItem(token), null)
+    assert.equal(localStorage.getItem(user), null)
   }
 })
 

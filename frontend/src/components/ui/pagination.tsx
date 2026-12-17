@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { type FormEvent } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from './button'
 
@@ -16,12 +16,6 @@ export function PaginationBar({
   onPageChange,
 }: PaginationBarProps) {
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
-  const [jumpInput, setJumpInput] = useState(String(page))
-
-  useEffect(() => {
-    setJumpInput(String(page))
-  }, [page])
-
   if (total <= pageSize && page === 1) {
     return (
       <div className="flex items-center justify-between pt-3 text-xs text-muted-foreground">
@@ -30,15 +24,16 @@ export function PaginationBar({
     )
   }
 
-  const handleJump = (e: FormEvent) => {
+  const handleJump = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    const parsed = Number.parseInt(jumpInput.trim(), 10)
+    const input = e.currentTarget.elements.namedItem('jump') as HTMLInputElement
+    const parsed = Number.parseInt(input.value, 10)
     if (Number.isNaN(parsed)) {
-      setJumpInput(String(page))
+      input.value = String(page)
       return
     }
     const target = Math.max(1, Math.min(totalPages, parsed))
-    setJumpInput(String(target))
+    input.value = String(target)
     if (target !== page) {
       onPageChange(target)
     }
@@ -71,8 +66,10 @@ export function PaginationBar({
               type="text"
               inputMode="numeric"
               aria-label="输入目标页码"
-              value={jumpInput}
-              onChange={(e) => setJumpInput(e.target.value.replace(/\D/g, ''))}
+              key={page}
+              name="jump"
+              defaultValue={page}
+              onChange={(e) => { e.currentTarget.value = e.currentTarget.value.replace(/\D/g, '') }}
               onFocus={(e) => e.currentTarget.select()}
               className="h-6 w-11 rounded-md border border-border/80 bg-card px-1.5 text-center text-xs font-medium tabular-nums text-foreground outline-none transition focus:border-primary"
             />

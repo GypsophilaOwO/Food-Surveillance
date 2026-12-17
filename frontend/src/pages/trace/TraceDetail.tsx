@@ -1,12 +1,13 @@
 import { ArrowRight, ArrowRightLeft, CirclePause, History, PackageCheck, PencilLine, ShieldCheck, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Link } from 'react-router-dom'
 import { scenes, type HistoryRow, type LotTrace, type Run, type RunTrace } from '@/api/trace'
 import { muted, panel, RunLabel, Tag } from './shared'
 import type { Action } from './TraceForm'
 
 const actions: Record<string,string> = {
   RECEIVE: '进货验收', TRANSFER: '调拨', RETURN: '退货', CONFIRM: '补证', PAUSE: '暂停领用',
-  RESUME: '恢复领用', SERVE: '登记供餐', REVISE: '更正投料', LINK: '调整巡检关联',
+  RESUME: '恢复领用', SERVE: '登记供餐', REVISE: '更正投料', LINK: '调整巡检关联', RECONCILE: '事件历史补证',
 }
 export type Focus = {type: 'runs'|'lots'; id: number}
 type Props = { admin: boolean; open: (v: Focus) => void; edit: (action: Action) => void }
@@ -26,7 +27,7 @@ function Events({history}: {history: HistoryRow[]}) {
   </details>
 }
 
-export function LotPanel({lot, open, edit, admin}: Props & {lot: LotTrace}) {
+export function LotPanel({lot, open, edit, admin, source}: Props & {lot: LotTrace; source: string}) {
   const total = lot.hits.reduce((sum,row) => sum + Math.round(Number(row.used)*1000),0) / 1000
   const partial = lot.hits.filter(h=>!h.complete).length
   function row(run: Run) {
@@ -48,8 +49,12 @@ export function LotPanel({lot, open, edit, admin}: Props & {lot: LotTrace}) {
       <p className={muted+' break-all'}>{lot.supplier} · {lot.supplierCode}　内部编号 {lot.code}</p>
       {admin && <div className="flex flex-wrap gap-2">
         {!lot.externalCode && <Button size="sm" onClick={()=>edit({type:'confirm',lot})}><ShieldCheck size={14}/>补录批号</Button>}
-        <Button size="sm" variant="outline" onClick={()=>edit({type:'lotState',lot})}><CirclePause size={14}/>{lot.paused?'恢复领用':'暂停领用'}</Button>
+        <Button size="sm" variant="outline" onClick={()=>edit({type:'lotState',lot})}><CirclePause size={14}/>{lot.manualPaused ? lot.held?'解除手动暂停':'恢复领用':'暂停领用'}</Button>
+        {lot.externalCode && lot.receipts.some(r=>r.accepted) && <Button size="sm" asChild>
+          <Link to={`/incidents?source=${source}&new=1&lot=${lot.lotId}`}>发起事件核查 <ArrowRight size={14}/></Link>
+        </Button>}
       </div>}
+      {!!lot.held && <p className="text-sm text-amber-700 dark:text-amber-300">该批次受事件限制。手动恢复不会解除事件限制，请在事件处置页核对。</p>}
     </div>
     <div className="grid items-start gap-4 xl:grid-cols-[1fr_1.3fr]">
       <section className={panel+' min-w-0'}>

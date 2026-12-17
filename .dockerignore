@@ -1,0 +1,10 @@
+**
+!pom.xml
+!src/main/**
+!dl_service/artifacts/*.json
+!dl_service/data/cn_en_auto_dict.json
+!dl_service/data/external/gb2760_ref/common_diseases.json
+!dl_service/ingest_dual_domain_data.py
+!scripts/demo/**
+!scripts/trace_demo.py
+!deploy/mysql/**

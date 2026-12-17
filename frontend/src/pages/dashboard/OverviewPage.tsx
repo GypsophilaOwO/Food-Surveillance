@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLatestQuery } from '@/hooks/useLatestQuery'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate, useOutletContext } from 'react-router-dom'
 import {
   AlertTriangle,
   ArrowRight,
@@ -37,12 +38,9 @@ import { useAuth } from '@/context/AuthContext'
 import { TraceOverview } from '@/pages/trace/TraceLinks'
 import { cn, formatDateTime, formatPercent } from '@/lib/utils'
 import type {
-  AiBusinessAnalyticsVO,
-  CanteenStall,
   DlHealthStatus,
   EarlyWarningBulletin,
   ModelMetricsVO,
-  OverviewStatsVO,
 } from '@/types'
 
 const POLICY_MODE_LABELS: Record<string, string> = {
@@ -70,15 +68,10 @@ export function OverviewPage() {
   const { isAdmin, isStaffOrAdmin } = useAuth()
   const [domainFilter, setDomainFilter] = useState<DataDomainFilter>('')
   const [stallPanelTab, setStallPanelTab] = useState<'risk' | 'ccp'>('risk')
-  const [stalls, setStalls] = useState<CanteenStall[]>([])
   const [bulletins, setBulletins] = useState<EarlyWarningBulletin[]>([])
-  const [overviewStats, setOverviewStats] = useState<OverviewStatsVO | null>(null)
   const [metrics, setMetrics] = useState<ModelMetricsVO | null>(null)
-  const [dlHealth, setDlHealth] = useState<DlHealthStatus | null>(null)
-  const [analytics, setAnalytics] = useState<AiBusinessAnalyticsVO | null>(null)
+  const dlHealth = useOutletContext<DlHealthStatus | null>()
   const [benchmarkOpen, setBenchmarkOpen] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const domainLoadSeqRef = useRef(0)
 
   const domainQuery = domainFilter || 'ALL'
 
@@ -87,33 +80,25 @@ export function OverviewPage() {
     Promise.allSettled([
       bulletinApi.getActive(),
       mlInspectionApi.getModelMetrics(),
-      mlInspectionApi.getDlHealth(),
-    ]).then(([bRes, mRes, hRes]) => {
+    ]).then(([bRes, mRes]) => {
       if (bRes.status === 'fulfilled') setBulletins(bRes.value)
       if (mRes.status === 'fulfilled') setMetrics(mRes.value)
-      if (hRes.status === 'fulfilled') setDlHealth(hRes.value)
     })
   }, [])
 
-  // 数据域敏感指标带序号防竞态加载，切域时避免乱序覆盖混显 CN/US
-  useEffect(() => {
-    const seq = ++domainLoadSeqRef.current
-    setLoading(true)
-    Promise.allSettled([
-      stallApi.list(domainFilter || undefined),
-      mlInspectionApi.getOverviewStats(domainFilter || undefined),
-      aiGovernanceApi.getAnalytics(domainFilter || undefined),
+  const fetchDomain = useCallback(async (signal: AbortSignal) => {
+    const domain = domainFilter || undefined
+    const [stalls, overview, analytics] = await Promise.all([
+      stallApi.list(domain, signal),
+      mlInspectionApi.getOverviewStats(domain, signal),
+      aiGovernanceApi.getAnalytics(domain, signal),
     ])
-      .then(([sRes, oRes, aRes]) => {
-        if (seq !== domainLoadSeqRef.current) return
-        setStalls(sRes.status === 'fulfilled' ? sRes.value : [])
-        setOverviewStats(oRes.status === 'fulfilled' ? oRes.value : null)
-        setAnalytics(aRes.status === 'fulfilled' ? aRes.value : null)
-      })
-      .finally(() => {
-        if (seq === domainLoadSeqRef.current) setLoading(false)
-      })
+    return { stalls, overview, analytics }
   }, [domainFilter])
+  const { data, loading, error, reload } = useLatestQuery(fetchDomain)
+  const stalls = data?.stalls ?? []
+  const overviewStats = data?.overview
+  const analytics = data?.analytics
 
   const totalStalls = overviewStats?.totalStalls ?? stalls.length
   const excellentStalls =
@@ -318,6 +303,10 @@ export function OverviewPage() {
   return (
     <div className="space-y-5">
       {isStaffOrAdmin && <TraceOverview/>}
+      {error && <div role="alert" className="flex items-center gap-3 rounded-lg border p-4">
+        当前分区统计加载失败，请重试。
+        <Button variant="outline" onClick={reload}>重新加载概览</Button>
+      </div>}
       {/* 1. Dual-Domain View Isolation Bar + Active AI Policy Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <DomainFilterBar
@@ -410,7 +399,7 @@ export function OverviewPage() {
               </div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold tabular-nums">{loading ? '--' : totalStalls}</div>
+              <div className="text-2xl font-bold tabular-nums">{loading || error ? '--' : totalStalls}</div>
               <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
                 <span>A 级优秀 {excellentStalls} 家</span>
                 <span className="inline-flex items-center gap-0.5 font-medium text-primary opacity-75 transition group-hover:opacity-100">
@@ -431,7 +420,7 @@ export function OverviewPage() {
               </div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold tabular-nums">{loading ? '--' : totalDishes}</div>
+              <div className="text-2xl font-bold tabular-nums">{loading || error ? '--' : totalDishes}</div>
               <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
                 <span>原料、营养与 CCP 逐项追溯</span>
                 <span className="inline-flex items-center gap-0.5 font-medium text-primary opacity-75 transition group-hover:opacity-100">
@@ -453,7 +442,7 @@ export function OverviewPage() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold tabular-nums text-[#F97316]">
-                {loading ? '--' : pendingCount}
+                {loading || error ? '--' : pendingCount}
               </div>
               <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
                 <span>累计巡检台账 {overviewStats ? totalInspections : '—'} 条</span>

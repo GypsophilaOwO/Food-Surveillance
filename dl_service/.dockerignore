@@ -1,0 +1,13 @@
+**
+!Dockerfile
+!requirements-docker.txt
+!*.py
+!runtime-models.sha256
+!data/cn_en_auto_dict.json
+!artifacts/*.json
+!artifacts/*.pt
+!artifacts/*.ubj
+!artifacts/*.joblib
+!artifacts/pretrained_minilm/tokenizer.json
+!artifacts/pretrained_minilm/onnx/model_quint8_avx2.onnx
+!artifacts/foodsurveillance-dl-models-v2.0.zip

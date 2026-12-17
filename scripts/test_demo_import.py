@@ -37,8 +37,24 @@ class DemoPackageTest(unittest.TestCase):
         data = trace_demo.plan()
         self.assertEqual(len(data["run"]), 2020)
         self.assertEqual({row[3] for row in data["run"]}, set(trace_demo.SCENES))
-        self.assertEqual(sum(n for _,ticket,n in data["usage"] if ticket=="D21-EGG-A-S1"),25)
-        self.assertEqual(sum(n for _,ticket,n in data["usage"] if ticket=="D21-EGG-B-S1"),28)
+        # 固定混批演练的对账基线，实际投料、缺凭证锅次和剩余库存分开计算。
+        a, b = "D21-EGG-A-S1", "D21-EGG-B-S1"
+        usage = [(pot, ticket, qty) for pot, ticket, qty in data["usage"] if ticket in (a, b)]
+        self.assertCountEqual(usage, [
+            ("D21-EGG-1", a, 20), ("D21-EGG-2", a, 5),
+            ("D21-EGG-2", b, 10), ("D21-EGG-3", b, 18),
+        ])
+        used = {key: sum(n for _, ticket, n in usage if ticket == key) for key in (a, b)}
+        self.assertEqual(used, {a: 25, b: 28})
+        self.assertEqual(len({pot for pot, _, _ in usage}), 3)
+        pending = {row[0] for row in data["run"] if row[0].startswith("D21-EGG-") and not row[-1]}
+        self.assertEqual(pending, {"D21-EGG-4"})
+        balance = {ticket: (qty, returned, qty - returned - used[ticket])
+                   for _, ticket, _, _, accepted, qty, returned in data["receipt"] if accepted and ticket in used}
+        self.assertEqual(balance, {a: (75, 0, 50), b: (78, 5, 45)})
+        lots = {row[0]: row for row in data["lot"]}
+        self.assertEqual(lots["D21-EGG-A"][3], lots["D21-EGG-C"][3])
+        self.assertNotEqual(lots["D21-EGG-A"][1], lots["D21-EGG-C"][1])
 
     def test_offline_preview(self):
         with patch.object(sys, "argv", ["ingest"]), patch.object(demo, "mysql") as mysql:
@@ -183,8 +199,9 @@ class MySQLTest(unittest.TestCase):
               "DROP COLUMN input_hash, DROP COLUMN inspection_source, DROP COLUMN inspection_evidence;")
         query("INSERT INTO hazard_inspection_log (dish_id,stall_id,rectification_remark) VALUES (1,1,'legacy-row');")
         for _ in range(2):
-            for file in ("upgrade_v2_0_1.sql", "upgrade_inspection_v201.sql", "upgrade_v2_0_2.sql", "upgrade_v2_1_0.sql"):
+            for file in ("upgrade_v2_0_1.sql", "upgrade_inspection_v201.sql", "upgrade_v2_0_2.sql", "upgrade_v2_1_0.sql", "upgrade_v2_3_0.sql"):
                 query((DB / file).read_text(encoding="utf-8"))
+        self.assertEqual(query("SELECT COUNT(*) FROM incident_gate; SELECT COUNT(*) FROM incident;"), "2\n0")
         for table in ("inspection_request_receipt", "inspection_accounting", "inspection_review_history"):
             self.assertEqual(query(f"SELECT COUNT(*) FROM {table};"), "0")
         self.assertEqual(query("SELECT DATA_TYPE FROM information_schema.columns WHERE table_schema=DATABASE() "

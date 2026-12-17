@@ -91,7 +91,7 @@ def plan(end=None):
                 material=sorted(units.items()),lot=lots,receipt=incoming,run=runs,usage=uses)
 
 
-def sql_batch(data):
+def sql_batch(data, *, align_to_import=False):
     sql = ["SET NAMES utf8mb4;", "SET SESSION sql_mode='STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION';",
            "CREATE TEMPORARY TABLE trace_guard (reason VARCHAR(120) PRIMARY KEY);"]
     schemas = {
@@ -107,6 +107,13 @@ def sql_batch(data):
         rows = ['('+','.join(literal(v) if isinstance(v,str) else str(v) for v in row)+')' for row in data[name]]
         for offset in range(0,len(rows),500):
             sql.append(f'INSERT INTO sample_{name} VALUES '+','.join(rows[offset:offset+500])+';')
+    if align_to_import:
+        # Docker images may be built long before the first run. Shift temporary rows only.
+        sql.extend([
+            "SET @shift_days = (SELECT DATEDIFF(CURDATE(), MAX(beg)) - 1 FROM sample_run);",
+            "UPDATE sample_run SET beg=TIMESTAMPADD(DAY,@shift_days,beg), end_at=TIMESTAMPADD(DAY,@shift_days,end_at);",
+            "UPDATE sample_receipt SET arrival=TIMESTAMPADD(DAY,@shift_days,arrival);",
+        ])
     sql.extend(["SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;", "START TRANSACTION;"])
 
     def guard(condition, label):

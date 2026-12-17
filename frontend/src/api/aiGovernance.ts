@@ -20,8 +20,9 @@ export const aiGovernanceApi = {
     return request.post<AiPolicyConfig>('/ai-governance/policy', dto)
   },
 
-  getAnalytics(dataDomain?: string) {
+  getAnalytics(dataDomain?: string, signal?: AbortSignal) {
     return request.get<AiBusinessAnalyticsVO>('/ai-governance/analytics', {
+      signal,
       params: dataDomain ? { dataDomain } : undefined,
     })
   },
@@ -43,9 +44,9 @@ export const aiGovernanceApi = {
     stallId?: number
     reviewStatus?: string
     keyword?: string
-  }) {
+  }, signal?: AbortSignal) {
     return request.get<PageResultVO<AiReviewQueueItemVO>>('/ai-governance/review-queue-page', {
-      params,
+      params, signal,
     })
   },
 

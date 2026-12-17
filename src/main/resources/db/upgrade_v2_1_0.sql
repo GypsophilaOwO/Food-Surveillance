@@ -1,5 +1,6 @@
 -- v2.1.0 | 连接目标库后执行。仅新增结构，不自动填充演示记录。
 -- source 与原料、批次、供餐记录共同参与外键，禁止跨账使用。
+SET NAMES utf8mb4;
 CREATE TABLE IF NOT EXISTS trace_supplier (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   source ENUM('FIELD','DEMO') NOT NULL,

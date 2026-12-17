@@ -18,6 +18,14 @@ class TraceStore {
     final JdbcTemplate db;
     final ObjectMapper mapper;
 
+    // All stock paths join trace_lot as l. Manual and per-incident holds have separate lifetimes.
+    static final String HELD = "EXISTS(SELECT 1 FROM incident_lot ih WHERE ih.source=l.source AND ih.lot_id=l.id AND ih.held=1)";
+    static final String PAUSED = "(l.paused=1 OR "+HELD+")";
+
+    void guard(String source, boolean exclusive) {
+        one("SELECT source FROM incident_gate WHERE source=? " + (exclusive ? "FOR UPDATE" : "FOR SHARE"),source);
+    }
+
     static void require(boolean ok, String message) {
         if (!ok) throw new IllegalArgumentException(message);
     }

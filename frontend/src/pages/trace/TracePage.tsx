@@ -39,6 +39,22 @@ function Coverage({stats, demo}: {stats: Stats; demo: boolean}) {
     </table></div>
     {!stats.scenes.length && <State empty="尚未登记供餐，暂无可评估的现场样本"/>}
     <p className={muted}>复核仅涵盖已关联样本，不能代表整类门店的准确率。巡检模型当前使用纽约、芝加哥数据训练，各地门店仍需独立验证。</p>
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
+      <div>
+        <h3 className="text-sm font-semibold">v2.3.1 巡检分级复评</h3>
+        <p className={muted}>对照历史和近期两组独立样本，查看最高风险召回、漏判与误报。仅用于公开巡检研究。</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-4">
+        <a href="/inspection-compat-v2.3.1.html" target="_blank" rel="noopener noreferrer"
+          className="inline-flex items-center gap-2 text-sm font-medium text-primary underline underline-offset-4">
+          查看新旧模型对照 <ArrowRight className="size-4" aria-hidden="true" />
+        </a>
+        <a href="/inspection-v2.3.1.html" target="_blank" rel="noopener noreferrer"
+          className="inline-flex items-center gap-2 text-sm text-muted-foreground underline underline-offset-4">
+          查看三轮对比 <ArrowRight className="size-4" aria-hidden="true" />
+        </a>
+      </div>
+    </div>
     <details className="rounded-xl border bg-muted/20 p-4">
       <summary className="cursor-pointer text-sm font-semibold">v2.1 巡检模型离线基准 · {baseline.overall.samples.toLocaleString()} 条测试记录 · 8 类业态</summary>
       <p className={muted+' my-3'}>原始数据来自纽约、芝加哥。此处按原数据集业态分组，与上方本地供餐场景分开统计。最高等级召回率表示标注为最高等级的记录中，有多少被模型识别为同一等级。</p>
@@ -62,7 +78,7 @@ function Coverage({stats, demo}: {stats: Stats; demo: boolean}) {
 export function TracePage() {
   const { isAdmin, isStaffOrAdmin } = useAuth()
   const [params] = useSearchParams()
-  const [source, setSource] = useState<Ledger>('FIELD')
+  const [source, setSource] = useState<Ledger>(params.get('source')==='DEMO'?'DEMO':'FIELD')
   if (!isStaffOrAdmin) return <Navigate to="/dishes" replace/>
   return <Workspace key={source} source={source} changeSource={setSource} admin={isAdmin}
     initialPending={source==='FIELD' && params.get('pending')==='1'}/>
@@ -81,20 +97,25 @@ function Workspace({source, changeSource, admin, initialPending}: {
   const [q, search] = useState('')
   const [page, go] = useState(1)
   const [action, edit] = useState<Action>()
-  const [path, visit] = useState<Focus[]>([])
+  const [params] = useSearchParams()
+  const [path, visit] = useState<Focus[]>(() => {
+    if ((params.get('source')==='DEMO')!==demo) return []
+    const lot=Number(params.get('lot')), run=Number(params.get('run'))
+    return lot>0 ? [{type:'lots',id:lot}] : run>0 ? [{type:'runs',id:run}] : []
+  })
   const focus = path.at(-1)
   const open = (item: Focus) => visit(history => [...history,item])
   const options = useTrace<Options>(source+'/options', version)
   const site = place || (admin ? 0 : options.data?.sites[0]?.id || 0)
   const stats = useTrace<Stats>(source+'/stats'+(place ? '?stallId='+place : ''),version)
-  const query = new URLSearchParams({q,page:String(page)})
+  const query = new URLSearchParams({q:q.trim(),page:String(page)})
   if (place) query.set('stallId',String(place))
   if (tab==='runs') {
     if (scene) query.set('scene',scene)
     if (day) query.set('day',day)
     query.set('pending',String(filter==='pending'))
   } else query.set('status',filter)
-  const list = useTrace<Page<LotRow | Run>>(!focus && (tab==='lots' || tab==='runs') ? `${source}/${tab}?${query}` : null,version)
+  const list = useTrace<Page<LotRow | Run>>(!focus && (tab==='lots' || tab==='runs') ? `${source}/${tab}?${query}` : null, version, q.trim() ? 240 : 0)
   const detail = useTrace<LotTrace|RunTrace>(focus ? `${source}/${focus.type}/${focus.id}` : null, version)
   const totalRuns = stats.data?.scenes.reduce((n,s)=>n+s.runs,0)
   const pending = stats.data?.scenes.reduce((n,s)=>n+s.pending,0)
@@ -137,8 +158,8 @@ function Workspace({source, changeSource, admin, initialPending}: {
             <button onClick={()=>visit([])} className="text-muted-foreground hover:text-primary">返回列表</button>
             <span>{focus.type==='lots'?'批次去向':'供餐明细'}</span>
           </div>
-          {!detail.data ? <State error={detail.error}/> : 'receipts' in detail.data
-            ? <LotPanel admin={admin} open={open} edit={edit} lot={detail.data}/>
+          {!detail.data ? <State error={detail.error} retry={()=>update(n=>n+1)}/> : 'receipts' in detail.data
+            ? <LotPanel admin={admin} source={source} open={open} edit={edit} lot={detail.data}/>
             : <RunPanel admin={admin} open={open} edit={edit} run={detail.data} field={!demo}/>}
         </> : <>
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -196,7 +217,7 @@ function Workspace({source, changeSource, admin, initialPending}: {
                   {tab==='lots' ? <><option value="paused">暂停领用</option><option value="missing">缺外包装批号</option></> : <option value="pending">投料待核实</option>}
                 </select>
               </div>
-              {!list.data ? <State error={list.error}/> : !list.data.rows.length
+              {!list.data ? <State error={list.error} retry={()=>update(n=>n+1)}/> : !list.data.rows.length
                 ? <State empty={q || filter!=='all' || day || scene || page>1 ? '没有符合条件的记录' : demo ?
                   '该门店暂无模拟记录' : '暂无正式记录。可切换到模拟账本演练，或先登记供应商和进货验收。'}/>
                 : <div className="divide-y">

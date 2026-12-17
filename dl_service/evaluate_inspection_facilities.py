@@ -11,7 +11,7 @@ from sklearn.model_selection import StratifiedShuffleSplit
 import torch
 
 from dl_models import MultimodalFTTransformer, SimpleFoodTokenizer
-from semantic_encoder import _compute_corpus_signature
+from semantic_encoder import _compute_corpus_signature, training_signature, get_semantic_encoder
 
 ROOT = Path(__file__).resolve().parent
 MODEL = ROOT / 'artifacts/inspection_multimodal_ft.pt'
@@ -32,22 +32,35 @@ def metrics(group):
 
 
 def evaluate():
+    ck = torch.load(MODEL, map_location='cpu', weights_only=True)
+    repaired = ck.get("data_contract") == "grouped-v231"
     df = pd.read_csv(DATA)
-    df['violation_text'] = df.violation_text.fillna('No violations recorded during routine inspection.')
+    if repaired:
+        from train_inspection_model import training_frame
+        from data_quality import grouped
+        df = training_frame(df)
+    else:
+        # Reconstruct the historical inputs only for the historical checkpoint.
+        df['violation_text'] = df.violation_text.fillna('No violations recorded during routine inspection.')
     train = df[df.split == 'train']
     val = df[df.split == 'val']
     test = df[df.split == 'test'].copy()
     if set(test.entity_id) & set(df[df.split != 'test'].entity_id):
         raise ValueError('同一主体跨越测试集与其他分区，请先核实数据划分')
     # 复用 train_inspection_model.run 的验证/校准分区顺序，校验缓存后再截取末尾的测试段。
-    a,b = next(StratifiedShuffleSplit(n_splits=1,test_size=.5,random_state=42).split(val,val.risk_level))
-    texts = pd.concat([train, val.iloc[a], val.iloc[b], test]).violation_text.tolist()
+    if repaired:
+        va, cal = grouped(val, .5)
+        texts = pd.concat([train, va, cal, test]).violation_text.tolist()
+        signature = training_signature(texts, get_semantic_encoder())
+    else:
+        a,b = next(StratifiedShuffleSplit(n_splits=1,test_size=.5,random_state=42).split(val,val.risk_level))
+        texts = pd.concat([train, val.iloc[a], val.iloc[b], test]).violation_text.tolist()
+        signature = _compute_corpus_signature(texts,96)
     with np.load(ROOT/'artifacts/emb_inspection.npz') as cache:
-        if _compute_corpus_signature(texts,96) != cache['signature'].item():
+        if signature != cache['signature'].item():
             raise ValueError('语义缓存与数据顺序不一致')
         vectors = cache['embeddings']
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-    ck = torch.load(MODEL, map_location='cpu', weights_only=True)
     if vectors.shape != (len(df), ck['semantic_dim']):
         raise ValueError('语义缓存维度不匹配')
     sem = torch.as_tensor(vectors[-len(test):],dtype=torch.float32)

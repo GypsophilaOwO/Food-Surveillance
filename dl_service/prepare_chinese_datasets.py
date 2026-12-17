@@ -7,11 +7,11 @@
    - 259 条中国食物血糖生成指数 (GI) + 1,601 条中英标准名映射 -> data/cn_en_auto_dict.json
 2. dl_service/data/raw/xiachufang_sample.jsonl (HuggingFace xzm1999/XiaChuFang_Recipe_Corpus, MIT):
    - 89,120 道真实下厨房中餐食谱（菜名、品类标签、带克数配料清单、做法步骤）
-   - 结合《中国食物成分表》克数加权反推每百克实测热量/脂肪/糖分/蛋白/钠含量
+   - 结合《中国食物成分表》克数加权估算每百克热量/脂肪/糖分/蛋白/钠含量
 3. ~/Downloads/Ta-da-recipe-dataset-main.zip:
    - demo-recipe.csv + Knowledge Graph dishes.csv 中文菜谱知识图谱数据
 
-输出（与美方 off_food_clean.csv 严格对齐 27 列结构，物理隔离训练）：
+输出（与 OFF 对齐模型字段并保留来源，物理隔离训练）：
 - dl_service/data/chinese_food_clean.csv
 - dl_service/data/cn_en_auto_dict.json
 """
@@ -27,7 +27,7 @@ import zipfile
 from typing import Dict, List, Optional, Tuple
 
 import pandas as pd
-from sklearn.model_selection import StratifiedShuffleSplit
+from data_quality import food_partitions, file_hash
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, "data")
@@ -424,6 +424,7 @@ def score_and_build_row(
 
     return {
         "product_name": name,
+        "has_raw": has_raw,
         "category_group": cat_group,
         "text": text_en,
         "ingredient_count": min(35, max(1, len(ings))),
@@ -456,6 +457,7 @@ def build(target_xcf_rows: int = 114_000):
     cn_en_dict: Dict[str, str] = {}
     gi_map: Dict[str, float] = {}
     comp_lookup: Dict[str, Tuple[float, float, float, float, float]] = {}
+    source_hash = {path: file_hash(path) for path in (comp_zip, tada_zip, xcf_path) if os.path.isfile(path)}
     rows: List[dict] = []
     seen_keys = set()
 
@@ -490,7 +492,7 @@ def build(target_xcf_rows: int = 114_000):
                 items = json.loads(z.read(fn).decode("utf-8"))
                 if not isinstance(items, list):
                     continue
-                for item in items:
+                for line_id, item in enumerate(items, 1):
                     name = str(item.get("foodName", "")).strip()
                     if not name or name in seen_keys:
                         continue
@@ -519,6 +521,8 @@ def build(target_xcf_rows: int = 114_000):
                     allergens = detect_allergens(name)
                     seen_keys.add(name)
                     rows.append({
+                        "source_key": f"composition:{fn}:{line_id}", "has_raw": False,
+                        "source_sha256": source_hash[comp_zip], "nutrition_method": "composition_with_estimates",
                         "product_name": name,
                         "category_group": cat_group,
                         "text": text_en,
@@ -598,6 +602,8 @@ def build(target_xcf_rows: int = 114_000):
                     kcal=kcal, fat=fat, sat_fat=sat_fat, sugars=sugars, prot=prot, sodium=sodium,
                     instr_blob=instr_blob,
                 )
+                row.update(source_key=f"xcf:{line_idx+1}", source_sha256=source_hash[xcf_path],
+                           nutrition_method="weighted_with_fallback", ingredient_amounts=json.dumps(raw_ings, ensure_ascii=False))
                 rows.append(row)
                 xcf_added += 1
         print(f"[ChineseData] Parsed {xcf_added:,} diverse XiaChuFang recipes from {os.path.basename(xcf_path)} (stride={stride})")
@@ -606,7 +612,7 @@ def build(target_xcf_rows: int = 114_000):
     if os.path.exists(tada_zip):
         with zipfile.ZipFile(tada_zip) as z:
             demo_raw = z.read("Ta-da-recipe-dataset-main/demo-recipe.csv").decode("gb18030", errors="replace")
-            for row in csv.DictReader(io.StringIO(demo_raw)):
+            for row_id, row in enumerate(csv.DictReader(io.StringIO(demo_raw)), 2):
                 name = clean_cn_dish_title(str(row.get("名字", "")))
                 if len(name) < 2 or re.search(r"[？?]", name) or f"tada:{name}" in seen_keys:
                     continue
@@ -627,9 +633,11 @@ def build(target_xcf_rows: int = 114_000):
                     sugars=sugars, prot=round(min(45.0, max(2.0, energy * 0.045)), 2),
                     sodium=sodium, instr_blob=craft,
                 ))
+                rows[-1].update(source_key=f"tada:demo:{row_id}", source_sha256=source_hash[tada_zip],
+                                nutrition_method="mixed_with_defaults")
 
             dishes_raw = z.read("Ta-da-recipe-dataset-main/Knowledge Graph Data/dishes.csv").decode("gb18030", errors="replace")
-            for row in csv.DictReader(io.StringIO(dishes_raw)):
+            for row_id, row in enumerate(csv.DictReader(io.StringIO(dishes_raw)), 2):
                 name = clean_cn_dish_title(str(row.get("菜名", "")))
                 if len(name) < 2 or re.search(r"[？?]", name) or f"tada:{name}" in seen_keys:
                     continue
@@ -650,20 +658,19 @@ def build(target_xcf_rows: int = 114_000):
                     sugars=sugars, prot=round(energy * 0.045, 2),
                     sodium=sodium, instr_blob=craft,
                 ))
+                rows[-1].update(source_key=f"tada:dishes:{row_id}", source_sha256=source_hash[tada_zip],
+                                nutrition_method="heuristic")
 
-    # 分层划分为 80% train / 10% val / 10% test（当总量达 120,000 时，测试集精确对齐美方 12,000 样本）
-    df = pd.DataFrame(rows)
-    s1 = StratifiedShuffleSplit(n_splits=1, test_size=0.20, random_state=2026)
-    _, tmp_idx = next(s1.split(df, df["risk_level"]))
-    tmp_df = df.iloc[tmp_idx]
-    s2 = StratifiedShuffleSplit(n_splits=1, test_size=0.50, random_state=2026)
-    val_rel, test_rel = next(s2.split(tmp_df, tmp_df["risk_level"]))
-    df["split"] = "train"
-    df.loc[tmp_df.iloc[val_rel].index, "split"] = "val"
-    df.loc[tmp_df.iloc[test_rel].index, "split"] = "test"
+    if not rows:
+        raise ValueError("No eligible food sources")
+    df = food_partitions(pd.DataFrame(rows))
+    df["composition_sha256"] = source_hash.get(comp_zip, "")
+    if "ingredient_amounts" not in df:
+        df["ingredient_amounts"] = ""
 
     col_order = [
-        "product_name", "category_group", "text", "ingredient_count", "additives_n",
+        "source_key", "source_sha256", "composition_sha256", "nutrition_method", "has_raw",
+        "ingredient_amounts", "food_group", "product_name", "category_group", "text", "ingredient_count", "additives_n",
         "high_concern_additives", "additive_stack_index", "has_traces", "cross_rule_hits",
         "energy_kcal_100g", "fat_100g", "saturated_fat_100g", "sugars_100g", "proteins_100g",
         "sodium_100g", "nutriscore_grade", "nova_label", "risk_level", "split",

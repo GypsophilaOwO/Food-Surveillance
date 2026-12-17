@@ -1,0 +1,165 @@
+{
+  "chinese": {
+    "original_sha256": "663954728aba5d6026cfd089057923d76ca09b136442d888990d8fb3c389a335",
+    "copy_sha256": "d65e10457b3ac8c5ad23d9277e598808b3c5d906e4234d5e18e48557f3301bb2",
+    "rows": 120101,
+    "removed": [],
+    "repaired": [
+      [
+        3379,
+        "text"
+      ],
+      [
+        22010,
+        "text"
+      ],
+      [
+        38320,
+        "product_name"
+      ],
+      [
+        38320,
+        "text"
+      ],
+      [
+        76530,
+        "product_name"
+      ],
+      [
+        76530,
+        "text"
+      ]
+    ],
+    "partitions": {
+      "overlap": 0,
+      "counts": [
+        96186,
+        5963,
+        6070,
+        11882
+      ],
+      "groups": [
+        83708,
+        5231,
+        5232,
+        10464
+      ]
+    },
+    "nutrition_review": 27,
+    "label_review": 392,
+    "withheld_training": 351,
+    "allergen_status": null
+  },
+  "off": {
+    "original_sha256": "eb54e6cbc96cbc05b6721e11ba493f22fc17f20d7d15536dace62e8862afe27d",
+    "copy_sha256": "aff91531cb7c6161e5e742af51510bc257039a7054e1fc90d36ed3004aef133c",
+    "rows": 119999,
+    "removed": [
+      55629
+    ],
+    "repaired": [],
+    "partitions": {
+      "overlap": 0,
+      "counts": [
+        96791,
+        5367,
+        5831,
+        12010
+      ],
+      "groups": [
+        63415,
+        3963,
+        3964,
+        7927
+      ]
+    },
+    "nutrition_review": 538,
+    "label_review": 0,
+    "withheld_training": 425,
+    "allergen_status": {
+      "DECLARATION_LABELS": 63478,
+      "UNKNOWN": 51008,
+      "VERIFY_SOURCE": 5513
+    }
+  },
+  "inspection": {
+    "original_sha256": "1ba4f866e563729d913c34bea548da60cee3ff0790fc4ada1b72bbc6a51f03a0",
+    "copy_sha256": "38853999b703662f860443f018de97f36c2132abc823b2a4a000b9dcfc17fc88",
+    "rows": 139998,
+    "same_day_repaired": 378,
+    "missing": 13007,
+    "conflicts_retained": 4786,
+    "partitions": {
+      "overlap": 0,
+      "counts": [
+        112009,
+        6963,
+        6779,
+        14247
+      ],
+      "groups": [
+        29231,
+        1827,
+        1827,
+        3654
+      ]
+    },
+    "cross_city": {
+      "CHICAGO": {
+        "source": {
+          "overlap": 0,
+          "counts": [
+            35976,
+            4024
+          ],
+          "groups": [
+            10132,
+            1126
+          ]
+        },
+        "target": {
+          "overlap": 0,
+          "counts": [
+            14191,
+            809
+          ],
+          "groups": [
+            7104,
+            374
+          ]
+        }
+      },
+      "NYC": {
+        "source": {
+          "overlap": 0,
+          "counts": [
+            36023,
+            3977
+          ],
+          "groups": [
+            17989,
+            1999
+          ]
+        },
+        "target": {
+          "overlap": 0,
+          "counts": [
+            14252,
+            748
+          ],
+          "groups": [
+            10790,
+            568
+          ]
+        }
+      }
+    }
+  },
+  "off_check": {
+    "products": 100,
+    "peanut": 100,
+    "declared_nut": 25,
+    "only_peanut_in_pair": 75,
+    "nuts_trace_among_peanut_only": 12
+  }
+}

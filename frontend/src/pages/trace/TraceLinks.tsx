@@ -46,6 +46,11 @@ export function ServingSummary({dishId, name}: {dishId: number; name: string}) {
             </div>
             <div className={muted}>{scenes[row.scene]} · {row.startsAt} 至 {row.endsAt}</div>
             <div>已登记 {row.lots} 个批次　{row.ingredients || '暂无投料明细'}</div>
+            {row.notices?.map((n,i)=><div key={i} className="space-y-1 break-words rounded-xl border border-amber-500/40 bg-amber-500/10 p-3">
+              <b>本餐次食安公告</b>
+              <div className="whitespace-pre-wrap">{n.content}</div>
+              <div className={muted}>咨询渠道　{n.contact} · 发布于 {n.publishedAt}</div>
+            </div>)}
           </section>))}
       </DialogContent>
     </Dialog>

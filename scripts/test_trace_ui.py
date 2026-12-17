@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import time
 import unittest
+from xml.etree import ElementTree
 
 from scripts.test_demo_import import DB, ROOT, MySQLTest, demo, ephemeral_port, trace_demo
 
@@ -22,17 +23,19 @@ class BrowserTest(MySQLTest):
             return demo.mysql([*client, '--database=food_surveillance_db'],sql)
 
         query((DB/'upgrade_v2_1_0.sql').read_text(encoding='utf8'))
+        query((DB/'upgrade_v2_3_0.sql').read_text(encoding='utf8'))
         query(demo.sql_batch(demo.load_samples(),True))
         trace_demo.apply(query,trace_demo.plan())
         self.passphrase = secrets.token_hex(16)
         encoded = bcrypt.hashpw(self.passphrase.encode(),bcrypt.gensalt()).decode()
-        query(f"INSERT INTO sys_user(username,password,role) VALUES ('trace_tester','{encoded}','ADMIN'),"
-              f"('trace_consumer','{encoded}','STUDENT');")
+        query(f"INSERT INTO sys_user(username,password,role,stall_id) VALUES ('trace_tester','{encoded}','ADMIN',NULL),"
+              f"('trace_consumer','{encoded}','STUDENT',NULL),('trace_shop','{encoded}','STALL_STAFF',1);")
 
     def run_java_tests(self, datadir, port, password):
         assert datadir.parent.name.startswith("food-demo-")
         http_port = ephemeral_port()
-        jar = ROOT/'target'/'FoodSurveillance-2.1.0.jar'
+        version = ElementTree.parse(ROOT / 'pom.xml').findtext('{*}version')
+        jar = ROOT / 'target' / f'FoodSurveillance-{version}.jar'
         self.assertTrue(jar.is_file())
         self.assertTrue((ROOT/'frontend/dist/index.html').is_file())
         env = dict(os.environ, SERVER_PORT=str(http_port), SERVER_ADDRESS='127.0.0.1',
@@ -58,7 +61,7 @@ class BrowserTest(MySQLTest):
                     self.fail('本地服务启动超时')
                 browser_env = dict(os.environ, TRACE_HTTP_PORT=str(http_port),TRACE_UI_PASSWORD=self.passphrase)
                 subprocess.run([shutil.which('node'),'tests/trace.browser.cjs'],cwd=ROOT/'frontend',
-                               env=browser_env,check=True,timeout=120)
+                               env=browser_env,check=True,timeout=210)
             finally:
                 if app.poll() is None:
                     app.terminate()

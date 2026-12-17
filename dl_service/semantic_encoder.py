@@ -184,6 +184,7 @@ class BilingualSemanticEncoder:
         onnx_path = next((p for p in onnx_candidates if os.path.exists(p)), None)
         if onnx_path is None:
             return
+        self.onnx_path = onnx_path
 
         import onnxruntime as ort
 
@@ -299,6 +300,7 @@ def get_semantic_encoder() -> BilingualSemanticEncoder:
 
 
 def _compute_corpus_signature(texts: Sequence[str], max_length: int) -> str:
+    """Legacy signature for historical checkpoint replay only."""
     h = hashlib.sha1()
     h.update(f"n={len(texts)}|ml={max_length}|dim={EMBEDDING_DIM}".encode("utf-8"))
     if len(texts) > 0:
@@ -306,6 +308,25 @@ def _compute_corpus_signature(texts: Sequence[str], max_length: int) -> str:
         for idx in sample_indices:
             h.update(str(texts[int(idx)]).encode("utf-8", errors="ignore"))
     return h.hexdigest()[:16]
+
+
+def training_signature(texts, enc):
+    if not enc.loaded:
+        raise RuntimeError("Refusing to train with missing semantic encoder")
+    h = hashlib.sha256(f"{enc.backend}:{enc.max_length}:{EMBEDDING_DIM}".encode())
+    files = [os.path.join(enc.model_dir, "tokenizer.json")]
+    if enc.backend == "cuda_fp16":
+        files.extend(os.path.join(enc.model_dir, name) for name in ["config.json", "pytorch_model.bin"])
+    else:
+        files.append(enc.onnx_path)
+    for name in files:
+        with open(name, "rb") as stream:
+            h.update(hashlib.file_digest(stream, "sha256").digest())
+    for text in texts:
+        data = str(text).encode()
+        h.update(len(data).to_bytes(8, "little"))
+        h.update(data)
+    return h.hexdigest()
 
 
 def encode_texts_with_cache(
@@ -316,18 +337,23 @@ def encode_texts_with_cache(
 ) -> np.ndarray:
     """带签名校验与 float16 压缩磁盘缓存的训练集批量语义编码。"""
     enc = get_semantic_encoder()
-    sig = _compute_corpus_signature(texts, enc.max_length)
+    sig = training_signature(texts, enc)
     if os.path.exists(cache_path):
         try:
-            data = np.load(cache_path)
-            if str(data["signature"].item()) == sig and data["embeddings"].shape == (len(texts), EMBEDDING_DIM):
-                if show_progress:
-                    print(f"[SemanticEncoder] Loaded cached embeddings: {cache_path} ({len(texts):,}x{EMBEDDING_DIM})")
-                return data["embeddings"].astype(np.float32)
-        except Exception:
+            with np.load(cache_path, allow_pickle=False) as data:
+                if str(data["signature"].item()) == sig:
+                    rows = data["embeddings"]
+                    if rows.shape == (len(texts), EMBEDDING_DIM) and np.isfinite(rows).all():
+                        if show_progress:
+                            print(f"[SemanticEncoder] Loaded cached embeddings: {cache_path} ({len(texts):,}x{EMBEDDING_DIM})")
+                        return rows.astype(np.float32)
+        except (OSError, KeyError, ValueError):
             pass
 
     embs = enc.encode(texts, batch_size=batch_size, deduplicate=True, show_progress=show_progress)
     os.makedirs(os.path.dirname(os.path.abspath(cache_path)), exist_ok=True)
-    np.savez_compressed(cache_path, embeddings=embs.astype(np.float16), signature=np.array(sig))
-    return embs
+    rows = embs.astype(np.float16)
+    if rows.shape != (len(texts), EMBEDDING_DIM) or not np.isfinite(rows).all():
+        raise ValueError("Invalid semantic features")
+    np.savez_compressed(cache_path, embeddings=rows, signature=np.array(sig))
+    return rows.astype(np.float32)

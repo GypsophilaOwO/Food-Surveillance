@@ -120,7 +120,7 @@ ZH_TO_EN_FOOD_DICT: Dict[str, str] = {
     "咸蛋": "salted egg eggs sodium",
     "蛋清": "egg white eggs",
     "蛋黄": "egg yolk eggs",
-    "花生碎": "peanuts peanut crushed nuts",
+    "花生碎": "peanuts peanut crushed",
     "花生酱": "peanut butter peanuts",
     "花生油": "peanut oil peanuts",
     "花生": "peanuts peanut",
@@ -608,6 +608,9 @@ CLEAN_INSPECTION_TEXT = "No violations recorded during routine inspection."
 
 def inspection_evidence(remark: str) -> tuple[str, bool]:
     """只消去有明确信息的合规片段。剩余的数值、事实和未知词必须交给模型或人工。"""
+    from inspection_evidence import missing_description
+    if missing_description(remark):
+        return "", True
     # 先剥离明确否定/阴性检测短语（如“未发现异物”、“无鼠迹”、“大肠菌群未检出”），防止词典子串误译为阳性违规
     negated_zh_span_re = re.compile(
         r"(?:未发现|未检出|未见|零检出|无|不含)\s*(?:任何)?"

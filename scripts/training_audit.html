@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>数据质量审计 · FoodSurveillance v2.3.1</title>
+<style>
+:root{
+  color-scheme: light dark;
+  --bg:light-dark(#f2f5f4,#0e191a);--paper:light-dark(#fff,#152324);--ink:light-dark(#152e32,#eff9f6);
+  --muted:light-dark(#506668,#b1c7c6);--line:light-dark(#dce5e3,#314244);--wash:light-dark(#eff8f5,#183633);
+  --keep:light-dark(#00715e,#67dfc4);--review:light-dark(#965306,#ffbf6d);--hold:light-dark(#b73448,#ff98a8);
+  --a:light-dark(#b4d6e0,#86aeb8);--b:light-dark(#568fa9,#67a0cf);--c:light-dark(#315274,#9b91db);--d:light-dark(#31284d,#eab4db);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 'Segoe UI','Microsoft YaHei',sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1120px;margin:auto;padding:24px 28px 52px}
+header,.row,.numbers,.tabs,.levels,.sectionHead{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+header{justify-content:space-between;padding-bottom:19px;border-bottom:1px solid var(--line)}
+header b{display:flex;gap:9px;align-items:center;font-size:17px;letter-spacing:-.4px}
+svg{color:var(--keep)}
+small,.meta,code{font:12px/1.65 ui-monospace,Consolas,monospace;letter-spacing:.04em;color:var(--muted)}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(26px,3vw,34px);letter-spacing:-.04em;line-height:1.3}
+h2{font-size:18px}
+h3{font-size:15px;margin-bottom:12px}
+p{color:var(--muted);font-size:14px}
+.hero{display:grid;grid-template-columns:1fr auto;gap:22px;align-items:center;padding:32px 0}
+.hero p{margin-top:9px}
+.numbers{gap:clamp(15px,3vw,42px)}
+.numbers span{display:block;font-size:13px;color:var(--muted)}
+.numbers b{display:block;line-height:1.35;font-size:clamp(23px,2.7vw,31px);letter-spacing:-.025em}
+.retain{color:var(--keep)}.review{color:var(--review)}.hold{color:var(--hold)}
+button{font:inherit;color:inherit;cursor:pointer}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:4px 0 14px}
+.tabs button{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:15px 18px;background:var(--paper);border:1px solid var(--line);border-radius:12px;text-align:left}
+.tabs button[aria-pressed=true]{background:var(--wash);border-color:var(--keep);box-shadow:inset 0 -3px var(--keep);font-weight:650}
+.tabs button:hover{border-color:var(--keep)}
+button:focus-visible,summary:focus-visible{outline:3px solid var(--keep);outline-offset:3px}
+section,details{background:var(--paper);border:1px solid var(--line);border-radius:15px;padding:22px 26px}
+section+section,details{margin-top:14px}
+.sectionHead{justify-content:space-between;gap:8px 16px}
+.sectionHead small{display:block;overflow-wrap:anywhere}
+.sectionHead .row{gap:24px}
+.row b{padding-left:4px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin:18px 0 0;padding-top:20px;border-top:1px solid var(--line)}
+.grid>div{min-width:0}
+.levels{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:10px}
+.levels span{display:block;font-size:12px;color:var(--muted)}
+i{display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:2px}
+.bar{display:flex;height:18px;overflow:hidden;border-radius:5px}
+.rule{background:var(--wash);padding:12px 16px;border-radius:9px;font-size:14px;line-height:1.75;overflow-wrap:anywhere}
+.rule strong{color:var(--keep)}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}
+th,td{border-bottom:1px solid var(--line);padding:10px 8px;vertical-align:middle;text-align:right}
+th{color:var(--muted);font-weight:500;font-size:13px}
+th:first-child,td:first-child{text-align:left;padding-left:0;overflow-wrap:anywhere}
+td:last-child,th:last-child{padding-right:0}
+tr:last-child td{border:0}
+td:nth-child(n+2){white-space:nowrap}
+#actionTable td:nth-child(2){width:25%}
+.indicator{height:7px;background:var(--bg);border-radius:4px;overflow:hidden}
+.indicator div{height:100%;background:currentColor}
+select{font:inherit;font-size:14px;padding:6px 10px;border-radius:7px;border:1px solid var(--line);background:var(--paper);color:inherit}
+label{color:var(--muted);font-size:14px}
+.end{margin-top:14px;font-size:13px}
+summary{cursor:pointer;font-weight:600}
+code{display:block;overflow-wrap:anywhere;letter-spacing:0}
+footer{margin-top:20px;text-align:center}
+@media(max-width:820px){
+  .hero,.grid{grid-template-columns:1fr}
+  .hero{padding:22px 0}.numbers{gap:10%}
+  .grid{gap:18px}.tabs button{display:block;padding:12px}.tabs small{display:block}
+}
+@media(max-width:560px){
+  body{font-size:14px}main{padding:14px 12px 32px}section,details{padding:16px}
+  .tabs{gap:6px}.tabs button{text-align:center;font-size:13px;padding:10px 2px;height:100%}
+  .numbers{gap:0;justify-content:space-between}.sectionHead .row{gap:10px}
+  .levels{gap:3px}.levels b{font-size:13px}header{gap:4px}
+  td,th{padding:9px 4px;font-size:12px}
+  #actionTable td:nth-child(2),#actionTable th:nth-child(2){display:none}
+  .sectionHead{align-items:start}select,summary{min-height:44px}
+}
+@media print{body{background:var(--paper)}main{padding:0}section,details{break-inside:avoid}*{print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <b><svg width="25" height="27" viewBox="0 0 26 28" aria-hidden="true"><path d="M13 2 24 6v7q0 8-11 13Q2 21 2 13V6Z" fill="currentColor"/><path d="m7.8 13.4 3.5 3.5 7-7" stroke="var(--paper)" fill="none" stroke-width="2.5" stroke-linecap="round"/></svg>FoodSurveillance</b>
+  <small>v2.3.1 &nbsp; / &nbsp; 数据审计 &nbsp; 01</small>
+</header>
+<div class="hero">
+  <div><h1>数据质量与使用边界</h1><p id="scope"></p></div>
+  <div class="numbers" id="total"></div>
+</div>
+<nav class="tabs" id="tabs" aria-label="选择数据集"></nav>
+<section aria-live="polite">
+  <div class="sectionHead">
+    <div><h2 id="usage"></h2><small id="file"></small></div>
+    <div class="row" id="bySource"></div>
+  </div>
+  <div class="grid">
+    <div><h3>四级标签分布</h3><div class="bar" id="bar" aria-hidden="true"></div><div class="levels" id="labels"></div>
+    <p class="end" id="split"></p></div>
+    <div class="rule" id="policy"></div>
+  </div>
+</section>
+<section>
+  <div class="sectionHead"><h2>需要处理的记录</h2>
+  <label>查看范围　<select id="part"><option value="all">全部分区</option><option value="train">训练集</option><option value="val">验证集</option><option value="test">测试集</option></select></label></div>
+  <p class="end" id="status" aria-live="polite"></p>
+  <table id="actionTable"><thead><tr><th>触发条件</th><th aria-label="相对数量"></th><th>记录数</th><th>建议</th></tr></thead><tbody id="issues"></tbody></table>
+  <p class="end">一条记录可触发多项检查。按隔离、复核、保留的顺序只计一次。保留限于原有实验用途，所有原文件均未改写。</p>
+</section>
+<section>
+  <div class="sectionHead"><h2>测试集与训练集重合</h2><small>每行单独统计</small></div>
+  <table><thead><tr><th>比较字段</th><th>重合组数</th><th>涉及测试记录</th></tr></thead><tbody id="repeat"></tbody></table>
+  <div class="rule" id="limit"></div>
+</section>
+<details><summary>历史模型与补源建议</summary><p id="history" class="end"></p><p id="next" class="end"></p>
+  <p class="end">当前清洗文件 SHA-256</p><code id="hash"></code>
+</details>
+<footer><p>仅含汇总值 · 按现有清洗表复核 · 无独立现场验证</p></footer>
+</main>
+<script id="data" type="application/json">__AUDIT_JSON__</script>
+<script>
+const el = id => document.getElementById(id)
+const data = JSON.parse(el('data').textContent)
+const fmt = n => (n ?? 0).toLocaleString('zh-CN')
+const pct = (n, count) => (n * 100 / count).toFixed(2) + '%'
+const actions = {retain:'保留', review:'复核', hold:'隔离'}
+const names = {food_cn:'中餐与食材', food_us:'OFF 商品', inspection:'餐饮巡检'}
+const use = {food_cn:'中餐配料与规则分级', food_us:'美国销售食品的标签分析', inspection:'纽约与芝加哥巡检记录分级'}
+const fields = {exact:'整行一致（忽略分区）', inputs:'模型输入一致', text:'规范化文本一致',
+  name:'食品同名', ingredients60:'相同配料片段（至少 60 字符）', entity:'同一主体编号', business_name:'经营名称相同'}
+const next = {
+  food_cn:'优先补原食谱编号、配料克重和营养数据来源，分开记录实测值、推算值与默认值。国内抽检按批次和检测项目单独评估。',
+  food_us:'优先补条码、商品版本与原始过敏原标签。区分花生、树坚果、交叉接触提示和未声明状态，按商品及配方分组再划分。',
+  inspection:'优先补巡检编号、日期与原始结论，按主体拆分校准和评估。预警实验应只使用检查前已知的字段。'
+}
+let key = 'food_cn'
+el('scope').textContent = '共 ' + fmt(data.total) + ' 条清洗记录，含训练、验证和测试分区。'
+const entries = Object.entries(actions)
+el('total').innerHTML = entries.map(([a,title]) => '<div><span>建议'+title+'</span><b class="'+a+'">'+fmt(data.actions[a])+'</b></div>').join('')
+for(const [k, title] of Object.entries(names)){
+  const button = document.createElement('button')
+  button.id = k
+  button.innerHTML = title+' <small>'+fmt(data.datasets[k].total_rows)+' 条</small>'
+  button.addEventListener('click', () => {key = k; draw()})
+  el('tabs').append(button)
+}
+function drawIssues(){
+  const r = data.datasets[key]
+  const s = el('part').value
+  const acts = s === 'all' ? r.actions : r.actions_by_split[s]
+  el('status').textContent = entries.map(([a,t]) => t+' '+fmt(acts[a])+' 条').join('　·　')
+  const items = Object.values(r.checks).filter(c=>c.action !== 'retain')
+    .map(c=>({...c,n:s==='all'?c.count:(c.split[s]||0)})).filter(c=>c.n>0).sort((a,b)=>b.n-a.n)
+  el('issues').innerHTML = items.map(c=>'<tr><td>'+c.title+'</td><td><div class="indicator '+c.action+'"><div style="width:'+pct(c.n,items[0].n)+'"></div></div></td><td>'+fmt(c.n)+'</td><td class="'+c.action+'">'+actions[c.action]+'</td></tr>').join('') ||
+    '<tr><td colspan="4">本分区未触发复核或隔离规则。</td></tr>'
+}
+function draw(){
+  const r = data.datasets[key], info = r.details, ev = r.evidence, split = r.split_dist
+  for(const k of Object.keys(names)) el(k).setAttribute('aria-pressed',String(k === key))
+  el('usage').textContent = use[key]
+  el('file').textContent = r.file
+  el('bySource').innerHTML = entries.map(([a,t])=>'<span>'+t+'<b class="'+a+'">'+fmt(r.actions[a])+'</b></span>').join('')
+  const colors = ['a','b','c','d']
+  el('bar').innerHTML = colors.map((c,i)=>'<div style="flex:'+(r.risk_level_dist[i]||0)+';background:var(--'+c+')"></div>').join('')
+  el('labels').innerHTML = colors.map((c,i)=>'<div><span><i style="background:var(--'+c+')"></i>等级 '+i+'</span><b>'+fmt(r.risk_level_dist[i])+'</b></div>').join('')
+  el('split').textContent = '训练 '+fmt(split.train)+'　验证 '+fmt(split.val)+'　测试 '+fmt(split.test)
+  if(key === 'inspection'){
+    el('policy').innerHTML = '<strong>适合检查后的记录分级。</strong> 模型会读取本次违规描述。共 '+fmt(r.checks.template.count)+' 条记录使用同一句占位文本，不能据此判定安全。'
+    el('limit').textContent = '主分区按主体划分。验证集内部调参与校准重合 '+fmt(info.tune_calibration.shared_keys)+' 个主体。跨城实验中，目标城市校准和评估共有纽约 '+fmt(info.cross_city.NYC.as_target.shared_keys)+' 个、芝加哥 '+fmt(info.cross_city.CHICAGO.as_target.shared_keys)+' 个重合主体。'
+  }else{
+    el('policy').innerHTML = '<strong>四级风险来自规则。</strong> '+(key==='food_cn'?'将未保存的生食标志设为否，':'使用生成时的营养等级和 NOVA 等字段，')+
+      '全量复算与标签一致率为 '+pct(info.rule_matches,r.total_rows)+'。此值只反映规则复现程度。'
+    el('limit').textContent = key==='food_cn'?'同名菜可有不同做法。约 '+pct(info.sat_matches_31pct,r.total_rows)+' 的饱和脂肪值与总脂肪乘 0.31 后取两位小数一致，需追查实测和估算来源。':
+     '配料片段最长保留 600 字符，同配料不等同于同商品。'+fmt(info.peanuts_and_nuts)+' 条花生与坚果标签共现，需回查原始声明和子串匹配。'
+  }
+  drawIssues()
+  el('repeat').innerHTML = Object.entries(fields).filter(([k])=>r.repeats[k]).map(([k,t])=>{
+    const m = r.repeats[k].train_test
+    return '<tr><td>'+t+'</td><td>'+fmt(m.shared_keys)+'</td><td>'+fmt(m.right_rows)+'</td></tr>'
+  }).join('')
+  el('history').textContent = ev.matrix ? '由历史主模型混淆矩阵回算，测试准确率 '+pct(ev.accuracy_from_matrix,1)+'，Macro-F1 为 '+ev.macro_f1_from_matrix.toFixed(4)+'。'+
+    (ev.scores_match && ev.test_support_matches && ev.sizes_match ? '测试标签计数与历史报告相符。':'历史报告与当前数据需重新核对。')+'本次未重训，结果不可外推到真实商户。' : '本地缺少历史模型评测文件。'
+  el('next').textContent = next[key]
+  el('hash').textContent = r.sha256
+}
+el('part').addEventListener('change', drawIssues)
+draw()
+</script>
+</body>
+</html>

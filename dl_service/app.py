@@ -13,8 +13,9 @@ PyTorch 多模态深度学习推理微服务 (FastAPI + CUDA/CPU · 8 篇论文�
 import json
 import os
 from contextlib import asynccontextmanager
-from typing import Any, Dict, List, Optional
+from typing import Any, BinaryIO, Dict, List, Optional
 
+from anyio import CapacityLimiter, to_thread
 import joblib
 import numpy as np
 from scipy.sparse import csr_matrix, hstack
@@ -36,10 +37,12 @@ from bilingual_mapper import (
 )
 from calibration import predict_conformal_decision, softmax_np
 from context_negation import analyze_context_assertions
+from inspection_evidence import MISSING_NOTICE, MISSING_TEXT, missing_description
 from dl_models import MultimodalFTTransformer, SimpleFoodTokenizer
 from hazard_auditor import ExternalHazardDetector
 from microbiology_kinetics import evaluate_microbial_risk
-from ocr_analyzer import extract_ocr_lines, extract_ocr_with_layout, parse_label_lines
+from ocr_analyzer import _OCR_ENGINE, extract_ocr_lines, extract_ocr_with_layout, parse_label_lines
+from ocr_kv_extractor import load_layout_tagger
 from semantic_encoder import EMBEDDING_DIM, get_semantic_encoder
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -103,6 +106,7 @@ class ModelRegistry:
         self.food_metrics = {}
         self.insp_metrics = {}
         self.ocr_kv_metrics = {}
+        self.ocr_ready = False
 
     def _load_xgb_stack(self, ubj_name: str, meta_name: str):
         ubj_path = os.path.join(ARTIFACTS_DIR, ubj_name)
@@ -150,6 +154,7 @@ class ModelRegistry:
     def load_all(self):
         self.semantic_encoder = get_semantic_encoder()
         self.hazard_detector = ExternalHazardDetector()
+        self.ocr_ready = _OCR_ENGINE is not None and load_layout_tagger() is not None
 
         us_ckpt = os.path.join(ARTIFACTS_DIR, "food_us_ft.pt")
         self.food_us_bundle = self._load_food_bundle(us_ckpt, "us")
@@ -204,13 +209,15 @@ registry = ModelRegistry()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     registry.load_all()
+    # RapidOCR is shared. Queue scans outside the default pool used by /health and /predict.
+    app.state.ocr_limiter = CapacityLimiter(1)
     yield
 
 
 app = FastAPI(
-    title="FoodSurveillance PyTorch Deep Learning Service",
+    title="FoodSurveillance · AI 推理服务",
     description="基于 8 篇科学/顶刊文献重构的双域多模态食安推理、微生物动力学、ConText 否定识别与保形校准服务",
-    version="2.1.0",
+    version="2.3.1",
     lifespan=lifespan,
 )
 
@@ -392,6 +399,11 @@ def _apply_external_safety_floor(
 
 
 def _infer_inspection_internal(req: InspectionPredictRequest) -> dict:
+    if missing_description(req.violationText):
+        return {"predictedLevel": None, "confidence": None, "riskScore": None,
+                "levelDescription": MISSING_NOTICE, "needsHumanReview": True,
+                "evidenceStatus": "MISSING_DESCRIPTION", "predictionSet": [],
+                "classProbabilities": {}}
     if registry.insp_bundle is None:
         return {}
     bundle = registry.insp_bundle
@@ -444,6 +456,7 @@ def _infer_inspection_internal(req: InspectionPredictRequest) -> dict:
         feat_attn = out["feature_attn"][0].cpu().numpy()
         tok_attn = out["token_attn"][0].cpu().numpy()
 
+    ascii_text = " ".join(ch for ch in text_en.split() if ch.isascii()) or MISSING_TEXT
     probs, raw_probs, alpha_ft, q_per_class, q_marginal = _fuse_with_xgb_stack(
         bundle,
         logits_np,
@@ -451,11 +464,8 @@ def _infer_inspection_internal(req: InspectionPredictRequest) -> dict:
         x_num.cpu().numpy(),
         x_cat.cpu().numpy(),
         # 对在纯英文巡检语料上训练的 XGBoost TF-IDF/SVD 流传入清洗后的纯英文归一化描述，防止中英混杂字符偏移
-        (" ".join(ch for ch in text_en.split() if ch.isascii()) or "No violations recorded during routine inspection."),
-        sem_vec_model if text_en.isascii() else _encode_semantic_vec(
-            (" ".join(ch for ch in text_en.split() if ch.isascii()) or "No violations recorded during routine inspection."),
-            sem_dim,
-        ),
+        ascii_text,
+        sem_vec_model if text_en.isascii() else _encode_semantic_vec(ascii_text, sem_dim),
     )
     ext_res = _eval_external_hazard(raw_insp_text, None)
     # 若 ConText 与双语映射器已核验该巡检备注为纯粹的合规/未检出复核句且无任何阳性非法或高危项，
@@ -541,16 +551,30 @@ def _infer_inspection_internal(req: InspectionPredictRequest) -> dict:
 
 @app.get("/health")
 def health():
+    bundles = (registry.food_cn_bundle, registry.food_us_bundle, registry.insp_bundle)
+    components = {
+        "cnFoodModelLoaded": registry.food_cn_bundle is not None,
+        "usFoodModelLoaded": registry.food_us_bundle is not None,
+        "inspectionModelLoaded": registry.insp_bundle is not None,
+        "semanticEncoderLoaded": bool(registry.semantic_encoder and registry.semantic_encoder.loaded),
+        "hazardDetectorLoaded": bool(registry.hazard_detector and registry.hazard_detector.loaded),
+        "xgbLoaded": all(b is not None and b["xgb"] is not None and b["xgb_meta"] is not None for b in bundles),
+        "ocrLoaded": registry.ocr_ready,
+    }
     return {
-        "status": "UP",
+        "status": "UP" if all(components.values()) else "DEGRADED",
         "device": str(registry.device),
         "cudaAvailable": torch.cuda.is_available(),
         "gpuName": torch.cuda.get_device_name(0) if torch.cuda.is_available() else "CPU",
         "foodModelLoaded": registry.food_us_bundle is not None or registry.food_cn_bundle is not None,
-        "usFoodModelLoaded": registry.food_us_bundle is not None,
-        "cnFoodModelLoaded": registry.food_cn_bundle is not None,
-        "inspectionModelLoaded": registry.insp_bundle is not None,
+        **components,
     }
+
+
+@app.get("/ready")
+def ready():
+    state = health()
+    return JSONResponse(status_code=200 if state["status"] == "UP" else 503, content=state)
 
 
 def _resolve_dish_domain(req: DishPredictRequest):
@@ -737,14 +761,14 @@ def _infer_dish_internal(req: DishPredictRequest) -> dict:
         return float(p[0] * 12.0 + p[1] * 36.0 + p[2] * 66.0 + p[3] * 94.0)
 
     merged_probs = food_probs.copy()
-    if violation_hints or hygiene < 82.0:
+    if violation_hints:
         insp_res = _infer_inspection_internal(InspectionPredictRequest(
             dishName=req.dishName or "",
             facilityCategory=req.facilityCategory or "other",
             prevAvgRiskScore=max(5.0, 100.0 - hygiene),
             prevHighRiskCount=float(viol_count),
             prevCriticalRate=min(1.0, viol_count * 0.25),
-            violationText=" ".join(violation_hints) if violation_hints else "routine compliance no violations",
+            violationText=" ".join(violation_hints),
         ))
         if insp_res:
             insp_p = np.array([insp_res["classProbabilities"][c] for c in CLASS_NAMES])
@@ -819,16 +843,24 @@ def _infer_dish_internal(req: DishPredictRequest) -> dict:
             prob_val = min(prob_val, 0.02)
         allergen_map[zh_name] = round(prob_val, 4)
     allergen_map = dict(sorted(allergen_map.items(), key=lambda x: x[1], reverse=True))
+    # The historical OFF head was trained with nuts matching peanuts. Withhold that
+    # particular output if unsupported, without asserting absence or lowering the risk score.
+    declared = set(ctx["presentAllergens"]) | set(ctx["mayContainAllergens"])
+    uncertain_nuts = (routed_domain == "US" and "花生" in declared and "坚果类" not in declared
+                      and "坚果类" not in negated_all_zh and not ckpt.get("independent_nut_labels"))
+    if uncertain_nuts:
+        allergen_map.pop("坚果类", None)
 
     return {
         "predictedLevel": CLASS_NAMES[best_idx],
-        "levelDescription": CLASS_DESC[CLASS_NAMES[best_idx]],
+        "levelDescription": (CLASS_DESC[CLASS_NAMES[best_idx]] +
+                             (" 花生与树坚果需分别核对，当前树坚果声明不明。" if uncertain_nuts else "")),
         "confidence": round(float(merged_probs[best_idx]), 4),
         "rawConfidence": round(float(raw_probs[best_idx]), 4),
         "calibrationTemperature": round(temp, 4),
         "uncertaintyEntropy": cp_dec["uncertaintyEntropy"],
         "predictionSet": cp_dec["predictionSet"],
-        "needsHumanReview": cp_dec["needsHumanReview"],
+        "needsHumanReview": bool(cp_dec["needsHumanReview"] or uncertain_nuts),
         "allergenCrcCutoff": round(allergen_crc_cutoff, 4),
         "riskScore": round(min(100.0, max(0.0, final_score)), 1),
         "classProbabilities": {CLASS_NAMES[i]: round(float(merged_probs[i]), 4) for i in range(4)},
@@ -864,7 +896,11 @@ def predict_dish(req: DishPredictRequest):
 
 @app.post("/predict/ocr-label")
 async def predict_ocr_label(file: UploadFile = File(...)):
-    image_bytes = await file.read(MAX_OCR_IMAGE_BYTES + 1)
+    return await to_thread.run_sync(_scan_label, file.file, limiter=app.state.ocr_limiter)
+
+
+def _scan_label(stream: BinaryIO) -> dict:
+    image_bytes = stream.read(MAX_OCR_IMAGE_BYTES + 1)
     if not image_bytes:
         raise HTTPException(status_code=400, detail="上传图片内容为空")
     if len(image_bytes) > MAX_OCR_IMAGE_BYTES:

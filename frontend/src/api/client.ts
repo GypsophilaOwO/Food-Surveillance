@@ -28,16 +28,22 @@ export const http = axios.create({
 
 http.interceptors.request.use((config) => {
   const token = localStorage.getItem(TOKEN_STORAGE_KEY)
-  if (token) {
+  if (token && !config.headers.has('Authorization')) {
     config.headers.Authorization = `Bearer ${token}`
   }
   return config
-})
+}, undefined, { synchronous: true })
 
-function handleUnauthorized() {
+function handleUnauthorized(config?: AxiosRequestConfig) {
+  const token = localStorage.getItem(TOKEN_STORAGE_KEY)
+  const sent = config?.headers?.Authorization
+  // 登录表单的匿名错误仍须提示。旧请求不能清理刚切换的账号。
+  if (!token) return !sent
+  if (sent !== `Bearer ${token}`) return false
   localStorage.removeItem(TOKEN_STORAGE_KEY)
   localStorage.removeItem(USER_STORAGE_KEY)
   window.dispatchEvent(new CustomEvent('foodsec:unauthorized'))
+  return true
 }
 
 http.interceptors.response.use(
@@ -50,8 +56,7 @@ http.interceptors.response.use(
       const msg = payload.message || '请求处理失败'
       const isSilent = Boolean(response.config.silentError)
       if (payload.code === 401) {
-        handleUnauthorized()
-        if (!isSilent) {
+        if (handleUnauthorized(response.config) && !isSilent) {
           notify('认证失败 (401)', {
             description: msg,
             variant: 'destructive',
@@ -87,13 +92,11 @@ http.interceptors.response.use(
           ? '上传文件体积超过限制（最大 5MB）'
           : status === 400
             ? '请求参数校验未通过'
-            : '服务连接异常，请确认 Spring Boot (8088) 是否正常运行'
+            : '服务连接异常，请检查平台是否已启动，稍后重试'
 
     const message = backendMessage || fallbackMessage
-    if (status === 401) {
-      handleUnauthorized()
-    }
-    if (!error.config?.silentError) {
+    const relevant = status !== 401 || handleUnauthorized(error.config)
+    if (relevant && !error.config?.silentError) {
       notify(
         status === 401
           ? '未登录或会话过期'

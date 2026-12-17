@@ -32,6 +32,7 @@ public class TraceService {
         require(actor != null && key != null && key.matches("[a-zA-Z0-9_.:-]{1,80}"), "请提供有效的 Idempotency-Key");
         scope(null);
         String src = ledger.name();
+        store.guard(src,false);
         String body = store.encode(data);
         String fingerprint;
         try {
@@ -193,17 +194,18 @@ public class TraceService {
         });
     }
 
-    private record Stock(long site, long lot, long ingredient, String unit, LocalDateTime arrival, boolean usable) {}
+    private record Stock(long site, long lot, long ingredient, String unit, LocalDateTime arrival, boolean usable,
+                         boolean hasReturns) {}
 
     private Stock stock(String src, long id) {
         var rows = store.db.query("""
                 SELECT r.stall_id,r.lot_id,l.ingredient_id,m.unit,r.received_at,
-                       r.accepted=1 AND l.paused=0 AND l.external_code IS NOT NULL usable
+                       r.accepted=1 AND NOT effective_pause AND l.external_code IS NOT NULL usable, r.returned>0
                 FROM trace_receipt r JOIN trace_lot l ON l.id=r.lot_id
                 JOIN trace_material m ON m.source=l.source AND m.ingredient_id=l.ingredient_id
                 WHERE r.source=? AND r.id=? FOR UPDATE OF r,l
-                """,(rs,n)-> new Stock(rs.getLong(1),rs.getLong(2),rs.getLong(3),rs.getString(4),
-                rs.getObject(5,LocalDateTime.class),rs.getBoolean(6)),src,id);
+                """.replace("effective_pause",PAUSED),(rs,n)-> new Stock(rs.getLong(1),rs.getLong(2),rs.getLong(3),rs.getString(4),
+                rs.getObject(5,LocalDateTime.class),rs.getBoolean(6),rs.getBoolean(7)),src,id);
         require(!rows.isEmpty(),"验收单不属于当前账本");
         Stock stock = rows.get(0);
         scope(stock.site);
@@ -225,6 +227,18 @@ public class TraceService {
             amount(st.unit,dto.quantity());
             require(!dto.occurredAt().isBefore(st.arrival) && !dto.occurredAt().isAfter(LocalDateTime.now()),"时间应在到货后且不晚于当前时间");
             require(transfer == (dto.destination()!=null),"请核对调拨目标");
+            if (!transfer && st.hasReturns) {
+                // stock() 持有验收单行锁。补证合批后原退货事件仍使用旧批次 ID，按原验收单核对。
+                var vouchers = store.db.queryForList("""
+                        SELECT JSON_UNQUOTE(JSON_EXTRACT(payload,'$.ticket')) FROM trace_event
+                        WHERE source=? AND action='RETURN' AND target_id=? AND result_id IS NOT NULL
+                          AND (lot_id=? OR lot_id IN (
+                            SELECT target_id FROM trace_event WHERE source=? AND lot_id=? AND action='CONFIRM'))
+                        """,String.class,src,id,st.lot,src,st.lot);
+                String ticket = dto.ticket().strip();
+                require(vouchers.stream().noneMatch(v -> v != null && ticket.equals(v.strip())),
+                        "该验收单已登记此退货凭证，请核对操作记录，分次退货请使用不同凭证号");
+            }
             deduct(src,id,dto.quantity(),!transfer);
             if (!transfer) return new Change(id,st.site,st.lot,null,dto.reason());
             require(st.usable && st.site!=dto.destination(),"该批次暂不可用或目标与来源相同");
@@ -255,6 +269,31 @@ public class TraceService {
                     dto.complete(),UserContext.getCurrentUserId());
             applyUsage(src,run,dto.stallId(),dto.startsAt(),dto.items(),dto.complete());
             return new Change(run,dto.stallId(),null,run,null);
+        });
+    }
+
+    // Called under the incident's exclusive ledger lock for a verified, previously missing usage.
+    void reconcile(Ledger ledger,long incident,long event,IncidentCommand.HistoryUse usage,String note) {
+        admin();
+        var src=ledger.name();
+        record(ledger,"incident:"+event,"RECONCILE",usage.runId(),usage,()->{
+            require(!store.list("""
+                    SELECT 1 FROM incident_scope_item i JOIN incident_event e
+                      ON e.incident_id=i.incident_id AND e.revision=i.revision AND e.action='DISPATCH'
+                    JOIN incident_lot h ON h.incident_id=i.incident_id AND h.held=1
+                    JOIN trace_receipt r ON r.lot_id=h.lot_id
+                    WHERE i.incident_id=? AND i.source=? AND i.run_id=? AND r.id=?
+                    """,incident,src,usage.runId(),usage.receiptId()).isEmpty(),
+                    "只能补证首次派发时已在范围内的锅次，不能在暂停后新增领用");
+            Stock st=stock(src,usage.receiptId());
+            amount(st.unit,usage.quantity());
+            deduct(src,usage.receiptId(),usage.quantity(),false);
+            store.db.update("INSERT INTO trace_usage(source,run_id,receipt_id,quantity) VALUES(?,?,?,?)",
+                    src,usage.runId(),usage.receiptId(),usage.quantity());
+            require(store.db.update("""
+                    UPDATE trace_run SET revision=revision+1 WHERE source=? AND id=? AND stall_id=? AND complete=0
+                    """,src,usage.runId(),st.site)==1,"请重新核对待查锅次");
+            return new Change(usage.runId(),st.site,st.lot,usage.runId(),note);
         });
     }
 

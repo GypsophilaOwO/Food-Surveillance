@@ -1,4 +1,54 @@
-# FoodSurveillance · 食安智能溯源与 AI 预警平台 v2.1.0
+# FoodSurveillance —— 食安智能溯源与 AI 预警平台
+
+**v2.3.1 · 数据质量与巡检分级复评**
+
+[最终验收与归档](docs/quality-v2.3.1.md) · [独立部署](docs/deployment.md) · [下一版设计草案](docs/roadmap-v2.4.md)
+
+**v2.3.1 数据质量与巡检复评**已完成第五阶段。新增公开巡检离线兼容入口，保留原应用权重、历史数据与业务库。现场巡检增加了缺失描述核查，食品模型对花生与树坚果的旧标签歧义增加复核提示。
+
+- 第一阶段对 380,099 条清洗记录进行[全量审计](docs/data-audit-v2.3.1.md)。[离线看板](docs/data-audit-v2.3.1.html)可下载后在浏览器打开。
+- 第二阶段完成[国内外公开数据抽样与接入筛选](docs/public-sources-v2.3.1/README.md)，列出可复查的数据来源、旧表重合情况和适用范围。
+- 第三阶段对[未见主体的巡检记录进行复评](docs/inspection-eval-v2.3.1/README.md)。旧测试集准确率复现为 **90.15%**，新样本为 **85.93%**，最高等级召回为 **69.22%**。[离线对比看板](docs/inspection-eval-v2.3.1/comparison.html)可切换城市查看混淆矩阵。
+- 第四阶段完成[清洗修复与独立评测](docs/inspection-repair-v2.3.1/README.md)。在 1,562 条新公开巡检记录上，原模型与候选方案准确率分别为 **88.41% 和 90.91%**，最高等级召回分别为 **74.92% 和 81.96%**。直接套用新分支会使旧表退步，详见[三轮对照页](frontend/public/inspection-v2.3.1.html)。
+- 第五阶段完成[新旧模型兼容与独立复评](docs/inspection-compat-v2.3.1/README.md)。原测试集逐条预测保持不变。1,682 条近期独立检查中，准确率 **90.25% → 92.39%**，最高等级召回 **79.35% → 82.60%**。另一组 1,407 条历史检查保留原模型的 **94.17%** 准确率和 **82.53%** 最高等级召回。可在「批次追溯 → 场景与复核」打开[五批离线对照页](frontend/public/inspection-compat-v2.3.1.html)。成绩仅限美国公开检查完成后的记录分级。
+
+面向消费者、餐饮经营者和食品安全监管人员，覆盖社会餐厅、外卖快餐、社区助餐、企业团餐、中央厨房、商超及校园食堂。按原料批次追踪供餐记录，结合成分规则、模型预警与人工复核处理风险。
+
+## Windows 快速体验
+
+安装并启动 Docker Desktop，使用 Linux 容器。在 Windows x64 电脑上打开项目目录或完整解压离线包。
+
+| 入口 | 功能 |
+| --- | --- |
+| [Start.cmd](Start.cmd) | 启动完整版，包含 CPU 推理及 OCR。服务就绪后自动打开浏览器。 |
+| [Check-Offline.cmd](Check-Offline.cmd) | 在初始演示数据上自检三种角色、影响范围与三路推理，生成本机报告。 |
+| [Start-Core.cmd](Start-Core.cmd) | 启动基础版，使用本地规则，支持原料、投料与供餐追溯。 |
+| [Stop.cmd](Stop.cmd) | 停止此目录启动的服务，保留数据库与上传文件。 |
+
+浏览器打开 [本机平台](http://127.0.0.1:18080)，选择“食安监管员”登录，打开“原料批次与供餐追溯”→“模拟账本”→“查看鸡蛋混批示例”。首次初始化自动导入 240 道菜、2,400 条模拟巡检、528 个批次和 2,020 锅模拟供餐。正式追溯账本为空。
+
+这里的 `18080` 是本机网页端口，Docker 把访问转给前端容器的 `80` 端口。每台电脑打开自己的 `127.0.0.1`，无需调整系统代理端口，也无需开发者电脑保持开机。
+
+源码首次构建需要联网。离线包带五个运行镜像，不依赖开发者电脑、代理或开发环境。每份目录使用独立的本机配置与数据卷。**演示账号仅供本机体验，请勿接入真实业务数据或直接开放到公网。** 详见[部署、验收与离线打包手册](docs/deployment.md)。
+
+## v2.3.0 事件处置与召回
+
+在“事件处置与召回”选择“模拟账本”→“新建事件”→“查找鸡蛋混批示例”，选 A、B 两批。初始数据应显示确认 3 锅、待核实 1 锅，已投料 53 枚，账面结余 95 枚，已退货 5 枚。可继续演练暂停派发、门店清点、退回补证、复核结案及逐批解除限制。
+
+- 监管员保存范围快照。台账有变化时需重新核实，保留历史任务、回执和依据。事件限制与手动暂停独立。
+- 门店只处理本店任务，模拟账本支持监管员代演。正式餐次仅展示人工审核发布且有关联的公告。系统不推断已售份数、不对外发送通知。
+- 详见[演练与接口](docs/incidents-v2.3.md)、[第二台电脑断网及门店试点清单](docs/field-check-v2.3.md)与[v2.3.0 验收记录](docs/quality-v2.3.0.md)。
+
+**已使用 v2.1 或 v2.2 的开发库须先备份并验证，再执行 [upgrade_v2_3_0.sql](src/main/resources/db/upgrade_v2_3_0.sql)。** 新版 Windows 演示包使用独立卷，自动建表。旧版演示请保留原目录，勿覆盖解压。
+
+## v2.2.1 主要变化
+
+1. 同一张验收单的相同退货凭证只能扣减一次。分次退货请使用不同凭证号。历史库存保持原样。
+2. 巡检选菜、搜索、追溯和草稿校验只采纳当前条件的结果。修改供餐时间会保留投料，时间不符的批次必须重新核对。切换账号时，过期请求不会退出新账号。
+3. 图片识别移到后台线程，独占共享识别器。监测面板和管理页共用引擎状态。数据库缺少关键结构或 Redis 不可用时，主服务会报告未就绪。
+4. Windows 同目录启动和停止按次互斥，离线包核对镜像清单，部署自检核对前后端版本。
+
+参阅 [v2.2.1 审查与回归记录](docs/quality-v2.2.1.md)、[事件处置设计草案](docs/roadmap-v2.3.md) 和 [v2.2.0 首次独立部署记录](docs/acceptance-v2.2.0.md)。
 
 ## v2.1.0 原料批次与供餐追溯
 
@@ -31,7 +81,7 @@
 
 离线规则只给参考分，不提供模型置信度。报告中空的置信度或营养值表示未知。旧台账新增留痕字段为空，系统不会根据旧编号猜测其来源。
 
-面向高校食堂、连锁餐饮监管及日常膳食避雷场景构建的全栈食品安全监测与个性化预警系统。后端基于 **Spring Boot 3 + MyBatis-Plus + MySQL + Redis**，智能研判服务基于 **FastAPI + PyTorch (`MultimodalFTTransformer`) + XGBoost + RapidOCR (ONNX Runtime)**，前端基于 **React 19 + TypeScript + Tailwind CSS + ECharts**。
+后端基于 **Spring Boot 3 + MyBatis-Plus + MySQL + Redis**，智能研判服务基于 **FastAPI + PyTorch (`MultimodalFTTransformer`) + XGBoost + RapidOCR (ONNX Runtime)**，前端基于 **React 19 + TypeScript + Tailwind CSS + ECharts**。
 
 ## 1. 核心功能与技术架构
 
@@ -65,17 +115,21 @@
   - `@RequireRole` AOP 切面守护管理员 / 档口管理写接口，独立 DTO 参数绑定防 Mass Assignment，个人主/成员档案与预警流水内置 IDOR 归属校验 (`UserContext.isSelfOrAdmin`)，档口写操作内置多租户归属校验 (`UserContext.canManageStall`)。
   - `DlServiceClient` 采用 JDK `HttpClient` 连接池、`Semaphore(32)` 并发舱壁与可选 `X-Internal-Token` 内网鉴权（Python 服务不可用时平滑降级至本地 `ToxicologyRuleEngine`）；`RedisUtil` 全方法内置异常捕获与数据库回源降级。
 
-## 2. 真实数据集说明与模型评测结果
+## 2. 数据来源与历史模型评测
 
-### 数据集覆盖边界（中美双域物理隔离 + 智能域路由）
+### 数据集覆盖与使用边界
 
-- `dl_service/data/off_food_clean.csv`（120,000 条）：源自 Open Food Facts 全量归档中严格限定 `countries_en` 含 `United States` 且中英文文本纯净（`ascii_ratio >= 0.90`）的纯美方商品样本，独立训练美方专家权重 [`food_us_ft.pt`](dl_service/artifacts/food_us_ft.pt)，不受中餐与欧洲非英语样本干扰。
-- `dl_service/data/chinese_food_clean.csv`（120,101 条）：由《中国食物成分表》标准食物营养数据（1,677 条）、食物血糖生成指数 GI（259 条）、Ta-da Recipes 以及下厨房大规模中餐菜谱融合构建，独立训练中方专家权重 [`food_cn_ft.pt`](dl_service/artifacts/food_cn_ft.pt)，并自动沉淀 1,601 条中英标准食材词条至 `dl_service/data/cn_en_auto_dict.json`。
-- `dl_service/data/inspection_unified_clean.csv`（139,998 条）：源自美国纽约市卫生局 (NYC DOHMH, 70,076 条) 与芝加哥市政府 (Chicago Food Inspections, 69,922 条) 公开餐饮巡检记录。**客观边界与本土规范校准**：由于开源语料不含完整国抽原始现场流水，档口巡检底座由 NYC + Chicago 多模态模型支撑，并叠加基于《餐饮服务食品安全操作规范》与市监国抽高频不合格项的 ConText 否定保护规则库（覆盖留样不足 125g/未满 48h、生熟砧板混用、四季豆未烧熟煮透、玻璃/钢丝球异物、发霉馊味胀袋、复用餐饮具阴离子合成洗涤剂/大肠菌群超标、过氧化值/酸价超标）与 [`dl_service/bilingual_mapper.py`](dl_service/bilingual_mapper.py) 双语映射，9 项高校食堂与国抽专项用例（6 项高危 + 3 项合规/未检出对照）实测通过率 **`9/9 (100%)`**。
+三张表共 380,099 条，其中训练 304,089 条、验证 37,752 条、测试 38,258 条。按[审计结果](docs/data-audit-v2.3.1.md)建议在原用途下保留 374,009 条、复核 6,085 条、隔离 5 条。原分区、数据和权重未改动。可用 `python -B scripts/audit_training_data.py` 在本地复跑。
+
+第三阶段在芝加哥与纽约选取旧表未见的 2,605 和 906 个主体标识，共 4,415 条记录。固定主模型后，检查后四级分级准确率为 85.93%，按旧测试集城市占比加权为 87.67%。原始结果为未通过但缺少描述的 21 条记录都被模型判为等级 0，需要优先核查缺失文本的处理。国内抽检、商品声明与召回公告继续按任务分开使用。详见[筛选报告](docs/public-sources-v2.3.1/README.md)与[新旧对照结果](docs/inspection-eval-v2.3.1/README.md)。
+
+- `dl_service/data/off_food_clean.csv`（120,000 条）来自 Open Food Facts。按销售国家包含美国、英文字符比例及字段完整性筛选，按风险标签配额取样。销售地不能推断产地。对应模型为 [`food_us_ft.pt`](dl_service/artifacts/food_us_ft.pt)。
+- `dl_service/data/chinese_food_clean.csv`（120,101 条）由食物成分资料与下厨房、Ta-da 等多源菜谱加工。部分营养字段按配料、重量或默认值估算，风险与过敏原标签由规则构建。对应模型为 [`food_cn_ft.pt`](dl_service/artifacts/food_cn_ft.pt)。
+- `dl_service/data/inspection_unified_clean.csv`（139,998 条）来自纽约（70,076 条）和芝加哥（69,922 条）公开餐饮巡检记录。模型使用当次检查描述，适用于记录分级。国内场景另有[双语映射与规则](dl_service/bilingual_mapper.py)，原有 9 项专项用例仅作功能回归。国内现场泛化与提前预警能力仍待独立验证。
 - **权威知识库外部数据源**（`dl_service/data/external/`）：融合 Open Food Facts Additives、EFSA OpenFoodTox 3.0 (Zenodo 19388272)、GB 2760-2024（FoodAudit-AG 校准图谱）、GB 7718-2025 强制致敏原标准、FDA Bad Bug Book / CFSA、ICD-10 慢病目录与 NMPA 药品说明书药食冲突库。
-- **MySQL 双域隔离业务库**：通过 `data_domain`（`CN` / `US`）字段与索引在库表和前端彻底隔离——**中方餐饮域 (`CN`)** 包含 8 家中式特色档口、120 道校准中餐菜品及 1,200+ 条巡检记录（人民币 `¥` 标价）；**美方原生域 (`US`)** 包含 6 家细分进口商超与冷链专柜、120 款来自 `off_food_clean.csv` 的纯 `United States` 原生商品及 1,200 条进口专柜巡检记录（美元 `$` 标价）；运行时通过 FastAPI **Domain Router** 自动派发至 `US` 或 `CN` 独立模型推理。
+- **MySQL 演示业务库**按 `data_domain` 区分中餐与进口商品场景。预置菜单与模拟巡检、原料批次、供餐记录用于演示业务流程，不计入上述三份清洗表，也不作为模型效果证据。
 
-### 双域隔离 + 异构 Stacking 多引擎基准评测（独立测试集实测）
+### 双域模型与异构 Stacking 历史测试结果
 
 以下为已有模型包的离线评测。中美食品数据按营养、配料等规则生成风险标签，巡检使用纽约和芝加哥数据。本次更新没有重训模型，实际食堂的误报、漏报和改判率需用本地复核记录另行评估。
 
@@ -103,7 +157,9 @@
 - 外部真实风险盲测跃升（[external_audit_upgraded.json](dl_service/artifacts/external_audit_upgraded.json)）：**SemEval-2025 Task 9**（997 条）总风险召回率由基线 `0.90%` 提升至 **`95.69%`**（中高危召回 `95.49%`，物理异物 `foreign bodies` 高危直出率由 `0.0%` 提升至 **`90.09%`**，感官腐败 `organoleptic aspects` 召回 `100%` / 高危率 `80.0%`，未声明致敏原 F1 `0.8799`）；**Global Incidents (RASFF/FOODAKAI)**（1,050 条）双引擎捕获率由 `14.38%` 提升至 **`84.29%`**（致病菌/兽药残留/非法染色/`spoilage` 腐败失控均达 **`100%`**）；**GB 2760-2024** B/C 级风险添加剂覆盖率由 `56.96%` 提升至 **`100%`**（`79/79`），硼砂/吊白块/苏丹红/亚硝酸钠/氯霉素/毒死蜱等 8 类恶性非法添加与高毒污染物全部精准定级 **`HIGH_HAZARD`**；**FoodGuardBench**（650 条平衡集）不安全检出率由 `1.43%` 提升至 **`90.86%`**（安全样本误报率 `7.00%`，分数区分度 `21.68`）。
 - 包装营养表 OCR KV 抽取与国内 GB 28050 专项评测（[ocr_kv_metrics.json](dl_service/artifacts/ocr_kv_metrics.json)）：坐标布局序列标注器 Token 准确率 **`0.9518`**、实体 F1 **`0.8544`**（Recall `0.9596`），5% 容差内准确率：脂肪 `92.49%`、热量 `91.76%`、钠 `85.38%`；60 张真实 OpenFoodFacts 包装图端到端命中 **`59/60`**；**GB 28050 六类国内典型包装端到端压测**实测通过 **`6/6`（30/30 核心营养字段 5% 容差内准确率 `100%`）**。
 
-### 跨城市域自适应消融实验（严格 95% 评估 / 5% 校准划分，无标签泄漏）
+### 跨城市域自适应消融实验（历史按行划分）
+
+目标城市按记录分出 5% 校准和 95% 评估。复现拆分后发现两组在芝加哥重合 518 个主体，在纽约重合 289 个主体。下表保留原实验结果，不能据此判断全新门店的泛化效果。巡检主实验的训练、验证、测试三组主体互不重合。
 
 | 迁移方向 | 1) Zero-Shot Baseline (Acc / F1 / AUC) | 2) Quantile + Deep CORAL (0% 标签) | 3) Few-Shot Calibrated (5% 样本) |
 | --- | :---: | :---: | :---: |
@@ -128,41 +184,50 @@
 
 ## 4. 快速启动指南
 
-### 0. 下载并解压满血深度学习模型与运行数据包（从 GitHub 克隆/下载源码后必看）
+### 方式 A · Docker 独立演示
 
-为避免大体积二进制权重与清洗数据集超出 GitHub 单文件 `100 MB` 限制、保持源码仓库轻量，训练权重与数据集均在 `.gitignore` 中排除。如需本地或 Docker 一键启动完整“满血态”（含 PyTorch / XGBoost / MiniLM / OCR / ConText / ICD-10 目录 / 评测复现数据）：
+Windows 直接使用本文开头的入口。手动运行 Compose 时请在源码根目录执行以下命令。选用一种启动方式，每种方式各自管理独立数据。
 
-1. 前往本仓库右侧 **Releases** 下载满血模型与数据包 **`foodsurveillance-dl-models-v2.0.zip`**（约 `621.8 MB`，包含 `307` 个文件，已对齐最新 v2.0 运行态）。
+```bash
+# 完整版，首次构建自动准备并校验模型
+docker compose -f docker-compose.yml -f compose.ai.yml up -d --build --wait --wait-timeout 240
+docker compose -f docker-compose.yml -f compose.ai.yml stop
+
+# 基础版，无需模型
+docker compose up -d --build --wait --wait-timeout 240
+docker compose stop
+```
+
+独立演示只映射 [网页](http://127.0.0.1:18080) 端口，Java、数据库、Redis、推理服务均在内部网络。[Swagger](http://127.0.0.1:18080/api/swagger-ui.html) 和 [Postman](postman/FoodSurveillance_API_Postman_Collection.json) 使用同源 `/api`，Postman 的 `baseUrl` 请改成 `http://127.0.0.1:18080/api`。第一次启动请等数据库完成模拟数据校验。
+
+### 方式 B · 本地开发运行
+
+本地开发使用 **JDK 17**、**Maven 3.8+**、**Node.js 20.19+ 或 22.12+**、**Python 3.10+**、**MySQL 8+/9.x** 和 **Redis**。
+
+#### 开发与离线评测使用的模型和数据
+
+大体积训练权重与数据集独立发布。以下步骤供本机 Python 开发或复现实验使用，Docker 部署可跳过。
+
+1. 下载 [v2.0 模型与数据包](https://github.com/GypsophilaOwO/Food-Surveillance/releases/download/v2.0.0/foodsurveillance-dl-models-v2.0.zip)，按[部署手册](docs/deployment.md)校验 SHA-256。v2.3.1 业务服务沿用该版权重。
 2. 将压缩包直接解压到**项目根目录**（`FoodSurveillance/`），解压后会自动就位以下全部运行与复现所需文件：
    - `dl_service/artifacts/*.pt`、`*.ubj`、`*.joblib`、`*.json`（中美双域 `MultimodalFTTransformer`、跨城市巡检融合模型、`XGBoost`、营养表布局标注器与非法添加探针）
    - `dl_service/artifacts/pretrained_minilm/`（`paraphrase-multilingual-MiniLM-L12-v2` 双语语义编码骨干，含 PyTorch 与 ONNX 权重）
    - `dl_service/data/external/gb2760_ref/` 全套 8 个参考文件（`gb2760_risk.csv`、`additive_synonyms.csv`、`gb2760_additives_clean.csv`、`gb2760_2024.sqlite`、`allergens.json`、`common_diseases.json`、`common_drugs.json`、`drug_food_conflicts.json`）及 `external_dataset_manifest.json`
    - 清洗训练/导入数据集与外置盲测/OCR 评测集（`off_food_clean.csv`、`chinese_food_clean.csv`、`inspection_unified_clean.csv`、`dl_service/data/external/audit/`、`ocr_kv/`、`ocr_ref/`）
 
-### 方式 A：Docker Compose 一键编排
-
-```bash
-docker compose up --build
-```
-
-启动后访问 [前端](http://localhost:5173)、[后端 Swagger](http://localhost:8088/api/swagger-ui.html) 和 [FastAPI Docs](http://localhost:8000/docs)。请求示例见 [Postman 集合](postman/FoodSurveillance_API_Postman_Collection.json)。Docker 仅在新建数据卷时执行基础库和两份知识库初始化，已有数据卷仍需执行下方增量迁移。
-
-### 方式 B：本地开发运行
-
-本地开发使用 **JDK 17**、**Maven 3.8+**、**Node.js 20.19+ 或 22.12+**、**Python 3.10+**、**MySQL 8+/9.x** 和 **Redis**。
-
 #### 数据库升级与新装
 
-**已有数据库**先暂停写入并备份，验证能够还原。核对连接指向目标实例的 `food_surveillance_db`。从 v2.0.2 升级执行第 4 步，从 v2.0.1 升级执行第 3、4 步，从 v2.0 升级依次执行四步。脚本可重复执行，MySQL 会自动提交结构变更。
+**已有数据库**先暂停写入并备份，验证能够还原。核对连接指向目标实例的 `food_surveillance_db`。从 v2.1 或 v2.2 升级执行第 5 步，从 v2.0.2 执行第 4、5 步，从 v2.0.1 执行第 3 至 5 步，从 v2.0 依次执行五步。脚本可重复执行，MySQL 会自动提交结构变更。
 
 1. [upgrade_v2_0_1.sql](src/main/resources/db/upgrade_v2_0_1.sql) 将过敏原记录列从短文本扩为 `TEXT`。
 2. [upgrade_inspection_v201.sql](src/main/resources/db/upgrade_inspection_v201.sql) 为巡检表增加请求键、输入摘要、来源、证据和唯一索引。
 3. [upgrade_v2_0_2.sql](src/main/resources/db/upgrade_v2_0_2.sql) 新建请求回执、实际扣分与报告快照、复核历史三张辅助表。已存在的台账不补写历史数值。
 4. [upgrade_v2_1_0.sql](src/main/resources/db/upgrade_v2_1_0.sql) 在当前选中的目标库新增 7 张 `trace_*` 表。请同步更新 Java、前端和 Python 服务。
+5. [upgrade_v2_3_0.sql](src/main/resources/db/upgrade_v2_3_0.sql) 新增 9 张事件、范围、任务、回执与公告相关表，初始化两条账本锁记录。保留旧库存和手动暂停。完成后核对 `/api/ready` 返回 UP。已有生效事件限制时，旧版应用无法识别这些限制，勿直接退回旧版恢复写入。
 
 更新后核对原有行数及结构，再启动新版服务。遇到问题可先回退应用代码并保留兼容的新增列，恢复备份前需核对升级后新增记录。**已有业务库不要重新执行初始化或知识库重建脚本**，其中包含重建参考数据的操作。更早版本需先按实际缺少的表结构迁到 v2.0。
 
-**新建独立演示库**按顺序执行 `src/main/resources/db/` 内的 `init.sql`、`upgrade_authoritative_knowledge_base.sql`、`upgrade_practical_enhancements.sql`、`upgrade_v2_1_0.sql`。Docker 首次初始化已完成此步骤。需要完整演示数据时，在项目根目录运行下方命令，连接参数可通过 `--host`、`--port`、`--user`、`--mysql-bin` 和 MySQL 客户端配置提供。
+**新建独立演示库**按顺序执行 `src/main/resources/db/` 内的 `init.sql`、`upgrade_authoritative_knowledge_base.sql`、`upgrade_practical_enhancements.sql`、`upgrade_v2_1_0.sql`、`upgrade_v2_3_0.sql`。Docker 首次初始化已完成此步骤。需要完整演示数据时，在项目根目录运行下方命令，连接参数可通过 `--host`、`--port`、`--user`、`--mysql-bin` 和 MySQL 客户端配置提供。
 
 ```bash
 # 离线预检，不连接数据库
@@ -184,14 +249,14 @@ python -m scripts.trace_demo --apply-demo
 # 1. Python PyTorch + RapidOCR 微服务 (端口 8000)
 cd dl_service
 pip install -r requirements.txt
-uvicorn app:app --host 0.0.0.0 --port 8000
+uvicorn app:app --host 127.0.0.1 --port 8000
 
 # 2. Spring Boot 后端 (端口 8088，需使用 JDK 17)
 mvn spring-boot:run
 
 # 3. React 前端 (端口 5173)
 cd frontend
-npm install && npm run dev
+npm ci && npm run dev
 ```
 
 ### 自动化验证与复现压测

@@ -556,11 +556,13 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
         AiReviewFeedback existing = feedbackMapper.selectOne(new LambdaQueryWrapper<AiReviewFeedback>()
                 .eq(AiReviewFeedback::getInspectionId, dto.getInspectionId()));
         String original = existing == null ? logItem.getMlPredictedLevel() : existing.getAiPredictedLevel();
-        if (original != null && VALID_LEVELS.contains(original)) {
-            int difference = VALID_LEVELS.indexOf(corrected) - VALID_LEVELS.indexOf(original);
-            String expected = difference == 0 ? "ACCURATE" : difference < 0 ? "FALSE_POSITIVE" : "FALSE_NEGATIVE";
-            if (!expected.equals(verdict)) throw new IllegalArgumentException("复核结论与实际等级不一致，请重新核对");
+        // A legacy row without a prediction cannot establish agreement, a false positive or a false negative.
+        if (original == null || !VALID_LEVELS.contains(original)) {
+            throw new IllegalArgumentException("缺少有效的原始预测等级，无法比较人工结论，请核对原工单");
         }
+        int difference = VALID_LEVELS.indexOf(corrected) - VALID_LEVELS.indexOf(original);
+        String expected = difference == 0 ? "ACCURATE" : difference < 0 ? "FALSE_POSITIVE" : "FALSE_NEGATIVE";
+        if (!expected.equals(verdict)) throw new IllegalArgumentException("复核结论与实际等级不一致，请重新核对");
         String reviewerName = resolveCurrentOperatorName();
         Long reviewerId = UserContext.getCurrentUserId();
         boolean shouldSync = dto.getSyncWorkOrder() == null || Boolean.TRUE.equals(dto.getSyncWorkOrder());
@@ -587,7 +589,7 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
                     .inspectionId(logItem.getId())
                     .dishId(logItem.getDishId())
                     .stallId(logItem.getStallId())
-                    .aiPredictedLevel(logItem.getMlPredictedLevel() != null ? logItem.getMlPredictedLevel() : "SAFE")
+                    .aiPredictedLevel(original)
                     .aiRiskScore(logItem.getCompositeRiskScore())
                     .humanVerdict(verdict)
                     .correctedLevel(corrected)

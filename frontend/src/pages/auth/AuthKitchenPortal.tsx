@@ -189,6 +189,10 @@ function createDustMotes(): DustMote[] {
  * 方案 B · 宣纸晨雾羽化渐融 × 东方朱泥印章 × 全幅自然晨光厨房（60fps 离屏贴片版）
  * 统一承载 /login 与 /register，切换登录/注册时厨房画面与光影零闪烁衔接。
  */
+const brandLine = import.meta.env.VITE_FOOD_DEMO === 'true'
+  ? 'v2.3.1 · 本机演示 · 仅供模拟体验'
+  : '用心看清每一味食材 · 温柔守护全家三餐'
+
 export function AuthKitchenPortal() {
   const { isAuthenticated, loading, login, register } = useAuth()
   const { theme, toggleTheme } = useTheme()
@@ -803,7 +807,7 @@ export function AuthKitchenPortal() {
                 FoodSurveillance
               </div>
               <div className="text-xs text-white/90 drop-shadow-sm">
-                用心看清每一味食材 · 温柔守护全家三餐
+                {brandLine}
               </div>
             </div>
           </div>
@@ -830,7 +834,7 @@ export function AuthKitchenPortal() {
                 FoodSurveillance
               </div>
               <div className="text-xs text-white/90 drop-shadow-[0_1px_6px_rgba(12,26,18,0.45)]">
-                用心看清每一味食材 · 温柔守护全家三餐
+                {brandLine}
               </div>
             </div>
           </div>

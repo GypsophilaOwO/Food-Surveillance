@@ -1,8 +1,9 @@
 -- ====================================================================
--- 基于成分交叉检测的食品安全隐患识别与个性化预警系统 (FoodSurveillance)
+-- FoodSurveillance —— 食安智能溯源与 AI 预警平台
 -- 数据库初始化脚本 (兼容 MySQL 9.4 / MySQL 8.x / DBeaver)
 -- ====================================================================
 
+SET NAMES utf8mb4;
 CREATE DATABASE IF NOT EXISTS food_surveillance_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE food_surveillance_db;
 

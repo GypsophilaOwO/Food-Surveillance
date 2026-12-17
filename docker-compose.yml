@@ -1,100 +1,100 @@
+# Keep existing demo volumes with their original schema when upgrading.
+name: foodsurveillance-demo-v231
+
+x-local: &local
+  TZ: Asia/Shanghai
+  HTTP_PROXY: ""
+  HTTPS_PROXY: ""
+  ALL_PROXY: ""
+  http_proxy: ""
+  https_proxy: ""
+  all_proxy: ""
+  NO_PROXY: "*"
+  no_proxy: "*"
+
 services:
   mysql:
-    image: mysql:8.4
-    container_name: foodsurv-mysql
-    restart: unless-stopped
+    image: foodsurveillance/mysql-demo:2.3.1
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: deploy/mysql/Dockerfile
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-food_surveillance_db}
-      TZ: Asia/Shanghai
-    command:
-      - --character-set-server=utf8mb4
-      - --collation-server=utf8mb4_unicode_ci
-    ports:
-      - "3306:3306"
+      <<: *local
+      MYSQL_DATABASE: food_surveillance_db
+      MYSQL_USER: food_app
+      MYSQL_PASSWORD: ${FS_DB_PASSWORD:-local-demo-only}
+      MYSQL_ROOT_PASSWORD: ${FS_ROOT_PASSWORD:-local-demo-root-only}
+      MYSQL_ROOT_HOST: localhost
+    command: [--character-set-server=utf8mb4, --collation-server=utf8mb4_unicode_ci]
+    networks: [private]
     volumes:
       - mysql_data:/var/lib/mysql
-      - ./src/main/resources/db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
-      - ./src/main/resources/db/upgrade_authoritative_knowledge_base.sql:/docker-entrypoint-initdb.d/02-upgrade-knowledge.sql:ro
-      - ./src/main/resources/db/upgrade_practical_enhancements.sql:/docker-entrypoint-initdb.d/03-upgrade-practical.sql:ro
-      # 仅在新建、独立的演示库初始化后，运行 python dl_service/ingest_dual_domain_data.py --apply-demo
-      - ./src/main/resources/db/upgrade_v2_1_0.sql:/docker-entrypoint-initdb.d/04-trace.sql:ro
-      # 已有卷按 README 分步迁移，演示数据始终单独按需导入。
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h localhost -p\"$${MYSQL_ROOT_PASSWORD:-123456}\""]
-      interval: 10s
-      timeout: 5s
-      retries: 10
+      test:
+        - CMD-SHELL
+        - >-
+          test -f /var/lib/mysql/.fs-demo-ready &&
+          MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=TCP -h127.0.0.1 -u"$$MYSQL_USER"
+          "$$MYSQL_DATABASE" -e 'SELECT source FROM trace_run LIMIT 0; SELECT source FROM incident_gate LIMIT 0'
+      interval: 5s
+      timeout: 4s
+      start_period: 45s
+      retries: 12
 
   redis:
     image: redis:7-alpine
-    container_name: foodsurv-redis
-    restart: unless-stopped
-    ports:
-      - "6379:6379"
+    environment: *local
+    networks: [private]
+    volumes:
+      - redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  dl-service:
-    build:
-      context: ./dl_service
-      dockerfile: Dockerfile
-    container_name: foodsurv-dl
-    restart: unless-stopped
-    environment:
-      DL_INTERNAL_TOKEN: ${DL_INTERNAL_TOKEN:}
-    ports:
-      - "127.0.0.1:8000:8000"
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   backend:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: foodsurv-backend
-    restart: unless-stopped
+    image: foodsurveillance/backend:2.3.1
+    pull_policy: never
+    build: .
+    networks: [private]
     depends_on:
       mysql:
         condition: service_healthy
       redis:
         condition: service_healthy
-      dl-service:
-        condition: service_healthy
     environment:
-      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-food_surveillance_db}?useUnicode=true&characterEncoding=utf-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
-      SPRING_DATASOURCE_USERNAME: root
-      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
+      <<: *local
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/food_surveillance_db?useUnicode=true&characterEncoding=utf-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
+      SPRING_DATASOURCE_USERNAME: food_app
+      SPRING_DATASOURCE_PASSWORD: ${FS_DB_PASSWORD:-local-demo-only}
       SPRING_REDIS_HOST: redis
-      SPRING_REDIS_PORT: 6379
-      DL_ENABLED: "true"
-      DL_BASE_URL: http://dl-service:8000
-      DL_INTERNAL_TOKEN: ${DL_INTERNAL_TOKEN:}
-      JWT_SECRET: ${JWT_SECRET:-food-surveillance-system-jwt-secret-key-2026-safe-security-token-architecture}
-      CORS_ALLOWED_ORIGIN_PATTERNS: ${CORS_ALLOWED_ORIGIN_PATTERNS:-http://localhost:*,http://127.0.0.1:*}
+      SPRING_REDIS_PORT: "6379"
+      MYBATIS_PLUS_CONFIGURATION_LOG_IMPL: org.apache.ibatis.logging.nologging.NoLoggingImpl
+      DL_ENABLED: "false"
+      JWT_SECRET: ${FS_JWT_SECRET:-foodsurveillance-local-demo-only-change-for-other-use}
       FILE_UPLOAD_PATH: /app/uploads/
-    ports:
-      - "8088:8088"
     volumes:
       - upload_data:/app/uploads
 
   frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-    container_name: foodsurv-frontend
-    restart: unless-stopped
+    image: foodsurveillance/frontend:2.3.1
+    pull_policy: never
+    build: ./frontend
+    networks: [private, web]
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    environment: *local
     ports:
-      - "5173:80"
+      - "127.0.0.1:${FS_PORT:-18080}:80"
 
+networks:
+  private:
+    internal: true
+  web: {}
 volumes:
   mysql_data:
+  redis_data:
   upload_data:

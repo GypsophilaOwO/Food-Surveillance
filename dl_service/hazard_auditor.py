@@ -199,8 +199,10 @@ def train_external_hazard_probe() -> Dict[str, Any]:
             sources.append("bilingual_illegal_anchor")
 
     # 4. Negative SAFE baselines ONLY from train splits (OFF US + CN Cuisine + NYC/Chicago Inspections)
-    us_df = pd.read_csv(os.path.join(DATA_DIR, "off_food_clean.csv"))
-    us_safe = us_df[(us_df["split"] == "train") & (us_df["risk_level"] == 0)].sample(n=4500, random_state=42)
+    from data_quality import food_for_training
+    us_df = food_for_training(os.path.join(DATA_DIR, "off_food_clean.csv"))
+    us_safe = us_df[us_df.split.eq("train") & us_df.risk_level.eq(0) & ~us_df.nutrition_review]
+    us_safe = us_safe.sample(n=min(len(us_safe), 4500), random_state=42)
     for txt in us_safe["text"].fillna("").tolist():
         texts.append(str(txt)[:280])
         y_bin.append(0)
@@ -209,8 +211,9 @@ def train_external_hazard_probe() -> Dict[str, Any]:
 
     cn_path = os.path.join(DATA_DIR, "chinese_food_clean.csv")
     if os.path.exists(cn_path):
-        cn_df = pd.read_csv(cn_path)
-        cn_safe = cn_df[(cn_df["split"] == "train") & (cn_df["risk_level"] == 0)].sample(n=4500, random_state=42)
+        cn_df = food_for_training(cn_path)
+        cn_safe = cn_df[cn_df.split.eq("train") & cn_df.risk_level.eq(0) & ~cn_df.nutrition_review & ~cn_df.label_review]
+        cn_safe = cn_safe.sample(n=min(len(cn_safe), 4500), random_state=42)
         for txt in cn_safe["text"].fillna("").tolist():
             texts.append(str(txt)[:280])
             y_bin.append(0)
@@ -218,8 +221,10 @@ def train_external_hazard_probe() -> Dict[str, Any]:
             sources.append("cn_food_train_safe")
 
     insp_df = pd.read_csv(os.path.join(DATA_DIR, "inspection_unified_clean.csv"))
-    insp_safe = insp_df[(insp_df["split"] == "train") & (insp_df["risk_level"] == 0)].sample(n=3500, random_state=42)
-    for txt in insp_safe["violation_text"].fillna("No violations recorded").tolist():
+    from inspection_evidence import missing_description
+    insp_safe = insp_df[(insp_df["split"] == "train") & (insp_df["risk_level"] == 0)]
+    insp_safe = insp_safe[~insp_safe.violation_text.fillna("").map(missing_description)]
+    for txt in insp_safe.sample(n=min(3500, len(insp_safe)), random_state=42).violation_text:
         texts.append(str(txt)[:280])
         y_bin.append(0)
         y_cat.append("safe")

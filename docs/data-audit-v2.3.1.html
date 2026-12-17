@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>数据质量审计 · FoodSurveillance v2.3.1</title>
+<style>
+:root{
+  color-scheme: light dark;
+  --bg:light-dark(#f2f5f4,#0e191a);--paper:light-dark(#fff,#152324);--ink:light-dark(#152e32,#eff9f6);
+  --muted:light-dark(#506668,#b1c7c6);--line:light-dark(#dce5e3,#314244);--wash:light-dark(#eff8f5,#183633);
+  --keep:light-dark(#00715e,#67dfc4);--review:light-dark(#965306,#ffbf6d);--hold:light-dark(#b73448,#ff98a8);
+  --a:light-dark(#b4d6e0,#86aeb8);--b:light-dark(#568fa9,#67a0cf);--c:light-dark(#315274,#9b91db);--d:light-dark(#31284d,#eab4db);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 'Segoe UI','Microsoft YaHei',sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1120px;margin:auto;padding:24px 28px 52px}
+header,.row,.numbers,.tabs,.levels,.sectionHead{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+header{justify-content:space-between;padding-bottom:19px;border-bottom:1px solid var(--line)}
+header b{display:flex;gap:9px;align-items:center;font-size:17px;letter-spacing:-.4px}
+svg{color:var(--keep)}
+small,.meta,code{font:12px/1.65 ui-monospace,Consolas,monospace;letter-spacing:.04em;color:var(--muted)}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(26px,3vw,34px);letter-spacing:-.04em;line-height:1.3}
+h2{font-size:18px}
+h3{font-size:15px;margin-bottom:12px}
+p{color:var(--muted);font-size:14px}
+.hero{display:grid;grid-template-columns:1fr auto;gap:22px;align-items:center;padding:32px 0}
+.hero p{margin-top:9px}
+.numbers{gap:clamp(15px,3vw,42px)}
+.numbers span{display:block;font-size:13px;color:var(--muted)}
+.numbers b{display:block;line-height:1.35;font-size:clamp(23px,2.7vw,31px);letter-spacing:-.025em}
+.retain{color:var(--keep)}.review{color:var(--review)}.hold{color:var(--hold)}
+button{font:inherit;color:inherit;cursor:pointer}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:4px 0 14px}
+.tabs button{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:15px 18px;background:var(--paper);border:1px solid var(--line);border-radius:12px;text-align:left}
+.tabs button[aria-pressed=true]{background:var(--wash);border-color:var(--keep);box-shadow:inset 0 -3px var(--keep);font-weight:650}
+.tabs button:hover{border-color:var(--keep)}
+button:focus-visible,summary:focus-visible{outline:3px solid var(--keep);outline-offset:3px}
+section,details{background:var(--paper);border:1px solid var(--line);border-radius:15px;padding:22px 26px}
+section+section,details{margin-top:14px}
+.sectionHead{justify-content:space-between;gap:8px 16px}
+.sectionHead small{display:block;overflow-wrap:anywhere}
+.sectionHead .row{gap:24px}
+.row b{padding-left:4px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin:18px 0 0;padding-top:20px;border-top:1px solid var(--line)}
+.grid>div{min-width:0}
+.levels{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:10px}
+.levels span{display:block;font-size:12px;color:var(--muted)}
+i{display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:2px}
+.bar{display:flex;height:18px;overflow:hidden;border-radius:5px}
+.rule{background:var(--wash);padding:12px 16px;border-radius:9px;font-size:14px;line-height:1.75;overflow-wrap:anywhere}
+.rule strong{color:var(--keep)}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}
+th,td{border-bottom:1px solid var(--line);padding:10px 8px;vertical-align:middle;text-align:right}
+th{color:var(--muted);font-weight:500;font-size:13px}
+th:first-child,td:first-child{text-align:left;padding-left:0;overflow-wrap:anywhere}
+td:last-child,th:last-child{padding-right:0}
+tr:last-child td{border:0}
+td:nth-child(n+2){white-space:nowrap}
+#actionTable td:nth-child(2){width:25%}
+.indicator{height:7px;background:var(--bg);border-radius:4px;overflow:hidden}
+.indicator div{height:100%;background:currentColor}
+select{font:inherit;font-size:14px;padding:6px 10px;border-radius:7px;border:1px solid var(--line);background:var(--paper);color:inherit}
+label{color:var(--muted);font-size:14px}
+.end{margin-top:14px;font-size:13px}
+summary{cursor:pointer;font-weight:600}
+code{display:block;overflow-wrap:anywhere;letter-spacing:0}
+footer{margin-top:20px;text-align:center}
+@media(max-width:820px){
+  .hero,.grid{grid-template-columns:1fr}
+  .hero{padding:22px 0}.numbers{gap:10%}
+  .grid{gap:18px}.tabs button{display:block;padding:12px}.tabs small{display:block}
+}
+@media(max-width:560px){
+  body{font-size:14px}main{padding:14px 12px 32px}section,details{padding:16px}
+  .tabs{gap:6px}.tabs button{text-align:center;font-size:13px;padding:10px 2px;height:100%}
+  .numbers{gap:0;justify-content:space-between}.sectionHead .row{gap:10px}
+  .levels{gap:3px}.levels b{font-size:13px}header{gap:4px}
+  td,th{padding:9px 4px;font-size:12px}
+  #actionTable td:nth-child(2),#actionTable th:nth-child(2){display:none}
+  .sectionHead{align-items:start}select,summary{min-height:44px}
+}
+@media print{body{background:var(--paper)}main{padding:0}section,details{break-inside:avoid}*{print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <b><svg width="25" height="27" viewBox="0 0 26 28" aria-hidden="true"><path d="M13 2 24 6v7q0 8-11 13Q2 21 2 13V6Z" fill="currentColor"/><path d="m7.8 13.4 3.5 3.5 7-7" stroke="var(--paper)" fill="none" stroke-width="2.5" stroke-linecap="round"/></svg>FoodSurveillance</b>
+  <small>v2.3.1 &nbsp; / &nbsp; 数据审计 &nbsp; 01</small>
+</header>
+<div class="hero">
+  <div><h1>数据质量与使用边界</h1><p id="scope"></p></div>
+  <div class="numbers" id="total"></div>
+</div>
+<nav class="tabs" id="tabs" aria-label="选择数据集"></nav>
+<section aria-live="polite">
+  <div class="sectionHead">
+    <div><h2 id="usage"></h2><small id="file"></small></div>
+    <div class="row" id="bySource"></div>
+  </div>
+  <div class="grid">
+    <div><h3>四级标签分布</h3><div class="bar" id="bar" aria-hidden="true"></div><div class="levels" id="labels"></div>
+    <p class="end" id="split"></p></div>
+    <div class="rule" id="policy"></div>
+  </div>
+</section>
+<section>
+  <div class="sectionHead"><h2>需要处理的记录</h2>
+  <label>查看范围　<select id="part"><option value="all">全部分区</option><option value="train">训练集</option><option value="val">验证集</option><option value="test">测试集</option></select></label></div>
+  <p class="end" id="status" aria-live="polite"></p>
+  <table id="actionTable"><thead><tr><th>触发条件</th><th aria-label="相对数量"></th><th>记录数</th><th>建议</th></tr></thead><tbody id="issues"></tbody></table>
+  <p class="end">一条记录可触发多项检查。按隔离、复核、保留的顺序只计一次。保留限于原有实验用途，所有原文件均未改写。</p>
+</section>
+<section>
+  <div class="sectionHead"><h2>测试集与训练集重合</h2><small>每行单独统计</small></div>
+  <table><thead><tr><th>比较字段</th><th>重合组数</th><th>涉及测试记录</th></tr></thead><tbody id="repeat"></tbody></table>
+  <div class="rule" id="limit"></div>
+</section>
+<details><summary>历史模型与补源建议</summary><p id="history" class="end"></p><p id="next" class="end"></p>
+  <p class="end">当前清洗文件 SHA-256</p><code id="hash"></code>
+</details>
+<footer><p>仅含汇总值 · 按现有清洗表复核 · 无独立现场验证</p></footer>
+</main>
+<script id="data" type="application/json">{"version":"2.3.1-audit.1","runtime":{"python":"3.13.9","numpy":"2.3.5","pandas":"2.3.3","sklearn":"1.7.2"},"code_sha256":{"prepare_chinese_datasets.py":"20f56e35cdbbaf07d78cdfd365b540971c3e35f002b4d86cf62e45923aa0c821","prepare_datasets.py":"471e81a9def4e84ac1461894c19d99fe6137925ea3e36f9621e1f0a5496419c7","bilingual_mapper.py":"00570cd128279adbed8cb1d9bc41ea22d6007824fe3e2670d2d116538984aaba","calibration.py":"59900c84195db75a3f1d4c42bd0dfe08e16c7c8764d0459ecc3b92b68044e009","train_food_model.py":"0a1d73e4af304f10b99a0c30c2c6f2f01451a264409b04b487b9d14b255fd51a","train_inspection_model.py":"39529f2f47ec992f89a249b82a69b470689f0a52e3239886f29c7bcb807ca9e5","semantic_encoder.py":"f425b08e49fd9555aef27da9510c544951cf1d80d42f662d2638ef7e1816a808","audit_training_data.py":"f6484fc834d82d99d21fbedb6426b3cd4425d43df7f350ff95bd7ae237b1d2f4"},"datasets":{"food_cn":{"title":"中餐与食材","file":"chinese_food_clean.csv","sha256":"663954728aba5d6026cfd089057923d76ca09b136442d888990d8fb3c389a335","total_rows":120101,"fields":{"product_name":{"unique":104640,"missing":0,"replacement":0,"nul":2,"parser_changed":2,"max_length":64},"category_group":{"unique":9,"missing":0,"replacement":0,"nul":0,"parser_changed":0,"max_length":20},"text":{"unique":120101,"missing":0,"replacement":0,"nul":4,"parser_changed":4,"max_length":820},"ingredient_count":{"unique":22,"min":1.0,"median":7.0,"max":24.0,"zero":0,"missing":0},"additives_n":{"unique":6,"min":0.0,"median":0.0,"max":5.0,"zero":90810,"missing":0},"high_concern_additives":{"unique":5,"min":0.0,"median":0.0,"max":4.0,"zero":111171,"missing":0},"additive_stack_index":{"unique":24,"min":0.0,"median":0.0,"max":7.05,"zero":88785,"missing":0},"has_traces":{"unique":2,"min":0.0,"median":1.0,"max":1.0,"zero":48836,"missing":0},"cross_rule_hits":{"unique":3,"min":0.0,"median":0.0,"max":2.0,"zero":118258,"missing":0},"energy_kcal_100g":{"unique":4436,"min":1.0,"median":134.4,"max":900.0,"zero":0,"missing":0},"fat_100g":{"unique":3657,"min":0.0,"median":5.34,"max":100.0,"zero":5,"missing":0},"saturated_fat_100g":{"unique":1520,"min":0.0,"median":1.66,"max":30.0,"zero":5,"missing":0},"sugars_100g":{"unique":2987,"min":0.0,"median":2.87,"max":85.0,"zero":182,"missing":0},"proteins_100g":{"unique":2497,"min":0.1,"median":5.7,"max":88.4,"zero":0,"missing":0},"sodium_100g":{"unique":3258,"min":0.0,"median":0.249,"max":9.35,"zero":8,"missing":0},"nutriscore_grade":{"unique":4,"missing":0,"replacement":0,"nul":0,"parser_changed":0,"max_length":1},"nova_label":{"unique":4,"min":0.0,"median":0.0,"max":3.0,"zero":78414,"missing":0},"risk_level":{"unique":4,"min":0.0,"median":0.0,"max":3.0,"zero":90326,"missing":0},"split":{"unique":3,"missing":0,"replacement":0,"nul":0,"parser_changed":0,"max_length":5},"allergen_milk":{"unique":2,"min":0.0,"median":0.0,"max":1.0,"zero":94661,"missing":0},"allergen_gluten":{"unique":2,"min":0.0,"median":0.0,"max":1.0,"zero":64319,"missing":0},"allergen_soybeans":{"unique":2,"min":0.0,"median":0.0,"max":1.0,"zero":81531,"missing":0},"allergen_nuts":{"unique":2,"min":0.0,"median":0.0,"max":1.0,"zero":116239,"missing":0},"allergen_peanuts":{"unique":2,"min":0.0,"median":0.0,"max":1.0,"zero":114858,"missing":0},"allergen_eggs":{"unique":2,"min":0.0,"median":0.0,"max":1.0,"zero":91601,"missing":0},"allergen_seafood":{"unique":2,"min":0.0,"median":0.0,"max":1.0,"zero":92258,"missing":0},"allergen_sesame":{"unique":2,"min":0.0,"median":0.0,"max":1.0,"zero":108056,"missing":0}},"split_dist":{"test":12011,"train":96080,"val":12010},"risk_level_dist":{"0":90326,"1":17547,"2":8746,"3":3482},"risk_by_split":{"test":{"0":9033,"1":1755,"2":875,"3":348},"train":{"0":72260,"1":14037,"2":6997,"3":2786},"val":{"0":9033,"1":1755,"2":874,"3":348}},"category_split":{"bakery_grains":{"test":1077,"train":9094,"val":1117},"beverages":{"test":1078,"train":8816,"val":1087},"dairy":{"test":1459,"train":11822,"val":1466},"fruits_vegetables":{"test":179,"train":1475,"val":187},"meat_poultry_seafood":{"test":4700,"train":37222,"val":4663},"plant_protein_nuts":{"test":207,"train":1643,"val":220},"prepared_meals":{"test":1905,"train":15211,"val":1930},"sauces_condiments":{"test":358,"train":2717,"val":334},"snacks_sweets":{"test":1048,"train":8080,"val":1006}},"category_risk":{"bakery_grains":{"0":8981,"1":913,"2":972,"3":422},"beverages":{"0":7990,"1":2234,"2":599,"3":158},"dairy":{"0":12814,"1":895,"2":836,"3":202},"fruits_vegetables":{"0":1480,"1":236,"2":110,"3":15},"meat_poultry_seafood":{"0":32897,"1":8011,"2":3839,"3":1838},"plant_protein_nuts":{"0":1574,"1":299,"2":143,"3":54},"prepared_meals":{"0":13827,"1":3046,"2":1525,"3":648},"sauces_condiments":{"0":2433,"1":595,"2":289,"3":92},"snacks_sweets":{"0":8330,"1":1318,"2":433,"3":53}},"repeats":{"exact":{"rows":120101,"unique":120101,"repeated_groups":0,"repeated_extra":0,"conflicting_groups":0,"train_val":{"left":96080,"right":12010,"shared_keys":0,"right_rows":0},"train_test":{"left":96080,"right":12011,"shared_keys":0,"right_rows":0},"val_test":{"left":12010,"right":12011,"shared_keys":0,"right_rows":0}},"inputs":{"rows":120101,"unique":120101,"repeated_groups":0,"repeated_extra":0,"conflicting_groups":0,"train_val":{"left":96080,"right":12010,"shared_keys":0,"right_rows":0},"train_test":{"left":96080,"right":12011,"shared_keys":0,"right_rows":0},"val_test":{"left":12010,"right":12011,"shared_keys":0,"right_rows":0}},"text":{"rows":120101,"unique":120101,"repeated_groups":0,"repeated_extra":0,"conflicting_groups":0,"train_val":{"left":96080,"right":12010,"shared_keys":0,"right_rows":0},"train_test":{"left":96080,"right":12011,"shared_keys":0,"right_rows":0},"val_test":{"left":12010,"right":12011,"shared_keys":0,"right_rows":0}},"name":{"rows":120101,"unique":104635,"repeated_groups":8862,"repeated_extra":15466,"conflicting_groups":3280,"train_val":{"left":96080,"right":12010,"shared_keys":2057,"right_rows":2291},"train_test":{"left":96080,"right":12011,"shared_keys":1953,"right_rows":2151},"val_test":{"left":12010,"right":12011,"shared_keys":464,"right_rows":527}},"category_numeric":{"rows":120101,"unique":107688,"repeated_groups":3586,"repeated_extra":12413,"conflicting_groups":20,"train_val":{"left":96080,"right":12010,"shared_keys":937,"right_rows":1452},"train_test":{"left":96080,"right":12011,"shared_keys":970,"right_rows":1525},"val_test":{"left":12010,"right":12011,"shared_keys":344,"right_rows":813}}},"details":{"nova_dist":{"0":78414,"1":29451,"2":2508,"3":9728},"grade_by_risk":{"0":{"a":90326},"1":{"c":17547},"2":{"d":8746},"3":{"e":3482}},"allergen_positives":{"allergen_milk":25440,"allergen_gluten":55782,"allergen_soybeans":38570,"allergen_nuts":3862,"allergen_peanuts":5243,"allergen_eggs":28500,"allergen_seafood":27843,"allergen_sesame":12045},"allergen_test":{"allergen_milk":2510,"allergen_gluten":5593,"allergen_soybeans":3884,"allergen_nuts":365,"allergen_peanuts":494,"allergen_eggs":2814,"allergen_seafood":2741,"allergen_sesame":1183},"no_allergen_mark":26803,"peanuts_and_nuts":324,"sat_matches_31pct":114551,"rule_matches":119709,"rule_by_split":{"test":11974,"train":95759,"val":11976},"mismatches_by_risk":{"1":{"0":278},"2":{"0":20,"1":82},"3":{"2":12}},"tune_calibration":{"left":6005,"right":6005,"shared_keys":125,"right_rows":142}},"evidence":{"model_sha256":"bbd967a4003c81b0a25f81a3f014424b6c860b9c9b516c09b171650811f5ffd6","summary_matches":{"total_rows":true,"split_dist":true,"risk_level_dist":true,"allergen_positives":true,"nova_dist":true},"metrics_sha256":"ccc5936938636378520887087773c7748e9a90a526ac4eaaa309d1cc064d4efa","matrix":[[8987,45,1,0],[15,1733,7,0],[3,8,861,3],[0,0,3,345]],"sizes_match":true,"test_support_matches":true,"accuracy_from_matrix":0.9929231537757056,"macro_f1_from_matrix":0.9880851353787534,"scores_match":true,"cache_sample_matches":true},"actions":{"hold":4,"retain":119678,"review":419},"actions_by_split":{"test":{"hold":1,"retain":11970,"review":40},"train":{"hold":3,"retain":95733,"review":344},"val":{"retain":11975,"review":35}},"checks":{"parser_product_name":{"title":"product_name 含 NUL 或训练读取值不同","action":"hold","count":2,"split":{"test":1,"train":1}},"parser_text":{"title":"text 含 NUL 或训练读取值不同","action":"hold","count":4,"split":{"test":1,"train":3}},"empty":{"title":"空白字段","action":"hold","count":0,"split":{}},"encoding":{"title":"文本含替换字符","action":"review","count":0,"split":{}},"split_replay":{"title":"主分区与现行脚本固定种子重放结果不同","action":"review","count":0,"split":{}},"duplicate":{"title":"全字段重复的多余记录（忽略 split）","action":"hold","count":0,"split":{}},"conflict":{"title":"相同模型输入对应多个风险标签","action":"review","count":0,"split":{}},"seen_input":{"title":"验证或测试输入也出现在训练集","action":"retain","count":0,"split":{}},"seen_name":{"title":"验证或测试名称与训练集重合","action":"retain","count":4442,"split":{"test":2151,"val":2291}},"aux_conflict":{"title":"相同模型输入的过敏原或 NOVA 标签不同","action":"review","count":0,"split":{}},"food_domain":{"title":"数值、分类或辅助标签越界","action":"hold","count":0,"split":{}},"stack":{"title":"添加剂指数与派生公式不符","action":"review","count":0,"split":{}},"mass":{"title":"脂肪、糖、蛋白质和钠合计超过 101 g/100 g","action":"review","count":27,"split":{"test":3,"train":23,"val":1}},"saturated":{"title":"饱和脂肪高于总脂肪超过 0.1 g/100 g","action":"review","count":0,"split":{}},"energy":{"title":"零能量但脂肪、糖和蛋白质合计超过 1 g/100 g","action":"review","count":0,"split":{}},"cn_raw_unknown":{"title":"假设非生食时等级与规则复算不符","action":"review","count":392,"split":{"test":37,"train":321,"val":34}},"cn_unexplained":{"title":"两种生食假设均无法复算等级","action":"review","count":0,"split":{}},"cn_nova":{"title":"中餐 NOVA 与现有规则不符","action":"review","count":0,"split":{}},"cn_grade":{"title":"中餐等级与派生字母不符","action":"hold","count":0,"split":{}}}},"food_us":{"title":"美国销售食品","file":"off_food_clean.csv","sha256":"eb54e6cbc96cbc05b6721e11ba493f22fc17f20d7d15536dace62e8862afe27d","total_rows":120000,"fields":{"product_name":{"unique":93719,"missing":0,"replacement":0,"nul":0,"parser_changed":0,"max_length":240},"category_group":{"unique":10,"missing":0,"replacement":0,"nul":0,"parser_changed":0,"max_length":20},"text":{"unique":119998,"missing":0,"replacement":0,"nul":0,"parser_changed":0,"max_length":1040},"ingredient_count":{"unique":60,"min":1.0,"median":10.0,"max":60.0,"zero":0,"missing":0},"additives_n":{"unique":29,"min":0.0,"median":1.0,"max":29.0,"zero":57408,"missing":0},"high_concern_additives":{"unique":14,"min":0.0,"median":0.0,"max":14.0,"zero":107965,"missing":0},"additive_stack_index":{"unique":220,"min":0.0,"median":0.85,"max":31.85,"zero":57408,"missing":0},"has_traces":{"unique":2,"min":0.0,"median":0.0,"max":1.0,"zero":117806,"missing":0},"cross_rule_hits":{"unique":5,"min":0.0,"median":0.0,"max":4.0,"zero":101235,"missing":0},"energy_kcal_100g":{"unique":8049,"min":0.0,"median":250.0,"max":947.0,"zero":2068,"missing":0},"fat_100g":{"unique":7336,"min":0.0,"median":5.19,"max":100.0,"zero":30169,"missing":0},"saturated_fat_100g":{"unique":5265,"min":0.0,"median":0.88,"max":94.0,"zero":51946,"missing":0},"sugars_100g":{"unique":7793,"min":0.0,"median":3.57,"max":100.0,"zero":28239,"missing":0},"proteins_100g":{"unique":6448,"min":0.0,"median":6.25,"max":100.0,"zero":21049,"missing":0},"sodium_100g":{"unique":13188,"min":0.0,"median":0.25295,"max":40.0,"zero":14730,"missing":0},"nutriscore_grade":{"unique":5,"missing":0,"replacement":0,"nul":0,"parser_changed":0,"max_length":1},"nova_label":{"unique":4,"min":0.0,"median":3.0,"max":3.0,"zero":16091,"missing":0},"risk_level":{"unique":4,"min":0.0,"median":1.0,"max":3.0,"zero":54000,"missing":0},"split":{"unique":3,"missing":0,"replacement":0,"nul":0,"parser_changed":0,"max_length":5},"allergen_milk":{"unique":2,"min":0.0,"median":0.0,"max":1.0,"zero":88020,"missing":0},"allergen_gluten":{"unique":2,"min":0.0,"median":0.0,"max":1.0,"zero":91510,"missing":0},"allergen_soybeans":{"unique":2,"min":0.0,"median":0.0,"max":1.0,"zero":94943,"missing":0},"allergen_nuts":{"unique":2,"min":0.0,"median":0.0,"max":1.0,"zero":107328,"missing":0},"allergen_peanuts":{"unique":2,"min":0.0,"median":0.0,"max":1.0,"zero":114487,"missing":0},"allergen_eggs":{"unique":2,"min":0.0,"median":0.0,"max":1.0,"zero":111065,"missing":0},"allergen_seafood":{"unique":2,"min":0.0,"median":0.0,"max":1.0,"zero":116525,"missing":0},"allergen_sesame":{"unique":2,"min":0.0,"median":0.0,"max":1.0,"zero":115747,"missing":0}},"split_dist":{"test":12000,"train":96000,"val":12000},"risk_level_dist":{"0":54000,"1":32400,"2":20400,"3":13200},"risk_by_split":{"test":{"0":5400,"1":3240,"2":2040,"3":1320},"train":{"0":43200,"1":25920,"2":16320,"3":10560},"val":{"0":5400,"1":3240,"2":2040,"3":1320}},"category_split":{"bakery_grains":{"test":130,"train":1049,"val":108},"beverages":{"test":3781,"train":30320,"val":3884},"dairy":{"test":1173,"train":9376,"val":1155},"fruits_vegetables":{"test":55,"train":376,"val":49},"meat_poultry_seafood":{"test":802,"train":6405,"val":782},"other":{"test":1521,"train":11809,"val":1463},"plant_protein_nuts":{"train":24,"val":3},"prepared_meals":{"test":500,"train":3916,"val":452},"sauces_condiments":{"test":940,"train":7854,"val":1055},"snacks_sweets":{"test":3098,"train":24871,"val":3049}},"category_risk":{"bakery_grains":{"0":463,"1":441,"2":287,"3":96},"beverages":{"0":22574,"1":9129,"2":4515,"3":1767},"dairy":{"0":5566,"1":4142,"2":1229,"3":767},"fruits_vegetables":{"0":185,"1":132,"2":107,"3":56},"meat_poultry_seafood":{"0":3591,"1":2314,"2":1308,"3":776},"other":{"0":6733,"1":3642,"2":2965,"3":1453},"plant_protein_nuts":{"0":6,"1":9,"2":6,"3":6},"prepared_meals":{"0":1771,"1":1350,"2":1228,"3":519},"sauces_condiments":{"0":3844,"1":3117,"2":2124,"3":764},"snacks_sweets":{"0":9267,"1":8124,"2":6631,"3":6996}},"repeats":{"exact":{"rows":120000,"unique":119999,"repeated_groups":1,"repeated_extra":1,"conflicting_groups":0,"train_val":{"left":96000,"right":12000,"shared_keys":0,"right_rows":0},"train_test":{"left":96000,"right":12000,"shared_keys":1,"right_rows":1},"val_test":{"left":12000,"right":12000,"shared_keys":0,"right_rows":0}},"inputs":{"rows":120000,"unique":119999,"repeated_groups":1,"repeated_extra":1,"conflicting_groups":0,"train_val":{"left":96000,"right":12000,"shared_keys":0,"right_rows":0},"train_test":{"left":96000,"right":12000,"shared_keys":1,"right_rows":1},"val_test":{"left":12000,"right":12000,"shared_keys":0,"right_rows":0}},"text":{"rows":120000,"unique":118587,"repeated_groups":1231,"repeated_extra":1413,"conflicting_groups":31,"train_val":{"left":96000,"right":12000,"shared_keys":237,"right_rows":246},"train_test":{"left":96000,"right":12000,"shared_keys":204,"right_rows":210},"val_test":{"left":12000,"right":12000,"shared_keys":26,"right_rows":26}},"name":{"rows":120000,"unique":87741,"repeated_groups":9472,"repeated_extra":32259,"conflicting_groups":4243,"train_val":{"left":96000,"right":12000,"shared_keys":2708,"right_rows":3918},"train_test":{"left":96000,"right":12000,"shared_keys":2714,"right_rows":3914},"val_test":{"left":12000,"right":12000,"shared_keys":1025,"right_rows":1964}},"category_numeric":{"rows":120000,"unique":104534,"repeated_groups":7482,"repeated_extra":15466,"conflicting_groups":166,"train_val":{"left":96000,"right":12000,"shared_keys":1743,"right_rows":2104},"train_test":{"left":96000,"right":12000,"shared_keys":1744,"right_rows":2137},"val_test":{"left":12000,"right":12000,"shared_keys":448,"right_rows":726}},"ingredients60":{"rows":97181,"unique":86973,"repeated_groups":5430,"repeated_extra":10208,"conflicting_groups":251,"train_val":{"left":77795,"right":9693,"shared_keys":1192,"right_rows":1402},"train_test":{"left":77795,"right":9693,"shared_keys":1201,"right_rows":1400},"val_test":{"left":9693,"right":9693,"shared_keys":270,"right_rows":397}}},"details":{"nova_dist":{"0":16091,"1":1835,"2":37243,"3":64831},"grade_by_risk":{"0":{"a":18195,"b":8865,"c":13036,"d":10122,"e":3782},"1":{"a":3637,"b":3028,"c":8164,"d":12180,"e":5391},"2":{"a":1392,"b":1402,"c":4283,"d":6155,"e":7168},"3":{"a":405,"b":433,"c":1650,"d":3289,"e":7423}},"allergen_positives":{"allergen_milk":31980,"allergen_gluten":28490,"allergen_soybeans":25057,"allergen_nuts":12672,"allergen_peanuts":5513,"allergen_eggs":8935,"allergen_seafood":3475,"allergen_sesame":4253},"allergen_test":{"allergen_milk":3188,"allergen_gluten":2884,"allergen_soybeans":2543,"allergen_nuts":1252,"allergen_peanuts":556,"allergen_eggs":879,"allergen_seafood":351,"allergen_sesame":432},"no_allergen_mark":51008,"peanuts_and_nuts":5513,"ingredient_at_limit":6003,"rule_matches":120000,"rule_by_split":{"test":12000,"train":96000,"val":12000},"mismatches_by_risk":{},"tune_calibration":{"left":6000,"right":6000,"shared_keys":420,"right_rows":676}},"evidence":{"model_sha256":"b1efb50d9ec12f1ae80b1d0def6ce7f28c852669d1e1274413140f1bd227c61e","summary_matches":{"total_rows":true,"split_dist":true,"risk_level_dist":true,"allergen_positives":true,"nova_dist":true},"metrics_sha256":"d87f4e22e65d4f028006c5e59eae9484dd0182b7450baccc9913df62bba9697a","matrix":[[5326,71,3,0],[50,3126,64,0],[1,42,1976,21],[0,0,41,1279]],"sizes_match":true,"test_support_matches":true,"accuracy_from_matrix":0.9755833333333334,"macro_f1_from_matrix":0.9719984377898523,"scores_match":true,"cache_sample_matches":true},"actions":{"hold":1,"retain":119461,"review":538},"actions_by_split":{"test":{"hold":1,"retain":11944,"review":55},"train":{"retain":95555,"review":445},"val":{"retain":11962,"review":38}},"checks":{"empty":{"title":"空白字段","action":"hold","count":0,"split":{}},"encoding":{"title":"文本含替换字符","action":"review","count":0,"split":{}},"split_replay":{"title":"主分区与现行脚本固定种子重放结果不同","action":"review","count":0,"split":{}},"duplicate":{"title":"全字段重复的多余记录（忽略 split）","action":"hold","count":1,"split":{"test":1}},"conflict":{"title":"相同模型输入对应多个风险标签","action":"review","count":0,"split":{}},"seen_input":{"title":"验证或测试输入也出现在训练集","action":"retain","count":1,"split":{"test":1}},"seen_name":{"title":"验证或测试名称与训练集重合","action":"retain","count":7832,"split":{"test":3914,"val":3918}},"aux_conflict":{"title":"相同模型输入的过敏原或 NOVA 标签不同","action":"review","count":0,"split":{}},"food_domain":{"title":"数值、分类或辅助标签越界","action":"hold","count":0,"split":{}},"stack":{"title":"添加剂指数与派生公式不符","action":"review","count":0,"split":{}},"mass":{"title":"脂肪、糖、蛋白质和钠合计超过 101 g/100 g","action":"review","count":218,"split":{"test":21,"train":178,"val":19}},"saturated":{"title":"饱和脂肪高于总脂肪超过 0.1 g/100 g","action":"review","count":159,"split":{"test":21,"train":131,"val":7}},"energy":{"title":"零能量但脂肪、糖和蛋白质合计超过 1 g/100 g","action":"review","count":164,"split":{"test":13,"train":139,"val":12}},"off_rule":{"title":"OFF 等级与规则复算不符","action":"review","count":0,"split":{}},"off_format":{"title":"无法提取配料片段","action":"review","count":0,"split":{}},"seen_recipe":{"title":"验证或测试配料片段与训练集重合（至少 60 字符）","action":"retain","count":2802,"split":{"test":1400,"val":1402}}}},"inspection":{"title":"两城餐饮巡检","file":"inspection_unified_clean.csv","sha256":"1ba4f866e563729d913c34bea548da60cee3ff0790fc4ada1b72bbc6a51f03a0","total_rows":139998,"fields":{"entity_id":{"unique":36539,"missing":0,"replacement":0,"nul":0,"parser_changed":0,"max_length":13},"city":{"unique":2,"missing":0,"replacement":0,"nul":0,"parser_changed":0,"max_length":7},"dba":{"unique":29384,"missing":0,"replacement":0,"nul":0,"parser_changed":0,"max_length":100},"facility_category":{"unique":8,"missing":0,"replacement":0,"nul":0,"parser_changed":0,"max_length":26},"inspection_category":{"unique":5,"missing":0,"replacement":0,"nul":0,"parser_changed":0,"max_length":16},"baseline_risk_tier":{"unique":3,"min":1.0,"median":2.0,"max":3.0,"zero":0,"missing":0},"prev_inspections":{"unique":130,"min":0.0,"median":2.0,"max":129.0,"zero":36539,"missing":0},"prev_high_risk_count":{"unique":22,"min":0.0,"median":1.0,"max":21.0,"zero":69367,"missing":0},"prev_avg_risk_score":{"unique":2279,"min":0.0,"median":32.0,"max":100.0,"zero":321,"missing":0},"prev_critical_rate":{"unique":213,"min":0.0,"median":0.3846,"max":1.0,"zero":51562,"missing":0},"days_since_last":{"unique":1078,"min":0.0,"median":180.0,"max":1095.0,"zero":378,"missing":0},"violation_text":{"unique":88644,"missing":0,"replacement":0,"nul":0,"parser_changed":0,"max_length":3341},"risk_score_target":{"unique":51,"min":0.0,"median":32.0,"max":100.0,"zero":1788,"missing":0},"risk_level":{"unique":4,"min":0.0,"median":1.0,"max":3.0,"zero":19345,"missing":0},"split":{"unique":3,"missing":0,"replacement":0,"nul":0,"parser_changed":0,"max_length":5}},"split_dist":{"test":14247,"train":112009,"val":13742},"risk_level_dist":{"0":19345,"1":71771,"2":20579,"3":28303},"risk_by_split":{"test":{"0":1947,"1":7373,"2":2033,"3":2894},"train":{"0":15494,"1":57314,"2":16616,"3":22585},"val":{"0":1904,"1":7084,"2":1930,"3":2824}},"category_split":{"cafe_bakery_drinks":{"test":1262,"train":10567,"val":1255},"fast_food_deli":{"test":532,"train":4219,"val":640},"grocery_market":{"test":933,"train":7467,"val":854},"other":{"test":1451,"train":11868,"val":1477},"restaurant_asian":{"test":1363,"train":10404,"val":1276},"restaurant_general":{"test":6483,"train":48399,"val":5902},"restaurant_latin_italian":{"test":1415,"train":13008,"val":1575},"school_canteen_institution":{"test":808,"train":6077,"val":763}},"category_risk":{"cafe_bakery_drinks":{"0":2184,"1":7588,"2":1401,"3":1911},"fast_food_deli":{"0":985,"1":3159,"2":600,"3":647},"grocery_market":{"0":1521,"1":3996,"2":1268,"3":2469},"other":{"0":2380,"1":7429,"2":1911,"3":3076},"restaurant_asian":{"0":1307,"1":6525,"2":2054,"3":3157},"restaurant_general":{"0":8152,"1":30379,"2":10112,"3":12141},"restaurant_latin_italian":{"0":1788,"1":8424,"2":2456,"3":3330},"school_canteen_institution":{"0":1028,"1":4271,"2":777,"3":1572}},"repeats":{"exact":{"rows":139998,"unique":139998,"repeated_groups":0,"repeated_extra":0,"conflicting_groups":0,"train_val":{"left":112009,"right":13742,"shared_keys":0,"right_rows":0},"train_test":{"left":112009,"right":14247,"shared_keys":0,"right_rows":0},"val_test":{"left":13742,"right":14247,"shared_keys":0,"right_rows":0}},"inputs":{"rows":139998,"unique":126255,"repeated_groups":2484,"repeated_extra":13743,"conflicting_groups":180,"train_val":{"left":112009,"right":13742,"shared_keys":769,"right_rows":1577},"train_test":{"left":112009,"right":14247,"shared_keys":796,"right_rows":1548},"val_test":{"left":13742,"right":14247,"shared_keys":355,"right_rows":1041}},"text":{"rows":139998,"unique":87977,"repeated_groups":4155,"repeated_extra":52021,"conflicting_groups":677,"train_val":{"left":112009,"right":13742,"shared_keys":1328,"right_rows":5460},"train_test":{"left":112009,"right":14247,"shared_keys":1277,"right_rows":5395},"val_test":{"left":13742,"right":14247,"shared_keys":636,"right_rows":4599}},"entity":{"rows":139998,"unique":36539,"repeated_groups":30034,"repeated_extra":103459,"conflicting_groups":24325,"train_val":{"left":112009,"right":13742,"shared_keys":0,"right_rows":0},"train_test":{"left":112009,"right":14247,"shared_keys":0,"right_rows":0},"val_test":{"left":13742,"right":14247,"shared_keys":0,"right_rows":0}},"business_name":{"rows":139998,"unique":29228,"repeated_groups":24505,"repeated_extra":110770,"conflicting_groups":20148,"train_val":{"left":112009,"right":13742,"shared_keys":684,"right_rows":3576},"train_test":{"left":112009,"right":14247,"shared_keys":679,"right_rows":3837},"val_test":{"left":13742,"right":14247,"shared_keys":177,"right_rows":1656}}},"details":{"city_dist":{"CHICAGO":69922,"NYC":70076},"city_risk":{"CHICAGO":{"0":9800,"1":33325,"2":11244,"3":15553},"NYC":{"0":9545,"1":38446,"2":9335,"3":12750}},"city_split":{"CHICAGO":{"test":7381,"train":55869,"val":6672},"NYC":{"test":6866,"train":56140,"val":7070}},"inspection_types":{"complaint":10014,"license_pre_open":61150,"other":1307,"re_inspection":32452,"routine_cycle":35075},"entities":{"CHICAGO":13269,"NYC":23270},"same_day_city":{"CHICAGO":378},"same_day_entities":221,"days_at_limit":{"CHICAGO":348},"template_by_city":{"CHICAGO":{"0":9800,"2":195,"3":1319},"NYC":{"0":1693}},"ny_critical_unknown":41974,"chi_scores_by_risk":{"0":{"10.0":9800},"1":{"32.0":33325},"2":{"65.0":11244},"3":{"90.0":15553}},"cross_city":{"CHICAGO":{"as_source":{"left":36000,"right":4000,"shared_keys":2793,"right_rows":3608,"right_before_left_by_history":2803},"as_target":{"left":750,"right":14250,"shared_keys":518,"right_rows":1357,"right_before_left_by_history":701}},"NYC":{"as_source":{"left":36000,"right":4000,"shared_keys":2831,"right_rows":3044,"right_before_left_by_history":1846},"as_target":{"left":750,"right":14250,"shared_keys":289,"right_rows":368,"right_before_left_by_history":184}}},"tune_calibration":{"left":6871,"right":6871,"shared_keys":2357,"right_rows":5701,"right_before_left_by_history":3979}},"evidence":{"model_sha256":"818e4216127758ee216db47ec556dc3ebb1e8a561ab776cbd7a7a48c2e57d238","summary_matches":{"total_rows":true,"split_dist":true,"risk_level_dist":true,"city_dist":true},"metrics_sha256":"96b50c0d032e565978c33e63a769a958b14ed7d3ba649af0da86de4fbb3360c6","matrix":[[1946,1,0,0],[7,7088,229,49],[14,70,1621,328],[123,73,509,2189]],"sizes_match":true,"test_support_matches":true,"accuracy_from_matrix":0.901523127676002,"macro_f1_from_matrix":0.8686751325829538,"scores_match":true,"frontend_matches":{"data":true,"model":true,"matrix":true},"cache_sample_matches":true},"actions":{"retain":134870,"review":5128},"actions_by_split":{"test":{"retain":13735,"review":512},"train":{"retain":107911,"review":4098},"val":{"retain":13224,"review":518}},"checks":{"empty":{"title":"空白字段","action":"hold","count":0,"split":{}},"encoding":{"title":"文本含替换字符","action":"review","count":0,"split":{}},"split_replay":{"title":"主分区与现行脚本固定种子重放结果不同","action":"review","count":0,"split":{}},"duplicate":{"title":"全字段重复的多余记录（忽略 split）","action":"hold","count":0,"split":{}},"conflict":{"title":"相同模型输入对应多个风险标签","action":"review","count":4752,"split":{"test":483,"train":3773,"val":496}},"seen_input":{"title":"验证或测试输入也出现在训练集","action":"retain","count":3125,"split":{"test":1548,"val":1577}},"entity_overlap":{"title":"同一主体进入多个主分区","action":"hold","count":0,"split":{}},"template_conflict":{"title":"占位句且同输入等级冲突","action":"retain","count":4066,"split":{"test":415,"train":3223,"val":428}},"inspection_domain":{"title":"城市、主体标识、分类或分数越界","action":"hold","count":0,"split":{}},"history":{"title":"按文件顺序回算的历史特征不一致","action":"hold","count":0,"split":{}},"same_day":{"title":"历史间隔为 0 天，需核实先后或重复上报","action":"review","count":378,"split":{"test":29,"train":327,"val":22}},"template":{"title":"原违规文本缺失时的统一占位句","action":"retain","count":13007,"split":{"test":1311,"train":10442,"val":1254}},"chi_clipped":{"title":"芝加哥违规描述达到 900 字符截断边界","action":"retain","count":31731,"split":{"test":3383,"train":25295,"val":3053}},"chi_score":{"title":"芝加哥派生分数与标签不一致","action":"hold","count":0,"split":{}},"ny_score":{"title":"纽约分数与等级不相容","action":"hold","count":0,"split":{}}}}},"raw_candidates_present":{"recipe_corpus_full.json":false,"Ta-da-recipe-dataset-main.zip":false,"china-food-composition-data-main.zip":false,"xiachufang_sample.jsonl":false,"en.openfoodfacts.org.products.csv.gz":false,"archive.zip":false,"DOHMH_New_York_City_Restaurant_Inspection_Results_20261127.csv":false},"total":380099,"actions":{"retain":374009,"review":6085,"hold":5},"split_dist":{"train":304089,"val":37752,"test":38258}}</script>
+<script>
+const el = id => document.getElementById(id)
+const data = JSON.parse(el('data').textContent)
+const fmt = n => (n ?? 0).toLocaleString('zh-CN')
+const pct = (n, count) => (n * 100 / count).toFixed(2) + '%'
+const actions = {retain:'保留', review:'复核', hold:'隔离'}
+const names = {food_cn:'中餐与食材', food_us:'OFF 商品', inspection:'餐饮巡检'}
+const use = {food_cn:'中餐配料与规则分级', food_us:'美国销售食品的标签分析', inspection:'纽约与芝加哥巡检记录分级'}
+const fields = {exact:'整行一致（忽略分区）', inputs:'模型输入一致', text:'规范化文本一致',
+  name:'食品同名', ingredients60:'相同配料片段（至少 60 字符）', entity:'同一主体编号', business_name:'经营名称相同'}
+const next = {
+  food_cn:'优先补原食谱编号、配料克重和营养数据来源，分开记录实测值、推算值与默认值。国内抽检按批次和检测项目单独评估。',
+  food_us:'优先补条码、商品版本与原始过敏原标签。区分花生、树坚果、交叉接触提示和未声明状态，按商品及配方分组再划分。',
+  inspection:'优先补巡检编号、日期与原始结论，按主体拆分校准和评估。预警实验应只使用检查前已知的字段。'
+}
+let key = 'food_cn'
+el('scope').textContent = '共 ' + fmt(data.total) + ' 条清洗记录，含训练、验证和测试分区。'
+const entries = Object.entries(actions)
+el('total').innerHTML = entries.map(([a,title]) => '<div><span>建议'+title+'</span><b class="'+a+'">'+fmt(data.actions[a])+'</b></div>').join('')
+for(const [k, title] of Object.entries(names)){
+  const button = document.createElement('button')
+  button.id = k
+  button.innerHTML = title+' <small>'+fmt(data.datasets[k].total_rows)+' 条</small>'
+  button.addEventListener('click', () => {key = k; draw()})
+  el('tabs').append(button)
+}
+function drawIssues(){
+  const r = data.datasets[key]
+  const s = el('part').value
+  const acts = s === 'all' ? r.actions : r.actions_by_split[s]
+  el('status').textContent = entries.map(([a,t]) => t+' '+fmt(acts[a])+' 条').join('　·　')
+  const items = Object.values(r.checks).filter(c=>c.action !== 'retain')
+    .map(c=>({...c,n:s==='all'?c.count:(c.split[s]||0)})).filter(c=>c.n>0).sort((a,b)=>b.n-a.n)
+  el('issues').innerHTML = items.map(c=>'<tr><td>'+c.title+'</td><td><div class="indicator '+c.action+'"><div style="width:'+pct(c.n,items[0].n)+'"></div></div></td><td>'+fmt(c.n)+'</td><td class="'+c.action+'">'+actions[c.action]+'</td></tr>').join('') ||
+    '<tr><td colspan="4">本分区未触发复核或隔离规则。</td></tr>'
+}
+function draw(){
+  const r = data.datasets[key], info = r.details, ev = r.evidence, split = r.split_dist
+  for(const k of Object.keys(names)) el(k).setAttribute('aria-pressed',String(k === key))
+  el('usage').textContent = use[key]
+  el('file').textContent = r.file
+  el('bySource').innerHTML = entries.map(([a,t])=>'<span>'+t+'<b class="'+a+'">'+fmt(r.actions[a])+'</b></span>').join('')
+  const colors = ['a','b','c','d']
+  el('bar').innerHTML = colors.map((c,i)=>'<div style="flex:'+(r.risk_level_dist[i]||0)+';background:var(--'+c+')"></div>').join('')
+  el('labels').innerHTML = colors.map((c,i)=>'<div><span><i style="background:var(--'+c+')"></i>等级 '+i+'</span><b>'+fmt(r.risk_level_dist[i])+'</b></div>').join('')
+  el('split').textContent = '训练 '+fmt(split.train)+'　验证 '+fmt(split.val)+'　测试 '+fmt(split.test)
+  if(key === 'inspection'){
+    el('policy').innerHTML = '<strong>适合检查后的记录分级。</strong> 模型会读取本次违规描述。共 '+fmt(r.checks.template.count)+' 条记录使用同一句占位文本，不能据此判定安全。'
+    el('limit').textContent = '主分区按主体划分。验证集内部调参与校准重合 '+fmt(info.tune_calibration.shared_keys)+' 个主体。跨城实验中，目标城市校准和评估共有纽约 '+fmt(info.cross_city.NYC.as_target.shared_keys)+' 个、芝加哥 '+fmt(info.cross_city.CHICAGO.as_target.shared_keys)+' 个重合主体。'
+  }else{
+    el('policy').innerHTML = '<strong>四级风险来自规则。</strong> '+(key==='food_cn'?'将未保存的生食标志设为否，':'使用生成时的营养等级和 NOVA 等字段，')+
+      '全量复算与标签一致率为 '+pct(info.rule_matches,r.total_rows)+'。此值只反映规则复现程度。'
+    el('limit').textContent = key==='food_cn'?'同名菜可有不同做法。约 '+pct(info.sat_matches_31pct,r.total_rows)+' 的饱和脂肪值与总脂肪乘 0.31 后取两位小数一致，需追查实测和估算来源。':
+     '配料片段最长保留 600 字符，同配料不等同于同商品。'+fmt(info.peanuts_and_nuts)+' 条花生与坚果标签共现，需回查原始声明和子串匹配。'
+  }
+  drawIssues()
+  el('repeat').innerHTML = Object.entries(fields).filter(([k])=>r.repeats[k]).map(([k,t])=>{
+    const m = r.repeats[k].train_test
+    return '<tr><td>'+t+'</td><td>'+fmt(m.shared_keys)+'</td><td>'+fmt(m.right_rows)+'</td></tr>'
+  }).join('')
+  el('history').textContent = ev.matrix ? '由历史主模型混淆矩阵回算，测试准确率 '+pct(ev.accuracy_from_matrix,1)+'，Macro-F1 为 '+ev.macro_f1_from_matrix.toFixed(4)+'。'+
+    (ev.scores_match && ev.test_support_matches && ev.sizes_match ? '测试标签计数与历史报告相符。':'历史报告与当前数据需重新核对。')+'本次未重训，结果不可外推到真实商户。' : '本地缺少历史模型评测文件。'
+  el('next').textContent = next[key]
+  el('hash').textContent = r.sha256
+}
+el('part').addEventListener('change', drawIssues)
+draw()
+</script>
+</body>
+</html>

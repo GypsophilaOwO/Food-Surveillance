@@ -380,13 +380,17 @@ public class MlInferenceEngine {
      * 调用 PyTorch 餐饮巡检多模态模型（支持 NYC + Chicago 违规语义解析与档口历史风险联合预测）
      */
     public MlPredictionResultVO predictStallInspection(StallInspectionCheckDTO dto) {
+        String text = java.text.Normalizer.normalize(Objects.toString(dto.getViolationText(), ""),
+                java.text.Normalizer.Form.NFKC).strip().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+        if (!text.matches(".*[a-z0-9一-鿿].*") || MISSING_DESCRIPTIONS.contains(text.replaceAll("^[ .。!;,:]+|[ .。!;,:]+$", ""))) {
+            throw new IllegalArgumentException("巡检描述缺失或仅含占位文字，无法自动定级。请核对原始记录并补充现场描述。");
+        }
         if (!forceRuleFallback && dlServiceClient != null) {
             MlPredictionResultVO dlResult = dlServiceClient.predictInspection(dto);
             if (dlResult != null) {
                 return dlResult;
             }
         }
-        String text = dto.getViolationText() != null ? dto.getViolationText().toLowerCase(Locale.ROOT) : "";
         double score = dto.getPrevAvgRiskScore() != null ? dto.getPrevAvgRiskScore() : 20.0;
         String remaining = CLEAN_INSPECTION.matcher(text).replaceAll(" ");
         if (MAJOR_VIOLATION.matcher(remaining).find()) {
@@ -405,6 +409,11 @@ public class MlInferenceEngine {
                 .modelArchitecture("InspectionRuleFallback (Offline)")
                 .build();
     }
+
+    private static final Set<String> MISSING_DESCRIPTIONS = Set.of(
+            "no violations recorded during routine inspection", "[description unavailable]",
+            "unknown", "na", "n/a", "none", "null", "nan", "无", "暂无", "未知", "无记录", "无描述",
+            "待补充", "未填写", "未提供", "缺失", "未记录", "描述缺失", "暂无记录", "暂无描述");
 
     public ModelMetricsVO getModelMetrics() {
         if (dlServiceClient != null) {

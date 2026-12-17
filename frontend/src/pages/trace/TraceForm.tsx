@@ -32,8 +32,12 @@ function Reason() {
   return <Field label="操作原因与核实依据"><textarea required maxLength={300} name="reason" rows={2} className={control} placeholder="填写单据依据或更正原因，保留在操作记录中" /></Field>
 }
 
+function quantityStep(unit?: string) {
+  return unit && ['枚','件','袋'].includes(unit) ? 1 : 0.001
+}
+
 function Amount({unit, max}: {unit: string; max?: number}) {
-  const step = ['枚','件','袋'].includes(unit) ? 1 : 0.001
+  const step = quantityStep(unit)
   return <Field label={`数量（${unit}）`}><input className={control} type="number" required name="quantity" min={step} step={step} max={max ?? 999999999999} /></Field>
 }
 
@@ -55,7 +59,7 @@ function BasicForm({action, options, site, send}: {action: Action; options: Opti
       case 'receive': return send('receipts', {stallId: place, supplierId: Number(field('supplier')), ingredientId: material,
         unit, externalCode: field('external'), receivedAt: field('time'), ticket, accepted: field('accepted') === 'yes', quantity})
       case 'supplierState': return send(`suppliers/${action.supplier.id}/state`, {enabled: !action.supplier.active, reason})
-      case 'lotState': return send(`lots/${action.lot.lotId}/state`, {enabled: !!action.lot.paused, reason})
+      case 'lotState': return send(`lots/${action.lot.lotId}/state`, {enabled: !!action.lot.manualPaused, reason})
       case 'confirm': return send(`lots/${action.lot.lotId}/confirm`, {externalCode: field('external'), reason})
       case 'review': return send(`runs/${action.run.runId}/review`, {inspectionId: Number(field('inspection')) || null, reason})
       case 'transfer': case 'return':
@@ -71,7 +75,7 @@ function BasicForm({action, options, site, send}: {action: Action; options: Opti
       <Field label="供应商名称"><input className={control} required name="name" maxLength={120} /></Field>
     </>}
     {action.type === 'supplierState' && <p>将{action.supplier.active ? '停用' : '启用'} {action.supplier.name}。历史单据会保留。</p>}
-    {action.type === 'lotState' && <p>将{action.lot.paused ? '恢复' : '暂停'} {action.lot.ingredient} 批次 {action.lot.externalCode || action.lot.code} 的领用。此操作对接收该批次的所有门店生效。</p>}
+    {action.type === 'lotState' && <p>将为 {action.lot.ingredient} 批次 {action.lot.externalCode || action.lot.code} {action.lot.manualPaused ? '解除手动暂停' : '设置手动暂停'}。对全部接收门店生效，已有事件限制独立保留。</p>}
     {action.type === 'review' && <>
       <RunLabel run={action.run}/>
       <Field label="现场巡检单号"><input className={control} type="number" name="inspection" min={1} defaultValue={action.run.inspectionId} required={!action.run.inspectionId}/></Field>
@@ -106,6 +110,7 @@ function BasicForm({action, options, site, send}: {action: Action; options: Opti
       <div>{action.receipt.stallName} · {action.lot.ingredient} · 可用 {action.receipt.available} {action.lot.unit}</div>
       {action.type==='transfer' && <Place options={options} site={place} except={action.receipt.stallId} select={choose}/>}
       <Amount unit={action.lot.unit} max={action.receipt.available}/>
+      {action.type==='return' && <p className={muted}>同一验收单的每张退货凭证只能登记一次。分次退货请使用各自的凭证编号。</p>}
     </>}
     {(isMove || action.type==='receive') && <div className="grid gap-3 sm:grid-cols-2">
       <Field label="凭证 / 单据编号"><input required className={control} name="ticket" maxLength={120}/></Field>
@@ -135,11 +140,13 @@ function ServingForm({source, options, site, run, send}: {
     if (i.receivedAt.replace(' ','T') <= (time.length===16 ? time+':00' : time)) available.set(i.receiptId,i)
   })
   const stocks = Array.from(available.values())
-  const covered = recipe.filter(r => lines.some(l => l.id===r.id && l.receiptId && Number(l.qty)>0)).length
+  const covered = recipe.filter(r => lines.some(l => l.id===r.id && available.has(l.receiptId) && Number(l.qty)>0)).length
   function change(i: number, patch: Partial<Line>) {
+    setComplete(false)
     setLines(current => current.map((l,index) => index===i ? {...l,...patch} : l))
   }
   function add(id: number) {
+    setComplete(false)
     setLines(current => [...current,{id, receiptId: 0, qty: ''}])
   }
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -152,12 +159,12 @@ function ServingForm({source, options, site, run, send}: {
   }
   return <form className="grid gap-4" id="trace-write" onSubmit={submit}>
     {run ? <RunLabel run={run}/> : <div className="grid gap-3 sm:grid-cols-2">
-      <Place site={place} options={options} select={id => { choose(id); setDish(0); setLines([]) }} />
+      <Place site={place} options={options} select={id => { choose(id); setDish(0); setLines([]); setComplete(false) }} />
       <Field label="供餐场景"><select required name="scene" className={control} defaultValue="">
         <option value="">请选择实际业态</option>
         {Object.entries(scenes).map(([k,v]) => <option key={k} value={k}>{v}</option>)}
       </select></Field>
-      <Field label="菜品"><select required value={dish || ''} className={control} onChange={e => { setDish(Number(e.target.value)); setLines([]) }}>
+      <Field label="菜品"><select required value={dish || ''} className={control} onChange={e => { setDish(Number(e.target.value)); setLines([]); setComplete(false) }}>
         <option value="">选择在售菜品</option>
         {Array.from(new Map(kitchen.data?.recipes.map(r => [r.dishId,r.dishName]))).map(([k,v]) => <option key={k} value={k}>{v}</option>)}
       </select></Field>
@@ -166,7 +173,7 @@ function ServingForm({source, options, site, run, send}: {
         <Field label="锅次 / 出品编号"><input required className={control} maxLength={32} name="pot" placeholder="如 01"/></Field>
       </div>
       <Field label="开始供餐"><input type="datetime-local" required className={control} value={time}
-        onChange={e => {setTime(e.target.value); setLines([])}}/></Field>
+        onChange={e => {setTime(e.target.value); setComplete(false)}}/></Field>
       <Field label="结束供餐"><input type="datetime-local" required className={control} name="end" min={time}
         defaultValue={defaultEnd}/></Field>
     </div>}
@@ -179,21 +186,22 @@ function ServingForm({source, options, site, run, send}: {
       <p className={muted}>点选原料后指定实际验收单。一锅混用多批时，重复添加这项原料。仅列出供餐开始前已验收的可用库存。</p>
       <div className="flex flex-wrap gap-2">
         {recipe.map(r => <button type="button" key={r.id} className="rounded-lg border bg-card px-2 py-1 text-xs hover:border-primary" onClick={() => add(r.id)}>
-          {lines.some(l => l.id===r.id && l.receiptId) ? '✓ ' : '＋ '}{r.name}
+          {lines.some(l => l.id===r.id && available.has(l.receiptId)) ? '✓ ' : '＋ '}{r.name}
         </button>)}
       </div>
       {lines.map((line,i) => {
         const stock = available.get(line.receiptId)
         const previous = run?.items.find(x => x.receiptId===line.receiptId)?.used ?? 0
-        const limit = stock && ((stock.paused ? 0 : Number(stock.available)) + Number(previous))
+        const limit = stock && Math.round(((stock.paused ? 0 : Number(stock.available)) + Number(previous)) * 1000) / 1000
+        const step = quantityStep(stock?.unit)
         const choices = stocks.filter(s => !line.id || s.ingredientId===line.id)
         return <div key={i} className="grid items-end gap-2 border-t pt-3 sm:grid-cols-[1fr_120px_auto]">
           <Field label={line.id ? options.materials.find(m => m.id===line.id)?.name || stock?.ingredient || '原料' : '实际投料'}>
-            <select className={control} required value={line.receiptId || ''} onChange={e=>{
+            <select className={control} required value={stock ? line.receiptId : ''} onChange={e=>{
               const receiptId = Number(e.target.value)
               change(i,{receiptId,id: available.get(receiptId)?.ingredientId || line.id,qty:''})
             }}>
-              <option value="">{choices.length ? '选择验收单和批次' : '暂无可用批次，请先验收'}</option>
+              <option value="">{line.receiptId && !stock ? '原批次在此时不可用，请重选或调整时间' : choices.length ? '选择验收单和批次' : '暂无可用批次，请先验收'}</option>
               {choices.map(x => <option key={x.receiptId} value={x.receiptId}
                 disabled={lines.some((l,k) => k!==i && l.receiptId===x.receiptId)}>
                 {x.ingredient} · {x.externalCode} · {x.ticket} · {x.paused ? '已暂停' : '余 '+x.available+x.unit}
@@ -202,8 +210,11 @@ function ServingForm({source, options, site, run, send}: {
           </Field>
           <div className="flex items-end gap-2 sm:contents">
             <Field label={`用量 ${stock?.unit || ''}`}><input required className={control} type="number"
-              min="0.001" step="any" max={limit} value={line.qty} onChange={e=>change(i,{qty:e.target.value})}/></Field>
-            <Button type="button" variant="ghost" size="icon" aria-label="移除这笔投料" onClick={() => setLines(v=>v.filter((_,k)=>i!==k))}><Trash2 size={16}/></Button>
+              min={step} step={step} max={limit} value={line.qty} onChange={e=>change(i,{qty:e.target.value})}/></Field>
+            <Button type="button" variant="ghost" size="icon" aria-label="移除这笔投料" onClick={() => {
+              setComplete(false)
+              setLines(v=>v.filter((_,k)=>i!==k))
+            }}><Trash2 size={16}/></Button>
           </div>
         </div>
       })}
@@ -220,18 +231,21 @@ export function TraceForm({action, source, options, site, close, saved}: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const prior = useRef({signature: '', key: ''})
+  const inFlight = useRef(false)
   const send: Send = async (path, body) => {
-    if (busy) return
+    if (inFlight.current) return
     const signature = JSON.stringify([source,path,body])
     if (prior.current.signature !== signature) {
       prior.current = {signature, key: crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')}
     }
+    inFlight.current = true
     setBusy(true)
     setError('')
     try {
       const id = await traceApi.submit(source,path,body,prior.current.key)
       saved(id)
     } catch (e) {
+      inFlight.current = false
       setError(e instanceof Error ? e.message : '提交失败，请核对后重试')
       setBusy(false)
     }

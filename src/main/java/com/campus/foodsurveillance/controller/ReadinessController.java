@@ -1,0 +1,51 @@
+package com.campus.foodsurveillance.controller;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataAccessException;
+import org.springframework.data.redis.core.RedisCallback;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Startup probe for the core workflow. AI availability is reported separately. */
+@RestController
+@RequiredArgsConstructor
+public class ReadinessController {
+    private final JdbcTemplate database;
+    private final StringRedisTemplate redis;
+
+    @GetMapping("/ready")
+    public ResponseEntity<String> ready() {
+        try {
+            // Validate the migrated schema even on an empty ledger. No business rows are read.
+            database.queryForList("""
+                    SELECT u.id, d.id, s.id, g.id, rel.ingredient_id,
+                           i.inspection_source, i.inspection_evidence, r.request_key, a.risk_debit,
+                           h.resulting_status, f.human_verdict, p.active, m.unit, l.paused, t.available,
+                           b.inspection_id, b.revision, x.quantity, e.result_id,
+                           v.version, il.held, sc.digest, si.confirmed, rt.due_at, rr.media_type,
+                           ie.fingerprint, ino.published_at, ig.source
+                    FROM sys_user u, food_dish d, canteen_stall s, food_ingredient g,
+                         dish_ingredient_relation rel, hazard_inspection_log i,
+                         inspection_request_receipt r, inspection_accounting a,
+                         inspection_review_history h, ai_review_feedback f,
+                         trace_supplier p, trace_material m, trace_lot l, trace_receipt t,
+                         trace_run b, trace_usage x, trace_event e, incident v, incident_lot il,
+                         incident_scope sc, incident_scope_item si, recall_task rt, recall_receipt rr,
+                         incident_event ie, incident_notice ino, incident_gate ig LIMIT 0
+                    """);
+            if (!Integer.valueOf(2).equals(database.queryForObject(
+                    "SELECT COUNT(*) FROM incident_gate WHERE source IN ('FIELD','DEMO')",Integer.class))) {
+                return ResponseEntity.status(503).body("NOT_READY");
+            }
+            if ("PONG".equals(redis.execute((RedisCallback<String>) connection -> connection.ping()))) {
+                return ResponseEntity.ok("UP");
+            }
+        } catch (DataAccessException ignored) {
+            // Public probe responses must not contain connection or query details.
+        }
+        return ResponseEntity.status(503).body("NOT_READY");
+    }
+}

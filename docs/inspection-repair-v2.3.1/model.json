@@ -1,0 +1,126 @@
+{
+  "version": "2.3.1-repair.1",
+  "protocol": "9f2577621cf41ca7d0c121077c1107f24f61078932cc53f9b45437b9969fb488",
+  "training_code": "8e6dc339f06e9d6886a8c916d879520df6de6630562f01058ef5c9146ca02b4e",
+  "feature_columns": [
+    "violation_text",
+    "inspection_category",
+    "facility_category",
+    "baseline_risk_tier"
+  ],
+  "xgboost": "3.2.0",
+  "source_hashes": {
+    "chi_2024-01.json": "65da447a819617ee45001bc21b3504907a9b2a76ad386842561968157b22e0a1",
+    "chi_2024-02.json": "64ef473256c90dab90c9c5abe38237ff4dd97e8f020bbb45f3c969fee62de3c0",
+    "chi_2024-03.json": "e268a57980ccb3cf907f25d8254ca5fb1c66309f54d56b35ba8b618166619b3f",
+    "chi_2024-04.json": "5e75b95b8a1ded3a5f849ff6fd5144be652198b1f1ba7f8d6eb726c16d8ec962",
+    "chi_2024-05.json": "a3d5755eef265f157aa46b18b2e4866045cf54d918d29da26513d6e3f914f466",
+    "chi_2024-06.json": "63c6e9ed0982380d64a51440504b3b33c43bc481747e96ae73ae94256e95cc25",
+    "chi_2024-07.json": "ee5f4d9d5ecfd0fb4f519205128b7dc611bdad0dd3182068812e847903088eaf",
+    "chi_2024-08.json": "8dd6af0788a181eabf4bdff984524cea508d317ff61eaa4bbbcbf56af05c6d96",
+    "chi_2024-09.json": "812e84e5dc1fc371518b2a468b82a786bc5472d019f67d5eb7c3a1bfbaa8a5f0",
+    "chi_2024-10.json": "0124941f029bf0cf87181ebe83048ab5ab5bdcdca263402a0c8622bbcd808751",
+    "chi_2024-11.json": "7753d2502b7a1edd513934f3545db67ae085d9568038c81c15f2913aa1af95d4",
+    "chi_2024-12.json": "cae23937ad09b006bf3ddad691237d45e57a1dba250065921bdf776a75101fb2",
+    "chi_2025-01.json": "317a180319984f28f0551d3e05e5425cb1de6eb820532256b496b03e50f5f2f4",
+    "chi_2025-02.json": "e065fc9ac2a6a158f3ddcc0da7670a2d654d5c4b845dbfd1c1858d3a14657d70",
+    "chi_2025-03.json": "f3420d38c313a7ccca590c1f2afb3cf1f9fe8caeda70c8ff5a8c9a32e7b4752f",
+    "chi_2025-05.json": "d00770d105f60275b7e2b9129062baddb3ead38957a0547ca5574023c0ec735c",
+    "chi_2025-06.json": "770b11f3f70e139f208fd965a0322015b2e8890c75a14a7e292432aa12fa846a",
+    "chi_2025-07.json": "4c356b6c87280959ace6d24e4cbbba90f602e4115b4241045a2340a64c67392d",
+    "chi_2025-08.json": "1f48610be0f3935beee211712c7909607a7256cdda40b99487cf5e1f9bfa23db",
+    "chi_2025-09.json": "b81c4f1d3808509753da06982e32083b77a507bda0fe49937bdca315765594d9",
+    "chi_2025-11.json": "777e054c4ed346d015fd49bbf1e246d7127ead06654b53ed68ebe2780d4ccd9e",
+    "chi_2025-12.json": "f39ac869771b8673e4f66b50a4a4d145e52e14d06dc5adec67ecc548d1afafb5"
+  },
+  "splits": {
+    "train": {
+      "events": 18485,
+      "sites": 8409,
+      "event_sha256": "e46e0ba21e70009f3c04c40fa92642ca716c72f68f9f6b93c08405fbffa0bbbb"
+    },
+    "tune": {
+      "events": 2242,
+      "sites": 1051,
+      "event_sha256": "262763c19440e58de78ae4e879cc0ec1bcc5e63b8d366af630436737028ce2a7"
+    },
+    "calibrate": {
+      "events": 2370,
+      "sites": 1052,
+      "event_sha256": "62626f124786a5cae9c059ddd086bcc01955915e45c90e0c9eb1e99fa1cae7b2"
+    }
+  },
+  "subject_overlap": 0,
+  "model_sha256": "069833d804969ab0364b069bd72a7637c137228f88bd038f39cd3a51d99925cc",
+  "original_model": "818e4216127758ee216db47ec556dc3ebb1e8a561ab776cbd7a7a48c2e57d238",
+  "original_csv": "1ba4f866e563729d913c34bea548da60cee3ff0790fc4ada1b72bbc6a51f03a0",
+  "best_iteration": 255,
+  "validation_choice": {
+    "boost": 0.5,
+    "accuracy": 0.9362176628010704,
+    "recall": 0.8984547461368654
+  },
+  "sweep": [
+    {
+      "boost": 0.0,
+      "accuracy": 0.9393398751115076,
+      "recall": 0.8653421633554084
+    },
+    {
+      "boost": 0.1,
+      "accuracy": 0.93978590544157,
+      "recall": 0.869757174392936
+    },
+    {
+      "boost": 0.2,
+      "accuracy": 0.9375557537912578,
+      "recall": 0.8741721854304636
+    },
+    {
+      "boost": 0.3,
+      "accuracy": 0.9375557537912578,
+      "recall": 0.8830022075055187
+    },
+    {
+      "boost": 0.4,
+      "accuracy": 0.9375557537912578,
+      "recall": 0.8896247240618101
+    },
+    {
+      "boost": 0.5,
+      "accuracy": 0.9362176628010704,
+      "recall": 0.8984547461368654
+    },
+    {
+      "boost": 0.6,
+      "accuracy": 0.9344335414808207,
+      "recall": 0.9072847682119205
+    },
+    {
+      "boost": 0.7,
+      "accuracy": 0.9335414808206958,
+      "recall": 0.9094922737306843
+    },
+    {
+      "boost": 0.8,
+      "accuracy": 0.9344335414808207,
+      "recall": 0.9271523178807947
+    },
+    {
+      "boost": 0.9,
+      "accuracy": 0.9313113291703836,
+      "recall": 0.9271523178807947
+    },
+    {
+      "boost": 1.0,
+      "accuracy": 0.9290811775200714,
+      "recall": 0.9337748344370861
+    }
+  ],
+  "temperature": 0.9651948120666122,
+  "review_confidence": 0.78,
+  "calibration_nll": [
+    0.16452675794618016,
+    0.16437603845863
+  ]
+}

@@ -44,10 +44,11 @@ export const dishApi = {
     dataDomain?: string
     latest?: boolean
   }, signal?: AbortSignal) => request.get<PageResultVO<FoodDish>>('/dish/page', { params, signal }),
-  pageDetails: (params?: DishDetailQuery & { page?: number; size?: number }) =>
-    request.get<PageResultVO<DishDetailJoinItem>>('/dish/detail-page', { params }),
-  validate: (dto: DishCreateDTO, editingDishId?: number | null) =>
+  pageDetails: (params?: DishDetailQuery & { page?: number; size?: number }, signal?: AbortSignal) =>
+    request.get<PageResultVO<DishDetailJoinItem>>('/dish/detail-page', { params, signal }),
+  validate: (dto: DishCreateDTO, editingDishId?: number | null, signal?: AbortSignal) =>
     request.post<DishValidationResultVO>('/dish/validate', dto, {
+      signal,
       params: editingDishId ? { editingDishId } : undefined,
       silentError: true,
     }),

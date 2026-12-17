@@ -15,9 +15,10 @@ import uuid
 import uvicorn
 from PIL import Image, ImageDraw, ImageFont
 
-from app import app
+from app import app, registry
 from ocr_analyzer import parse_label_lines
 
+local_http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 def post_json(url: str, data: dict) -> dict:
     req = urllib.request.Request(
@@ -26,12 +27,12 @@ def post_json(url: str, data: dict) -> dict:
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=10) as resp:
+    with local_http.open(req, timeout=10) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
 def get_json(url: str) -> dict:
-    with urllib.request.urlopen(url, timeout=10) as resp:
+    with local_http.open(url, timeout=10) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
@@ -48,7 +49,7 @@ def post_multipart_image(url: str, filename: str, img_bytes: bytes) -> dict:
         headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=20) as resp:
+    with local_http.open(req, timeout=30) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
@@ -81,20 +82,28 @@ def build_synthetic_label_png(include_ingredients: bool = True, shared_line: boo
 
 
 def main():
-    config = uvicorn.Config(app, host="127.0.0.1", port=18000, log_level="warning")
+    config = uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning")
     server = uvicorn.Server(config)
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-
-    for _ in range(30):
+    with config.bind_socket() as sock:
+        base = f"http://127.0.0.1:{sock.getsockname()[1]}"
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        thread.start()
         try:
-            health = get_json("http://127.0.0.1:18000/health")
-            if health.get("foodModelLoaded") and health.get("inspectionModelLoaded"):
-                break
-        except Exception:
-            time.sleep(0.3)
+            for _ in range(300):
+                if server.started:
+                    return exercise(base)
+                if not thread.is_alive():
+                    raise RuntimeError("推理测试实例启动失败")
+                time.sleep(0.2)
+            raise TimeoutError("推理测试实例未及时就绪")
+        finally:
+            server.should_exit = True
+            thread.join(10)
 
-    health = get_json("http://127.0.0.1:18000/health")
+
+def exercise(base):
+    health = get_json(base + "/health")
+    assert get_json(base + "/ready")["status"] == "UP"
     print("[HEALTH]", json.dumps(health, ensure_ascii=False))
     assert health["status"] == "UP"
     assert health["foodModelLoaded"] is True
@@ -103,7 +112,7 @@ def main():
     assert health["inspectionModelLoaded"] is True
 
     # 1. 高糖+花生+鲜奶饮品 (测试多标签过敏原识别 + 风险定级 + 注意力)
-    milk_tea = post_json("http://127.0.0.1:18000/predict/dish", {
+    milk_tea = post_json(base + "/predict/dish", {
         "dishName": "香浓花生碎鲜奶茶",
         "category": "饮品",
         "ingredients": ["花生碎", "鲜牛奶", "精制高果糖浆"],
@@ -120,8 +129,16 @@ def main():
     assert len(milk_tea["featureAttentions"]) > 0
     assert len(milk_tea["tokenAttentions"]) > 0
 
+    peanuts = post_json(base + "/predict/dish", {"dataDomain": "US", "ingredients": ["peanuts"]})
+    assert "花生" in peanuts["predictedAllergens"]
+    if not registry.food_us_bundle["ckpt"].get("independent_nut_labels"):
+        assert "坚果类" not in peanuts["predictedAllergens"]
+        assert peanuts["needsHumanReview"] and "树坚果声明不明" in peanuts["levelDescription"]
+    both = post_json(base + "/predict/dish", {"dataDomain": "US", "ingredients": ["peanuts", "walnuts"]})
+    assert {"花生", "坚果类"} <= both["predictedAllergens"].keys()
+
     # 2. 海鲜+亚硝酸盐高危组合
-    seafood_hazard = post_json("http://127.0.0.1:18000/predict/dish", {
+    seafood_hazard = post_json(base + "/predict/dish", {
         "dishName": "海鲜基围虾砂锅粥 + 腌肉",
         "category": "汤煲",
         "ingredients": ["海虾", "亚硝酸钠", "大米"],
@@ -138,7 +155,7 @@ def main():
     assert seafood_hazard["predictedLevel"] in ("MEDIUM_RISK", "HIGH_HAZARD")
 
     # 2a-bis. 生腌水产 + 否定添加剂 ("零添加苯甲酸钠") 回归防护: 化学名词中的"酸"字不能误降 pH 归零弧菌生长
-    marinated_shrimp = post_json("http://127.0.0.1:18000/predict/dish", {
+    marinated_shrimp = post_json(base + "/predict/dish", {
         "dishName": "生腌呛虾拼盘",
         "category": "海鲜水产",
         "ingredients": ["生虾", "蒜蓉", "不含花生", "零添加苯甲酸钠"],
@@ -153,7 +170,7 @@ def main():
     assert marinated_shrimp["predictedLevel"] in ("MEDIUM_RISK", "HIGH_HAZARD")
 
     # 2b. 中餐本土菜肴双语推理（西湖牛肉羹 - 来自中国食物成分表/菜谱联合训练域）
-    cn_dish = post_json("http://127.0.0.1:18000/predict/dish", {
+    cn_dish = post_json(base + "/predict/dish", {
         "dishName": "西湖牛肉羹",
         "category": "汤煲",
         "ingredients": ["牛肉", "鸡蛋清", "香菇", "香菜"],
@@ -172,7 +189,7 @@ def main():
     assert cn_dish["predictedLevel"] in ("SAFE", "LOW_RISK", "MEDIUM_RISK")
 
     # 2c. 美方 Open Food Facts 原生商品独立域路由校验
-    us_food = post_json("http://127.0.0.1:18000/predict/dish", {
+    us_food = post_json(base + "/predict/dish", {
         "dishName": "Aufschnitt's beef jerky bbq",
         "category": "熟食肉禽",
         "ingredients": ["牛肉", "亚硝酸钠", "白砂糖", "异抗坏血酸钠(E316)"],
@@ -192,7 +209,7 @@ def main():
     assert us_food["predictedLevel"] in ("MEDIUM_RISK", "HIGH_HAZARD")
 
     # 3. 档口巡检高危文本 vs 合格文本
-    insp_bad = post_json("http://127.0.0.1:18000/predict/inspection", {
+    insp_bad = post_json(base + "/predict/inspection", {
         "dishName": "泰式生鲜三文鱼轻食沙拉",
         "storageTemp": "常温",
         "facilityCategory": "school_canteen_institution",
@@ -209,7 +226,7 @@ def main():
     assert insp_bad["predictedLevel"] in ("MEDIUM_RISK", "HIGH_HAZARD")
     assert insp_bad["criticalProbability"] > 0.5
 
-    insp_good = post_json("http://127.0.0.1:18000/predict/inspection", {
+    insp_good = post_json(base + "/predict/inspection", {
         "dishName": "番茄炒鸡蛋",
         "storageTemp": None,
         "facilityCategory": "school_canteen_institution",
@@ -228,7 +245,7 @@ def main():
     # 各业态均走实际 HTTP 推理。这里只校验接口一致性，分组模型指标由离线脚本单独复评。
     for facility in ("restaurant_general", "restaurant_asian", "restaurant_latin_italian",
                      "fast_food_deli", "grocery_market", "cafe_bakery_drinks", "other"):
-        result = post_json("http://127.0.0.1:18000/predict/inspection", {
+        result = post_json(base + "/predict/inspection", {
             "facilityCategory": facility, "violationText": "现场检查记录待核实",
         })
         assert 0 <= result["riskScore"] <= 100
@@ -237,7 +254,7 @@ def main():
 
     # 固定其他字段，对比肯定、否定和同一备注中独立的违规事实。
     def inspect_text(text):
-        return post_json("http://127.0.0.1:18000/predict/inspection", {"violationText": text})
+        return post_json(base + "/predict/inspection", {"violationText": text})
 
     positive = inspect_text("存在交叉污染")
     print("[INSPECTION] 存在交叉污染", positive["predictedLevel"], positive["riskScore"])
@@ -248,7 +265,10 @@ def main():
         assert clean["riskScore"] < positive["riskScore"]
     assert positive["predictedLevel"] in ("MEDIUM_RISK", "HIGH_HAZARD")
     assert inspect_text("无交叉污染，但发现蟑螂")["predictedLevel"] in ("MEDIUM_RISK", "HIGH_HAZARD")
-    assert inspect_text("")["needsHumanReview"] is True
+    for missing in ["", "  ", "暂无描述", "No violations recorded during routine inspection."]:
+        held = inspect_text(missing)
+        assert held["needsHumanReview"] and held["evidenceStatus"] == "MISSING_DESCRIPTION"
+        assert held["predictedLevel"] is None and held["riskScore"] is None
     for text, reference in [
         ("未发现交叉污染，但冷藏设备故障", "冷藏设备故障"),
         ("无违规，冷藏温度12℃", "冷藏温度12℃"),
@@ -280,16 +300,16 @@ def main():
     assert parsed_demo["mayContainClaims"] == ["可能含有花生与牛奶成分"]
 
     label_png = build_synthetic_label_png()
-    ocr_res = post_multipart_image("http://127.0.0.1:18000/predict/ocr-label", "demo_label.png", label_png)
+    ocr_res = post_multipart_image(base + "/predict/ocr-label", "demo_label.png", label_png)
     print("\n[OCR LABEL]", json.dumps(ocr_res, ensure_ascii=False))
     assert len(ocr_res["ocrLines"]) >= 1
     assert ocr_res["hasIngredientList"] is True
-    trace = post_multipart_image("http://127.0.0.1:18000/predict/ocr-label", "shared.png", build_synthetic_label_png(shared_line=True))
+    trace = post_multipart_image(base + "/predict/ocr-label", "shared.png", build_synthetic_label_png(shared_line=True))
     assert "花生" in trace["mayContainAllergens"] and "花生" not in trace["matchedAllergenHints"], trace["ocrLines"]
     assert not any("花生" in ingredient for ingredient in trace["detectedIngredients"])
     print("[OCR SHARED]", trace["detectedIngredients"], trace["mayContainClaims"])
     try:
-        post_multipart_image("http://127.0.0.1:18000/predict/ocr-label", "missing.png", build_synthetic_label_png(False))
+        post_multipart_image(base + "/predict/ocr-label", "missing.png", build_synthetic_label_png(False))
         raise AssertionError("只有品名和净含量不能生成检测报告")
     except urllib.error.HTTPError as error:
         assert error.code == 422 and "补拍" in json.load(error)["detail"]
@@ -311,7 +331,7 @@ def main():
     assert isinstance(seafood_hazard.get("predictionSet"), list) and len(seafood_hazard["predictionSet"]) >= 1
     assert "calibrationTemperature" in seafood_hazard and "uncertaintyEntropy" in seafood_hazard
 
-    metrics = get_json("http://127.0.0.1:18000/metrics")
+    metrics = get_json(base + "/metrics")
     print("\n[METRICS SUMMARY] benchmarks:", len(metrics["benchmarkComparisons"]), "history:", len(metrics["trainingHistory"]))
     assert len(metrics["benchmarkComparisons"]) == 10
     assert len(metrics["trainingHistory"]) == 16
@@ -323,7 +343,6 @@ def main():
     assert "quantileCoralAligned" in metrics["crossCityGeneralization"]["NYC_to_CHICAGO"]
     assert "fewShotCalibrated" in metrics["crossCityGeneralization"]["NYC_to_CHICAGO"]
 
-    server.should_exit = True
     print("\nALL PYTORCH FASTAPI TESTS PASSED!")
 
 

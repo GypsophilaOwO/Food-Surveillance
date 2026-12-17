@@ -9,6 +9,8 @@ export const authApi = {
       silentError: true,
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     }),
-  getCurrentInfo: () => request.get<User>('/auth/info'),
+  getCurrentInfo: (signal?: AbortSignal, token?: string | null) => request.get<User>('/auth/info', {
+    signal, headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  }),
   getUserById: (id: number) => request.get<User>(`/auth/user/${id}`),
 }

@@ -1,0 +1,13 @@
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.sh text eol=lf
+scripts/public_sources/repair_*.py text eol=lf
+docs/inspection-repair-v2.3.1/* text eol=lf
+frontend/public/inspection-v2.3.1.html text eol=lf
+scripts/public_sources/compat_*.py text eol=lf
+docs/inspection-compat-v2.3.1/* text eol=lf
+frontend/public/inspection-compat-v2.3.1.html text eol=lf
+scripts/public_sources/evaluate_inspections.py text eol=lf
+dl_service/semantic_encoder.py text eol=lf
+dl_service/inspection_evidence.py text eol=lf
+docs/inspection-eval-v2.3.1/cohort.json text eol=crlf

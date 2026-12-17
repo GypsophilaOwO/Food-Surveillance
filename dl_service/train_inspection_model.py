@@ -22,7 +22,8 @@ from scipy.stats import pearsonr, spearmanr
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics import accuracy_score, f1_score, roc_auc_score, confusion_matrix
-from sklearn.model_selection import StratifiedShuffleSplit
+from data_quality import grouped
+from inspection_evidence import missing_description, MISSING_TEXT
 from sklearn.preprocessing import StandardScaler, LabelEncoder
 from scipy.sparse import hstack, csr_matrix
 from xgboost import XGBClassifier
@@ -263,10 +264,10 @@ def run_cross_city_experiment(
     sem_lookup: Optional[Dict[str, np.ndarray]] = None,
 ) -> dict:
     """
-    三阶段跨城市域迁移消融实验（严格隔离 5% 校准集与 95% 未见测试集，杜绝数据泄漏）：
+    三阶段跨城市域迁移消融实验（按主体隔离约 5% 校准集与 95% 未见测试集，杜绝数据泄漏）：
       1. Zero-Shot Baseline: 直接在目标城市推理
       2. Quantile + Deep CORAL Aligned (无监督 0% 目标标签): 分位数尺度校准 + 隐层协方差对齐
-      3. Few-Shot Calibrated (5% 目标标签校准): 在 5% 校准集微调后在余下 95% 未见样本评估
+      3. Few-Shot Calibrated (约 5% 目标主体校准): 在 5% 校准集微调后在余下 95% 未见样本评估
     """
     print(f"\n=== 跨城市迁移三阶段消融实验: Train({train_city}) -> Test({test_city}) ===")
     tr_all = df[df["city"] == train_city].reset_index(drop=True)
@@ -274,15 +275,9 @@ def run_cross_city_experiment(
         n=min(15000, len(df[df["city"] == test_city])), random_state=42
     ).reset_index(drop=True)
 
-    splitter = StratifiedShuffleSplit(n_splits=1, test_size=0.95, random_state=42)
-    calib_idx, eval_idx = next(splitter.split(te_sample, te_sample["risk_level"].values))
-    tgt_calib_df = te_sample.iloc[calib_idx].reset_index(drop=True)
-    te_df = te_sample.iloc[eval_idx].reset_index(drop=True)
-
-    tr_df = tr_all.sample(n=min(40000, len(tr_all)), random_state=42).reset_index(drop=True)
-    n_val = int(len(tr_df) * 0.1)
-    va_df = tr_df.iloc[:n_val].reset_index(drop=True)
-    tr_df = tr_df.iloc[n_val:].reset_index(drop=True)
+    te_df, tgt_calib_df = grouped(te_sample, .05)
+    sampled = tr_all.sample(n=min(40000, len(tr_all)), random_state=42)
+    tr_df, va_df = grouped(sampled, .1)
 
     cross_cat_cols = ["facility_category", "inspection_category"]
     src_raw_tr = tr_df[NUM_COLS].values
@@ -474,6 +469,8 @@ def run_cross_city_experiment(
         "train_city": train_city,
         "test_city": test_city,
         "test_samples": int(len(y_true)),
+        "calibration_samples": len(tgt_calib_df),
+        "split_unit": "entity_id",
         "accuracy": m_zero["accuracy"],
         "macro_f1": m_zero["macro_f1"],
         "roc_auc": m_zero["roc_auc"],
@@ -496,23 +493,36 @@ def run_cross_city_experiment(
     }
 
 
+def training_frame(df):
+    if df.groupby("entity_id").split.nunique().max() != 1:
+        raise ValueError("Historical split leaks subjects")
+    df = df.copy()
+    df["violation_text"] = df.violation_text.fillna("").map(
+        lambda t: MISSING_TEXT if missing_description(t) else t)
+    # Legacy rows are in chronological entity order. 0 marks another event on the same day.
+    same = df.days_since_last.eq(0)
+    if same.any():
+        prior = NUM_COLS[1:]
+        if (same & df.groupby("entity_id").cumcount().eq(0)).any():
+            raise ValueError("No anchor for same-day history")
+        df.loc[same, prior] = np.nan
+        df[prior] = df.groupby("entity_id", sort=False)[prior].ffill()
+    return df
+
+
 def run():
     torch.manual_seed(42)
     np.random.seed(42)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"[InspectionModel] 使用计算设备: {device}")
 
-    df = pd.read_csv(DATA_PATH)
-    df["violation_text"] = df["violation_text"].fillna("No violations recorded during routine inspection.")
+    df = training_frame(pd.read_csv(DATA_PATH))
     train_df = df[df["split"] == "train"].reset_index(drop=True)
     raw_val_df = df[df["split"] == "val"].reset_index(drop=True)
     test_df = df[df["split"] == "test"].reset_index(drop=True)
 
-    # 严格零泄漏划分: val_temp (early stop + Temperature Scaling) 与 cal_cp (Split Conformal 分位数标定)
-    val_splitter = StratifiedShuffleSplit(n_splits=1, test_size=0.5, random_state=42)
-    vt_idx, cal_idx = next(val_splitter.split(raw_val_df, raw_val_df["risk_level"].values))
-    val_df = raw_val_df.iloc[vt_idx].reset_index(drop=True)
-    cal_df = raw_val_df.iloc[cal_idx].reset_index(drop=True)
+    # 按主体隔离: val_temp (early stop + Temperature Scaling) 与 cal_cp (Split Conformal 分位数标定)
+    val_df, cal_df = grouped(raw_val_df, .5)
 
     scaler = StandardScaler()
     x_num_tr = scaler.fit_transform(train_df[NUM_COLS].values)
@@ -531,7 +541,7 @@ def run():
 
     import joblib
     from sklearn.decomposition import TruncatedSVD
-    from semantic_encoder import EMBEDDING_DIM, encode_texts_with_cache
+    from semantic_encoder import EMBEDDING_DIM, encode_texts_with_cache, get_semantic_encoder
 
     n_tr, n_va, n_cal, n_te = len(train_df), len(val_df), len(cal_df), len(test_df)
     all_insp_texts = (
@@ -948,6 +958,7 @@ def run():
     # Save Checkpoint & Artifacts
     ckpt_path = os.path.join(ARTIFACTS_DIR, "inspection_multimodal_ft.pt")
     torch.save({
+        "data_contract": "grouped-v231",
         "model_state": best_state,
         "semantic_dim": sem_dim,
         "scaler_mean": scaler.mean_.tolist(),
@@ -970,7 +981,8 @@ def run():
         "test_samples": int(len(test_df)),
         "flagship_model": dl_metrics,
         "semantic_encoder": {
-            "backbone": "paraphrase-multilingual-MiniLM-L12-v2 (INT8 ONNX)",
+            "backbone": "paraphrase-multilingual-MiniLM-L12-v2",
+            "backend": get_semantic_encoder().backend,
             "embeddingDim": sem_dim,
             "meanClsToSemanticAttnWeight": sem_token_attn_mean,
             "xgbSvdComponents": 32,

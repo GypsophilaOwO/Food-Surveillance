@@ -13,7 +13,7 @@ export const ingredientApi = {
     keyword?: string
     commonAllergen?: number
     minHazardLevel?: number
-  }) => request.get<PageResultVO<FoodIngredient>>('/ingredient/page', { params }),
+  }, signal?: AbortSignal) => request.get<PageResultVO<FoodIngredient>>('/ingredient/page', { params, signal }),
   getById: (id: number) => request.get<FoodIngredient>(`/ingredient/${id}`),
   create: (ingredient: FoodIngredient) =>
     request.post<FoodIngredient>('/ingredient/create', ingredient),

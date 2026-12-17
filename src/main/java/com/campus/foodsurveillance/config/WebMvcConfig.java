@@ -23,6 +23,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 .order(0)
                 .addPathPatterns("/**")
                 .excludePathPatterns(
+                        "/ready",
                         "/swagger-ui/**",
                         "/v3/api-docs/**",
                         "/swagger-ui.html"
@@ -33,6 +34,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 .addPathPatterns("/**")
                 .excludePathPatterns(
                         // 1. 登录注册与静态上传文件访问
+                        "/ready",
                         "/auth/login",
                         "/auth/register",
                         "/uploads/**",

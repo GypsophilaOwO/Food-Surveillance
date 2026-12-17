@@ -1,0 +1,61 @@
+{
+  "version": "2.3.1-eval.1",
+  "original_csv_sha256": "1ba4f866e563729d913c34bea548da60cee3ff0790fc4ada1b72bbc6a51f03a0",
+  "checkpoint_sha256": "818e4216127758ee216db47ec556dc3ebb1e8a561ab776cbd7a7a48c2e57d238",
+  "encoder_sha256": {
+    "pretrained_minilm/pytorch_model.bin": "16cc9e54df6e083272378abec2d75dc34d7a48b5276db3ccc050d18de672ac59",
+    "pretrained_minilm/config.json": "6300193cb75e01cf80c96decef7187dfb33094d97cc1490b7ead6ff134476e4e",
+    "pretrained_minilm/tokenizer.json": "2c3387be76557bd40970cec13153b3bbf80407865484b209e655e5e4729076b8",
+    "emb_inspection.npz": "c4d660b907f6070a16cdfc4ac548518d090744d535f028548760b7b54377084c"
+  },
+  "baseline_report_sha256": "96b50c0d032e565978c33e63a769a958b14ed7d3ba649af0da86de4fbb3360c6",
+  "month_hashes": {
+    "nyc_2025-04.json": "81feb08ccd628aff90f938d34bae5b1ff850690c59776796ee3d410f5efd6f5b",
+    "nyc_2025-10.json": "aeb25c9fc719fbfdcdbe7b143fba06c580df486053fb0f9010b7bf74d5f8e4f8",
+    "nyc_2026-04.json": "adcf51387f8fd2bdc9db5c15faccd18f4bd80495d97dcfd94a196cf5c4414b6a",
+    "chi_2025-04.json": "391ceba0d6936bd748501f6e607e31d36d07c93a44aa57f122c1c51ea112179a",
+    "chi_2025-10.json": "65900047f5ce97bd147a14cf3e8cc17de67c9cf9a3a96060f24177da5a53b390",
+    "chi_2026-04.json": "e822cfce4ed1f020438169a84f586f0e1cbabbc5819c4c0971b5adc4ab68946d"
+  },
+  "context": {
+    "nyc": {
+      "rows": 10322,
+      "usable_events": 2728,
+      "first_day": "2022-05-11",
+      "last_day": "2026-04-30"
+    },
+    "chi": {
+      "rows": 28548,
+      "usable_events": 26757,
+      "first_day": "2010-01-05",
+      "last_day": "2026-04-30"
+    }
+  },
+  "context_hashes": {
+    "chi_0000.json": "b5b3be95e6ac23dc288c06a0e81b768b3a99ae71ee3154b0c6c418347aa62574",
+    "chi_0170.json": "6a11050ed6181737e5a4215cb9d1745923ae9b5ca47b667c673b4b2820ef5e80",
+    "chi_0340.json": "38d9e6f4c5b2eeaacf65f6a643d51787e6940af9e5116a35d95fa86cc31fe67f",
+    "chi_0510.json": "96fc7d2ee608eea65f0b8c9a4439b4c0361249980596143f33ea3eee3e38424d",
+    "chi_0680.json": "f70206d1a69d03a7aba30247aa8eedc0fefdb13ccd24a32b3098183627f61ad8",
+    "chi_0850.json": "4e3127b5e1d7c3dce19755d5e50989943123a82ac738a4a75c6e45594f8317b4",
+    "chi_1020.json": "d906fceb9499c38e2e090379f1b7d0aa7507c9055a50efd09ca7df9454a2d7a7",
+    "chi_1190.json": "b0c67bd1f6b36335039b1a6d7761268c5dfea59a02cfd5583f37934a110640a5",
+    "chi_1360.json": "69e32c937ea99c7ce5ce27e4281ef70cf7f82ad191f0bb288eb5ba56eefcb69e",
+    "chi_1530.json": "5e989d05e843f30f8eb6e93625c152d321a8f216d54bbb9c6047680e130be948",
+    "chi_1700.json": "5f7f7b1c395c3705ca1724ed42b4c4743dedc9583ea8b34c075d738e51dea271",
+    "chi_1870.json": "79869650e59e858ddd5af16a92baf1452281ba44e9664b1948e61696040c8c47",
+    "chi_2040.json": "f26a40aa2f014196ef27da236df6fcb85b0d13362b9f01705c87cb7fbf92d165",
+    "chi_2210.json": "ac031bff4f54f96b513878079c67573519f6467b26a949bf29bd0a4a07f16b1e",
+    "chi_2380.json": "de095b7a49173058932902d2428606d098d32b06ecb75cb779ac0cd4c7d5570e",
+    "chi_2550.json": "9d7c02960bcaf8205144d608bdf18fd3ed6c55bd7b8f8ba132a48922b6e44265",
+    "nyc_0000.json": "8b70eaaa69373f4fdd0132d3254d7d1a38ed98338a1cc9b33e8efb462d11a41e",
+    "nyc_0170.json": "b59727a8394334e844fcb70bf927e58a1545ba6e59137671e3274daa857dba4f",
+    "nyc_0340.json": "4501c8f30b9f39a1ccb632da3b6147be850c2a7bd65928f125af482d99a78d85",
+    "nyc_0510.json": "5bcebce40933321a3c9d4725d9a011b52921d47a3501bf98c053755558b1d664",
+    "nyc_0680.json": "78a5a3ca2386fc0019a09c6411b169cf4762bbc5664b5118668d50b1af379b0b",
+    "nyc_0850.json": "d52dcb9ad6a274a1eaf4aa06704ee883db2e7088806ff90bd2a6ee413474d1f0"
+  },
+  "sites": 3511,
+  "rows": 4415,
+  "cohort_sha256": "b4ba890655ba63efcb4610ceb62582803d27a3c46a777a271347d0b50db4db2b"
+}

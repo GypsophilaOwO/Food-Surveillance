@@ -751,7 +751,7 @@ export interface AiReviewQueueItemVO {
   hygieneScore?: number
   safetyGrade?: string
   compositeRiskScore: number
-  mlPredictedLevel: InspectionRiskLevel
+  mlPredictedLevel?: InspectionRiskLevel | null
   mlConfidence?: number | null
   inspectionStatus: RectificationStatus
   rectificationRemark?: string

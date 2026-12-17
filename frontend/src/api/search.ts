@@ -17,8 +17,9 @@ export const searchApi = {
     q: string
     dataDomain?: string
     limit?: number
-  }) =>
+  }, signal?: AbortSignal) =>
     request.get<SearchSuggestionVO[]>('/search/suggest', {
+      signal,
       silentError: true,
       params: {
         scope: params.scope,

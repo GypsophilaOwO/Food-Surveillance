@@ -20,8 +20,8 @@ public class TraceQueries {
 
     private static final String LOT = """
             l.id lotId,l.code,l.external_code externalCode,l.ingredient_id ingredientId,l.ingredient_name ingredient,
-            l.paused,m.unit,p.name supplier,p.code supplierCode
-            """;
+            l.paused manualPaused, effective_pause paused, incident_hold held,m.unit,p.name supplier,p.code supplierCode
+            """.replace("effective_pause",PAUSED).replace("incident_hold",HELD);
     private static final String FROM_LOT = """
             FROM trace_lot l JOIN trace_supplier p ON p.id=l.supplier_id
             JOIN trace_material m ON m.source=l.source AND m.ingredient_id=l.ingredient_id
@@ -52,11 +52,11 @@ public class TraceQueries {
         Long site = scope(stallId);
         String src = ledger.name();
         var stats = store.one("""
-                SELECT COUNT(DISTINCT l.id) lots,COUNT(DISTINCT IF(l.paused=1,l.id,NULL)) paused,
+                SELECT COUNT(DISTINCT l.id) lots,COUNT(DISTINCT IF(effective_pause,l.id,NULL)) paused,
                    COUNT(DISTINCT IF(l.external_code IS NULL,l.id,NULL)) unverified, COUNT(r.id) receipts
                 FROM trace_lot l JOIN trace_receipt r ON r.lot_id=l.id
                 WHERE l.source=? AND (? IS NULL OR r.stall_id=?)
-                """,src,site,site);
+                """.replace("effective_pause",PAUSED),src,site,site);
         stats.put("scenes",store.list("""
                 SELECT s.scene,COUNT(*) runs,SUM(s.complete=0) pending,COUNT(DISTINCT s.stall_id) sites,
                        COUNT(s.inspection_id) linked, COUNT(f.id) reviewed,
@@ -71,26 +71,32 @@ public class TraceQueries {
 
     private Map<String,Object> page(String fields,String from,String order,int page,Object... params) {
         require(page>=1 && page<=1000000,"无效页号");
-        long count = store.db.queryForObject("SELECT COUNT(*) "+from,Long.class,params);
-        return Map.of("total",count,"rows",store.list("SELECT "+fields+from+order+" LIMIT 12 OFFSET "+((page-1)*12),params));
+        var rows = store.list("SELECT COUNT(*) OVER() AS pageTotal,"+fields+from+order
+                +" LIMIT 12 OFFSET "+((page-1)*12),params);
+        // The expensive receipt aggregation runs once. Beyond the last page there is no row
+        // to carry the total, so count explicitly only for that case.
+        long count = rows.isEmpty() ? (page==1 ? 0L : store.db.queryForObject(
+                "SELECT COUNT(*) "+from,Long.class,params)) : number(rows.get(0),"pageTotal");
+        rows.forEach(row -> row.remove("pageTotal"));
+        return Map.of("total",count,"rows",rows);
     }
 
     public Map<String,Object> lots(Ledger ledger, Long stallId, String search, String status, int page) {
         Long site = scope(stallId);
         String filter = switch (status) {
-            case "paused" -> " AND l.paused=1";
+            case "paused" -> " AND "+PAUSED;
             case "missing" -> " AND l.external_code IS NULL";
             case "all" -> "";
             default -> throw new IllegalArgumentException("未知批次状态");
         };
-        return page(LOT+",DATE_FORMAT(r.lastReceived,'%Y-%m-%d %H:%i:%s') lastReceived,r.deliveries,r.available,r.sites ",FROM_LOT+"""
-                JOIN (SELECT lot_id,MAX(received_at) lastReceived,COUNT(*) deliveries,SUM(available) available,
+        return page(LOT+",DATE_FORMAT(r.lastReceived,'%Y-%m-%d %H:%i:%s') lastReceived,r.deliveries,r.acceptedDeliveries,r.available,r.sites ",FROM_LOT+"""
+                JOIN (SELECT lot_id,MAX(received_at) lastReceived,COUNT(*) deliveries,SUM(accepted=1) acceptedDeliveries,SUM(available) available,
                       GROUP_CONCAT(DISTINCT stall_name ORDER BY stall_name SEPARATOR '、') sites
                       FROM trace_receipt WHERE source=? AND (? IS NULL OR stall_id=?) GROUP BY lot_id) r ON r.lot_id=l.id
-                WHERE l.source=? AND (LOCATE(?,CONCAT_WS(' ',l.code,l.external_code,l.ingredient_name,p.name,p.code,r.sites))>0
+                WHERE l.source=? AND (?='' OR LOCATE(?,CONCAT_WS(' ',l.code,l.external_code,l.ingredient_name,p.name,p.code,r.sites))>0
                   OR EXISTS(SELECT 1 FROM trace_event a JOIN trace_lot oldLot ON oldLot.id=a.target_id
                             WHERE a.lot_id=l.id AND a.action='CONFIRM' AND oldLot.code=?))
-                """+filter," ORDER BY r.lastReceived DESC,l.id DESC",page,ledger.name(),site,site,ledger.name(),search.strip(),search.strip());
+                """+filter," ORDER BY r.lastReceived DESC,l.id DESC",page,ledger.name(),site,site,ledger.name(),search.strip(),search.strip(),search.strip());
     }
 
     public Map<String,Object> runs(Ledger ledger, Long stallId, String search, LocalDate day, Scene scene, boolean pending, int page) {
@@ -99,8 +105,8 @@ public class TraceQueries {
         return page(RUN,"""
                 FROM trace_run s WHERE source=? AND (? IS NULL OR s.stall_id=?) AND (? IS NULL OR s.served_on=?)
                 AND (? IS NULL OR s.scene=?) AND (?=0 OR s.complete=0)
-                AND LOCATE(?,CONCAT_WS(' ',s.dish_name,s.stall_name,s.meal,s.pot))>0
-                """," ORDER BY s.starts_at DESC,s.id DESC",page,ledger.name(),site,site,day,day,category,category,pending,search.strip());
+                AND (?='' OR LOCATE(?,CONCAT_WS(' ',s.dish_name,s.stall_name,s.meal,s.pot))>0)
+                """," ORDER BY s.starts_at DESC,s.id DESC",page,ledger.name(),site,site,day,day,category,category,pending,search.strip(),search.strip());
     }
 
     public Map<String,Object> kitchen(Ledger ledger, long stallId) {
@@ -112,9 +118,9 @@ public class TraceQueries {
                 """,stallId);
         var stock = store.list("SELECT "+LOT+","+RECEIPT+FROM_LOT+"""
                 JOIN trace_receipt r ON r.lot_id=l.id WHERE l.source=? AND r.stall_id=?
-                AND r.accepted=1 AND r.available>0 AND l.paused=0 AND l.external_code IS NOT NULL
+                AND r.accepted=1 AND r.available>0 AND NOT effective_pause AND l.external_code IS NOT NULL
                 ORDER BY r.received_at DESC,r.id DESC
-                """,ledger.name(),stallId);
+                """.replace("effective_pause",PAUSED),ledger.name(),stallId);
         return Map.of("recipes",recipes,"stock",stock);
     }
 
@@ -184,15 +190,29 @@ public class TraceQueries {
     /** 消费者只能查正式供餐摘要，不能读内部凭证、员工、用量、联系方式或演示数据。 */
     public List<Map<String,Object>> publicSummary(long dishId, LocalDate day, Meal meal) {
         require(day!=null && meal!=null,"请选择日期与餐次");
-        return store.list("""
-                SELECT s.stall_name stallName,s.dish_name dishName,s.scene,s.meal,s.pot,
+        // 150 items of up to 100 utf8mb4 characters plus separators can exceed MySQL's
+        // default 1 KiB GROUP_CONCAT limit. Limit the override to this one statement.
+        var rows = store.list("""
+                SELECT /*+ SET_VAR(group_concat_max_len=65535) */ s.id runId,s.stall_name stallName,s.dish_name dishName,s.scene,s.meal,s.pot,
                     DATE_FORMAT(s.starts_at,'%Y-%m-%d %H:%i') startsAt, DATE_FORMAT(s.ends_at,'%Y-%m-%d %H:%i') endsAt,
                     s.complete, GROUP_CONCAT(DISTINCT l.ingredient_name ORDER BY l.ingredient_name SEPARATOR '、') ingredients,
-                    MAX(COALESCE(l.paused,0)) paused,COUNT(DISTINCT l.id) lots
+                    MAX(COALESCE(effective_pause,0)) paused,COUNT(DISTINCT l.id) lots
                 FROM trace_run s LEFT JOIN trace_usage u ON u.run_id=s.id
                 LEFT JOIN trace_receipt r ON r.id=u.receipt_id LEFT JOIN trace_lot l ON l.id=r.lot_id
                 WHERE s.source='FIELD' AND s.dish_id=? AND s.served_on=? AND s.meal=? AND s.starts_at<=NOW()
                 GROUP BY s.id ORDER BY s.starts_at,s.id
+                """.replace("effective_pause",PAUSED),dishId,day,meal.name());
+        if (rows.isEmpty()) return rows;
+        var notices = store.list("""
+                SELECT s.id runId,n.content,n.contact,DATE_FORMAT(n.published_at,'%Y-%m-%d %H:%i') publishedAt
+                FROM trace_run s JOIN incident_scope_item si ON si.run_id=s.id AND si.source=s.source
+                JOIN incident_notice n ON n.incident_id=si.incident_id AND n.revision=si.revision
+                WHERE s.source='FIELD' AND s.dish_id=? AND s.served_on=? AND s.meal=? AND s.starts_at<=NOW()
+                  AND si.confirmed=1 AND n.state='PUBLISHED' ORDER BY n.id DESC
                 """,dishId,day,meal.name());
+        Map<Object,List<Map<String,Object>>> grouped=new HashMap<>();
+        for(var notice:notices) grouped.computeIfAbsent(notice.remove("runId"),k->new ArrayList<>()).add(notice);
+        for(var row:rows) row.put("notices",grouped.getOrDefault(row.remove("runId"),List.of()));
+        return rows;
     }
 }

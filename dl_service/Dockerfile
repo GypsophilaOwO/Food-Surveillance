@@ -1,10 +1,18 @@
-FROM python:3.11-slim
+FROM python:3.11-slim AS models
+WORKDIR /build
+COPY runtime_models.py runtime-models.sha256 ./
+COPY artifacts ./artifacts
+RUN python -u runtime_models.py
+
+FROM python:3.11-slim AS runtime
 
 WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    OMP_NUM_THREADS=2 \
+    OPENBLAS_NUM_THREADS=1
 
 # OpenCV / ONNX Runtime / Pillow runtime libraries
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -13,17 +21,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements-docker.txt .
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --timeout 120 --retries 5 -r requirements-docker.txt && pip check
 
-COPY app.py bilingual_mapper.py calibration.py context_negation.py dl_models.py hazard_auditor.py microbiology_kinetics.py ocr_analyzer.py ocr_kv_extractor.py semantic_encoder.py ./
+COPY app.py bilingual_mapper.py calibration.py context_negation.py dl_models.py hazard_auditor.py inspection_evidence.py microbiology_kinetics.py ocr_analyzer.py ocr_kv_extractor.py semantic_encoder.py ./
 COPY data/cn_en_auto_dict.json ./data/cn_en_auto_dict.json
-COPY data/external/gb2760_ref ./data/external/gb2760_ref
-COPY artifacts ./artifacts
+COPY artifacts/*_metrics.json artifacts/external_audit_*.json ./artifacts/
+COPY --from=models /build/runtime/ ./artifacts/
 
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+  CMD python -c "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=3)"
 
 CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
