@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -148,7 +148,7 @@ export function DishTraceabilityPage() {
   const isStallStaff = isStaffOrAdmin && !isAdmin
   const boundStallId = user?.stallId ?? null
   const navigate = useNavigate()
-  const [searchParams, setSearchParams] = useSearchParams()
+  const [searchParams, navigateSearch] = useSearchParams()
   const [stalls, setStalls] = useState<CanteenStall[]>([])
   const [allIngredients, setAllIngredients] = useState<FoodIngredient[]>([])
   const [expanded, setExpanded] = useState<Record<number, boolean>>({})
@@ -180,18 +180,15 @@ export function DishTraceabilityPage() {
   })
   const [page, setPage] = useState(1)
   const [reloadToken, setReloadToken] = useState(0)
-  const localUrlMutationRef = useRef(false)
-  const mountedUrlSyncRef = useRef(false)
-
-  useEffect(() => {
-    if (!mountedUrlSyncRef.current) {
-      mountedUrlSyncRef.current = true
-      return
-    }
-    if (localUrlMutationRef.current) {
-      localUrlMutationRef.current = false
-      return
-    }
+  // Local filter changes already update the form. Apply external links and browser history before querying.
+  const [lastSearch, setLastSearch] = useState(searchParams.toString())
+  function setSearchParams(update: URLSearchParams | Record<string, string> | ((prev: URLSearchParams) => URLSearchParams)) {
+    const next = typeof update === 'function' ? update(searchParams) : new URLSearchParams(update)
+    setLastSearch(next.toString())
+    navigateSearch(next)
+  }
+  if (lastSearch !== searchParams.toString()) {
+    setLastSearch(searchParams.toString())
     const pDomain = searchParams.get('domain')
     const pStall = searchParams.get('stallId')
     const pKw = searchParams.get('keyword')
@@ -217,7 +214,7 @@ export function DishTraceabilityPage() {
     setClinicalTagFilter((pTag ?? '').toUpperCase())
     setStatusFilter(pStatus === '0' || pStatus === '1' || pStatus === '2' ? pStatus : '')
     setPage(1)
-  }, [searchParams])
+  }
 
   const [createOpen, setCreateOpen] = useState(false)
   const [editingDishId, setEditingDishId] = useState<number | null>(null)
@@ -309,23 +306,8 @@ export function DishTraceabilityPage() {
   const rows = details?.records
   const totalDishes = details?.total ?? 0
 
-  useEffect(() => {
-    Promise.allSettled([stallApi.list(), ingredientApi.list()]).then(([sRes, iRes]) => {
-      if (sRes.status === 'fulfilled') {
-        setStalls(sRes.value)
-        if (sRes.value[0]?.id) {
-          setForm((prev) => ({ ...prev, stallId: sRes.value[0].id! }))
-        }
-      }
-      if (iRes.status === 'fulfilled') {
-        setAllIngredients(iRes.value)
-      }
-    })
-  }, [])
-
-  // 接收「智能食安检测 -> OCR 配料表识图」一键建菜草稿
-  useEffect(() => {
-    if (searchParams.get('fromOcr') !== '1' || stalls.length === 0) return
+  // The OCR draft belongs to the current browser session. Consume it once after the stall directory arrives.
+  const importDraft = useEffectEvent((options: CanteenStall[]) => {
     const raw = sessionStorage.getItem('foodsurveillance:ocr_dish_draft')
     if (!raw) return
     sessionStorage.removeItem('foodsurveillance:ocr_dish_draft')
@@ -333,10 +315,10 @@ export function DishTraceabilityPage() {
       const draft = JSON.parse(raw) as OcrIngredientMatchResultVO
       const preferredStall =
         (isStallStaff && boundStallId != null
-          ? stalls.find((s) => s.id === boundStallId)
+          ? options.find((s) => s.id === boundStallId)
           : undefined) ??
-        stalls.find((s) => (s.dataDomain || 'CN').toUpperCase() === 'CN') ??
-        stalls[0]
+        options.find((s) => (s.dataDomain || 'CN').toUpperCase() === 'CN') ??
+        options[0]
       setEditingDishId(null)
       setEditingDishStatus(null)
       setIngredientPickerKw('')
@@ -380,7 +362,6 @@ export function DishTraceabilityPage() {
         mayContainClaims: draft.mayContainClaims || [],
       })
       setCreateOpen(true)
-      localUrlMutationRef.current = true
       setSearchParams((prev) => {
         const next = new URLSearchParams(prev)
         next.delete('fromOcr')
@@ -389,7 +370,23 @@ export function DishTraceabilityPage() {
     } catch {
       // ignore invalid session payload
     }
-  }, [searchParams, stalls, isStallStaff, boundStallId, setSearchParams])
+  })
+  const fromOcr = searchParams.get('fromOcr') === '1'
+  const hasDirectory = stalls.length > 0
+  useEffect(() => {
+    if (hasDirectory && !fromOcr) return
+    let current = true
+    Promise.allSettled([stallApi.list(), ingredientApi.list()]).then(([sites, ingredients]) => {
+      if (!current) return
+      if (ingredients.status === 'fulfilled') setAllIngredients(ingredients.value)
+      if (sites.status !== 'fulfilled' || !sites.value.length) return
+      const options = sites.value
+      setStalls(options)
+      if (fromOcr) importDraft(options)
+      else setForm(prev => ({ ...prev, stallId: options[0].id! }))
+    })
+    return () => { current = false }
+  }, [fromOcr, hasDirectory])
 
   const handleCsvFileUpload = async (file: File) => {
     if (csvLoading || csvCommitting) return
@@ -722,7 +719,6 @@ export function DishTraceabilityPage() {
                   setIngredientIdFilter('')
                   setIngredientNameLabel('')
                   setStatusFilter('')
-                  localUrlMutationRef.current = true
                   setSearchParams({})
                   setPage(1)
                 }}
@@ -747,7 +743,6 @@ export function DishTraceabilityPage() {
                   setKeyword('')
                   setIngredientIdFilter(String(item.id))
                   setIngredientNameLabel(item.label)
-                  localUrlMutationRef.current = true
                   setSearchParams((prev) => {
                     const p = new URLSearchParams(prev)
                     p.set('ingredientId', String(item.id))
@@ -852,7 +847,6 @@ export function DishTraceabilityPage() {
                     onClick={() => {
                       const next = active ? '' : tag.code
                       setClinicalTagFilter(next)
-                      localUrlMutationRef.current = true
                       setSearchParams((prev) => {
                         const p = new URLSearchParams(prev)
                         if (next) p.set('clinicalTag', next)
@@ -899,7 +893,6 @@ export function DishTraceabilityPage() {
                   setIngredientIdFilter('')
                   setIngredientNameLabel('')
                   setStatusFilter('')
-                  localUrlMutationRef.current = true
                   setSearchParams({})
                   setPage(1)
                 }}
@@ -1186,7 +1179,6 @@ export function DishTraceabilityPage() {
                                             const nextName = ing.ingredientName || ''
                                             setIngredientIdFilter(nextId)
                                             setIngredientNameLabel(nextName)
-                                            localUrlMutationRef.current = true
                                             setSearchParams((prev) => {
                                               const p = new URLSearchParams(prev)
                                               p.set('ingredientId', nextId)

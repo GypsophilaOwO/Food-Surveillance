@@ -77,20 +77,12 @@ export function CrossHazardPlaygroundPage() {
   const urlDishIdParam = searchParams.get('dishId')
   const initialDishId = Number(urlDishIdParam) || 1
   const urlTab = searchParams.get('tab')
-  const initialTab =
+  const activeTab =
     urlTab === 'single' || urlTab === 'ocr' || urlTab === 'multi' || urlTab === 'rules'
       ? urlTab
       : 'single'
-  const [activeTab, setActiveTab] = useState<string>(initialTab)
   const urlSubTab = searchParams.get('subtab') || undefined
   const urlKnowledgeKeyword = searchParams.get('keyword') || undefined
-
-  useEffect(() => {
-    const t = searchParams.get('tab')
-    if (t === 'single' || t === 'ocr' || t === 'multi' || t === 'rules') {
-      setActiveTab(t)
-    }
-  }, [searchParams])
 
   const [menu, setMenu] = useState<{ key: string; records: FoodDish[]; failed?: boolean } | null>(null)
   const [reloadMenu, setReloadMenu] = useState(0)
@@ -112,6 +104,11 @@ export function CrossHazardPlaygroundPage() {
   const [knowledgeSummary, setKnowledgeSummary] = useState<KnowledgeSummaryVO | null>(null)
   const [selectedDishId, setSelectedDishId] = useState<number>(initialDishId)
   const pinnedDishIdRef = useRef<number | null>(urlDishIdParam ? initialDishId : null)
+  const [linkedDish, setLinkedDish] = useState(urlDishIdParam)
+  if (linkedDish !== urlDishIdParam) {
+    setLinkedDish(urlDishIdParam)
+    if (urlDishIdParam) setSelectedDishId(initialDishId)
+  }
   const selectedDish = dishes.find(d => d.id === selectedDishId) ?? dishCache[selectedDishId]
   const activeDish = menuReady && !menu.failed && selectedDish &&
     (!singleDomain || (selectedDish.dataDomain ?? 'CN') === singleDomain) &&
@@ -242,10 +239,12 @@ export function CrossHazardPlaygroundPage() {
   useEffect(() => {
     if (urlDishIdParam) {
       pinnedDishIdRef.current = initialDishId
-      setSelectedDishId(initialDishId)
       loadPinnedDish(initialDishId, true)
     }
-    return () => detailRequest.current?.abort()
+    return () => {
+      detailRequest.current?.abort()
+      pinnedDishIdRef.current = null
+    }
   }, [initialDishId, urlDishIdParam, loadPinnedDish])
 
   useEffect(() => {
@@ -479,7 +478,6 @@ export function CrossHazardPlaygroundPage() {
       value={activeTab}
       onValueChange={(next) => {
         setDragging(false)
-        setActiveTab(next)
         setSearchParams((prev) => {
           const p = new URLSearchParams(prev)
           p.set('tab', next)
@@ -1232,6 +1230,7 @@ export function CrossHazardPlaygroundPage() {
       {/* Mode 3: Multi-Dimensional Authoritative Knowledge Base */}
       <TabsContent value="rules">
         <AuthorityKnowledgeBasePanel
+          key={JSON.stringify([urlSubTab, urlKnowledgeKeyword])}
           rules={rules}
           summary={knowledgeSummary}
           initialSubTab={urlSubTab}

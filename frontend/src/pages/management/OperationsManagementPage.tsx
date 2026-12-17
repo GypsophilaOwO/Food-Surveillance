@@ -1,5 +1,5 @@
 import { useLatestQuery } from '@/hooks/useLatestQuery'
-import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
 import {
   BrainCircuit,
@@ -155,7 +155,9 @@ export function OperationsManagementPage() {
   const [ingAllergenOnly, setIngAllergenOnly] = useState(() => searchParams.get('allergenOnly') === '1')
   const [ingMinHazard, setIngMinHazard] = useState(() => searchParams.get('minHazard') || '')
 
-  useEffect(() => {
+  const [lastSearch, setLastSearch] = useState(searchParams)
+  if (lastSearch !== searchParams) {
+    setLastSearch(searchParams)
     const pKw = searchParams.get('keyword')
     const pCat = searchParams.get('category')
     const pAlg = searchParams.get('allergenOnly')
@@ -179,7 +181,7 @@ export function OperationsManagementPage() {
       setIngMinHazard(pHaz)
       setIngPage(1)
     }
-  }, [searchParams])
+  }
   const [bulletins, setBulletins] = useState<EarlyWarningBulletin[]>([])
   const [jobs, setJobs] = useState<JobPosition[]>([])
   const [jobsUnavailable, setJobsUnavailable] = useState(false)
@@ -263,41 +265,47 @@ export function OperationsManagementPage() {
   const ingredients = ingredientQuery.data?.records ?? []
   const ingTotal = ingredientQuery.data?.total ?? 0
 
-  const loadAll = useCallback(async () => {
-    const [sRes, bRes, jRes, pRes, mRes] = await Promise.allSettled([
+  const refreshId = useRef(0)
+  const loadAll = useCallback(() => {
+    const requestId = ++refreshId.current
+    return Promise.allSettled([
       stallApi.list(),
       bulletinApi.getActive(),
       jobPositionApi.list(true),
       aiGovernanceApi.getPolicy(),
       mlInspectionApi.getModelMetrics(),
-    ])
-    if (sRes.status === 'fulfilled') setStalls(sRes.value)
-    if (bRes.status === 'fulfilled') setBulletins(bRes.value)
-    if (jRes.status === 'fulfilled') {
-      setJobs(jRes.value)
-      setJobsUnavailable(false)
-    } else {
-      setJobsUnavailable(true)
-    }
-    if (pRes.status === 'fulfilled' && pRes.value) {
-      const p = pRes.value
-      setPolicyMeta(p)
-      setPolicyForm({
-        policyMode: p.policyMode || 'BALANCED',
-        autoBulletinThreshold: Number(p.autoBulletinThreshold ?? 80),
-        pendingOrderThreshold: Number(p.pendingOrderThreshold ?? 55),
-        reviewConfidenceFloor: Number(p.reviewConfidenceFloor ?? 0.78),
-        autoBulletinEnabled: Number(p.autoBulletinEnabled ?? 1),
-        forceRuleFallback: Number(p.forceRuleFallback ?? 0),
-        defaultScanTemp: Number(p.defaultScanTemp ?? 32),
-        defaultScanHours: Number(p.defaultScanHours ?? 4),
-      })
-    }
-    if (mRes.status === 'fulfilled') setModelMetrics(mRes.value)
+    ]).then(([sRes, bRes, jRes, pRes, mRes]) => {
+      if (requestId !== refreshId.current) return
+      if (sRes.status === 'fulfilled') setStalls(sRes.value)
+      if (bRes.status === 'fulfilled') setBulletins(bRes.value)
+      if (jRes.status === 'fulfilled') {
+        setJobs(jRes.value)
+        setJobsUnavailable(false)
+      } else {
+        setJobsUnavailable(true)
+      }
+      if (pRes.status === 'fulfilled' && pRes.value) {
+        const p = pRes.value
+        setPolicyMeta(p)
+        setPolicyForm({
+          policyMode: p.policyMode || 'BALANCED',
+          autoBulletinThreshold: Number(p.autoBulletinThreshold ?? 80),
+          pendingOrderThreshold: Number(p.pendingOrderThreshold ?? 55),
+          reviewConfidenceFloor: Number(p.reviewConfidenceFloor ?? 0.78),
+          autoBulletinEnabled: Number(p.autoBulletinEnabled ?? 1),
+          forceRuleFallback: Number(p.forceRuleFallback ?? 0),
+          defaultScanTemp: Number(p.defaultScanTemp ?? 32),
+          defaultScanHours: Number(p.defaultScanHours ?? 4),
+        })
+      }
+      if (mRes.status === 'fulfilled') setModelMetrics(mRes.value)
+    })
   }, [])
 
   useEffect(() => {
     void loadAll()
+    const generation = refreshId
+    return () => { generation.current++ }
   }, [loadAll])
 
   const handleCreateStall = async (e: FormEvent) => {

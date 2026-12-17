@@ -8,11 +8,14 @@ import com.campus.foodsurveillance.exception.ResourceNotFoundException;
 import com.campus.foodsurveillance.mapper.CanteenStallMapper;
 import com.campus.foodsurveillance.mapper.HazardInspectionLogMapper;
 import com.campus.foodsurveillance.model.AiPolicyConfig;
+import com.campus.foodsurveillance.model.AiReviewFeedback;
 import com.campus.foodsurveillance.model.CanteenStall;
 import com.campus.foodsurveillance.model.FoodDish;
 import com.campus.foodsurveillance.model.HazardInspectionLog;
 import com.campus.foodsurveillance.util.RedisUtil;
 import com.campus.foodsurveillance.vo.MlPredictionResultVO;
+import com.campus.foodsurveillance.vo.InspectionEvidenceVO.Decision;
+import com.campus.foodsurveillance.vo.InspectionEvidenceVO.Policy;
 import com.campus.foodsurveillance.vo.DishSafetyReportVO;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -32,6 +35,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -132,11 +137,49 @@ public class InspectionWorkflow {
     }
 
     // 请求摘要仅校验入参，证据摘要还反映工艺、配方、命中规则和模型来源。
-    private String fingerprint(FoodDish dish, Object input, List<?> rules, MlPredictionResultVO pred) {
+    private String fingerprint(FoodDish dish, Object input, List<?> rules, MlPredictionResultVO pred,
+                               Decision decision, DishSafetyReportVO report) {
         List<String> ruleKeys = rules == null ? List.of() : rules.stream().map(InspectionWorkflow::encode).sorted().toList();
         return hash(encode(Map.of("input", input, "dish", dish,
                 "recipe", inspections.recipeEvidence(dish.getId()), "rules", ruleKeys,
-                "model", String.valueOf(pred.getModelArchitecture()))));
+                "model", String.valueOf(pred.getModelArchitecture()), "decision", decision,
+                "confidence", String.valueOf(pred.getConfidence()), "score", pred.getRiskScore(),
+                "reportInput", report == null ? "" : encode(report.getRecipeInput()))));
+    }
+
+    private static final Set<String> MODEL_REASONS = Set.of("MULTIPLE_GRADES", "HIGH_ENTROPY",
+            "HIGH_RISK_TAIL", "TEXT_REVIEW", "NUT_DECLARATION", "ENGINE_REVIEW", "INCOMPLETE_RECIPE",
+            "PREVIEW_REVIEW", "PREVIEW_FALLBACK", "LEVEL_CHANGED", "SCORE_CHANGED");
+
+    private static LinkedHashSet<String> engineReasons(MlPredictionResultVO pred) {
+        var reasons = new LinkedHashSet<String>();
+        if (pred.getReviewReasons() != null) {
+            for (String reason : pred.getReviewReasons()) {
+                if (reason != null && MODEL_REASONS.contains(reason)) reasons.add(reason);
+            }
+        } else if (Boolean.TRUE.equals(pred.getNeedsHumanReview()) && !fallback(pred.getModelArchitecture())) {
+            reasons.add("ENGINE_REVIEW");
+        }
+        return reasons;
+    }
+
+    static void requireReview(MlPredictionResultVO pred, String reason) {
+        var reasons = engineReasons(pred);
+        reasons.add(reason);
+        pred.setReviewReasons(List.copyOf(reasons));
+        pred.setNeedsHumanReview(true);
+    }
+
+    private static BigDecimal floor(AiPolicyConfig p) {
+        return p.getReviewConfidenceFloor() == null ? new BigDecimal("0.78") : p.getReviewConfidenceFloor();
+    }
+
+    private static BigDecimal pendingThreshold(AiPolicyConfig p) {
+        return p.getPendingOrderThreshold() == null ? BigDecimal.valueOf(55) : p.getPendingOrderThreshold();
+    }
+
+    private static BigDecimal bulletinThreshold(AiPolicyConfig p) {
+        return p.getAutoBulletinThreshold() == null ? BigDecimal.valueOf(80) : p.getAutoBulletinThreshold();
     }
 
     static boolean needsReview(MlPredictionResultVO pred, AiPolicyConfig policy) {
@@ -145,10 +188,15 @@ public class InspectionWorkflow {
                 || pred.getRiskScore() < 0 || pred.getRiskScore() > 100) {
             throw new IllegalStateException("巡检结果缺失或无效，请重新评估");
         }
+        var reasons = engineReasons(pred);
+        if (fallback(pred.getModelArchitecture())) reasons.add("RULE_FALLBACK");
         Double confidence = pred.getConfidence();
-        double floor = policy.getReviewConfidenceFloor() == null ? 0.78 : policy.getReviewConfidenceFloor().doubleValue();
-        return Boolean.TRUE.equals(pred.getNeedsHumanReview()) || fallback(pred.getModelArchitecture())
-                || confidence == null || !Double.isFinite(confidence) || confidence < floor || confidence > 1;
+        if (confidence == null) reasons.add("NO_CONFIDENCE");
+        else if (!Double.isFinite(confidence) || confidence < 0 || confidence > 1) reasons.add("INVALID_CONFIDENCE");
+        else if (confidence < floor(policy).doubleValue()) reasons.add("LOW_CONFIDENCE");
+        if (reasons.isEmpty() && Boolean.TRUE.equals(pred.getNeedsHumanReview())) reasons.add("ENGINE_REVIEW");
+        pred.setReviewReasons(List.copyOf(reasons));
+        return !reasons.isEmpty();
     }
 
     static boolean fallback(String architecture) {
@@ -157,8 +205,28 @@ public class InspectionWorkflow {
 
     static boolean actionable(MlPredictionResultVO pred, AiPolicyConfig policy) {
         return "MEDIUM_RISK".equals(pred.getPredictedLevel()) || "HIGH_HAZARD".equals(pred.getPredictedLevel())
-                || pred.getRiskScore() >= (policy.getPendingOrderThreshold() == null
-                ? 55.0 : policy.getPendingOrderThreshold().doubleValue());
+                || pred.getRiskScore() >= pendingThreshold(policy).doubleValue();
+    }
+
+    private static Decision decision(MlPredictionResultVO pred, AiPolicyConfig policy, String status, boolean force) {
+        String why = REVIEW.equals(status) ? "REVIEW" : force ? "FORCED"
+                : !"PENDING".equals(status) ? "NONE"
+                : Set.of("MEDIUM_RISK", "HIGH_HAZARD").contains(pred.getPredictedLevel()) ? "LEVEL" : "SCORE";
+        return new Decision(1, pred.getModelVersion(), pred.getRoutedDomain(),
+                new Policy(policy.getPolicyMode(), floor(policy), pendingThreshold(policy), bulletinThreshold(policy),
+                        !Integer.valueOf(0).equals(policy.getAutoBulletinEnabled()),
+                        Integer.valueOf(1).equals(policy.getForceRuleFallback())),
+                pred.getReviewReasons(), status, why, pred.getPredictionSet(), pred.getClassProbabilities(),
+                pred.getReviewThresholds(), pred.getUncertaintyEntropy(), pred.getCriticalProbability(),
+                Map.of("envTemp", "℃", "storageHours", "h", "riskScore", "0–100", "confidence", "0–1"));
+    }
+
+    private static String textSnapshot(Object value) {
+        String json = encode(value);
+        if (json.getBytes(StandardCharsets.UTF_8).length > 65535) {
+            throw new IllegalArgumentException("巡检依据超出存储上限，请核对输入后重新建档");
+        }
+        return json;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -178,7 +246,8 @@ public class InspectionWorkflow {
             if (previous != null) return reuse(previous, stall, dish);
         }
 
-        String inputHash = fingerprint(dish, input, rules, pred);
+        Decision decision = decision(pred, policy, status, forcePending);
+        String inputHash = fingerprint(dish, input, rules, pred, decision, snapshot);
         var same = new LambdaQueryWrapper<HazardInspectionLog>()
                 .eq(HazardInspectionLog::getStallId, stall.getId())
                 .eq(HazardInspectionLog::getDishId, dish.getId())
@@ -205,14 +274,25 @@ public class InspectionWorkflow {
         }
 
         Double confidence = pred.getConfidence();
+        var evidence = new LinkedHashMap<String, Object>();
+        evidence.put("decision", decision);
+        evidence.put("input", input);
+        if (snapshot != null) evidence.put("recipeInput", snapshot.getRecipeInput());
+        evidence.put("dishName", dish.getDishName());
+        evidence.put("stallName", stall.getStallName());
+        evidence.put("model", pred.getModelArchitecture() == null ? "UNKNOWN" : pred.getModelArchitecture());
+        evidence.put("needsHumanReview", review);
+        evidence.put("predictedLevel", level);
+        evidence.put("riskScore", pred.getRiskScore());
+        evidence.put("confidence", confidence != null && Double.isFinite(confidence)
+                && confidence >= 0 && confidence <= 1 ? confidence : null);
+        pred.setNeedsHumanReview(review);
         String remark = (review ? "[待人工核验，未扣分] " : "") + description;
         HazardInspectionLog row = HazardInspectionLog.builder()
                 .dishId(dish.getId()).stallId(stall.getId())
                 .requestKey(key).inputHash(inputHash).inspectionSource(source.name())
-                .inspectionEvidence(encode(Map.of("input", input, "model",
-                        pred.getModelArchitecture() == null ? "UNKNOWN" : pred.getModelArchitecture(),
-                        "needsHumanReview", review, "predictedLevel", level, "riskScore", score)))
-                .detectedRules(encode(rules == null ? List.of() : rules))
+                .inspectionEvidence(textSnapshot(evidence))
+                .detectedRules(textSnapshot(rules == null ? List.of() : rules))
                 .compositeRiskScore(score).mlPredictedLevel(level)
                 .mlConfidence(confidence == null || !Double.isFinite(confidence) || confidence < 0 || confidence > 1
                         ? null : BigDecimal.valueOf(confidence).setScale(3, RoundingMode.HALF_UP))
@@ -283,7 +363,7 @@ public class InspectionWorkflow {
 
     void notifyIfRequired(HazardInspectionLog row, String dishName, AiPolicyConfig policy, boolean reviewed) {
         double score = row.getCompositeRiskScore() == null ? 0 : row.getCompositeRiskScore().doubleValue();
-        double threshold = policy.getAutoBulletinThreshold() == null ? 80.0 : policy.getAutoBulletinThreshold().doubleValue();
+        double threshold = bulletinThreshold(policy).doubleValue();
         if (!Integer.valueOf(0).equals(policy.getAutoBulletinEnabled())
                 && ("HIGH_HAZARD".equals(row.getMlPredictedLevel()) || (!reviewed && score >= threshold))) {
             events.publishEvent(new HighRiskInspectionEvent(this, row.getId(), row.getDishId(), dishName,
@@ -315,7 +395,19 @@ public class InspectionWorkflow {
         });
     }
 
-    private static String encode(Object input) {
+    static AiReviewFeedback reviewReceipt(String snapshot, Long inspectionId, Long reviewerId) {
+        try {
+            AiReviewFeedback saved = JSON.readValue(snapshot, AiReviewFeedback.class);
+            if (saved != null && reviewerId.equals(saved.getReviewerId()) && inspectionId.equals(saved.getInspectionId())) {
+                return saved;
+            }
+        } catch (JsonProcessingException ignored) {
+            // Never disclose or replace a damaged receipt.
+        }
+        throw new IllegalStateException("复核回执读取失败，请核查历史记录");
+    }
+
+    static String encode(Object input) {
         try {
             return JSON.writeValueAsString(input);
         } catch (JsonProcessingException e) {
@@ -323,7 +415,7 @@ public class InspectionWorkflow {
         }
     }
 
-    private static String hash(String value) {
+    static String hash(String value) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(value.getBytes(StandardCharsets.UTF_8)));

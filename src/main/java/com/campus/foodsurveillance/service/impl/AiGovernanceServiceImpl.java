@@ -10,6 +10,7 @@ import com.campus.foodsurveillance.dto.BatchRiskScanDTO;
 import com.campus.foodsurveillance.dto.DishCheckDTO;
 import com.campus.foodsurveillance.exception.AccessDeniedException;
 import com.campus.foodsurveillance.exception.ResourceNotFoundException;
+import com.campus.foodsurveillance.exception.ReviewConflictException;
 import com.campus.foodsurveillance.mapper.AiPolicyConfigMapper;
 import com.campus.foodsurveillance.mapper.AiReviewFeedbackMapper;
 import com.campus.foodsurveillance.mapper.CanteenStallMapper;
@@ -34,6 +35,8 @@ import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -532,11 +535,15 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public AiReviewFeedback submitReviewFeedback(AiReviewSubmitDTO dto) {
-        String currentRole = UserContext.getCurrentUserRole();
-        if (currentRole != null && !"ADMIN".equalsIgnoreCase(currentRole)) {
+        Long reviewerId = UserContext.getCurrentUserId();
+        if (!UserContext.isAdmin() || reviewerId == null) {
             throw new AccessDeniedException("仅监管管理员(ADMIN)可提交 AI 存疑复核终审与纠偏定案");
+        }
+        if (dto.getRequestId() == null || !dto.getRequestId().matches("[A-Za-z0-9_-]{8,80}")
+                || dto.getExpectedVersion() == null || !dto.getExpectedVersion().matches("[a-f0-9]{64}")) {
+            throw new IllegalArgumentException("复核操作号或版本无效，请重新打开证据详情");
         }
         String verdict = dto.getHumanVerdict().trim().toUpperCase(Locale.ROOT);
         String corrected = dto.getCorrectedLevel().trim().toUpperCase(Locale.ROOT);
@@ -553,6 +560,22 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
         }
 
         if (workflow.isDemo(logItem)) throw new IllegalArgumentException("演示记录不参与正式复核");
+        boolean shouldSync = !Boolean.FALSE.equals(dto.getSyncWorkOrder());
+        String note = dto.getReviewNote() == null ? "" : dto.getReviewNote().trim();
+        String key = InspectionWorkflow.hash(reviewerId + ":" + dto.getRequestId());
+        String payload = InspectionWorkflow.hash(InspectionWorkflow.encode(List.of(
+                dto.getInspectionId(), dto.getExpectedVersion(), verdict, corrected, note, shouldSync)));
+        // 先锁定工单，再读取首次成功回执。重试可能发生在后续其他定案完成之后。
+        var prior = inspectionLogMapper.findReviewReceipt(key);
+        if (prior != null) {
+            if (!payload.equals(prior.payloadHash())) {
+                throw new ReviewConflictException("该操作号已用于其他复核内容，请重新核对");
+            }
+            return InspectionWorkflow.reviewReceipt(prior.responseSnapshot(), logItem.getId(), reviewerId);
+        }
+        if (!dto.getExpectedVersion().equals(inspectionLogMapper.reviewVersion(dto.getInspectionId()))) {
+            throw new ReviewConflictException("工单或复核记录已更新，请刷新证据并重新核对");
+        }
         AiReviewFeedback existing = feedbackMapper.selectOne(new LambdaQueryWrapper<AiReviewFeedback>()
                 .eq(AiReviewFeedback::getInspectionId, dto.getInspectionId()));
         String original = existing == null ? logItem.getMlPredictedLevel() : existing.getAiPredictedLevel();
@@ -564,13 +587,10 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
         String expected = difference == 0 ? "ACCURATE" : difference < 0 ? "FALSE_POSITIVE" : "FALSE_NEGATIVE";
         if (!expected.equals(verdict)) throw new IllegalArgumentException("复核结论与实际等级不一致，请重新核对");
         String reviewerName = resolveCurrentOperatorName();
-        Long reviewerId = UserContext.getCurrentUserId();
-        boolean shouldSync = dto.getSyncWorkOrder() == null || Boolean.TRUE.equals(dto.getSyncWorkOrder());
         if (InspectionWorkflow.REVIEW.equals(logItem.getInspectionStatus()) && !shouldSync) {
             throw new IllegalArgumentException("待人工核验的记录必须同步处理巡检结果");
         }
-        if (InspectionWorkflow.REVIEW.equals(logItem.getInspectionStatus())
-                && (dto.getReviewNote() == null || dto.getReviewNote().isBlank())) {
+        if (InspectionWorkflow.REVIEW.equals(logItem.getInspectionStatus()) && note.isBlank()) {
             throw new IllegalArgumentException("请填写人工核验依据");
         }
 
@@ -578,7 +598,7 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
         if (existing != null) {
             existing.setHumanVerdict(verdict);
             existing.setCorrectedLevel(corrected);
-            existing.setReviewNote(dto.getReviewNote());
+            existing.setReviewNote(note);
             existing.setReviewerId(reviewerId);
             existing.setReviewerName(reviewerName);
             existing.setCreateTime(LocalDateTime.now());
@@ -593,7 +613,7 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
                     .aiRiskScore(logItem.getCompositeRiskScore())
                     .humanVerdict(verdict)
                     .correctedLevel(corrected)
-                    .reviewNote(dto.getReviewNote())
+                    .reviewNote(note)
                     .reviewerId(reviewerId)
                     .reviewerName(reviewerName)
                     .createTime(LocalDateTime.now())
@@ -603,8 +623,16 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
         }
 
         String previousStatus = logItem.getInspectionStatus();
-        if (shouldSync) syncWorkOrderAndStallScore(logItem, corrected, dto.getReviewNote());
+        if (shouldSync) syncWorkOrderAndStallScore(logItem, corrected, note);
         inspectionLogMapper.appendReview(saved, shouldSync, previousStatus, logItem.getInspectionStatus());
+        try {
+            if (inspectionLogMapper.rememberReview(key, logItem.getId(), payload, InspectionWorkflow.encode(saved)) != 1) {
+                throw new IllegalStateException("复核回执未保存，定案已取消");
+            }
+        } catch (DuplicateKeyException conflict) {
+            // 同一操作号在不同工单上同时使用。唯一键冲突时回滚本次的全部写入。
+            throw new ReviewConflictException("复核操作号冲突，请重新核对");
+        }
         workflow.invalidateCaches();
         log.info("AI复核反馈已记录: inspectionId={}, verdict={}, correctedLevel={}, syncWorkOrder={}, reviewer={}",
                 logItem.getId(), verdict, corrected, shouldSync, reviewerName);

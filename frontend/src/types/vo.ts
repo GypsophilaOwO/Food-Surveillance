@@ -567,15 +567,12 @@ export interface InspectionDetailJoinItem {
   stallName?: string | null
   stallDomain?: 'CN' | 'US' | string | null
   canteenName?: string | null
-  managerName?: string | null
-  contactPhone?: string | null
   hygieneScore?: number | null
   safetyGrade?: string | null
   compositeRiskScore?: number | null
   mlPredictedLevel?: InspectionRiskLevel | null
   mlConfidence?: number | null
   inspectionStatus: RectificationStatus
-  rectificationRemark?: string | null
   createTime?: string | null
 }
 
@@ -738,7 +735,6 @@ export interface BatchRiskScanResultVO {
 
 export interface AiReviewQueueItemVO {
   inspectionSource?: string | null
-  inspectionEvidence?: string | null
   inspectionId: number
   dishId: number
   dishName: string
@@ -754,14 +750,102 @@ export interface AiReviewQueueItemVO {
   mlPredictedLevel?: InspectionRiskLevel | null
   mlConfidence?: number | null
   inspectionStatus: RectificationStatus
-  rectificationRemark?: string
   createTime?: string
-  feedbackId?: number | null
   humanVerdict?: 'ACCURATE' | 'FALSE_POSITIVE' | 'FALSE_NEGATIVE' | null
   correctedLevel?: InspectionRiskLevel | null
-  reviewNote?: string | null
-  reviewerName?: string | null
   reviewedTime?: string | null
+}
+
+interface ReviewDecision {
+  verdict: string
+  correctedLevel?: string | null
+  note?: string | null
+}
+
+export interface InspectionEvidenceVO {
+  inspectionId: number
+  reviewVersion?: string | null
+  decision?: {
+    schemaVersion: number
+    modelVersion?: string | null
+    routedDomain?: string | null
+    policy: {
+      mode?: string | null
+      reviewConfidenceFloor?: number | null
+      pendingOrderThreshold?: number | null
+      autoBulletinThreshold?: number | null
+      autoBulletinEnabled?: boolean | null
+      forceRuleFallback?: boolean | null
+    }
+    reviewReasons: string[]
+    initialStatus?: string | null
+    orderReason?: string | null
+    predictionSet: string[]
+    classProbabilities: Record<string, number>
+    reviewThresholds: Record<string, number>
+    uncertaintyEntropy?: number | null
+    criticalProbability?: number | null
+    units: Record<string, string>
+  } | null
+  source: 'ON_SITE' | 'DISH' | 'BATCH' | 'LEGACY'
+  createdAt?: string | null
+  stallName?: string | null
+  dishName?: string | null
+  status: string
+  effectiveLevel?: string | null
+  workOrderRemark?: string | null
+  observation: {
+    recipeInput?: {
+      category?: string | null
+      context?: string | null
+      ingredients: string[]
+      containsRaw?: boolean | null
+    } | null
+    description?: string | null
+    storageTemp?: string | null
+    envTemp?: number | null
+    storageHours?: number | null
+  }
+  original: {
+    level?: string | null
+    basis?: 'EVIDENCE' | 'REPORT' | 'FEEDBACK' | 'LEDGER' | null
+    model?: string | null
+    riskScore?: number | null
+    confidence?: number | null
+    ruleFallback?: boolean | null
+    reviewRequired?: boolean | null
+  }
+  rulesRecorded: boolean
+  rules: {
+    name: string
+    category?: string | null
+    hazardLevel?: string | null
+    ingredientA?: string | null
+    ingredientB?: string | null
+    standard?: string | null
+    prevention?: string | null
+    guideCodes: string[]
+  }[]
+  reviews: (ReviewDecision & {
+    reviewId?: number | null
+    reviewedAt: string
+    reviewer?: string | null
+    synced: boolean
+    previousStatus: string
+    resultingStatus: string
+  })[]
+  legacyFeedback?: (ReviewDecision & { recordedAt?: string | null }) | null
+  debits?: { risk: number; rejection: number } | null
+  serving?: {
+    runId: number
+    scene: string
+    meal: string
+    pot: string
+    startsAt: string
+    complete: boolean
+    lots: { lotId: number; code: string; ingredient: string; quantity: number; unit: string }[]
+  } | null
+  warnings: string[]
 }
 
 export interface SearchSuggestionVO {

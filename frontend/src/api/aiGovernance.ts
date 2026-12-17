@@ -8,10 +8,15 @@ import type {
   AiReviewSubmitDTO,
   BatchRiskScanDTO,
   BatchRiskScanResultVO,
+  InspectionEvidenceVO,
   PageResultVO,
 } from '@/types'
 
 export const aiGovernanceApi = {
+  getInspectionEvidence(id: number, signal: AbortSignal) {
+    return request.get<InspectionEvidenceVO>(`/ai-governance/inspections/${id}/evidence`, { signal })
+  },
+
   getPolicy() {
     return request.get<AiPolicyConfig>('/ai-governance/policy')
   },

@@ -35,6 +35,15 @@ public class MlPredictionResultVO {
     @Schema(description = "实际执行的深度学习模型架构", example = "MultimodalFTTransformer (PyTorch + Cross-Attention)")
     private String modelArchitecture;
 
+    @Schema(description = "实际加载的分类模型文件组合摘要，或本地规则版本")
+    private String modelVersion;
+
+    @Schema(description = "本次触发复核的原因编码")
+    private java.util.List<String> reviewReasons;
+
+    @Schema(description = "推理时生效的熵、高危概率及各等级保形阈值")
+    private Map<String, Double> reviewThresholds;
+
     @Schema(description = "域路由器实际派发的数据域 (CN 或 US)", example = "CN")
     private String routedDomain;
 

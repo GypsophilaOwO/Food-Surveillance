@@ -22,6 +22,16 @@ class TraceStore {
     static final String HELD = "EXISTS(SELECT 1 FROM incident_lot ih WHERE ih.source=l.source AND ih.lot_id=l.id AND ih.held=1)";
     static final String PAUSED = "(l.paused=1 OR "+HELD+")";
 
+    // Same eligibility for suggesting a run, confirming the link and opening an investigation.
+    static final String ON_SITE_MODEL = """
+            h.inspection_source='ON_SITE' AND h.ml_confidence BETWEEN 0 AND 1
+            AND CASE WHEN JSON_VALID(h.inspection_evidence) THEN
+                JSON_TYPE(JSON_EXTRACT(h.inspection_evidence,'$.model'))='STRING'
+                AND LOWER(TRIM(JSON_UNQUOTE(JSON_EXTRACT(h.inspection_evidence,'$.model')))) NOT IN ('','unknown','null')
+                AND LOWER(JSON_UNQUOTE(JSON_EXTRACT(h.inspection_evidence,'$.model'))) NOT LIKE '%fallback%'
+            ELSE FALSE END
+            """;
+
     void guard(String source, boolean exclusive) {
         one("SELECT source FROM incident_gate WHERE source=? " + (exclusive ? "FOR UPDATE" : "FOR SHARE"),source);
     }

@@ -264,6 +264,10 @@ class TraceDatabaseTest {
         try { assertEquals(503,health.ready().getStatusCode().value()); }
         finally { db.execute("RENAME TABLE trace_usage_maintenance TO trace_usage"); }
         assertEquals(200,health.ready().getStatusCode().value());
+        db.execute("RENAME TABLE inspection_review_receipt TO review_receipt_maintenance");
+        try { assertEquals(503,health.ready().getStatusCode().value()); }
+        finally { db.execute("RENAME TABLE review_receipt_maintenance TO inspection_review_receipt"); }
+        assertEquals(200,health.ready().getStatusCode().value());
         reset(redis);
         assertEquals(503,health.ready().getStatusCode().value());
     }

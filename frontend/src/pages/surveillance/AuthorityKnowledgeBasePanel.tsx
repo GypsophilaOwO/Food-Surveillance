@@ -128,25 +128,6 @@ export function AuthorityKnowledgeBasePanel({
   const [drugTotal, setDrugTotal] = useState(0)
   const [drugLoading, setDrugLoading] = useState(false)
 
-  useEffect(() => {
-    if (!initialSubTab && !initialKeyword) return
-    const next = normalizeSubTab(initialSubTab)
-    setSubTab(next)
-    if (initialKeyword) {
-      if (next === 'cross') setRuleSearch(initialKeyword)
-      else if (next === 'guides') {
-        setGuideKeyword(initialKeyword)
-        setGuidePage(1)
-      } else if (next === 'additives') {
-        setAddKeyword(initialKeyword)
-        setAddPage(1)
-      } else if (next === 'drugs') {
-        setDrugKeyword(initialKeyword)
-        setDrugPage(1)
-      }
-    }
-  }, [initialSubTab, initialKeyword])
-
   const filteredRules = useMemo(() => {
     const kw = ruleSearch.trim().toLowerCase()
     return rules.filter((r) => {

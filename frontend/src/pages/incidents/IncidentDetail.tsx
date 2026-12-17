@@ -1,6 +1,9 @@
 import { useCallback, useState } from 'react'
 import { ArrowLeft, CheckCircle2, ClipboardList, History, Megaphone, RefreshCw, ShieldAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Link } from 'react-router-dom'
+import { RiskBadge } from '@/components/ui/risk-badge'
+import { InspectionLink } from '@/pages/inspection/InspectionEvidence'
 import { actionLabels, incidentApi, type Change, type Detail, type Evidence, type Proof, type Scope } from '@/api/incidents'
 import type { Ledger } from '@/api/trace'
 import { useLatestQuery } from '@/hooks/useLatestQuery'
@@ -84,6 +87,13 @@ export function IncidentDetail({id,source,admin,back}:{id:number;source:Ledger;a
         {confirmation && <span role="status" className="inline-flex items-center gap-1 text-xs text-primary"><CheckCircle2 size={14}/>{confirmation}</span>}
       </div>
       {admin && <div className="space-y-1 break-all text-sm"><p className={muted}>来源　{info.origin}　·　负责人　{info.owner}　·　立案人 #{info.openedBy}</p><p>{info.clue}</p></div>}
+      {admin && source==='FIELD' && info.inspection && <div className="flex flex-wrap items-center gap-2 rounded-xl bg-muted/50 p-3 text-sm">
+        <span>立案时人工结论 · 复核 #{info.inspection.reviewId}</span><RiskBadge level={info.inspection.level}/>
+        <InspectionLink id={info.inspection.inspectionId}/>
+        <Button size="sm" variant="outline" asChild>
+          <Link to={'/trace?source=FIELD&run='+info.inspection.runId}>查看关联锅次</Link>
+        </Button>
+      </div>}
       <div className="flex flex-wrap items-center gap-2 border-t pt-3">
         <span className={muted}>范围 V{info.viewRevision} · {info.savedAt}　{info.tasks.length>0 && `已复核 ${approved} / ${info.tasks.length} 家`}</span>
         {admin && !history && <div className="ml-auto flex flex-wrap gap-2">

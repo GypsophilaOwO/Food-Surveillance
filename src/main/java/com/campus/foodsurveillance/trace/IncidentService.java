@@ -59,11 +59,12 @@ public class IncidentService {
         store.guard(src,true);
         var event=reserve(src,key,"CREATE",0,body,body.clue());
         if(event.get("incident_id")!=null) return number(event,"incident_id");
-        var snapshot=ranges.build(src,body.lotIds());
-        require(ranges.digest(snapshot).equals(body.digest()),"预览后台账已变化，请刷新再立案");
+        var snapshot=ranges.withInspection(src,ranges.build(src,body.lotIds()),body.inspectionId(),true);
+        require(ranges.digest(snapshot).equals(body.digest()),"预览后台账或巡检依据已变化，请刷新再立案");
+        String origin=body.inspectionId()==null ? body.origin().strip() : "现场巡检";
         long id=store.insert("""
                 INSERT INTO incident(source,title,origin,owner_name,clue,opened_by) VALUES(?,?,?,?,?,?)
-                """,src,body.title().strip(),body.origin().strip(),body.owner().strip(),body.clue().strip(),actor());
+                """,src,body.title().strip(),origin,body.owner().strip(),body.clue().strip(),actor());
         for(long lot:snapshot.lots()) store.db.update(
                 "INSERT INTO incident_lot(incident_id,source,lot_id) VALUES(?,?,?)",id,src,lot);
         ranges.save(id,src,1,snapshot,actor());
@@ -112,7 +113,14 @@ public class IncidentService {
             }
             case DISPATCH,REFRESH,REOPEN -> {
                 require(digest.equals(body.digest()),"请重新查看当前范围再确认");
-                if(action==DISPATCH) require(draft,"该事件已派发");
+                if(action==DISPATCH) {
+                    require(draft,"该事件已派发");
+                    var link=ranges.opening(id);
+                    if (link!=null) {
+                        var verified=ranges.withInspection(src,current,link.inspectionId(),true);
+                        require(link.equals(verified.inspection()),"立案后巡检依据已变化，请撤销草稿并重新核实");
+                    }
+                }
                 if(action==REFRESH) require(changed && (active || draft),"没有待确认的变更，已结案事件请重开");
                 if(action==REOPEN) require(closed,"只能重开已结案事件");
                 if(action!=DISPATCH) ranges.save(id,src,++revision,current,actor());

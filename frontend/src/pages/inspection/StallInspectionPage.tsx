@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useReducer, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -46,7 +46,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/context/AuthContext'
 import { useLatestQuery } from '@/hooks/useLatestQuery'
+import { InspectionEvidenceDialog, ReviewEvidence } from './InspectionEvidence'
+import { useInspectionEvidence } from './useInspectionEvidence'
 import { notifyInspection, useInspectionWrite } from '@/lib/inspection'
+import { ApiError } from '@/api/client'
 import { notify } from '@/lib/notify'
 import { formatDateTime } from '@/lib/utils'
 import type {
@@ -154,33 +157,9 @@ const BATCH_SCENARIOS = [
 ]
 
 const VERDICT_LABELS: Record<string, string> = {
-  ACCURATE: '已确认AI判准',
-  FALSE_POSITIVE: '已纠偏(误报偏严)',
-  FALSE_NEGATIVE: '已补录(漏报偏松)',
-}
-
-function ReviewEvidence({ item }: { item: AiReviewQueueItemVO }) {
-  const sources: Record<string, string> = { ON_SITE: '现场研判', DISH: '单菜巡检', BATCH: '情景扫描', DEMO: '演示数据' }
-  let evidence: {
-    model?: string
-    input?: { violationText?: string; envTemp?: number; storageHours?: number; storageTemp?: string }
-  } | null = null
-  try {
-    if (item.inspectionEvidence) evidence = JSON.parse(item.inspectionEvidence)
-  } catch {
-    // 旧版巡检记录可回看原备注。
-  }
-  const input = evidence?.input
-  return (
-    <div className="space-y-1.5 break-words rounded-xl border bg-muted/40 p-3 text-xs">
-      <div className="font-semibold">{sources[item.inspectionSource || ''] || '历史记录'} · {evidence?.model || '未记录推理来源'}</div>
-      <p>{input?.violationText || item.rectificationRemark || '未记录现场描述'}</p>
-      {input?.storageTemp && <p>保存条件 {input.storageTemp}</p>}
-      {(input?.envTemp != null || input?.storageHours != null) && (
-        <p>环境温度 {input.envTemp ?? '--'} ℃ · 存放时长 {input.storageHours ?? '--'} 小时</p>
-      )}
-    </div>
-  )
+  ACCURATE: '确认原判',
+  FALSE_POSITIVE: '原判偏高',
+  FALSE_NEGATIVE: '原判偏低',
 }
 
 export function StallInspectionPage() {
@@ -188,7 +167,7 @@ export function StallInspectionPage() {
   const saveInspection = useInspectionWrite(mlInspectionApi.run)
   const saveEvaluation = useInspectionWrite(mlInspectionApi.createFromEvaluation)
   const runBatch = useInspectionWrite(aiGovernanceApi.runBatchScan)
-  const profileSeq = useRef(0)
+  const saveReview = useInspectionWrite(aiGovernanceApi.submitReviewFeedback)
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const rawTab = searchParams.get('tab') || 'ledger'
@@ -199,6 +178,10 @@ export function StallInspectionPage() {
   const [policyThreshold, setPolicyThreshold] = useState<number>(55)
 
   const [stalls, setStalls] = useState<CanteenStall[]>([])
+  const [directoryFailed, setDirectoryFailed] = useState(false)
+  const lockedId = user?.role === 'STALL_STAFF' ? user.stallId : undefined
+  const boundStall = lockedId ? stalls.find(s => s.id === lockedId) : undefined
+  const boundDomain = boundStall ? (boundStall.dataDomain === 'US' ? 'US' : 'CN') : undefined
 
   const parseDomain = (raw: string | null, fallback: DataDomainFilter = 'CN'): DataDomainFilter => {
     if (!raw) return fallback
@@ -219,7 +202,7 @@ export function StallInspectionPage() {
   const [levelFilter, setLevelFilter] = useState(() => searchParams.get('level') || '')
   const [keyword, setKeyword] = useState(() => searchParams.get('keyword') || '')
   const [page, setPage] = useState(1)
-  const [reviewDomain, setReviewDomain] = useState<DataDomainFilter>(() =>
+  const [requestedReviewDomain, setReviewDomain] = useState<DataDomainFilter>(() =>
     searchParams.get('tab') === 'review' ? parseDomain(searchParams.get('domain'), '') : '',
   )
   const [reviewStatusFilter, setReviewStatusFilter] = useState<string>(
@@ -227,7 +210,9 @@ export function StallInspectionPage() {
   )
   const [reviewPage, setReviewPage] = useState<number>(1)
 
-  useEffect(() => {
+  const [lastSearch, setLastSearch] = useState(searchParams)
+  if (lastSearch !== searchParams) {
+    setLastSearch(searchParams)
     const pDomain = searchParams.get('domain')
     const pTab = searchParams.get('tab')
     const pStall = searchParams.get('stallId')
@@ -254,7 +239,7 @@ export function StallInspectionPage() {
       setReviewPage(1)
     }
     if (pDomain || pStall || pStatus || pLevel || pKw) setPage(1)
-  }, [searchParams])
+  }
 
   const [rectifyItem, setRectifyItem] = useState<InspectionDetailJoinItem | null>(null)
   const [rectifyStatus, setRectifyStatus] = useState<'SUBMITTED' | 'RECTIFIED' | 'REJECTED' | 'DISMISSED'>('SUBMITTED')
@@ -264,7 +249,8 @@ export function StallInspectionPage() {
   const [runOpen, setRunOpen] = useState(false)
   const [preferredDishId, setRunDishId] = useState<number>()
   const [runRetry, setRunRetry] = useState(0)
-  const [runDishDomain, setRunDishDomain] = useState<DataDomainFilter>('CN')
+  const [requestedDishDomain, setRunDishDomain] = useState<DataDomainFilter>('CN')
+  const runDishDomain = boundDomain ?? requestedDishDomain
   const [runDishKw, setRunDishKw] = useState('')
   const [runHours, setRunHours] = useState<number>(1)
   const [runTemp, setRunTemp] = useState<number>(24)
@@ -286,7 +272,9 @@ export function StallInspectionPage() {
   })
   const [evalDishId, setEvalDishId] = useState<number | undefined>(undefined)
   const [evalStallProfile, setEvalStallProfile] = useState<StallInspectionProfileVO | null>(null)
-  const [loadingStallProfile, setLoadingStallProfile] = useState(false)
+  const [profileRequest, requestProfile] = useState({ revision: 0, chooseDish: false })
+  const [profileFailure, setProfileFailure] = useState(false)
+  const loadingStallProfile = !evalStallProfile && !profileFailure
   const [profileSynced, setProfileSynced] = useState(false)
   const [evaluatingStall, setEvaluatingStall] = useState(false)
   const [assessment, setAssessment] = useState<{
@@ -302,10 +290,10 @@ export function StallInspectionPage() {
   const [printedAt, setPrintedAt] = useState('')
 
   // Scenario Batch Scan state
-  const [scanDomain, setScanDomain] = useState<DataDomainFilter>('CN')
-  const [scanStallId, setScanStallId] = useState<string>(
-    user?.role === 'STALL_STAFF' && user?.stallId ? String(user.stallId) : '',
-  )
+  const [requestedScanDomain, setScanDomain] = useState<DataDomainFilter>('CN')
+  const [requestedScanStall, setScanStallId] = useState('')
+  const scanDomain = boundDomain ?? requestedScanDomain
+  const scanStallId = lockedId ? String(lockedId) : requestedScanStall
   const [scanTemp, setScanTemp] = useState<number>(34)
   const [scanHours, setScanHours] = useState<number>(4)
   const [scanMaxDishes, setScanMaxDishes] = useState<number>(24)
@@ -315,11 +303,23 @@ export function StallInspectionPage() {
   const [dispatchingDishId, setDispatchingDishId] = useState<number | null>(null)
 
   // Human-in-the-Loop AI Review state
-  const [reviewStallId, setReviewStallId] = useState<string>(
-    user?.role === 'STALL_STAFF' && user?.stallId ? String(user.stallId) : '',
-  )
+  const [requestedReviewStall, setReviewStallId] = useState('')
+  const reviewDomain = boundDomain ?? requestedReviewDomain
+  const reviewStallId = lockedId ? String(lockedId) : requestedReviewStall
   const [reviewKeyword, setReviewKeyword] = useState<string>('')
   const [reviewTarget, setReviewTarget] = useState<GradedReview | null>(null)
+  const [evidenceId, setEvidenceId] = useState<number | null>(null)
+  const reviewEvidence = useInspectionEvidence(reviewTarget?.inspectionId ?? null)
+  const [reviewConflict, setReviewConflict] = useState('')
+  const [reviewUnconfirmed, setReviewUnconfirmed] = useState(false)
+  const latestDecision = reviewEvidence.data?.reviews.at(-1) ?? reviewEvidence.data?.legacyFeedback
+  const evidenceOutdated = reviewTarget && reviewEvidence.data && (
+    !reviewEvidence.data.reviewVersion || !!reviewConflict ||
+    (latestDecision?.verdict ?? null) !== (reviewTarget.humanVerdict ?? null) ||
+    (latestDecision?.correctedLevel ?? null) !== (reviewTarget.correctedLevel ?? null) ||
+    reviewEvidence.data.original.level !== reviewTarget.mlPredictedLevel ||
+    reviewEvidence.data.status !== reviewTarget.inspectionStatus
+  )
   const [reviewVerdict, setReviewVerdict] = useState<'ACCURATE' | 'FALSE_POSITIVE' | 'FALSE_NEGATIVE'>('ACCURATE')
   const [reviewCorrectedLevel, setReviewCorrectedLevel] = useState<InspectionRiskLevel>('HIGH_HAZARD')
   const [reviewNote, setReviewNote] = useState('')
@@ -358,55 +358,55 @@ export function StallInspectionPage() {
     return () => window.removeEventListener('foodsec:policy-updated', loadPolicy)
   }, [])
 
-  const refreshStalls = useCallback(async () => {
-    try {
-      const res = await stallApi.list()
-      setStalls(res)
-    } catch {
-      // ignore
-    }
-  }, [])
+  const [stallRevision, refreshStalls] = useReducer((revision: number) => revision + 1, 0)
+  useEffect(() => {
+    let active = true
+    stallApi.list().then(items => {
+      if (!active) return
+      setStalls(items)
+      setDirectoryFailed(false)
+    }).catch(() => { if (active) setDirectoryFailed(true) })
+    return () => { active = false }
+  }, [stallRevision])
 
-  const loadStallProfile = useCallback(
-    async (targetStallId: number, applyDishFallback = false) => {
-      if (!targetStallId) return
-      const seq = ++profileSeq.current
-      setLoadingStallProfile(true)
-      try {
-        const profile = await mlInspectionApi.getStallProfile(targetStallId)
-        if (seq !== profileSeq.current) return
-        setEvalStallProfile(profile)
-        setProfileSynced(true)
-        setEvalDto((prev) => ({
-          ...prev,
-          stallId: profile.stallId,
-          facilityCategory: profile.facilityCategory || prev.facilityCategory,
-          baselineRiskTier: profile.baselineRiskTier ?? prev.baselineRiskTier,
-          prevInspections: profile.prevInspections ?? prev.prevInspections,
-          prevHighRiskCount: profile.prevHighRiskCount ?? prev.prevHighRiskCount,
-          prevAvgRiskScore: profile.prevAvgRiskScore ?? prev.prevAvgRiskScore,
-          prevCriticalRate: profile.prevCriticalRate ?? prev.prevCriticalRate,
-          daysSinceLast: profile.daysSinceLast ?? prev.daysSinceLast,
-          ...(applyDishFallback && profile.sampleDishes?.[0]
-            ? {
-                dishName: profile.sampleDishes[0].dishName,
-                storageTemp: profile.sampleDishes[0].storageTemp || prev.storageTemp,
-              }
-            : {}),
-        }))
-        if (applyDishFallback && profile.sampleDishes?.[0]) {
-          setEvalDishId(profile.sampleDishes[0].id)
-        }
-      } catch {
-        if (seq !== profileSeq.current) return
-        setEvalStallProfile(null)
-        setProfileSynced(false)
-      } finally {
-        if (seq === profileSeq.current) setLoadingStallProfile(false)
-      }
-    },
-    [],
-  )
+  const selectedStallId = lockedId ?? evalDto.stallId
+  const targetStallId = stalls.find(s => s.id === selectedStallId)?.id ?? (lockedId ? undefined : stalls[0]?.id)
+  const profileTarget = activeTab === 'evaluate' && isStaffOrAdmin ? targetStallId : undefined
+  useEffect(() => {
+    if (!profileTarget || evalStallProfile?.stallId === profileTarget) return
+    let current = true
+    mlInspectionApi.getStallProfile(profileTarget).then(profile => {
+      if (!current) return
+      if (profile.stallId !== profileTarget) throw new Error('档口编号不符')
+      const dish = profileRequest.chooseDish ? profile.sampleDishes?.[0] : undefined
+      setEvalStallProfile(profile)
+      setProfileFailure(false)
+      setProfileSynced(true)
+      setEvalDto(prev => ({
+        ...prev,
+        stallId: profileTarget,
+        facilityCategory: profile.facilityCategory || 'other',
+        baselineRiskTier: profile.baselineRiskTier,
+        prevInspections: profile.prevInspections,
+        prevHighRiskCount: profile.prevHighRiskCount,
+        prevAvgRiskScore: profile.prevAvgRiskScore,
+        prevCriticalRate: profile.prevCriticalRate,
+        daysSinceLast: profile.daysSinceLast,
+        ...(dish ? { dishName: dish.dishName, storageTemp: dish.storageTemp || '' } : {}),
+      }))
+      if (dish) setEvalDishId(dish.id)
+    }).catch(() => {
+      if (current) setProfileFailure(true)
+    })
+    return () => { current = false }
+  }, [profileTarget, profileRequest, evalStallProfile?.stallId])
+
+  function reloadProfile(chooseDish: boolean) {
+    setEvalStallProfile(null)
+    setProfileFailure(false)
+    setProfileSynced(false)
+    requestProfile(prev => ({revision: prev.revision + 1, chooseDish}))
+  }
 
   const queryReview = useCallback((signal: AbortSignal) => aiGovernanceApi.getReviewQueuePage({
     page: reviewPage, size: REVIEW_PAGE_SIZE, dataDomain: reviewDomain || undefined,
@@ -425,36 +425,8 @@ export function StallInspectionPage() {
     list.reload()
     reviews.reload()
     stats.reload()
-    return refreshStalls()
+    refreshStalls()
   }
-
-  useEffect(() => {
-    void refreshStalls()
-  }, [refreshStalls])
-
-  useEffect(() => {
-    if (activeTab !== 'evaluate' || !isStaffOrAdmin || stalls.length === 0) return
-    const isStaff = user?.role === 'STALL_STAFF'
-    if (isStaff && !user?.stallId) return
-    const lockedId = isStaff && user?.stallId ? user.stallId : undefined
-    const targetId = lockedId || evalDto.stallId || stalls[0]?.id
-    if (targetId && (!evalStallProfile || evalStallProfile.stallId !== targetId)) {
-      void loadStallProfile(targetId, false)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, isStaffOrAdmin, stalls, user?.role, user?.stallId])
-
-  useEffect(() => {
-    if (user?.role !== 'STALL_STAFF' || !user.stallId || stalls.length === 0) return
-    const bound = stalls.find((s) => s.id === user.stallId)
-    if (!bound) return
-    const boundDom = ((bound.dataDomain || 'CN').toUpperCase() === 'US' ? 'US' : 'CN') as DataDomainFilter
-    setScanStallId(String(user.stallId))
-    setScanDomain(boundDom)
-    setReviewStallId(String(user.stallId))
-    setReviewDomain(boundDom)
-    setRunDishDomain(boundDom)
-  }, [user?.role, user?.stallId, stalls])
 
   const canQueryDishes = runOpen && isStaffOrAdmin && (isAdmin || !!user?.stallId)
   const loadRunDishes = useCallback((signal: AbortSignal) => dishApi.page({
@@ -483,7 +455,7 @@ export function StallInspectionPage() {
       })
       notify('巡检整改状态已更新', { variant: 'success' })
       setRectifyItem(null)
-      await refreshQueues()
+      refreshQueues()
     } catch {
       // 错误提示由全局拦截器统一展示
     } finally {
@@ -508,10 +480,10 @@ export function StallInspectionPage() {
       if (!notifyInspection(report)) return
       setRunOpen(false)
       if (page === 1) {
-        await refreshQueues()
+        refreshQueues()
       } else {
         setPage(1)
-        await refreshStalls()
+        refreshStalls()
       }
     } catch {
       // 错误提示由全局拦截器统一展示
@@ -522,6 +494,7 @@ export function StallInspectionPage() {
 
   const handleEvaluateStall = async (e?: FormEvent) => {
     e?.preventDefault()
+    if (!evalStallProfile || evalStallProfile.stallId !== evalDto.stallId) return
     if (!evalDto.violationText?.trim()) {
       notify('请填写现场检查描述', { variant: 'warning' })
       return
@@ -576,10 +549,10 @@ export function StallInspectionPage() {
       if (!notifyInspection(created)) return
       setCreatedWorkOrder(created)
       if (page === 1) {
-        await refreshQueues()
+        refreshQueues()
       } else {
         setPage(1)
-        await refreshStalls()
+        refreshStalls()
       }
     } catch {
       // 错误提示由全局拦截器统一展示
@@ -609,10 +582,10 @@ export function StallInspectionPage() {
       })
       if (res.createdWorkOrders > 0 || res.reviewRequiredRecords > 0) {
         if (page === 1) {
-          await refreshQueues()
+          refreshQueues()
         } else {
           setPage(1)
-          await refreshStalls()
+          refreshStalls()
         }
       }
     } catch {
@@ -660,10 +633,10 @@ export function StallInspectionPage() {
           : prev,
       )
       if (page === 1) {
-        await refreshQueues()
+        refreshQueues()
       } else {
         setPage(1)
-        await refreshStalls()
+        refreshStalls()
       }
     } catch {
       // 错误提示由全局拦截器统一展示
@@ -674,18 +647,19 @@ export function StallInspectionPage() {
 
   const handleSubmitReview = async (e: FormEvent) => {
     e.preventDefault()
-    if (!reviewTarget) return
+    if (!reviewTarget || !reviewEvidence.data?.reviewVersion || evidenceOutdated || submittingReview) return
     if (reviewTarget.inspectionStatus === 'REVIEW_REQUIRED' && !reviewNote.trim()) {
       notify('请填写人工核验依据', { variant: 'warning' })
       return
     }
     setSubmittingReview(true)
     try {
-      await aiGovernanceApi.submitReviewFeedback({
+      await saveReview({
         inspectionId: reviewTarget.inspectionId,
+        expectedVersion: reviewEvidence.data.reviewVersion,
         humanVerdict: reviewVerdict,
         correctedLevel: reviewCorrectedLevel,
-        reviewNote: reviewNote.trim() || '已完成人工复核备案',
+        reviewNote: reviewNote.trim(),
         syncWorkOrder: reviewTarget.inspectionStatus === 'REVIEW_REQUIRED' || reviewVerdict === 'ACCURATE' || reviewSyncWorkOrder,
       })
       notify('AI 复核定案与纠偏已归档', {
@@ -695,9 +669,13 @@ export function StallInspectionPage() {
         variant: 'success',
       })
       setReviewTarget(null)
-      await refreshQueues()
-    } catch {
-      // 错误提示由全局拦截器统一展示
+      refreshQueues()
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 409) {
+        setReviewConflict(err.message)
+      } else if (!(err instanceof ApiError) || err.code >= 500) {
+        setReviewUnconfirmed(true)
+      }
     } finally {
       setSubmittingReview(false)
     }
@@ -919,10 +897,10 @@ export function StallInspectionPage() {
                     <tr>
                       <th className="py-2.5 pr-3 font-medium">工单</th>
                       <th className="py-2.5 pr-3 font-medium">菜品 / 温控要求</th>
-                      <th className="py-2.5 pr-3 font-medium">责任档口与主管</th>
-                      <th className="py-2.5 pr-3 font-medium">AI 分级 & 置信度</th>
+                      <th className="py-2.5 pr-3 font-medium">责任档口</th>
+                      <th className="py-2.5 pr-3 font-medium">当前等级 / 建档置信度</th>
                       <th className="whitespace-nowrap py-2.5 pr-3 font-medium">风险分</th>
-                      <th className="py-2.5 pr-3 font-medium">状态 & 整改说明</th>
+                      <th className="py-2.5 pr-3 font-medium">状态 / 建档时间</th>
                       <th className="py-2.5 text-right font-medium no-print">操作</th>
                     </tr>
                   </thead>
@@ -933,6 +911,7 @@ export function StallInspectionPage() {
                           #{row.inspectionId}
                           {row.inspectionSource === 'DEMO' && <Badge variant="outline">演示</Badge>}
                           {row.inspectionSource === 'BATCH' && <Badge variant="outline">情景扫描</Badge>}
+                          {(!row.inspectionSource || row.inspectionSource === 'LEGACY') && <Badge variant="outline">历史来源未核实</Badge>}
                         </td>
                         <td className="min-w-[170px] py-3 pr-3">
                           <div className="flex flex-wrap items-center gap-1.5 font-semibold text-foreground">
@@ -946,9 +925,6 @@ export function StallInspectionPage() {
                         <td className="py-3 pr-3">
                           <div className="font-medium text-foreground">
                             {row.canteenName} · {row.stallName}
-                          </div>
-                          <div className="text-muted-foreground">
-                            {row.managerName || '--'} ({row.contactPhone || '--'})
                           </div>
                         </td>
                         <td className="py-3 pr-3">
@@ -968,14 +944,17 @@ export function StallInspectionPage() {
                           <div className="mb-1">
                             <RiskBadge level={row.inspectionStatus} />
                           </div>
-                          <div className="truncate text-muted-foreground" title={row.rectificationRemark || ''}>
-                            {row.rectificationRemark || '--'}
-                          </div>
                           <div className="mt-0.5 text-[10px] tabular-nums text-muted-foreground">
                             {formatDateTime(row.createTime)}
                           </div>
                         </td>
                         <td className="py-3 text-right no-print">
+                          {(isAdmin || (isStaffOrAdmin && user?.stallId != null && user.stallId === row.stallId)) && row.inspectionSource !== 'DEMO' && (
+                            <Button type="button" size="sm" variant="ghost" className="mb-1 ml-auto flex"
+                              onClick={() => setEvidenceId(row.inspectionId)}>
+                              <BookOpen className="h-3.5 w-3.5" />证据详情
+                            </Button>
+                          )}
                           {row.inspectionSource === 'DEMO' ? (
                             <span className="text-xs text-muted-foreground">演示数据 · 不计分</span>
                           ) : row.inspectionStatus === 'REVIEW_REQUIRED' ? (
@@ -1580,8 +1559,8 @@ export function StallInspectionPage() {
                       <tr>
                         <th className="py-2 pr-3 font-medium">工单 / 菜品</th>
                         <th className="py-2 pr-3 font-medium">所属档口</th>
-                        <th className="py-2 pr-3 font-medium">AI 原始判定 &amp; 把握度</th>
-                        <th className="py-2 pr-3 font-medium">人工终审结论</th>
+                        <th className="py-2 pr-3 font-medium">建档原判 / 置信度</th>
+                        <th className="py-2 pr-3 font-medium">最近人工结论</th>
                         <th className="py-2 text-right font-medium">快捷联动 &amp; 核验</th>
                       </tr>
                     </thead>
@@ -1601,7 +1580,7 @@ export function StallInspectionPage() {
                                 <span>{item.dishName}</span>
                               </div>
                               <div className="mt-1 flex flex-wrap items-center gap-1.5 text-muted-foreground">
-                                <span className="tabular-nums">风险分 {item.compositeRiskScore}</span>
+                                <span className="tabular-nums">风险分 {item.compositeRiskScore ?? '未记录'}</span>
                                 <span>·</span>
                                 <Badge variant={statusMeta.variant} className="px-1.5 py-0 text-[10px]">
                                   {statusMeta.label}
@@ -1614,7 +1593,7 @@ export function StallInspectionPage() {
                                 <span>{item.canteenName}</span>
                                 {item.hygieneScore != null && (
                                   <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground">
-                                    {item.hygieneScore}分·{item.safetyGrade || 'B'}级
+                                    {item.hygieneScore}分{item.safetyGrade && '·' + item.safetyGrade + '级'}
                                   </span>
                                 )}
                               </div>
@@ -1643,9 +1622,7 @@ export function StallInspectionPage() {
                                       </span>
                                     )}
                                   </div>
-                                  <div className="truncate text-muted-foreground" title={item.reviewNote || ''}>
-                                    {item.reviewNote || '--'} ({item.reviewerName || 'admin'})
-                                  </div>
+                                  <div className="text-muted-foreground">{formatDateTime(item.reviewedTime)}</div>
                                 </div>
                               ) : (
                                 <Badge variant="outline">待监管终审</Badge>
@@ -1653,6 +1630,10 @@ export function StallInspectionPage() {
                             </td>
                             <td className="py-3 text-right">
                               <div className="flex flex-wrap items-center justify-end gap-1.5">
+                                <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-[11px]"
+                                  onClick={() => setEvidenceId(item.inspectionId)}>
+                                  <BookOpen className="h-3.5 w-3.5" />证据详情
+                                </Button>
                                 <Button
                                   type="button"
                                   size="sm"
@@ -1710,11 +1691,13 @@ export function StallInspectionPage() {
                                     variant={item.humanVerdict ? 'outline' : 'default'}
                                     onClick={() => {
                                       setReviewTarget(item)
+                                      setReviewConflict('')
+                                      setReviewUnconfirmed(false)
                                       setReviewVerdict(item.humanVerdict || 'ACCURATE')
                                       setReviewCorrectedLevel(
                                         item.correctedLevel || item.mlPredictedLevel,
                                       )
-                                      setReviewNote(item.reviewNote || '')
+                                      setReviewNote('')
                                       setReviewSyncWorkOrder(true)
                                     }}
                                   >
@@ -1758,7 +1741,7 @@ export function StallInspectionPage() {
                   <div>
                     <CardTitle>现场巡检记录智能研判结果</CardTitle>
                     <CardDescription>
-                      自动读取真实档口历史画像与现场检查描述，识别潜在风险点、匹配后厨 CCP 红线并支持一键转派整改工单
+                      根据档口历史指标和本次描述提示潜在风险。请核对记录来源和人工调整项，再决定是否建档。
                     </CardDescription>
                   </div>
                   {stallPrediction?.modelArchitecture && (
@@ -1780,7 +1763,7 @@ export function StallInspectionPage() {
                     <div className="text-sm font-medium">
                       选择目标档口并填写右侧现场违规描述（或点选典型场景预设），点击“运行智能巡检评估”
                     </div>
-                    <Button type="button" onClick={() => void handleEvaluateStall()}>
+                    <Button type="button" disabled={evaluatingStall || !evalStallProfile} onClick={() => void handleEvaluateStall()}>
                       <Play className="h-4 w-4" />
                       立即试跑当前参数
                     </Button>
@@ -2067,12 +2050,12 @@ export function StallInspectionPage() {
               <CardHeader>
                 <CardTitle className="text-base">巡检对象与历史指标参数</CardTitle>
                 <CardDescription>
-                  选择真实档口自动同步库内历史巡检画像，也支持手动微调做压力演练
+                  选择档口后读取库内巡检指标。演练可手动调整，实际巡检请先核对原始记录。
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 <form onSubmit={handleEvaluateStall} className="space-y-4">
-                  {/* Real Stall Selector & Live Profile Banner */}
+                  {/* Stall selector and stored history */}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <label className="inline-flex items-center gap-1.5 text-xs font-semibold">
@@ -2082,26 +2065,27 @@ export function StallInspectionPage() {
                       {evalDto.stallId && (
                         <button
                           type="button"
-                          onClick={() => void loadStallProfile(evalDto.stallId!, false)}
+                          onClick={() => reloadProfile(false)}
                           className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
                           disabled={loadingStallProfile}
                         >
                           <RefreshCw
                             className={`h-3 w-3 ${loadingStallProfile ? 'animate-spin' : ''}`}
                           />
-                          同步真实历史数据
+                          重新读取历史指标
                         </button>
                       )}
                     </div>
                     <Select
+                      aria-label="目标核查档口"
                       value={String(evalDto.stallId ?? '')}
                       disabled={user?.role === 'STALL_STAFF'}
                       onChange={(e) => {
                         const nextId = Number(e.target.value)
-                        setEvalDto((prev) => ({ ...prev, stallId: nextId }))
+                        setEvalDto(prev => ({ ...prev, stallId: nextId, dishName: '', storageTemp: '', violationText: '' }))
                         setEvalDishId(undefined)
                         setCreatedWorkOrder(null)
-                        void loadStallProfile(nextId, true)
+                        reloadProfile(true)
                       }}
                     >
                       {stalls.map((s) => (
@@ -2111,6 +2095,8 @@ export function StallInspectionPage() {
                       ))}
                     </Select>
 
+                    {directoryFailed && <Button variant="outline" size="sm" type="button" onClick={refreshStalls}>重新加载档口</Button>}
+                    {profileFailure && <p className="text-xs text-destructive" role="alert">历史指标加载失败，请重新读取后再研判。</p>}
                     {evalStallProfile && (
                       <div className="rounded-xl border border-border bg-muted/40 px-3 py-2 text-[11px] text-muted-foreground">
                         <div className="flex flex-wrap items-center justify-between gap-1">
@@ -2120,7 +2106,7 @@ export function StallInspectionPage() {
                           </span>
                           {profileSynced && (
                             <Badge variant="safe" className="px-1.5 py-0 text-[10px]">
-                              已同步真实档案
+                              已读取库内指标
                             </Badge>
                           )}
                         </div>
@@ -2359,7 +2345,7 @@ export function StallInspectionPage() {
                     </div>
                   </div>
 
-                  <Button type="submit" variant="ai" className="w-full" disabled={evaluatingStall}>
+                  <Button type="submit" variant="ai" className="w-full" disabled={evaluatingStall || !evalStallProfile}>
                     <Sparkles className="h-4 w-4" />
                     {evaluatingStall ? '正在智能研判中...' : '运行智能巡检评估'}
                   </Button>
@@ -2517,17 +2503,21 @@ export function StallInspectionPage() {
         </DialogContent>
       </Dialog>
 
+      {isStaffOrAdmin && evidenceId != null && (
+        <InspectionEvidenceDialog id={evidenceId} onClose={() => setEvidenceId(null)} />
+      )}
+
       {/* Human-in-the-Loop AI Review Feedback Modal */}
-      <Dialog open={Boolean(reviewTarget)} onOpenChange={(o) => !o && setReviewTarget(null)}>
-        <DialogContent>
+      <Dialog open={Boolean(reviewTarget)} onOpenChange={(o) => !o && !submittingReview && setReviewTarget(null)}>
+        <DialogContent className="grid-cols-[minmax(0,1fr)]">
           <DialogHeader>
             <DialogTitle>
               AI 巡检预警监管终审与纠偏 · #{reviewTarget?.inspectionId}
             </DialogTitle>
             <DialogDescription>
-              {reviewTarget?.stallName} · {reviewTarget?.dishName}（AI 原判：
+              {reviewTarget?.stallName} · {reviewTarget?.dishName}（建档原判
               {reviewTarget ? RISK_LEVEL_ZH[reviewTarget.mlPredictedLevel] || reviewTarget.mlPredictedLevel : '--'}
-              ，风险分 {reviewTarget?.compositeRiskScore}，当前状态：
+              ，风险分 {reviewTarget?.compositeRiskScore ?? '未记录'}，当前状态
               {reviewTarget
                 ? INSPECTION_STATUS_META[reviewTarget.inspectionStatus]?.label ||
                   reviewTarget.inspectionStatus
@@ -2536,7 +2526,13 @@ export function StallInspectionPage() {
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmitReview} className="space-y-4">
-            {reviewTarget && <ReviewEvidence item={reviewTarget} />}
+            {reviewTarget && <ReviewEvidence query={reviewEvidence} />}
+            {evidenceOutdated && <div role="alert" className="rounded-xl bg-amber-500/10 p-3 text-sm">
+              {reviewConflict || '复核版本缺失或最新证据与队列不一致，请刷新后核对。'}
+              <Button type="button" size="sm" variant="outline" onClick={() => { setReviewTarget(null); reviews.reload() }}>
+                刷新复核队列
+              </Button>
+            </div>}
             <div className="space-y-1.5">
               <label className="text-xs font-semibold">人工终审核验结论</label>
               <Select
@@ -2555,7 +2551,7 @@ export function StallInspectionPage() {
                   }
                 }}
               >
-                <option value="ACCURATE">确认 AI 判准（现场核查一致）</option>
+                <option value="ACCURATE">确认原判（现场核查一致）</option>
                 <option value="FALSE_POSITIVE" disabled={reviewTarget?.mlPredictedLevel === 'SAFE'}>原判偏高，调低等级</option>
                 <option value="FALSE_NEGATIVE" disabled={reviewTarget?.mlPredictedLevel === 'HIGH_HAZARD'}>原判偏低，调高等级</option>
               </Select>
@@ -2622,11 +2618,14 @@ export function StallInspectionPage() {
               />
             </div>
 
+            {reviewUnconfirmed && !evidenceOutdated && <p role="status" className="text-xs text-amber-700 dark:text-amber-300">
+              保存结果尚未确认。保持内容不变再次提交，会核对首次回执。修改意见前请刷新并查看时间线。
+            </p>}
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setReviewTarget(null)}>
+              <Button type="button" variant="outline" disabled={submittingReview} onClick={() => setReviewTarget(null)}>
                 取消
               </Button>
-              <Button type="submit" disabled={submittingReview}>
+              <Button type="submit" disabled={submittingReview || !reviewEvidence.data || Boolean(evidenceOutdated)}>
                 <CheckCircle2 className="h-4 w-4" />
                 {submittingReview ? '保存中...' : '保存终审核验记录'}
               </Button>

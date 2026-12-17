@@ -23,14 +23,15 @@ public class ReadinessController {
             database.queryForList("""
                     SELECT u.id, d.id, s.id, g.id, rel.ingredient_id,
                            i.inspection_source, i.inspection_evidence, r.request_key, a.risk_debit,
-                           h.resulting_status, f.human_verdict, p.active, m.unit, l.paused, t.available,
+                           h.resulting_status, cr.request_key, cr.payload_hash, cr.response_snapshot,
+                           f.human_verdict, p.active, m.unit, l.paused, t.available,
                            b.inspection_id, b.revision, x.quantity, e.result_id,
                            v.version, il.held, sc.digest, si.confirmed, rt.due_at, rr.media_type,
                            ie.fingerprint, ino.published_at, ig.source
                     FROM sys_user u, food_dish d, canteen_stall s, food_ingredient g,
                          dish_ingredient_relation rel, hazard_inspection_log i,
                          inspection_request_receipt r, inspection_accounting a,
-                         inspection_review_history h, ai_review_feedback f,
+                         inspection_review_history h, inspection_review_receipt cr, ai_review_feedback f,
                          trace_supplier p, trace_material m, trace_lot l, trace_receipt t,
                          trace_run b, trace_usage x, trace_event e, incident v, incident_lot il,
                          incident_scope sc, incident_scope_item si, recall_task rt, recall_receipt rr,

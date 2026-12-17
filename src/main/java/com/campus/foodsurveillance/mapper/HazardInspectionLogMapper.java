@@ -26,6 +26,31 @@ public interface HazardInspectionLogMapper extends BaseMapper<HazardInspectionLo
 
     record RequestReceipt(Long inspectionId, String payloadHash) {}
     record Debits(BigDecimal risk, BigDecimal rejection) {}
+    record ReviewReceipt(String payloadHash, String responseSnapshot) {}
+
+    // 包含最近一次仅补录的操作。工单等级、状态即使相同也不能覆盖后来提交的意见。
+    @Select("""
+            SELECT SHA2(JSON_ARRAY(h.id,h.dish_id,h.stall_id,h.inspection_source,h.inspection_status,
+                    h.ml_predicted_level,h.ml_confidence,h.composite_risk_score,h.rectification_remark,
+                    h.inspection_evidence,h.detected_rules,a.risk_debit,a.rejection_debit,
+                    f.ai_predicted_level,f.corrected_level,f.review_note,
+                    (SELECT MAX(r.id) FROM inspection_review_history r WHERE r.inspection_id=h.id)),256)
+            FROM hazard_inspection_log h
+            LEFT JOIN inspection_accounting a ON a.inspection_id=h.id
+            LEFT JOIN ai_review_feedback f ON f.inspection_id=h.id
+            WHERE h.id=#{id}
+            """)
+    String reviewVersion(@Param("id") Long id);
+
+    @Select("SELECT payload_hash,response_snapshot FROM inspection_review_receipt WHERE request_key=#{key}")
+    ReviewReceipt findReviewReceipt(@Param("key") String key);
+
+    @Insert("""
+            INSERT INTO inspection_review_receipt(request_key,inspection_id,payload_hash,response_snapshot)
+            VALUES(#{key},#{id},#{hash},#{response})
+            """)
+    int rememberReview(@Param("key") String key, @Param("id") Long id,
+                       @Param("hash") String hash, @Param("response") String response);
 
     @Select("SELECT inspection_id, payload_hash FROM inspection_request_receipt WHERE request_key=#{key}")
     RequestReceipt findReceipt(@Param("key") String key);

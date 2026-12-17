@@ -1,7 +1,10 @@
 """可选浏览器联调。构建 Jar 与前端后执行 python -m scripts.test_trace_ui。
 需要 TEST_MYSQL_BIN、bcrypt、本机 Chrome 和可由 Node 加载的 playwright。复用一次性数据库。
+TEST_LIVE_MODELS=1 时在断开推理服务前额外建立一条现场模型工单。
 """
 import os
+import json
+import urllib.request
 import secrets
 import shutil
 import subprocess
@@ -26,10 +29,49 @@ class BrowserTest(MySQLTest):
         query((DB/'upgrade_v2_3_0.sql').read_text(encoding='utf8'))
         query(demo.sql_batch(demo.load_samples(),True))
         trace_demo.apply(query,trace_demo.plan())
+        self.dish_id = int(query("SELECT id FROM food_dish WHERE stall_id=1 AND dish_name LIKE '番茄炒鸡蛋%' ORDER BY id LIMIT 1;").splitlines()[-1])
         self.passphrase = secrets.token_hex(16)
         encoded = bcrypt.hashpw(self.passphrase.encode(),bcrypt.gensalt()).decode()
-        query(f"INSERT INTO sys_user(username,password,role,stall_id) VALUES ('trace_tester','{encoded}','ADMIN',NULL),"
-              f"('trace_consumer','{encoded}','STUDENT',NULL),('trace_shop','{encoded}','STALL_STAFF',1);")
+        query(f"INSERT INTO sys_user(username,password,role,stall_id,real_name) VALUES "
+              f"('trace_tester','{encoded}','ADMIN',NULL,'验收监管员'),"
+              f"('trace_consumer','{encoded}','STUDENT',NULL,NULL),('trace_shop','{encoded}','STALL_STAFF',1,NULL),"
+              f"('trace_other_shop','{encoded}','STALL_STAFF',2,NULL);")
+
+    def reviewed_inspection(self, http_port, dl_port):
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        headers = {"Content-Type": "application/json"}
+
+        def api(path, body=None):
+            data = None if body is None else json.dumps(body).encode()
+            req = urllib.request.Request(f"http://127.0.0.1:{http_port}/api/{path}", data, headers)
+            with opener.open(req, timeout=30) as res:
+                obj = json.load(res)
+                self.assertEqual(200, obj["code"])
+                return obj["data"]
+
+        with self.live_models(dl_port):
+            login = api("auth/login", dict(username="trace_tester", password=self.passphrase))
+            headers["Authorization"] = "Bearer " + login["token"]
+            item = api("ml-inspection/create-from-evaluation", dict(
+                stallId=1, dishId=self.dish_id, requestId="browser-temperature", needsHumanReview=True,
+                evaluation=dict(stallId=1, dishName="番茄炒鸡蛋", facilityCategory="restaurant_general",
+                                violationText="隔离演练，餐厅供餐温控异常，设备失灵，交接记录不完整")))
+            ident = item["inspectionId"]
+            path = f"ai-governance/inspections/{ident}/evidence"
+            before = api(path)
+            self.assertTrue(before["decision"]["modelVersion"].startswith("sha256:"),
+                            (before["original"]["model"], before["decision"]["modelVersion"],
+                             api("ml-inspection/dl-health")["status"]))
+            self.assertEqual("REVIEW_REQUIRED", before["status"])
+        # No inference process is left when the reviewer acts or the browser opens.
+        verdict = "ACCURATE" if before["original"]["level"] == "HIGH_HAZARD" else "FALSE_NEGATIVE"
+        api("ai-governance/review-feedback", dict(inspectionId=ident, requestId="browser-review",
+            expectedVersion=before["reviewVersion"], humanVerdict=verdict, correctedLevel="HIGH_HAZARD",
+            reviewNote="隔离演练，已人工核对温控异常记录", syncWorkOrder=True))
+        after = api(path)
+        self.assertEqual(before["original"], after["original"])
+        self.assertEqual("PENDING", after["status"])
+        return str(ident)
 
     def run_java_tests(self, datadir, port, password):
         assert datadir.parent.name.startswith("food-demo-")
@@ -43,6 +85,10 @@ class BrowserTest(MySQLTest):
                    SPRING_DATASOURCE_USERNAME="root", SPRING_DATASOURCE_PASSWORD=password,
                    SPRING_REDIS_HOST="127.0.0.1", SPRING_REDIS_PORT=str(ephemeral_port()),DL_ENABLED="false",
                    FILE_UPLOAD_PATH=str(datadir.parent/'uploads'))
+        live = os.getenv("TEST_LIVE_MODELS") == "1"
+        dl_port = ephemeral_port()
+        if live:
+            env.update(DL_ENABLED="true", DL_BASE_URL=f"http://127.0.0.1:{dl_port}")
         with (datadir.parent/'spring.log').open('wb') as log:
             app = subprocess.Popen([shutil.which('java'),'-jar',str(jar)],env=env,cwd=ROOT,
                                    stdout=log,stderr=subprocess.STDOUT,
@@ -60,6 +106,7 @@ class BrowserTest(MySQLTest):
                 else:
                     self.fail('本地服务启动超时')
                 browser_env = dict(os.environ, TRACE_HTTP_PORT=str(http_port),TRACE_UI_PASSWORD=self.passphrase)
+                browser_env["TRACE_UI_INSPECTION"] = self.reviewed_inspection(http_port, dl_port) if live else ""
                 subprocess.run([shutil.which('node'),'tests/trace.browser.cjs'],cwd=ROOT/'frontend',
                                env=browser_env,check=True,timeout=210)
             finally:

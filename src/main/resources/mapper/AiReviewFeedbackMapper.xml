@@ -105,15 +105,10 @@
             COALESCE(f.ai_predicted_level, h.ml_predicted_level) AS mlPredictedLevel,
             h.ml_confidence AS mlConfidence,
             h.inspection_source AS inspectionSource,
-            h.inspection_evidence AS inspectionEvidence,
             h.inspection_status AS inspectionStatus,
-            h.rectification_remark AS rectificationRemark,
             h.create_time AS createTime,
-            f.id AS feedbackId,
             f.human_verdict AS humanVerdict,
             f.corrected_level AS correctedLevel,
-            f.review_note AS reviewNote,
-            f.reviewer_name AS reviewerName,
             f.create_time AS reviewedTime
         FROM hazard_inspection_log h
         INNER JOIN food_dish d ON h.dish_id = d.id
@@ -157,15 +152,10 @@
             COALESCE(f.ai_predicted_level, h.ml_predicted_level) AS mlPredictedLevel,
             h.ml_confidence AS mlConfidence,
             h.inspection_source AS inspectionSource,
-            h.inspection_evidence AS inspectionEvidence,
             h.inspection_status AS inspectionStatus,
-            h.rectification_remark AS rectificationRemark,
             h.create_time AS createTime,
-            f.id AS feedbackId,
             f.human_verdict AS humanVerdict,
             f.corrected_level AS correctedLevel,
-            f.review_note AS reviewNote,
-            f.reviewer_name AS reviewerName,
             f.create_time AS reviewedTime
         FROM hazard_inspection_log h
         INNER JOIN food_dish d ON h.dish_id = d.id

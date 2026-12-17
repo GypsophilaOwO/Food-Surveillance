@@ -15,6 +15,10 @@ import java.util.List;
 @Schema(description = "食品安全检测与智能分析综合评估报告")
 public class DishSafetyReportVO {
 
+    // Only the inspection writer archives the exact input names. The public report omits this field.
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private InspectionEvidenceVO.RecipeInput recipeInput;
+
     @Schema(description = "建档回执编号，仅实际写入或复用已有记录后返回")
     private Long inspectionId;
     private String inspectionStatus;

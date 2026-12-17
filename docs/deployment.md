@@ -1,4 +1,4 @@
-# FoodSurveillance v2.3.1 独立演示手册
+# FoodSurveillance v2.4.0 独立演示手册
 
 FoodSurveillance —— 食安智能溯源与 AI 预警平台
 
@@ -9,7 +9,7 @@ FoodSurveillance —— 食安智能溯源与 AI 预警平台
 1. 把完整离线 ZIP 解压到可写目录。保留 `deploy`、`offline-images.tar`、`offline-images.sha256` 和 `offline-images.json`。不要在压缩包预览中运行。源码目录也支持以下入口，首次需要联网构建。
 2. 双击 **Start.cmd**。若引擎未运行，脚本会尝试启动 Docker Desktop。等待检查完成，浏览器会打开 [本机平台](http://127.0.0.1:18080)。首次离线启动先检查镜像归档 SHA-256，载入五个镜像，再创建独立数据卷。
 3. 在初始演示数据上双击 **Check-Offline.cmd**，确认输出 PASS 并保留同目录生成的报告。自检无需 Python，无法判断电脑是否物理断网。再选择“食安监管员”登录。进入“原料批次与供餐追溯”→“模拟账本”→“查看鸡蛋混批示例”。查 A 批共 25 枚、B 批共 28 枚。选择第 2 锅看两批原料，第 4 锅缺少凭证，单列为待核实。
-4. 进入“事件处置与召回”按[混批演练](incidents-v2.3.md)操作，再切换门店负责人或个人消费者体验不同视角。监管账号为 `admin`，门店账号为 `stall_wang`，个人账号为 `student_zhang`，演示密码均为 `123456`。供餐追溯的正式账本最初为空，消费者摘要只读取正式账本。
+4. 可按[五分钟面试演示](demo-v2.4.0.md)核对巡检原判和复核时间线，或进入“事件处置与召回”按[混批演练](incidents-v2.3.md)操作，再切换门店负责人或个人消费者体验不同视角。监管账号为 `admin`，门店账号为 `stall_wang`，个人账号为 `student_zhang`，演示密码均为 `123456`。供餐追溯的正式账本最初为空，消费者摘要只读取正式账本。
 5. 双击 **Stop.cmd** 停止此目录启动的服务。再运行 Start.cmd 可继续使用，关闭浏览器本身不会停服。
 
 **Start-Core.cmd** 启动四个服务，适合只演示登录、目录、规则检查和追溯。它与完整版共用该目录的数据，切换时可能需要重新登录。基础版不提供 AI 推理和 OCR。完整版在 AI 暂时不可用时仍可追溯，风险评估退回本地规则，结果需人工复核。顶部状态约每 30 秒刷新，单次判定以报告标注为准。
@@ -20,12 +20,12 @@ FoodSurveillance —— 食安智能溯源与 AI 预警平台
 
 - 本机浏览器访问 Nginx，网页和 `/api` 同源。只有 `127.0.0.1:18080` 映射到 Windows。Java、MySQL、Redis 和推理服务使用内部网络。网址中的 127.0.0.1 永远指访问者自己的电脑。
 - 把离线包交给其他人后，对方在自己电脑启动、保留自己的数据，无需开发者电脑开机。GitHub Pages 个人主页和此系统独立运行。脚本不修改系统代理、DNS 或防火墙，不打包开发机的代理设置。若接收方的浏览器代理拦截本地地址，请检查其回环地址例外。
-- 源码版初次构建需能下载镜像、Maven、npm、Python 依赖和模型。安装、首次初始化 Docker Desktop 可能需要联网。离线包已带运行镜像，启动时禁用构建和拉取。请只使用可信来源的包，可用 `certutil -hashfile FoodSurveillance-v2.3.1-Windows-x64.zip SHA256` 与提供方给出的摘要核对。
-- 每份目录首次启动会创建 `.foodsurveillance/runtime-v231.env`，包含项目标识、随机数据库口令、JWT 密钥和内部调用令牌。请保留并妥善保管，不要提交、公开或随演示包分发。数据库、Redis 和上传文件保存在对应 Docker 卷。移动工作目录时保留本机配置，跨电脑仅复制该文件无法迁移数据。
+- 源码版初次构建需能下载镜像、Maven、npm、Python 依赖和模型。安装、首次初始化 Docker Desktop 可能需要联网。离线包已带运行镜像，启动时禁用构建和拉取。请只使用可信来源的包，可用 `certutil -hashfile FoodSurveillance-v2.4.0-Windows-x64.zip SHA256` 与提供方给出的摘要核对。
+- 每份目录首次启动会创建 `.foodsurveillance/runtime-v240.env`，包含项目标识、随机数据库口令、JWT 密钥和内部调用令牌。请保留并妥善保管，不要提交、公开或随演示包分发。数据库、Redis 和上传文件保存在对应 Docker 卷。移动工作目录时保留本机配置，跨电脑仅复制该文件无法迁移数据。
 - 需要重新演练时，先停止原目录的服务，再把原始 ZIP 解压到新目录。首次启动将分配不同的项目和空卷。保留旧目录可返回原记录。不要在已有业务库上重跑建库、演示导入或清卷命令。
 - 同一个目录一次只运行一个启动或停止操作。重复双击时，第二个窗口会提示等待。锁由系统在进程结束时释放，保留 `.foodsurveillance/manage.lock` 即可。
 - 离线包会核对所选服务的本地镜像 ID。若同名标签被其他构建替换，将校验归档后重新载入。Docker 镜像标签在同一引擎内共享，数据卷按目录分开。建议结束其他构建后再启动。
-- 从 v2.2.x 或 v2.3.0 体验新版时，用原目录的 Stop.cmd 停止旧演示，再解压到新目录。旧配置和数据卷保留。v2.3.1 脚本只管理新配置对应的容器。详见[第二台电脑断网及门店试点清单](field-check-v2.3.md)。
+- 从 v2.2.x 或 v2.3.x 体验新版时，用原目录的 Stop.cmd 停止旧演示，再解压到新目录。旧配置和数据卷保留。v2.4.0 脚本只管理新配置对应的容器。详见[第二台电脑断网及门店试点清单](field-check-v2.3.md)。
 - 如果使用 `Start.cmd -Port 18081` 临时换端口，双击 Check-Offline.cmd 会自动读取当前目录的前端绑定。自检会检查「批次追溯 → 场景与复核 → 查看新旧模型对照」。无需启动平台也可直接打开离线包内的 `frontend/public/inspection-compat-v2.3.1.html`。对照页仅使用汇总数，业务现场仍使用原推理服务。
 
 从 PowerShell 运行的可选参数如下。
@@ -41,7 +41,7 @@ FoodSurveillance —— 食安智能溯源与 AI 预警平台
 
 ## 从源码构建
 
-推荐在 Windows 直接使用上面的启动脚本。手动运行 Compose 时使用独立的 `foodsurveillance-demo-v231` 项目和本地演示默认配置，**与启动脚本分属两个环境**，不要同时占用一个端口。若自定义配置，在首次启动前设置 `FS_ROOT_PASSWORD`、`FS_DB_PASSWORD`、`FS_JWT_SECRET` 和 `DL_INTERNAL_TOKEN` 为独立随机值，JWT 密钥至少 32 字节。已有卷需沿用原数据库口令。
+推荐在 Windows 直接使用上面的启动脚本。手动运行 Compose 时使用独立的 `foodsurveillance-demo-v240` 项目和本地演示默认配置，**与启动脚本分属两个环境**，不要同时占用一个端口。若自定义配置，在首次启动前设置 `FS_ROOT_PASSWORD`、`FS_DB_PASSWORD`、`FS_JWT_SECRET` 和 `DL_INTERNAL_TOKEN` 为独立随机值，JWT 密钥至少 32 字节。已有卷需沿用原数据库口令。
 
 ```bash
 # 两份配置均可单独校验
@@ -57,7 +57,9 @@ docker compose up -d --build --wait --wait-timeout 240
 docker compose stop
 ```
 
-初始化只在空的 MySQL 数据目录中执行。先建表并导入参考库和追溯结构，再按 CLI 相同的校验和事务生成菜单、模拟巡检与 DEMO 追溯数据。追溯样本以首次建库的上海日期前一天作为最后一天。只有最后一步成功才写入就绪标记。v2.3.1 同时建好事件与召回表。原开发数据库和旧版容器卷不会自动迁移。直接使用已有 v2.1 或 v2.2 开发库时，先备份并验证恢复，再按源码 README 执行 upgrade_v2_3_0.sql。
+初始化只在空的 MySQL 数据目录中执行。先建表并导入参考库和追溯结构，再按 CLI 相同的校验和事务生成菜单、模拟巡检与 DEMO 追溯数据。追溯样本以首次建库的上海日期前一天作为最后一天。只有最后一步成功才写入就绪标记。v2.4.0 同时建好事件、召回和复核回执表。原开发数据库和旧版容器卷不会自动迁移。
+
+使用已有开发库时，先备份并验证还原，再按照源码包 README 的「数据库升级与新装」补齐缺失的增量。已有 v2.1 或 v2.2 开发库需依次执行 upgrade_v2_3_0.sql 和 upgrade_v2_4_0.sql。已有完整 v2.3.x 的开发库只需执行 upgrade_v2_4_0.sql。核对新表就绪后再切换服务。源码包的 docs/inspection-evidence-v2.4.md 介绍回执和接口兼容要求。
 
 ### CPU 推理资源
 
@@ -71,8 +73,8 @@ docker compose stop
 - **查看启动日志**　在运行过启动脚本的目录中执行以下命令。只分享经过脱敏的错误摘要，勿发送本机配置文件。
 
 ```powershell
-docker compose --env-file .foodsurveillance/runtime-v231.env -f docker-compose.yml -f compose.ai.yml ps -a
-docker compose --env-file .foodsurveillance/runtime-v231.env -f docker-compose.yml -f compose.ai.yml logs --tail 50 mysql backend dl-service frontend
+docker compose --env-file .foodsurveillance/runtime-v240.env -f docker-compose.yml -f compose.ai.yml ps -a
+docker compose --env-file .foodsurveillance/runtime-v240.env -f docker-compose.yml -f compose.ai.yml logs --tail 50 mysql backend dl-service frontend
 ```
 
 - **新装中途失败**　若数据库初始化没有通过，查看 mysql 日志，确认磁盘容量和演示资源。初始化失败的卷不会被自动覆盖。解决原因后，从原 ZIP 解压到新目录重新演练。

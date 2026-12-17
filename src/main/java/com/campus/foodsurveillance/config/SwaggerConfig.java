@@ -22,7 +22,7 @@ public class SwaggerConfig {
                 .info(new Info()
                         .title("FoodSurveillance · 食安智能溯源与 AI 预警平台")
                         .description("全链路食品安全智能监管与个性化膳食避雷接口：涵盖用户认证与 RBAC/IDOR 防护、同账号多成员健康档案与 ICD-10 慢病目录、222 条规范成分特征库、240 道全息菜品配方与营养溯源、428 条多维权威毒理/药食/后厨 CCP 知识库、包装配料表 OCR 三库联动与个人避雷、餐盘四级红绿灯预警、档口巡检四态闭环及卫生评分动态联动、AI 风控策略热治理。")
-                        .version("2.3.1")
+                        .version("2.4.0")
                         .contact(new Contact().name("FoodSurveillance")
                                 .url("https://github.com/GypsophilaOwO/Food-Surveillance"))
                 )

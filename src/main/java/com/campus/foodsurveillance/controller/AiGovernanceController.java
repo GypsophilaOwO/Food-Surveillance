@@ -81,7 +81,7 @@ public class AiGovernanceController {
                 page, size, dataDomain, stallId, reviewStatus, keyword));
     }
 
-    @Operation(summary = "提交AI巡检结果人工复核与纠偏定案", description = "仅 ADMIN 监管管理员可终审定案；支持同步联动原工单状态与档口动态卫生分")
+    @Operation(summary = "提交巡检人工复核与纠偏定案", description = "仅 ADMIN。携带本次操作号 requestId 与证据页的 reviewVersion（填入 expectedVersion）。相同操作重试返回首次结果，版本或内容冲突返回 409。")
     @RequireRole("ADMIN")
     @PostMapping("/review-feedback")
     public Result<AiReviewFeedback> submitFeedback(@Valid @RequestBody AiReviewSubmitDTO dto) {

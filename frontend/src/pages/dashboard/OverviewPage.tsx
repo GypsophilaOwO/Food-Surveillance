@@ -96,7 +96,7 @@ export function OverviewPage() {
     return { stalls, overview, analytics }
   }, [domainFilter])
   const { data, loading, error, reload } = useLatestQuery(fetchDomain)
-  const stalls = data?.stalls ?? []
+  const stalls = useMemo(() => data?.stalls ?? [], [data?.stalls])
   const overviewStats = data?.overview
   const analytics = data?.analytics
 
@@ -1135,9 +1135,9 @@ export function OverviewPage() {
                 <thead className="border-b border-border text-xs text-muted-foreground">
                   <tr>
                     <th className="whitespace-nowrap py-2.5 pr-4 font-medium">菜品 / 档口</th>
-                    <th className="whitespace-nowrap py-2.5 pr-3 font-medium">AI 定级</th>
+                    <th className="whitespace-nowrap py-2.5 pr-3 font-medium">当前等级</th>
                     <th className="whitespace-nowrap py-2.5 pr-3 font-medium">风险分</th>
-                    <th className="whitespace-nowrap py-2.5 pr-4 font-medium">处理说明</th>
+                    <th className="whitespace-nowrap py-2.5 pr-4 font-medium">处理状态</th>
                     <th className="whitespace-nowrap py-2.5 pr-3 font-medium">建档时间</th>
                     <th className="whitespace-nowrap py-2.5 text-right font-medium">操作</th>
                   </tr>
@@ -1168,11 +1168,8 @@ export function OverviewPage() {
                         <td className="whitespace-nowrap py-2.5 pr-3 font-semibold tabular-nums">
                           {item.compositeRiskScore ?? '--'}
                         </td>
-                        <td
-                          className="max-w-[200px] truncate py-2.5 pr-4 text-muted-foreground xl:max-w-[280px]"
-                          title={item.rectificationRemark || ''}
-                        >
-                          {item.rectificationRemark || '--'}
+                        <td className="py-2.5 pr-4">
+                          <RiskBadge level={rowStatus} />
                         </td>
                         <td className="whitespace-nowrap py-2.5 pr-3 tabular-nums text-muted-foreground">
                           {formatDateTime(item.createTime)}

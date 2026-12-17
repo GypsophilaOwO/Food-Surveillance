@@ -16,8 +16,15 @@ public class IncidentQueries {
     private final IncidentScope ranges;
 
     public Map<String,Object> preview(Ledger source,List<Long> lotIds) {
+        return preview(source,lotIds,null);
+    }
+
+    public Map<String,Object> preview(Ledger source,List<Long> lotIds,Long inspectionId) {
         admin();
-        var snapshot=ranges.build(source.name(),lotIds);
+        var snapshot=ranges.withInspection(source.name(),ranges.build(source.name(),lotIds),inspectionId,false);
+        if (snapshot.inspection()!=null) {
+            return Map.of("scope",snapshot.view(),"digest",ranges.digest(snapshot),"inspection",snapshot.inspection());
+        }
         return Map.of("scope",snapshot.view(),"digest",ranges.digest(snapshot));
     }
 
@@ -72,6 +79,8 @@ public class IncidentQueries {
             }
         }
         if(site==null) {
+            var link=rev==1 ? snapshot.inspection() : ranges.opening(id);
+            if (link!=null) row.put("inspection",link);
             row.put("holds",store.list("""
                     SELECT l.id lotId,l.code,l.paused manualPaused,il.held,
                       (SELECT COUNT(*) FROM incident_lot other WHERE other.lot_id=il.lot_id AND other.held=1

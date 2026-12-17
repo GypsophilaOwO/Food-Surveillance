@@ -106,6 +106,7 @@ class IncidentDatabaseTest {
         assertEquals(4,rows(range,"runs").size());
         assertFalse(range.toString().contains("D21-EGG-C"));
         assertEquals(before,read.list(DEMO).size());
+        assertThrows(IllegalArgumentException.class,()->read.preview(DEMO,List.of(a),1L));
         assertThrows(IllegalArgumentException.class,()->read.preview(DEMO,List.of(a,a)));
         assertThrows(IllegalArgumentException.class,()->read.preview(DEMO,List.of(lot("E"))));
         assertThrows(IllegalArgumentException.class,()->read.preview(DEMO,List.of(lot("D"))));

@@ -9,6 +9,16 @@ import lombok.Data;
 @Schema(description = "提交AI巡检结果人工复核与纠偏参数")
 public class AiReviewSubmitDTO {
 
+    @Schema(description = "每次新定案使用唯一操作号，重试保持不变")
+    @NotBlank(message = "复核操作号不能为空")
+    @jakarta.validation.constraints.Pattern(regexp = "[A-Za-z0-9_-]{8,80}", message = "复核操作号格式无效")
+    private String requestId;
+
+    @Schema(description = "打开本次巡检证据时返回的 reviewVersion")
+    @NotBlank(message = "请重新打开巡检证据后复核")
+    @jakarta.validation.constraints.Pattern(regexp = "[a-f0-9]{64}", message = "复核版本无效，请刷新后核对")
+    private String expectedVersion;
+
     @Schema(description = "巡检记录ID", example = "1")
     @NotNull(message = "巡检记录ID不能为空")
     private Long inspectionId;

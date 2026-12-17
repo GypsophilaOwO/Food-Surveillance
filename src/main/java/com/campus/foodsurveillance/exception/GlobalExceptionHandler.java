@@ -74,6 +74,11 @@ public class GlobalExceptionHandler {
                 .body(Result.error(403, exception.getMessage()));
     }
 
+    @ExceptionHandler(ReviewConflictException.class)
+    public ResponseEntity<Result<Void>> handleReviewConflict(ReviewConflictException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Result.error(409, exception.getMessage()));
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Result<Void>> handleIllegalArgument(IllegalArgumentException exception) {
         log.warn("业务参数不合法: {}", exception.getMessage());

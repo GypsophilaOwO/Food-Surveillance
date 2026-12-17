@@ -10,7 +10,9 @@ PyTorch 多模态深度学习推理微服务 (FastAPI + CUDA/CPU · 8 篇论文�
 4. Guo et al. (2017) Temperature Scaling 概率校准 + Angelopoulos & Bates (2021) 类条件保形预测 & 过敏原 CRC 风险控制
 """
 
+import hashlib
 import json
+import logging
 import os
 from contextlib import asynccontextmanager
 from typing import Any, BinaryIO, Dict, List, Optional
@@ -93,6 +95,21 @@ FEATURE_ZH = {
 }
 
 
+def _model_version(checkpoint: str, stack: str, has_stack: bool) -> str:
+    """One content digest per loaded classifier bundle, computed only at startup."""
+    paths = [checkpoint]
+    if has_stack:
+        paths.extend(os.path.join(ARTIFACTS_DIR, stack + suffix) for suffix in (".ubj", "_meta.joblib"))
+    version = hashlib.sha256()
+    for path in paths:
+        artifact = hashlib.sha256()
+        with open(path, "rb") as stream:
+            for part in iter(lambda: stream.read(1024 * 1024), b""):
+                artifact.update(part)
+        version.update(artifact.digest())
+    return "sha256:" + version.hexdigest()
+
+
 class ModelRegistry:
     def __init__(self):
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -143,6 +160,7 @@ class ModelRegistry:
             f"xgb_food_{domain_tag}_meta.joblib",
         )
         return {
+            "version": _model_version(ckpt_path, f"xgb_food_{domain_tag}", xgb_clf is not None),
             "ckpt": ckpt,
             "tokenizer": tok,
             "model": model,
@@ -182,6 +200,7 @@ class ModelRegistry:
                 "xgb_inspection_meta.joblib",
             )
             self.insp_bundle = {
+                "version": _model_version(insp_ckpt_path, "xgb_inspection", xgb_clf is not None),
                 "ckpt": ckpt,
                 "tokenizer": tok,
                 "model": model,
@@ -209,6 +228,14 @@ registry = ModelRegistry()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     registry.load_all()
+    # Exercise the same worker pool as the sync route before serving /ready. No inspection is saved.
+    if registry.insp_bundle is not None:
+        try:
+            await to_thread.run_sync(_infer_inspection_internal, InspectionPredictRequest(
+                facilityCategory="restaurant_general", violationText="启动预热，核对温控记录"))
+        except Exception:
+            logging.getLogger(__name__).exception("巡检模型预热失败，保留其他推理服务并标记巡检不可用")
+            registry.insp_bundle = None
     # RapidOCR is shared. Queue scans outside the default pool used by /health and /predict.
     app.state.ocr_limiter = CapacityLimiter(1)
     yield
@@ -217,7 +244,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="FoodSurveillance · AI 推理服务",
     description="基于 8 篇科学/顶刊文献重构的双域多模态食安推理、微生物动力学、ConText 否定识别与保形校准服务",
-    version="2.3.1",
+    version="2.4.0",
     lifespan=lifespan,
 )
 
@@ -525,6 +552,9 @@ def _infer_inspection_internal(req: InspectionPredictRequest) -> dict:
         "uncertaintyEntropy": cp_dec["uncertaintyEntropy"],
         "predictionSet": cp_dec["predictionSet"],
         "needsHumanReview": bool(cp_dec["needsHumanReview"] or requires_review),
+        "modelVersion": bundle.get("version"),
+        "reviewReasons": cp_dec["reviewReasons"] + (["TEXT_REVIEW"] if requires_review else []),
+        "reviewThresholds": cp_dec["reviewThresholds"],
         "riskScore": round(min(100.0, max(0.0, calibrated_score)), 1),
         "criticalProbability": round(min(1.0, max(0.0, calibrated_crit)), 4),
         "classProbabilities": {CLASS_NAMES[i]: round(float(probs[i]), 4) for i in range(4)},
@@ -861,6 +891,9 @@ def _infer_dish_internal(req: DishPredictRequest) -> dict:
         "uncertaintyEntropy": cp_dec["uncertaintyEntropy"],
         "predictionSet": cp_dec["predictionSet"],
         "needsHumanReview": bool(cp_dec["needsHumanReview"] or uncertain_nuts),
+        "modelVersion": bundle.get("version"),
+        "reviewReasons": cp_dec["reviewReasons"] + (["NUT_DECLARATION"] if uncertain_nuts else []),
+        "reviewThresholds": cp_dec["reviewThresholds"],
         "allergenCrcCutoff": round(allergen_crc_cutoff, 4),
         "riskScore": round(min(100.0, max(0.0, final_score)), 1),
         "classProbabilities": {CLASS_NAMES[i]: round(float(merged_probs[i]), 4) for i in range(4)},

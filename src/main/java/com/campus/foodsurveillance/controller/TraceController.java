@@ -56,6 +56,13 @@ public class TraceController {
         return Result.success(queries.lots(source,stallId,q,status,page));
     }
 
+    @GetMapping("/FIELD/inspection-candidates/{inspectionId}")
+    @RequireRole({"ADMIN"})
+    @Operation(summary="查找现场巡检同店、同菜、同日的未关联锅次，仅供人工核对")
+    public Result<List<Map<String,Object>>> candidates(@PathVariable long inspectionId) {
+        return Result.success(queries.candidates(inspectionId));
+    }
+
     @GetMapping("/{source}/runs")
     @RequireRole({"ADMIN","STALL_STAFF"})
     @Operation(summary="按日期、场景与门店查询供餐锅次")

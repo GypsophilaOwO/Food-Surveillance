@@ -29,6 +29,10 @@
               OR h.rectification_remark LIKE 'AI巡检高危预警：【%】存在原料配伍/温控超时风险，等待档口整改'
               OR h.rectification_remark LIKE 'AI巡检高危预警：【%】已完成下架清退、原料隔离与复核通过'
             ))
+            OR (COALESCE(h.detected_rules, '') = '[]' AND (
+              h.rectification_remark LIKE '[DEMO] CN 模拟巡检 · %'
+              OR h.rectification_remark LIKE '[DEMO] US 模拟巡检 · %'
+            ))
             OR (COALESCE(h.detected_rules, '') = '[]' AND h.rectification_remark IN (
               '商户已提交整改：四季豆已改为先沸水焯透3分钟再急火干煸焖熟，中心温度实测102℃，申请监管复核。',
               '商户已提交整改：海鲜砂锅粥现煮现售并启用65℃恒温保温台，生熟砧板已按红蓝双色彻底隔离，请复核。',
@@ -51,8 +55,12 @@
         ORDER BY h.create_time DESC
     </select>
 
+    <!-- These lists and the shared overview are public GETs. Notes may copy onsite text or private
+         decisions. Only the authenticated, stall-scoped evidence detail returns those fields. -->
     <select id="pendingBusinessInspections" resultType="com.campus.foodsurveillance.model.HazardInspectionLog">
-        SELECT h.* FROM hazard_inspection_log h
+        SELECT h.id,h.dish_id,h.stall_id,h.inspection_source,h.composite_risk_score,
+               h.ml_predicted_level,h.ml_confidence,h.inspection_status,h.create_time
+        FROM hazard_inspection_log h
         WHERE h.inspection_status IN ('PENDING','SUBMITTED','REJECTED') AND NOT <include refid="demoRow"/>
         ORDER BY h.create_time DESC LIMIT 100
     </select>
@@ -77,8 +85,6 @@
             s.stall_name AS stallName,
             s.data_domain AS stallDomain,
             s.canteen_name AS canteenName,
-            s.manager_name AS managerName,
-            s.contact_phone AS contactPhone,
             s.hygiene_score AS hygieneScore,
             s.safety_grade AS safetyGrade,
             h.composite_risk_score AS compositeRiskScore,
@@ -86,7 +92,6 @@
             h.ml_confidence AS mlConfidence,
             CASE WHEN <include refid="demoRow"/> THEN 'DEMO' ELSE h.inspection_source END AS inspectionSource,
             h.inspection_status AS inspectionStatus,
-            h.rectification_remark AS rectificationRemark,
             h.create_time AS createTime
         FROM hazard_inspection_log h
         INNER JOIN food_dish d ON h.dish_id = d.id
@@ -137,8 +142,6 @@
             s.stall_name AS stallName,
             s.data_domain AS stallDomain,
             s.canteen_name AS canteenName,
-            s.manager_name AS managerName,
-            s.contact_phone AS contactPhone,
             s.hygiene_score AS hygieneScore,
             s.safety_grade AS safetyGrade,
             h.composite_risk_score AS compositeRiskScore,
@@ -146,7 +149,6 @@
             h.ml_confidence AS mlConfidence,
             CASE WHEN <include refid="demoRow"/> THEN 'DEMO' ELSE h.inspection_source END AS inspectionSource,
             h.inspection_status AS inspectionStatus,
-            h.rectification_remark AS rectificationRemark,
             h.create_time AS createTime
         FROM hazard_inspection_log h
         INNER JOIN food_dish d ON h.dish_id = d.id
@@ -231,7 +233,6 @@
             h.composite_risk_score AS compositeRiskScore,
             h.ml_predicted_level AS mlPredictedLevel,
             h.inspection_status AS inspectionStatus,
-            h.rectification_remark AS rectificationRemark,
             h.create_time AS createTime
         FROM hazard_inspection_log h
         INNER JOIN food_dish d ON h.dish_id = d.id
@@ -254,7 +255,6 @@
             h.composite_risk_score AS compositeRiskScore,
             h.ml_predicted_level AS mlPredictedLevel,
             h.inspection_status AS inspectionStatus,
-            h.rectification_remark AS rectificationRemark,
             h.create_time AS createTime
         FROM hazard_inspection_log h
         INNER JOIN food_dish d ON h.dish_id = d.id

@@ -36,6 +36,17 @@ public class TraceQueries {
             DATE_FORMAT(s.starts_at,'%Y-%m-%d %H:%i:%s') startsAt, DATE_FORMAT(s.ends_at,'%Y-%m-%d %H:%i:%s') endsAt
             """;
 
+    public List<Map<String,Object>> candidates(long inspectionId) {
+        admin();
+        return store.list("SELECT "+RUN+"""
+                FROM trace_run s JOIN hazard_inspection_log h ON h.stall_id=s.stall_id AND h.dish_id=s.dish_id
+                    AND DATE(h.create_time)=s.served_on
+                WHERE h.id=? AND s.source='FIELD' AND s.inspection_id IS NULL
+                  AND NOT EXISTS(SELECT 1 FROM trace_run bound WHERE bound.inspection_id=h.id)
+                  AND
+                """+ON_SITE_MODEL+" ORDER BY s.starts_at,s.id",inspectionId);
+    }
+
     public Map<String,Object> options(Ledger ledger) {
         Long site = scope(null);
         String src = ledger.name();

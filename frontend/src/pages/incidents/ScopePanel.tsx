@@ -76,6 +76,9 @@ export function ScopePanel({source,scope,heading='影响范围',canExport=true,o
         <span>原始收货 {t.incoming} {unit}</span><b>已投料 {t.used} {unit}</b><b>账面结余 {t.available} {unit}</b><span>已退货 {t.returned} {unit}</span>
       </div>)}
       <p className={muted}>调拨不重复计算进货。已退量含事件前退货，结余须现场清点。投料记录无法推断实际就餐人数。</p>
+      {scope.pending>0 && <p className="text-xs text-amber-700 dark:text-amber-300">
+        每栏按锅次去重。同一锅可能已确认使用一批原料，另有一批待核实，两栏不能直接相加。
+      </p>}
     </div>
     <details open className="group">
       <summary className="cursor-pointer text-sm font-semibold">验收与流转 · {scope.receipts.length} 单</summary>

@@ -2,9 +2,12 @@ package com.campus.foodsurveillance;
 
 import com.campus.foodsurveillance.context.UserContext;
 import com.campus.foodsurveillance.controller.AiGovernanceController;
+import com.campus.foodsurveillance.controller.InspectionEvidenceController;
+import com.campus.foodsurveillance.service.impl.InspectionEvidenceService;
 import com.campus.foodsurveillance.controller.MlInspectionController;
 import com.campus.foodsurveillance.controller.PersonalWarningController;
 import com.campus.foodsurveillance.exception.GlobalExceptionHandler;
+import com.campus.foodsurveillance.exception.ReviewConflictException;
 import com.campus.foodsurveillance.service.PersonalWarningService;
 import com.campus.foodsurveillance.dto.AiReviewSubmitDTO;
 import com.campus.foodsurveillance.dto.BatchRiskScanDTO;
@@ -16,6 +19,10 @@ import com.campus.foodsurveillance.service.MlInspectionService;
 import com.campus.foodsurveillance.trace.TraceCommand.*;
 import com.campus.foodsurveillance.trace.TraceQueries;
 import com.campus.foodsurveillance.trace.TraceService;
+import com.campus.foodsurveillance.trace.IncidentCommand.*;
+import com.campus.foodsurveillance.trace.IncidentQueries;
+import com.campus.foodsurveillance.trace.IncidentScope;
+import com.campus.foodsurveillance.trace.IncidentService;
 import com.campus.foodsurveillance.vo.DishSafetyReportVO;
 import com.campus.foodsurveillance.vo.MlPredictionResultVO;
 import org.junit.jupiter.api.AfterEach;
@@ -54,9 +61,12 @@ class InspectionDatabaseTest {
     @Autowired JdbcTemplate db;
     @Autowired MlInspectionService inspections;
     @Autowired AiGovernanceService governance;
+    @Autowired InspectionEvidenceService evidence;
     @Autowired PersonalWarningService warnings;
     @Autowired TraceService trace;
     @Autowired TraceQueries traceQueries;
+    @Autowired IncidentQueries incidents;
+    @Autowired IncidentService cases;
     @MockBean MlInferenceEngine engine;
     private MockMvc api;
 
@@ -68,6 +78,7 @@ class InspectionDatabaseTest {
         UserContext.setCurrentUserRole("ADMIN");
         UserContext.setCurrentUserId(1L);
         api = MockMvcBuilders.standaloneSetup(new MlInspectionController(inspections),
+                        new InspectionEvidenceController(evidence),
                         new AiGovernanceController(governance), new PersonalWarningController(warnings))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
         when(engine.predictDish(any(), any(), any(), any(), anyBoolean(), any(), any(), any(), any()))
@@ -102,9 +113,28 @@ class InspectionDatabaseTest {
         return db.queryForObject("SELECT COUNT(*) FROM hazard_inspection_log", Integer.class);
     }
 
-    private void revise(long id, String verdict, String corrected) {
+    private AiReviewSubmitDTO openReview(long id) {
         var review = new AiReviewSubmitDTO();
         review.setInspectionId(id);
+        review.setExpectedVersion(evidence.read(id).reviewVersion());
+        review.setRequestId(java.util.UUID.randomUUID().toString());
+        return review;
+    }
+
+    private void assertDemoReviewDenied(long id) {
+        // 演示记录不提供版本。直接调用写入逻辑也必须独立拒绝。
+        var op = new AiReviewSubmitDTO();
+        op.setInspectionId(id);
+        op.setRequestId("demo-denied");
+        op.setExpectedVersion("a".repeat(64));
+        op.setCorrectedLevel("SAFE");
+        op.setHumanVerdict("ACCURATE");
+        var error = assertThrows(IllegalArgumentException.class, () -> governance.submitReviewFeedback(op));
+        assertTrue(error.getMessage().contains("演示记录"));
+    }
+
+    private void revise(long id, String verdict, String corrected) {
+        var review = openReview(id);
         review.setHumanVerdict(verdict);
         review.setCorrectedLevel(corrected);
         review.setReviewNote("复核记录 " + corrected);
@@ -259,7 +289,7 @@ class InspectionDatabaseTest {
             assertEquals(existing + 2, ((Number) inspections.getStallInspectionProfile(1L).get("prevInspections")).intValue());
             assertEquals(2401, inspections.listInspectionDetailsPage(1, 8, null, "DEMO", null, null, null).getTotal());
             assertThrows(IllegalArgumentException.class, () -> inspections.updateRectification(id, "RECTIFIED", "模拟单"));
-            assertThrows(IllegalArgumentException.class, () -> revise(id, "ACCURATE", "SAFE"));
+            assertDemoReviewDenied(id);
         } finally {
             db.update("DELETE FROM hazard_inspection_log WHERE rectification_remark IN (?,?)", template, ordinary);
         }
@@ -306,7 +336,7 @@ class InspectionDatabaseTest {
         assertNotNull(id);
         int before = bulletins();
         double initial = score();
-        assertThrows(IllegalArgumentException.class, () -> revise(id, "FALSE_POSITIVE", "SAFE"));
+        assertDemoReviewDenied(id);
         String status = inspections.getById(id).getInspectionStatus();
         assertThrows(IllegalArgumentException.class, () -> inspections.updateRectification(id, "RECTIFIED", "演示销号"));
         assertEquals(status, inspections.getById(id).getInspectionStatus());
@@ -355,7 +385,16 @@ class InspectionDatabaseTest {
                 .andExpect(jsonPath("$.data.records[0].inspectionStatus").value("REVIEW_REQUIRED"));
         api.perform(get("/ai-governance/review-queue-page").param("reviewStatus", "REVIEW_REQUIRED"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.records[0].inspectionEvidence").isNotEmpty());
+                .andExpect(jsonPath("$.data.records[0].inspectionId").isNumber())
+                .andExpect(jsonPath("$.data.records[0].inspectionEvidence").doesNotExist())
+                .andExpect(jsonPath("$.data.records[0].rectificationRemark").doesNotExist());
+        long id = db.queryForObject("SELECT MAX(id) FROM hazard_inspection_log WHERE inspection_source='ON_SITE'", Long.class);
+        api.perform(get("/ai-governance/inspections/{id}/evidence", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.observation.description").value("现场情况待核验"))
+                .andExpect(jsonPath("$.data.original.reviewRequired").value(true))
+                .andExpect(jsonPath("$.data.rules[0].name").value("现场语义巡检研判"))
+                .andExpect(jsonPath("$.data.serving").doesNotExist());
         api.perform(get("/ml-inspection/overview-stats"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.demoInspectionCount").value(2400))
@@ -363,6 +402,169 @@ class InspectionDatabaseTest {
         api.perform(get("/ai-governance/analytics").param("dataDomain", "CN"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.rectificationFunnel.reviewRequiredCount").isNumber());
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void detailKeepsFirstGradeWhenLaterVerdictsDoNotSync() throws Exception {
+        long id = inspections.inspectAndLog(input("evidence-revisions", 27.73)).getInspectionId();
+        var first = evidence.read(id);
+        assertEquals("HIGH_HAZARD", first.original().level());
+        assertEquals("EVIDENCE", first.original().basis());
+        assertEquals(27.73, first.observation().envTemp().doubleValue());
+        assertEquals(2.0, first.observation().storageHours().doubleValue());
+        assertTrue(first.reviews().isEmpty());
+        assertNotNull(first.debits());
+        revise(id, "FALSE_POSITIVE", "SAFE");
+        var opinion = openReview(id);
+        opinion.setHumanVerdict("ACCURATE");
+        opinion.setCorrectedLevel("HIGH_HAZARD");
+        opinion.setReviewNote("仅补录观察，不改工单");
+        opinion.setSyncWorkOrder(false);
+        governance.submitReviewFeedback(opinion);
+        db.update("UPDATE inspection_review_history SET reviewed_at='2026-01-02 12:20:00' WHERE inspection_id=?", id);
+        double before = score();
+        var detail = evidence.read(id);
+        assertEquals("HIGH_HAZARD", detail.original().level());
+        assertEquals("SAFE", detail.effectiveLevel());
+        assertEquals("DISMISSED", detail.status());
+        assertEquals(2, detail.reviews().size());
+        assertEquals("PENDING", detail.reviews().get(0).previousStatus());
+        assertEquals("DISMISSED", detail.reviews().get(0).resultingStatus());
+        assertTrue(detail.reviews().get(0).synced());
+        assertFalse(detail.reviews().get(1).synced());
+        assertEquals("仅补录观察，不改工单", detail.reviews().get(1).note());
+        assertEquals("HIGH_HAZARD", detail.reviews().get(1).correctedLevel());
+        assertEquals(0, detail.debits().risk().signum());
+        assertNull(detail.legacyFeedback());
+        assertEquals(before, score());
+        api.perform(get("/ai-governance/inspections/{id}/evidence", id))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", "private, no-store"))
+                .andExpect(jsonPath("$.data.reviews.length()").value(2))
+                .andExpect(jsonPath("$.data.reviews[0].reviewerId").doesNotExist())
+                .andExpect(jsonPath("$.data.reportSnapshot").doesNotExist())
+                .andExpect(jsonPath("$.data.requestKey").doesNotExist());
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void detailRecoversFieldsIndependentlyWithoutInventingHistory() {
+        long id = inspections.inspectAndLog(input("evidence-partial", 26.77)).getInspectionId();
+        revise(id, "FALSE_POSITIVE", "SAFE");
+        db.update("UPDATE hazard_inspection_log SET inspection_evidence='[',detected_rules='bad' WHERE id=?", id);
+        var recovered = evidence.read(id);
+        assertEquals("REPORT", recovered.original().basis());
+        assertEquals("HIGH_HAZARD", recovered.original().level());
+        assertNull(recovered.observation().description());
+        assertEquals(2, recovered.warnings().size());
+        db.update("UPDATE inspection_accounting SET report_snapshot='broken' WHERE inspection_id=?", id);
+        assertEquals("FEEDBACK", evidence.read(id).original().basis());
+        db.update("DELETE FROM inspection_review_history WHERE inspection_id=?", id);
+        db.update("DELETE FROM inspection_accounting WHERE inspection_id=?", id);
+        db.update("UPDATE hazard_inspection_log SET inspection_source=NULL,inspection_evidence=NULL WHERE id=?", id);
+        var legacy = evidence.read(id);
+        assertEquals("LEGACY", legacy.source());
+        assertTrue(legacy.reviews().isEmpty());
+        assertEquals("SAFE", legacy.legacyFeedback().correctedLevel());
+        assertNull(legacy.debits());
+        assertFalse(legacy.rulesRecorded());
+        assertNotNull(legacy.workOrderRemark());
+        assertNull(legacy.observation().description());
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void detailRejectsDemoUnknownSourcesUnboundStaffAndConsumers() throws Exception {
+        long id = inspections.inspectAndLog(input("evidence-scope", 25.73)).getInspectionId();
+        long demo = db.queryForObject("SELECT MIN(id) FROM hazard_inspection_log WHERE inspection_source='DEMO'", Long.class);
+        String url = "/ai-governance/inspections/{id}/evidence";
+        api.perform(get(url, demo)).andExpect(status().isNotFound());
+        api.perform(get(url, 0)).andExpect(status().isBadRequest());
+        api.perform(get(url, Long.MAX_VALUE)).andExpect(status().isNotFound());
+        db.update("UPDATE hazard_inspection_log SET inspection_source=NULL WHERE id=?", demo);
+        api.perform(get(url, demo)).andExpect(status().isNotFound());
+        assertEquals(2400, inspections.listInspectionDetailsPage(1, 8, null, "DEMO", null, null, null).getTotal());
+        // Separate records also prevent the MyBatis session cache from reusing an earlier check of the same ID.
+        db.update("INSERT INTO hazard_inspection_log(dish_id,stall_id,rectification_remark) VALUES (1,1,?)",
+                "例行复核正常：菜品【测试菜品】明厨亮灶与索证索票合规");
+        long oldDemo = db.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        db.update("INSERT INTO hazard_inspection_log(dish_id,stall_id,rectification_remark) VALUES (1,1,'现场复核正常')");
+        long ordinary = db.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        api.perform(get(url, oldDemo)).andExpect(status().isNotFound());
+        api.perform(get(url, ordinary)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.original.level").doesNotExist())
+                .andExpect(jsonPath("$.data.workOrderRemark").value("现场复核正常"));
+        UserContext.setCurrentUserRole("STALL_STAFF");
+        UserContext.setCurrentStallId(null);
+        api.perform(get(url, id)).andExpect(status().isForbidden());
+        UserContext.setCurrentStallId(2L);
+        api.perform(get(url, id)).andExpect(status().isNotFound());
+        UserContext.setCurrentStallId(1L);
+        api.perform(get(url, id)).andExpect(status().isOk());
+        db.update("UPDATE hazard_inspection_log SET inspection_source='UNEXPECTED' WHERE id=?", id);
+        api.perform(get(url, id)).andExpect(status().isNotFound());
+        for (String role : List.of("STUDENT", "TEACHER")) {
+            UserContext.setCurrentUserRole(role);
+            api.perform(get(url, id)).andExpect(status().isForbidden());
+        }
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void publicSummariesDoNotLeakNotesOrRawRulesAcrossStalls() throws Exception {
+        long id = inspections.inspectAndLog(input("evidence-private", 25.12)).getInspectionId();
+        db.update("""
+                UPDATE hazard_inspection_log SET rectification_remark='private-note',
+                    detected_rules='[{"ruleName":"private-rule"}]', create_time=DATE_ADD(NOW(), INTERVAL 1 DAY)
+                WHERE id=?
+                """, id);
+        UserContext.setCurrentUserRole("STALL_STAFF");
+        UserContext.setCurrentStallId(1L);
+        api.perform(get("/ai-governance/inspections/{id}/evidence", id))
+                .andExpect(jsonPath("$.data.workOrderRemark").value("private-note"));
+        for (String role : List.of("STALL_STAFF", "STUDENT", "ADMIN")) {
+            UserContext.setCurrentUserRole(role);
+            UserContext.setCurrentStallId(2L);
+            for (String endpoint : List.of("pending-list", "detail-list", "detail-page", "overview-stats")) {
+                String body = api.perform(get("/ml-inspection/" + endpoint).param("stallId", "1").param("dataDomain", "CN"))
+                        .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+                assertFalse(body.contains("private-note") || body.contains("private-rule"), endpoint);
+                assertFalse(body.contains("inspectionEvidence") || body.contains("contactPhone"), endpoint);
+                assertTrue(body.contains("\"PENDING\""), endpoint);
+            }
+        }
+        UserContext.setCurrentUserRole("ADMIN");
+        api.perform(get("/ai-governance/inspections/{id}/evidence", id))
+                .andExpect(jsonPath("$.data.workOrderRemark").value("private-note"));
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void detailAcceptsZeroAndIgnoresUntrustedFieldsAndMismatchedReports() throws Exception {
+        fixed("MEDIUM_RISK", 63, null);
+        long id = inspections.inspectAndLog(input("evidence-bad-field", 25.49)).getInspectionId();
+        var fallback = evidence.read(id);
+        assertTrue(fallback.original().ruleFallback());
+        assertNull(fallback.original().confidence());
+        db.update("UPDATE hazard_inspection_log SET inspection_evidence=?,detected_rules=? WHERE id=?",
+                """
+                {"input":{"envTemp":0,"storageHours":0,"violationText":{"raw":"hidden-value"}},
+                 "model":"UNKNOWN","riskScore":-42,"needsHumanReview":"true","raw":"hidden-value"}
+                """, """
+                [null, {"ruleName":"交叉接触","hazardLevel":"HIGH","unexpected":"hidden-value"}]
+                """, id);
+        db.update("UPDATE inspection_accounting SET report_snapshot=? WHERE inspection_id=?",
+                "{\"dishId\":99999,\"dishName\":\"hidden-value\"}", id);
+        var detail = evidence.read(id);
+        assertEquals(0, detail.observation().envTemp().signum());
+        assertEquals(0, detail.observation().storageHours().signum());
+        assertEquals("交叉接触", detail.rules().get(0).name());
+        assertNull(detail.original().ruleFallback());
+        assertEquals(63, detail.original().riskScore().intValue());
+        assertFalse(api.perform(get("/ai-governance/inspections/{id}/evidence", id))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString().contains("hidden-value"));
     }
 
     @Test
@@ -430,8 +632,7 @@ class InspectionDatabaseTest {
         assertTrue(queue.getRecords().stream().anyMatch(r -> report.getInspectionId().equals(r.get("inspectionId"))));
         assertThrows(IllegalArgumentException.class,
                 () -> inspections.updateRectification(report.getInspectionId(), "RECTIFIED", "尚未核验"));
-        var review = new AiReviewSubmitDTO();
-        review.setInspectionId(report.getInspectionId());
+        var review = openReview(report.getInspectionId());
         review.setCorrectedLevel("HIGH_HAZARD");
         review.setHumanVerdict("ACCURATE");
         assertThrows(IllegalArgumentException.class, () -> governance.submitReviewFeedback(review));
@@ -491,8 +692,12 @@ class InspectionDatabaseTest {
         assertEquals(0, retry.get("createdWorkOrders"));
         var item = (java.util.Map<?, ?>) ((List<?>) retry.get("items")).get(0);
         assertEquals(true, item.get("deduplicated"));
-        var review = new AiReviewSubmitDTO();
-        review.setInspectionId((Long) item.get("inspectionId"));
+        var review = openReview((Long) item.get("inspectionId"));
+        var basis = evidence.read(review.getInspectionId());
+        assertEquals("BATCH", basis.source());
+        assertEquals(List.of("LOW_CONFIDENCE"), basis.decision().reviewReasons());
+        assertEquals(27, basis.observation().envTemp().intValue());
+        assertEquals(3, basis.observation().storageHours().intValue());
         review.setReviewNote("复核未发现现场问题");
         review.setHumanVerdict("FALSE_POSITIVE");
         review.setCorrectedLevel("SAFE");
@@ -517,6 +722,185 @@ class InspectionDatabaseTest {
             assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM inspection_review_history WHERE inspection_id=?", Integer.class, id));
             assertEquals(before, score());
         }
+    }
+
+    @Test
+    void concurrentRetriesStoreOneDecisionAndReplayTheOriginalAfterAnotherReview() throws Exception {
+        fixed("HIGH_HAZARD", 90, 0.5);
+        double before = score();
+        int notices = bulletins();
+        long id = inspections.inspectAndLog(input("receipt-high", 27.96)).getInspectionId();
+        var operation = openReview(id);
+        operation.setHumanVerdict("ACCURATE");
+        operation.setCorrectedLevel("HIGH_HAZARD");
+        operation.setReviewNote("首次核验");
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            var barrier = new java.util.concurrent.CyclicBarrier(2);
+            Callable<Object> send = () -> {
+                UserContext.setCurrentUserRole("ADMIN");
+                UserContext.setCurrentUserId(1L);
+                try {
+                    barrier.await(10, TimeUnit.SECONDS);
+                    return governance.submitReviewFeedback(operation);
+                } finally { UserContext.clear(); }
+            };
+            var replies = pool.invokeAll(List.of(send, send), 30, TimeUnit.SECONDS);
+            Object original = replies.get(0).get();
+            assertEquals(original, replies.get(1).get());
+            assertDisposition(id, "PENDING", "HIGH_HAZARD", before - 3, notices + 1);
+            assertEquals(1, evidence.read(id).reviews().size());
+            assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM inspection_review_receipt WHERE inspection_id=?", Integer.class, id));
+            revise(id, "FALSE_POSITIVE", "SAFE");
+            assertEquals(original, governance.submitReviewFeedback(operation));
+            operation.setReviewNote("尝试修改原操作");
+            assertThrows(ReviewConflictException.class, () -> governance.submitReviewFeedback(operation));
+            assertEquals(2, evidence.read(id).reviews().size());
+            assertDisposition(id, "DISMISSED", "SAFE", before, notices);
+        } finally { pool.shutdownNow(); }
+    }
+
+    @Test
+    void competingAdministratorsCannotOverwriteEvenANoteOnlyReview() throws Exception {
+        long id = inspections.inspectAndLog(input("competing-admin", 26.56)).getInspectionId();
+        var left = openReview(id);
+        var right = openReview(id);
+        double before = score();
+        var pool = Executors.newFixedThreadPool(2);
+        var barrier = new java.util.concurrent.CyclicBarrier(2);
+        try {
+            List<Callable<String>> tasks = List.of(left, right).stream().<Callable<String>>map(op -> () -> {
+                UserContext.setCurrentUserRole("ADMIN");
+                UserContext.setCurrentUserId(op == left ? 1L : 2L);
+                op.setSyncWorkOrder(false);
+                op.setCorrectedLevel("MEDIUM_RISK");
+                op.setHumanVerdict("FALSE_POSITIVE");
+                op.setReviewNote(op == left ? "补录一" : "补录二");
+                try {
+                    barrier.await(10, TimeUnit.SECONDS);
+                    governance.submitReviewFeedback(op);
+                    return "ok";
+                } catch (ReviewConflictException expected) {
+                    return "conflict";
+                } finally { UserContext.clear(); }
+            }).toList();
+            var replies = pool.invokeAll(tasks, 30, TimeUnit.SECONDS);
+            assertEquals(java.util.Set.of("ok","conflict"), java.util.Set.of(replies.get(0).get(), replies.get(1).get()));
+            var detail = evidence.read(id);
+            assertNotEquals(left.getExpectedVersion(), detail.reviewVersion());
+            assertEquals(1, detail.reviews().size());
+            assertFalse(detail.reviews().get(0).synced());
+            assertEquals("HIGH_HAZARD", detail.effectiveLevel());
+            assertEquals(before, score());
+        } finally { pool.shutdownNow(); }
+    }
+
+    @Test
+    void reviewVersionRequiredAndChangedOrderRejectedViaHttp() throws Exception {
+        long id = inspections.inspectAndLog(input("stale-review", 26.87)).getInspectionId();
+        var op = openReview(id);
+        op.setHumanVerdict("ACCURATE");
+        op.setCorrectedLevel("HIGH_HAZARD");
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var path = "/ai-governance/review-feedback";
+        String body = json.writeValueAsString(op);
+        op.setExpectedVersion(null);
+        api.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(op)))
+                .andExpect(status().isBadRequest());
+        inspections.updateRectification(id, "SUBMITTED", "已提交整改");
+        api.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value(409));
+        assertTrue(evidence.read(id).reviews().isEmpty());
+    }
+
+    @Test
+    void failedReceiptRollsBackReviewAndCanRetrySameOperation() {
+        long id = inspections.inspectAndLog(input("receipt-failure", 28.81)).getInspectionId();
+        double start = score();
+        int notices = bulletins();
+        var op = openReview(id);
+        op.setCorrectedLevel("SAFE");
+        op.setHumanVerdict("FALSE_POSITIVE");
+        db.execute("CREATE TRIGGER fail_receipt BEFORE INSERT ON inspection_review_receipt "
+                + "FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='test receipt failed'");
+        try {
+            assertThrows(org.springframework.dao.DataAccessException.class, () -> governance.submitReviewFeedback(op));
+            assertEquals(op.getExpectedVersion(), evidence.read(id).reviewVersion());
+            assertTrue(evidence.read(id).reviews().isEmpty());
+            assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM ai_review_feedback WHERE inspection_id=?", Integer.class, id));
+            assertEquals("PENDING", inspections.getById(id).getInspectionStatus());
+            assertEquals(start, score());
+            assertEquals(notices, bulletins());
+        } finally { db.execute("DROP TRIGGER fail_receipt"); }
+        governance.submitReviewFeedback(op);
+        assertEquals(1, evidence.read(id).reviews().size());
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void policyModelAndDecisionRemainAtCreationAndAChangeBreaksShortTermDeduplication() {
+        var p = prediction("MEDIUM_RISK", 61.56, 0.7799);
+        p.setModelVersion("weights-a");
+        p.setPredictionSet(List.of("LOW_RISK", "MEDIUM_RISK"));
+        p.setClassProbabilities(Map.of("LOW_RISK", 0.2201, "MEDIUM_RISK", 0.7799));
+        p.setReviewThresholds(Map.of("entropy", 0.48, "highRiskTail", 0.22));
+        p.setReviewReasons(List.of("MULTIPLE_GRADES"));
+        p.setNeedsHumanReview(true);
+        when(engine.predictDish(any(), any(), any(), any(), anyBoolean(), any(), any(), any(), any())).thenReturn(p);
+        db.update("UPDATE sys_ai_policy_config SET review_confidence_floor=0.78, policy_mode='BALANCED' WHERE id=1");
+        long first = inspections.inspectAndLog(input("snapshot-request-1", 22.43)).getInspectionId();
+        var detail = evidence.read(first);
+        var basis = detail.decision();
+        assertEquals(1, basis.schemaVersion());
+        assertEquals("weights-a", basis.modelVersion());
+        assertEquals(0.7799, detail.original().confidence().doubleValue());
+        assertEquals(0.78, basis.policy().reviewConfidenceFloor().doubleValue());
+        assertEquals(List.of("MULTIPLE_GRADES", "LOW_CONFIDENCE"), basis.reviewReasons());
+        assertEquals(0.2201, basis.classProbabilities().get("LOW_RISK"));
+        assertEquals(0.48, basis.reviewThresholds().get("entropy"));
+        assertEquals("℃", basis.units().get("envTemp"));
+        assertEquals("REVIEW_REQUIRED", basis.initialStatus());
+        db.update("UPDATE sys_ai_policy_config SET review_confidence_floor=0.90, policy_mode='CUSTOM' WHERE id=1");
+        long second = inspections.inspectAndLog(input("snapshot-request-2", 22.43)).getInspectionId();
+        assertNotEquals(first, second);
+        assertEquals("CUSTOM", evidence.read(second).decision().policy().mode());
+        p.setModelVersion("weights-b");
+        long third = inspections.inspectAndLog(input("snapshot-request-3", 22.43)).getInspectionId();
+        assertNotEquals(second, third);
+        assertEquals("weights-b", evidence.read(third).decision().modelVersion());
+        assertEquals(first, inspections.inspectAndLog(input("snapshot-request-1", 22.43)).getInspectionId());
+        revise(first, "FALSE_POSITIVE", "SAFE");
+        db.update("UPDATE food_dish SET dish_name='新菜单名称' WHERE id=1");
+        db.update("DELETE FROM dish_ingredient_relation WHERE dish_id=1");
+        assertFalse(detail.observation().recipeInput().ingredients().isEmpty());
+        assertEquals(detail.observation().recipeInput(), evidence.read(first).observation().recipeInput());
+        assertEquals(detail.dishName(), evidence.read(first).dishName());
+        assertEquals(basis, evidence.read(first).decision());
+        db.update("UPDATE hazard_inspection_log SET inspection_evidence=? WHERE id=?",
+                "{\"decision\":{\"schemaVersion\":987,\"policy\":{\"mode\":\"future\"}}}", first);
+        assertNull(evidence.read(first).decision());
+        assertTrue(evidence.read(first).warnings().stream().anyMatch(w -> w.contains("版本")));
+    }
+
+    @Test
+    void onSiteRecordsPreviewMismatchAndRejectsOversizedEvidenceWithoutPartialWrites() {
+        var request = new StallInspectionWorkOrderDTO();
+        request.setStallId(1L);
+        request.setDishId(1L);
+        request.setViolationText("复查现场交接登记");
+        request.setPredictedLevel("SAFE");
+        request.setRiskScore(12.0);
+        when(engine.predictStallInspection(any())).thenAnswer(i -> prediction("MEDIUM_RISK", 61, 0.95));
+        long id = (Long) inspections.createWorkOrderFromEvaluation(request).get("inspectionId");
+        var saved = evidence.read(id);
+        assertEquals(List.of("LEVEL_CHANGED","SCORE_CHANGED"), saved.decision().reviewReasons());
+        assertNull(saved.observation().recipeInput());
+        assertEquals("REVIEW_REQUIRED", saved.status());
+        assertEquals("复查现场交接登记", saved.observation().description());
+        int before = count();
+        request.setViolationText("超长".repeat(12000));
+        assertThrows(IllegalArgumentException.class, () -> inspections.createWorkOrderFromEvaluation(request));
+        assertEquals(before, count());
     }
 
     @Test
@@ -567,6 +951,15 @@ class InspectionDatabaseTest {
         long id = (Long) inspections.createWorkOrderFromEvaluation(request).get("inspectionId");
         trace.linkReview(Ledger.FIELD, "chain-link", run, new Review(id, "按原始记录核对门店、菜品和日期"));
         revise(id, "FALSE_POSITIVE", "SAFE");
+        var linked = evidence.read(id);
+        assertEquals("DEL-221", linked.serving().pot());
+        assertFalse(linked.serving().complete());
+        assertEquals(1, linked.serving().lots().size());
+        assertEquals("鸡蛋", linked.serving().lots().get(0).ingredient());
+        assertEquals(0, BigDecimal.ONE.compareTo(linked.serving().lots().get(0).quantity()));
+        assertEquals("枚", linked.serving().lots().get(0).unit());
+        assertEquals("SAFE", linked.effectiveLevel());
+        assertNotEquals(linked.original().level(), linked.effectiveLevel());
         var scenes = (List<?>) traceQueries.stats(Ledger.FIELD, 1L).get("scenes");
         var delivery = (Map<?,?>) scenes.stream().filter(o -> "DELIVERY".equals(((Map<?,?>) o).get("scene")))
                 .findFirst().orElseThrow();
@@ -581,6 +974,129 @@ class InspectionDatabaseTest {
         assertEquals(1, ((Number)summary.get("paused")).intValue());
         assertEquals("鸡蛋", summary.get("ingredients"));
         assertFalse(summary.toString().contains("CHAIN-A"));
+    }
+
+    private record Investigation(long id, long run, long lot, long other, long receipt) {}
+
+    private Investigation restaurantInvestigation() {
+        var now=LocalDateTime.now().withNano(0);
+        long supplier=trace.supplier(Ledger.FIELD,"restaurant-supplier",new Supplier("K240","隔离测试供货方"));
+        long egg=db.queryForObject("SELECT id FROM food_ingredient WHERE name='鸡蛋'",Long.class);
+        long receipt=trace.receive(Ledger.FIELD,"in1",new Receipt(1L,supplier,egg,"K240-1","A240-1",
+                now.minusHours(3),true,Unit.枚,BigDecimal.TEN));
+        long other=trace.receive(Ledger.FIELD,"in2",new Receipt(1L,supplier,egg,"K240-2","A240-2",
+                now.minusHours(2),true,Unit.枚,BigDecimal.TEN));
+        long run=trace.serve(Ledger.FIELD,"cook",new Serving(1L,1L,Scene.RESTAURANT,Meal.午餐,
+                "K240",now,now.plusMinutes(30),false,List.of(new Usage(receipt,BigDecimal.ONE))));
+        var input=new StallInspectionWorkOrderDTO();
+        input.setRequestId("restaurant-temperature");
+        input.setViolationText("隔离测试，餐厅保温槽温控记录异常，核对领料凭据");
+        input.setDishId(1L);
+        input.setStallId(1L);
+        when(engine.predictStallInspection(any())).thenReturn(prediction("HIGH_HAZARD",88,0.95));
+        long id=(Long)inspections.createWorkOrderFromEvaluation(input).get("inspectionId");
+        assertNull(evidence.read(id).serving());
+        assertTrue(traceQueries.candidates(id).stream().anyMatch(r->((Number)r.get("runId")).longValue()==run));
+        trace.linkReview(Ledger.FIELD,"bind",run,new Review(id,"核对同店同日同菜的原始凭据"));
+        assertTrue(traceQueries.candidates(id).isEmpty());
+        var serving=evidence.read(id).serving();
+        assertEquals(run,serving.runId());
+        return new Investigation(id,run,serving.lots().get(0).lotId(),
+                db.queryForObject("SELECT lot_id FROM trace_receipt WHERE id=?",Long.class,other),receipt);
+    }
+
+    private Create filing(Investigation f) {
+        var lots=List.of(f.lot());
+        var preview=incidents.preview(Ledger.FIELD,lots,f.id());
+        assertEquals(1L,((Map<?,?>)preview.get("scope")).get("confirmed"));
+        return new Create(lots,"核查温控","供应商通知","复核组","按已登记的投料凭据调查",
+                (String)preview.get("digest"),f.id());
+    }
+
+    private void act(long id,Action action,Long site,Evidence proof) {
+        var row=incidents.detail(Ledger.FIELD,id,null);
+        cases.change(Ledger.FIELD,id,"test-"+action,new Change(action,((Number)row.get("version")).intValue(),
+                "已核对隔离测试凭据",site,null,(String)row.get("digest"),proof,null,null,null,8,null));
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void linkedInspectionRetainsOpeningBasisThroughShopResponseAndClosure() {
+        var f=restaurantInvestigation();
+        revise(f.id(),"ACCURATE","HIGH_HAZARD");
+        int notices=bulletins();
+        double score=score();
+        var body=filing(f);
+        long id=cases.create(Ledger.FIELD,"start",body);
+        assertEquals(id,cases.create(Ledger.FIELD,"start",body));
+        var draft=incidents.detail(Ledger.FIELD,id,null);
+        assertEquals("现场巡检",draft.get("origin"));
+        assertEquals(false,draft.get("stale"));
+        var link=(IncidentScope.InspectionLink)draft.get("inspection");
+        assertEquals(f.run(),link.runId());
+        assertEquals(f.id(),link.inspectionId());
+        assertEquals(evidence.read(f.id()).reviews().get(0).reviewId(), link.reviewId());
+        assertEquals("HIGH_HAZARD",link.level());
+        assertTrue(((List<?>)draft.get("tasks")).isEmpty());
+        act(id,Action.DISPATCH,null,null);
+        UserContext.setCurrentUserRole("STALL_STAFF");
+        UserContext.setCurrentStallId(1L);
+        UserContext.setCurrentUserId(2L);
+        assertFalse(incidents.detail(Ledger.FIELD,id,null).containsKey("inspection"));
+        assertNull(evidence.read(f.id()).reviews().get(0).reviewId());
+        act(id,Action.SIGN,1L,null);
+        act(id,Action.SUBMIT,1L,new Evidence(List.of(new Count(f.receipt(),BigDecimal.valueOf(9),
+                BigDecimal.valueOf(9),"")),List.of(),null));
+        UserContext.clear();
+        UserContext.setCurrentUserRole("ADMIN");
+        UserContext.setCurrentUserId(1L);
+        act(id,Action.APPROVE,1L,null);
+        act(id,Action.CLOSE,null,null);
+        assertEquals(score,score());
+        assertEquals(notices,bulletins());
+        revise(f.id(),"FALSE_POSITIVE","SAFE");
+        var closed=incidents.detail(Ledger.FIELD,id,null);
+        assertEquals("CLOSED",closed.get("state"));
+        assertEquals(link,closed.get("inspection"));
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void inspectionCannotPromoteMissingReviewEstimatedUseOrStaleDecision() {
+        var f=restaurantInvestigation();
+        assertThrows(IllegalArgumentException.class,()->filing(f));
+        revise(f.id(),"ACCURATE","HIGH_HAZARD");
+        assertThrows(IllegalArgumentException.class,()->incidents.preview(Ledger.FIELD,List.of(f.lot(),f.other()),f.id()));
+        var body=filing(f);
+        revise(f.id(),"ACCURATE","HIGH_HAZARD");
+        assertThrows(IllegalArgumentException.class,()->cases.create(Ledger.FIELD,"stale-preview",body));
+        long id=cases.create(Ledger.FIELD,"current",filing(f));
+        revise(f.id(),"FALSE_POSITIVE","SAFE");
+        assertThrows(IllegalArgumentException.class,()->act(id,Action.DISPATCH,null,null));
+        assertTrue(((List<?>)incidents.detail(Ledger.FIELD,id,null).get("tasks")).isEmpty());
+        assertThrows(IllegalArgumentException.class,()->filing(f));
+        UserContext.setCurrentUserRole("STALL_STAFF");
+        UserContext.setCurrentStallId(2L);
+        assertThrows(com.campus.foodsurveillance.exception.AccessDeniedException.class,()->traceQueries.candidates(f.id()));
+        assertThrows(com.campus.foodsurveillance.exception.AccessDeniedException.class,()->filing(f));
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void inspectionLinkRejectsUnverifiedHistoryAndRevokedBindings() {
+        var f=restaurantInvestigation();
+        revise(f.id(),"ACCURATE","HIGH_HAZARD");
+        var body=filing(f);
+        trace.linkReview(Ledger.FIELD,"detach",f.run(),new Review(null,"供餐交接单待复查"));
+        assertThrows(IllegalArgumentException.class,()->cases.create(Ledger.FIELD,"revoked",body));
+        assertNull(evidence.read(f.id()).serving());
+        assertFalse(traceQueries.candidates(f.id()).isEmpty());
+        for (String invalid:List.of("{","{}","{\"model\":null}","{\"model\":\"InspectionRuleFallback\"}","{\"model\":\" \"}")) {
+            db.update("UPDATE hazard_inspection_log SET inspection_evidence=? WHERE id=?",invalid,f.id());
+            assertTrue(traceQueries.candidates(f.id()).isEmpty());
+            assertThrows(IllegalArgumentException.class,()->trace.linkReview(Ledger.FIELD,"invalid-"+invalid.hashCode(),
+                    f.run(),new Review(f.id(),"不能关联缺乏有效模型证据的记录")));
+        }
     }
 
     @Test

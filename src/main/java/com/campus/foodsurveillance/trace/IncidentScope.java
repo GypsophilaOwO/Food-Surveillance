@@ -1,6 +1,7 @@
 package com.campus.foodsurveillance.trace;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -32,7 +33,18 @@ public class IncidentScope {
         public boolean needsCheck() { return matches.stream().anyMatch(m -> m.receiptId()==null); }
     }
 
-    public record Snapshot(List<Delivery> receipts, List<MealRun> runs, List<ReturnRef> returns) {
+    public record InspectionLink(long inspectionId, long runId, long reviewId, String level) {}
+
+    public record Snapshot(List<Delivery> receipts, List<MealRun> runs, List<ReturnRef> returns,
+                           @JsonInclude(JsonInclude.Include.NON_NULL) InspectionLink inspection) {
+        Snapshot(List<Delivery> receipts, List<MealRun> runs, List<ReturnRef> returns) {
+            this(receipts, runs, returns, null);
+        }
+
+        Snapshot scopeOnly() {
+            return inspection==null ? this : new Snapshot(receipts, runs, returns);
+        }
+
         Snapshot forSite(Long site) {
             if (site==null) return this;
             var local=receipts.stream().filter(r -> r.stallId()==site).toList();
@@ -117,8 +129,9 @@ public class IncidentScope {
                     GROUP BY r.lot_id,r.stall_id,l.ingredient_id
                 ), hits AS (
                     SELECT u.run_id,r.lot_id,r.id receipt_id,u.quantity
-                    FROM trace_usage u JOIN trace_receipt r ON r.id=u.receipt_id
-                    WHERE r.source=:src AND r.lot_id IN (:ids)
+                    FROM trace_usage u JOIN trace_receipt r ON r.id=u.receipt_id AND r.source=u.source
+                    JOIN trace_run s ON s.id=u.run_id AND s.source=u.source AND s.stall_id=r.stall_id
+                    WHERE r.source=:src AND r.lot_id IN (:ids) AND r.accepted=1 AND u.quantity>0
                 ), evidence AS (
                     SELECT * FROM hits
                     UNION ALL
@@ -143,9 +156,53 @@ public class IncidentScope {
         return new Snapshot(receipts,List.copyOf(runs.values()),returns);
     }
 
+    // Link only selected, documented inputs to an adjudicated inspection. Recipe candidates are never evidence.
+    Snapshot withInspection(String source, Snapshot scope, Long inspectionId, boolean lock) {
+        if (inspectionId==null) return scope;
+        require("FIELD".equals(source),"模拟账本不能引用现场巡检");
+        if (lock) {
+            // Review writers lock this row before appending history. The ledger gate protects the run and usage.
+            store.one("SELECT id FROM hazard_inspection_log WHERE id=? FOR SHARE", inspectionId);
+        }
+        var links=store.db.query("""
+                SELECT h.id,s.id,r.id,r.corrected_level
+                FROM hazard_inspection_log h
+                JOIN trace_run s ON s.inspection_id=h.id AND s.source='FIELD' AND s.stall_id=h.stall_id
+                     AND s.dish_id=h.dish_id AND s.served_on=DATE(h.create_time)
+                JOIN inspection_review_history r ON r.id=(SELECT MAX(t.id) FROM inspection_review_history t
+                     WHERE t.inspection_id=h.id)
+                WHERE h.id=? AND r.sync_work_order=1 AND r.corrected_level=h.ml_predicted_level
+                    AND h.inspection_status IN ('PENDING','SUBMITTED','REJECTED')
+                    AND r.corrected_level IN ('LOW_RISK','MEDIUM_RISK','HIGH_HAZARD') AND
+                """+TraceStore.ON_SITE_MODEL, (rs,n)->new InspectionLink(rs.getLong(1),rs.getLong(2),
+                        rs.getLong(3),rs.getString(4)),inspectionId);
+        require(links.size()==1,"请核对现场供餐关联、最新同步的人工复核和未销号的风险工单");
+        var link=links.get(0);
+        var used=new HashSet<Long>();
+        for (var run:scope.runs()) {
+            if (run.runId()!=link.runId() || !inspectionId.equals(run.inspectionId())) continue;
+            for (var match:run.matches()) {
+                if (match.receiptId()!=null && match.used()!=null && match.used().signum()>0) used.add(match.lotId());
+            }
+        }
+        require(used.containsAll(scope.lots()),"所选批次必须有该巡检关联锅次的实际投料凭据，请重新核对");
+        return new Snapshot(scope.receipts(),scope.runs(),scope.returns(),link);
+    }
+
+    InspectionLink opening(long incident) {
+        String json=store.db.queryForObject("""
+                SELECT CAST(JSON_EXTRACT(snapshot,'$.inspection') AS CHAR) FROM incident_scope
+                WHERE incident_id=? AND revision=1
+                """,String.class,incident);
+        if (json==null) return null;
+        try { return store.mapper.readValue(json,InspectionLink.class); }
+        catch (JsonProcessingException e) { throw new IllegalStateException("无法读取立案巡检依据",e); }
+    }
+
     void save(long incident,String src,int revision,Snapshot snapshot,long user) {
+        // Keep the inventory digest compatible with older snapshots and independent of later work order decisions.
         store.db.update("INSERT INTO incident_scope(incident_id,revision,digest,snapshot,created_by) VALUES(?,?,?,?,?)",
-                incident,revision,digest(snapshot),store.encode(snapshot),user);
+                incident,revision,digest(snapshot.scopeOnly()),store.encode(snapshot),user);
         if(!snapshot.runs().isEmpty()) store.db.batchUpdate("""
                 INSERT INTO incident_scope_item(incident_id,revision,source,run_id,confirmed) VALUES(?,?,?,?,?)
                 """,snapshot.runs(),200,(ps,r)->{

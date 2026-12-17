@@ -5,7 +5,11 @@ import { Button } from '@/components/ui/button'
 import { useAuth } from '@/context/AuthContext'
 import { useLatestQuery } from '@/hooks/useLatestQuery'
 import { incidentApi } from '@/api/incidents'
-import type { Ledger, LotRow, LotTrace, Page } from '@/api/trace'
+import { scenes, type Ledger, type LotRow, type LotTrace, type Page, type Scene } from '@/api/trace'
+import { InspectionLink } from '@/pages/inspection/InspectionEvidence'
+import { useInspectionEvidence } from '@/pages/inspection/useInspectionEvidence'
+import type { InspectionEvidenceVO } from '@/types'
+import { RiskBadge } from '@/components/ui/risk-badge'
 import { useTrace } from '@/pages/trace/useTrace'
 import { control, Field, muted, panel, State, Tag } from '@/pages/trace/shared'
 import { ScopePanel } from './ScopePanel'
@@ -68,16 +72,37 @@ function Board({source,admin,go}:BoardProps) {
   </div>
 }
 
-function CreateCase({source,initial,go}:{source:Ledger;initial:number;go:BoardProps['go']}) {
+function FromInspection({id,go}:{id:number;go:BoardProps['go']}) {
+  const {data,error,reload}=useInspectionEvidence(id)
+  if(!data) return <State error={error} retry={reload}/>
+  if(data.source!=='ON_SITE'||!data.serving?.lots.length) return <section className={panel+' space-y-3'}>
+    <h2 className="font-semibold">待人工核查</h2>
+    <p className={muted}>未找到有效的现场巡检关联或实际投料，请先核对原始凭据。</p>
+    <InspectionLink id={id}/>
+  </section>
+  return <CreateCase source="FIELD" initial={0} inspection={data} go={go}/>
+}
+
+function CreateCase({source,initial,go,inspection}:{source:Ledger;initial:number;go:BoardProps['go'];inspection?:InspectionEvidenceVO}) {
   const [selected,select]=useState<number[]>(initial?[initial]:[])
   const [query,search]=useState('')
   const [page,goto]=useState(1)
   const [rev,reload]=useState(0)
   const retry=()=>reload(n=>n+1)
   const demo=source==='DEMO'
-  const lots=useTrace<Page<LotRow>>(source+'/lots?'+new URLSearchParams({q:query.trim(),page:String(page)}),rev,query.trim()?220:0)
+  const inspectionId=inspection?.inspectionId
+  const serving=inspection?.serving
+  const lots=useTrace<Page<LotRow>>(inspection?null:source+'/lots?'+new URLSearchParams({q:query.trim(),page:String(page)}),rev,query.trim()?220:0)
   const initialLot=useTrace<LotTrace>(initial?source+'/lots/'+initial:null,rev)
-  const fetch=useCallback((s:AbortSignal)=>incidentApi.preview(source,selected,s),[selected,source])
+  const fetch=useCallback(async(s:AbortSignal)=>{
+    const result=await incidentApi.preview(source,selected,s,inspectionId)
+    if(inspection && (!result.inspection || result.inspection.inspectionId!==inspectionId ||
+        result.inspection.runId!==serving?.runId || result.inspection.level!==inspection.effectiveLevel ||
+        result.inspection.reviewId!==inspection.reviews.at(-1)?.reviewId)) {
+      throw new Error('巡检结论或供餐关联已变化，请重新打开巡检证据核对。')
+    }
+    return result
+  },[selected,source,inspectionId,inspection,serving])
   const preview=useLatestQuery(selected.length?fetch:null,100,rev)
   const {busy,error,save}=useSave(source,go)
   function toggle(id:number) {
@@ -87,12 +112,32 @@ function CreateCase({source,initial,go}:{source:Ledger;initial:number;go:BoardPr
     e.preventDefault()
     const form=new FormData(e.currentTarget)
     if(!preview.data) return
-    void save(undefined,async()=>({...Object.fromEntries(form),lotIds:selected,digest:preview.data!.digest}))
+    void save(undefined,async()=>({...Object.fromEntries(form),lotIds:selected,digest:preview.data!.digest,inspectionId}))
   }
   return <div className="min-w-0 space-y-3">
     <Button size="sm" variant="ghost" disabled={busy} onClick={()=>go()}><ArrowLeft size={14}/>返回事件列表</Button>
     <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(310px,0.82fr)_minmax(0,1.4fr)]">
       <fieldset disabled={busy} className={panel+' min-w-0 space-y-3'}>
+        {inspection && serving ? <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold">现场巡检 #{inspectionId}</h2><RiskBadge level={inspection.effectiveLevel}/>
+          </div>
+          <div className="space-y-1 break-words text-sm">
+            <b>{inspection.stallName} · {inspection.dishName}</b>
+            <p>{scenes[serving.scene as Scene]} · {serving.meal} · {serving.pot}</p>
+            <p className={muted}>{serving.startsAt.replace('T',' ')} 开始供餐</p>
+          </div>
+          <InspectionLink id={inspection.inspectionId}/>
+          <h3 className="border-t pt-3 text-sm font-semibold">选择需核查的投料批次 · 已选 {selected.length} 批</h3>
+          <p className={muted}>按现场凭证选择。实际投料不能证明原料就是风险成因。</p>
+          {!serving.complete && <p className="text-xs text-amber-700 dark:text-amber-300">本锅投料尚未全部核实，以下仅列已登记的批次。</p>}
+          {serving.lots.map(l=><label key={l.lotId} className="flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm hover:bg-muted">
+            <input type="checkbox" className="size-4 accent-primary" checked={selected.includes(l.lotId)}
+              disabled={selected.length>=30 && !selected.includes(l.lotId)} onChange={()=>toggle(l.lotId)}/>
+            <span className="min-w-0 flex-1 break-all"><b>{l.ingredient}</b><span className={'block '+muted}>{l.code}</span></span>
+            <b>{l.quantity} {l.unit}</b>
+          </label>)}
+        </> : <>
         <h2 className="font-semibold">选择涉事批次 · {selected.length} / 30</h2>
         <p className={muted}>按内部编号或供应商核对。不同供应商可能使用同一包装批号，拒收和缺批号的记录需先核查。</p>
         {demo && <Button size="sm" variant="outline" onClick={()=>{search('D21-EGG');goto(1)}}>查找鸡蛋混批示例</Button>}
@@ -123,13 +168,15 @@ function CreateCase({source,initial,go}:{source:Ledger;initial:number;go:BoardPr
             <Button size="sm" variant="outline" disabled={page*12>=lots.data.total} onClick={()=>goto(page+1)}>下一页</Button>
           </div>
         </>}
+        </>}
       </fieldset>
       <div className="grid min-w-0 gap-4">
         <form className={panel+' space-y-3'} onSubmit={submit}>
           <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">事件登记</h2><Tag warn={demo}>{demo?'内部演练':'正式账本'}</Tag></div>
           <Field label="事件名称"><input name="title" className={control} required maxLength={120} placeholder="例如 鸡蛋供应批次复查"/></Field>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="线索来源"><select name="origin" className={control}>{['供应商通知','门店自查','现场巡检','消费者反馈','监管核查','其他'].map(x=><option key={x}>{x}</option>)}</select></Field>
+            <Field label="线索来源">{inspection?<input name="origin" readOnly value="现场巡检" className={control}/>:
+              <select name="origin" className={control}>{['供应商通知','门店自查','现场线索（手工登记）','消费者反馈','监管核查','其他'].map(x=><option key={x}>{x}</option>)}</select>}</Field>
             <Field label="负责人"><input name="owner" className={control} maxLength={80} required placeholder="负责人或处置小组"/></Field>
           </div>
           <Field label="线索与核实依据"><textarea rows={3} name="clue" required className={control} maxLength={600} placeholder="填写来源凭证、发现时间和需核查的问题"/></Field>
@@ -152,6 +199,7 @@ export default function IncidentsPage() {
   const source=params.get('source')==='DEMO'?'DEMO':'FIELD'
   const id=Number(params.get('id'))
   const create=isAdmin && params.get('new')==='1'
+  const inspection=Number(params.get('inspection'))
   const go=(next?:number|'new')=>set(next==='new'?{source,new:'1'}:next?{source,id:String(next)}:{source})
   if(!isStaffOrAdmin) return <Navigate to="/dishes" replace/>
   return <div className="min-w-0 space-y-4" key={source}>
@@ -164,7 +212,10 @@ export default function IncidentsPage() {
       </div>
     </header>
     {source==='DEMO'&&<p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-700 dark:text-amber-300">模拟演练 · 数据与正式账本隔离，监管员可代演门店操作，公告仅供预览。</p>}
-    {create?<CreateCase source={source} initial={Number(params.get('lot'))} go={go}/>:id>0?
+    {create && params.has('inspection') ? (
+      source==='FIELD' && Number.isSafeInteger(inspection) && inspection>0 ?
+        <FromInspection key={inspection} id={inspection} go={go}/> : <State error="请从正式账本的现场巡检进入核查"/>
+    ) : create?<CreateCase source={source} key={params.get('lot')} initial={Number(params.get('lot'))} go={go}/>:id>0?
       <IncidentDetail key={id} source={source} admin={isAdmin} id={id} back={()=>go()}/>:<Board source={source} admin={isAdmin} go={go}/>}
   </div>
 }

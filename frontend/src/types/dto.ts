@@ -151,6 +151,8 @@ export interface BatchRiskScanDTO {
 }
 
 export interface AiReviewSubmitDTO {
+  requestId?: string
+  expectedVersion: string
   inspectionId: number
   humanVerdict: 'ACCURATE' | 'FALSE_POSITIVE' | 'FALSE_NEGATIVE'
   correctedLevel: string

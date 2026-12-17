@@ -9,6 +9,19 @@ import app as service
 
 
 class RuntimeTest(unittest.IsolatedAsyncioTestCase):
+    async def test_warm_inspection_before_readiness_and_report_failure(self):
+        with patch.object(service.registry, "load_all"), patch.object(service.registry, "insp_bundle", {"xgb": None}), \
+                patch.object(service, "_infer_inspection_internal") as infer:
+            async with service.lifespan(service.app):
+                infer.assert_called_once()
+                self.assertTrue(infer.call_args.args[0].violationText)
+                self.assertTrue(service.health()["inspectionModelLoaded"])
+            infer.side_effect = RuntimeError("model unavailable")
+            with self.assertLogs(service.__name__, level="ERROR"):
+                async with service.lifespan(service.app):
+                    self.assertFalse(service.health()["inspectionModelLoaded"])
+                    self.assertEqual(service.ready().status_code, 503)
+
     async def test_ocr_yields_to_health_and_serializes_the_shared_engine(self):
         entered = asyncio.Event()
         loop = asyncio.get_running_loop()

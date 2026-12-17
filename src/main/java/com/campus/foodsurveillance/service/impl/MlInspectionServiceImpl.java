@@ -171,8 +171,12 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
         }
         log.info("执行档口多模态巡检深度评估: stallId={}, facility={}, prevRisk={}",
                 dto.getStallId(), dto.getFacilityCategory(), dto.getPrevAvgRiskScore());
+        return evaluate(dto, resolveCurrentPolicy());
+    }
+
+    private MlPredictionResultVO evaluate(StallInspectionCheckDTO dto, AiPolicyConfig policy) {
         MlPredictionResultVO result = mlInferenceEngine.predictStallInspection(dto);
-        boolean review = InspectionWorkflow.needsReview(result, resolveCurrentPolicy());
+        boolean review = InspectionWorkflow.needsReview(result, policy);
         result.setNeedsHumanReview(review);
         result.setMatchedCcpGuides(matchCcpGuidesForInspection(dto));
         return result;
@@ -320,11 +324,15 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
         }
         var prior = workflow.replay(InspectionWorkflow.Source.ON_SITE, dto.getRequestId(), dish, evaluation);
         if (prior != null) return evaluationReceipt(prior, dish);
-        MlPredictionResultVO pred = evaluateStallInspection(evaluation);
-        if (Boolean.TRUE.equals(dto.getNeedsHumanReview()) || InspectionWorkflow.fallback(dto.getModelArchitecture())
-                || (dto.getPredictedLevel() != null && !dto.getPredictedLevel().equals(pred.getPredictedLevel()))
-                || (dto.getRiskScore() != null && Math.abs(dto.getRiskScore() - pred.getRiskScore()) > 0.05)) {
-            pred.setNeedsHumanReview(true);
+        AiPolicyConfig policy = resolveCurrentPolicy();
+        MlPredictionResultVO pred = evaluate(evaluation, policy);
+        if (Boolean.TRUE.equals(dto.getNeedsHumanReview())) InspectionWorkflow.requireReview(pred, "PREVIEW_REVIEW");
+        if (InspectionWorkflow.fallback(dto.getModelArchitecture())) InspectionWorkflow.requireReview(pred, "PREVIEW_FALLBACK");
+        if (dto.getPredictedLevel() != null && !dto.getPredictedLevel().equals(pred.getPredictedLevel())) {
+            InspectionWorkflow.requireReview(pred, "LEVEL_CHANGED");
+        }
+        if (dto.getRiskScore() != null && Math.abs(dto.getRiskScore() - pred.getRiskScore()) > 0.05) {
+            InspectionWorkflow.requireReview(pred, "SCORE_CHANGED");
         }
 
         Map<String, Object> rule = new LinkedHashMap<>();
@@ -338,7 +346,7 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
             rule.put("matchedCcpGuides", pred.getMatchedCcpGuides().stream().map(FoodHazardControlGuide::getHazardCode).toList());
         }
         InspectionWorkflow.Receipt receipt = workflow.record(InspectionWorkflow.Source.ON_SITE, dto.getRequestId(),
-                dish, evaluation, List.of(rule), pred, resolveCurrentPolicy(), Boolean.TRUE.equals(dto.getForcePending()),
+                dish, evaluation, List.of(rule), pred, policy, Boolean.TRUE.equals(dto.getForcePending()),
                 "[现场语义研判] " + evaluation.getViolationText().trim(), null);
         return evaluationReceipt(receipt, dish);
     }
@@ -616,7 +624,8 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
         String normDomain = normalizeDomain(dataDomain);
         String cacheKey = normDomain == null ? OVERVIEW_STATS_CACHE_KEY : OVERVIEW_STATS_CACHE_KEY + ":" + normDomain;
         Object cached = redisUtil.get(cacheKey);
-        if (cached instanceof Map<?, ?> cachedMap && Boolean.TRUE.equals(cachedMap.get("demoExcluded"))) {
+        if (cached instanceof Map<?, ?> cachedMap && Boolean.TRUE.equals(cachedMap.get("demoExcluded"))
+                && Boolean.TRUE.equals(cachedMap.get("publicSummary"))) {
             return (Map<String, Object>) cachedMap;
         }
         long totalStalls;
@@ -662,6 +671,7 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
         result.put("totalInspections", toLong(agg != null ? agg.get("totalInspections") : 0));
         result.put("demoInspectionCount", toLong(agg != null ? agg.get("demoInspectionCount") : 0));
         result.put("demoExcluded", true);
+        result.put("publicSummary", true);
         result.put("pendingInspections", toLong(agg != null ? agg.get("pendingInspections") : 0));
         result.put("submittedCount", toLong(agg != null ? agg.get("submittedCount") : 0));
         result.put("rejectedCount", toLong(agg != null ? agg.get("rejectedCount") : 0));

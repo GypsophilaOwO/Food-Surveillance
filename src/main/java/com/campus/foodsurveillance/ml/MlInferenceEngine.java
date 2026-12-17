@@ -407,6 +407,7 @@ public class MlInferenceEngine {
                 .needsHumanReview(true)
                 .riskScore(Math.round(score * 10.0) / 10.0)
                 .modelArchitecture("InspectionRuleFallback (Offline)")
+                .modelVersion("inspection-rules/1")
                 .build();
     }
 
@@ -510,6 +511,7 @@ public class MlInferenceEngine {
                 .riskScore(Math.round(riskScore * 10.0) / 10.0)
                 .featureVector(featureVector.toMap())
                 .modelArchitecture("ToxicologyRuleFallback")
+                .modelVersion("dish-rules/1")
                 .build();
     }
 }

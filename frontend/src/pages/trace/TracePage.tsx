@@ -26,15 +26,20 @@ const tabs = [
 type Tab = typeof tabs[number][0]
 type Filter = 'all'|'missing'|'paused'|'pending'
 
-function Coverage({stats, demo}: {stats: Stats; demo: boolean}) {
+function Coverage({stats, demo, inspect}: {stats: Stats; demo: boolean; inspect: (scene:string)=>void}) {
   return <div className="space-y-3">
     <h2 className="font-semibold">供餐覆盖与现场复核</h2>
     <p className={muted}>{demo ? '模拟记录用于验证流程，不计入模型复核。' :
       '按供餐时选择的实际业态统计。关联现场模型巡检并完成人工复核后，才计入误报或漏报。'}</p>
     <div className="overflow-x-auto"><table className="w-full whitespace-nowrap text-left text-sm">
-      <thead className="bg-muted text-muted-foreground"><tr>{['供餐场景','门店数','锅次','待核实','关联巡检','已复核','误报','漏报'].map(t=><th key={t} className="p-3 font-medium">{t}</th>)}</tr></thead>
+      <thead className="bg-muted text-muted-foreground"><tr>{['供餐场景','门店数','锅次','待核实',...(demo?['数据来源','演练入口']:['关联巡检','已复核','误报','漏报'])].map(t=><th key={t} className="p-3 font-medium">{t}</th>)}</tr></thead>
       <tbody>{stats.scenes.map(s=><tr key={s.scene} className="border-b tabular-nums">
-        {[scenes[s.scene],s.sites,s.runs,s.pending,...(demo?['—','—','—','—']:[s.linked,s.reviewed,s.reviewed?s.falsePositive:'—',s.reviewed?s.falseNegative:'—'])].map((v,i)=><td className="p-3" key={i}>{v}</td>)}
+        {[scenes[s.scene],s.sites,s.runs,s.pending,...(demo?[]:[s.linked,s.reviewed,s.reviewed?s.falsePositive:'—',s.reviewed?s.falseNegative:'—'])].map((v,i)=><td className="p-3" key={i}>{v}</td>)}
+        {demo && <><td className="p-3"><Tag warn>模拟记录</Tag></td><td className="px-3">
+          <Button variant="link" size="sm" className="px-0" onClick={()=>inspect(s.scene)}>
+            {s.pending?'核对缺失投料':'查看供餐'}<ArrowRight size={14}/>
+          </Button>
+        </td></>}
       </tr>)}</tbody>
     </table></div>
     {!stats.scenes.length && <State empty="尚未登记供餐，暂无可评估的现场样本"/>}
@@ -77,10 +82,10 @@ function Coverage({stats, demo}: {stats: Stats; demo: boolean}) {
 
 export function TracePage() {
   const { isAdmin, isStaffOrAdmin } = useAuth()
-  const [params] = useSearchParams()
-  const [source, setSource] = useState<Ledger>(params.get('source')==='DEMO'?'DEMO':'FIELD')
+  const [params, setParams] = useSearchParams()
+  const source = params.get('source')==='DEMO'?'DEMO':'FIELD'
   if (!isStaffOrAdmin) return <Navigate to="/dishes" replace/>
-  return <Workspace key={source} source={source} changeSource={setSource} admin={isAdmin}
+  return <Workspace key={params.toString()} source={source} changeSource={s=>{if(s!==source) setParams({source:s})}} admin={isAdmin}
     initialPending={source==='FIELD' && params.get('pending')==='1'}/>
 }
 
@@ -104,6 +109,9 @@ function Workspace({source, changeSource, admin, initialPending}: {
     return lot>0 ? [{type:'lots',id:lot}] : run>0 ? [{type:'runs',id:run}] : []
   })
   const focus = path.at(-1)
+  const inspection = Number(params.get('inspection'))
+  const candidate = !demo && admin && focus?.type==='runs' && focus.id===Number(params.get('run')) &&
+    Number.isSafeInteger(inspection) && inspection>0 ? inspection : undefined
   const open = (item: Focus) => visit(history => [...history,item])
   const options = useTrace<Options>(source+'/options', version)
   const site = place || (admin ? 0 : options.data?.sites[0]?.id || 0)
@@ -160,7 +168,7 @@ function Workspace({source, changeSource, admin, initialPending}: {
           </div>
           {!detail.data ? <State error={detail.error} retry={()=>update(n=>n+1)}/> : 'receipts' in detail.data
             ? <LotPanel admin={admin} source={source} open={open} edit={edit} lot={detail.data}/>
-            : <RunPanel admin={admin} open={open} edit={edit} run={detail.data} field={!demo}/>}
+            : <RunPanel admin={admin} open={open} edit={edit} run={detail.data} field={!demo} candidate={candidate}/>}
         </> : <>
           <div className="flex flex-wrap items-center justify-between gap-3">
             {admin ? <select aria-label="按门店筛选" className={control+' sm:max-w-xs'} value={place}
@@ -189,7 +197,10 @@ function Workspace({source, changeSource, admin, initialPending}: {
               {tabs.map(([k,label,Icon])=><Button size="sm" key={k} variant={tab===k?'secondary':'ghost'} aria-pressed={tab===k}
                 onClick={()=>switchTab(k)}><Icon size={15}/>{label}</Button>)}
             </nav>
-            {tab==='coverage' && (stats.data ? <Coverage stats={stats.data} demo={demo}/> : <State/>)}
+            {tab==='coverage' && (stats.data ? <Coverage stats={stats.data} demo={demo} inspect={scene=>{
+              switchTab('runs',stats.data?.scenes.find(s=>s.scene===scene)?.pending?'pending':'all')
+              setScene(scene)
+            }}/> : <State/>)}
             {tab==='suppliers' && <div className="space-y-2">
               {admin && <Button size="sm" onClick={()=>edit({type:'supplier'})}><Plus size={14}/>新增供应商</Button>}
               {options.data.suppliers.length===0 && <State empty="尚无供应商，请先由监管管理员登记"/>}

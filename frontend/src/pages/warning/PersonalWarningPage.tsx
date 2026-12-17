@@ -79,7 +79,18 @@ function parseDrugConflictsLog(raw?: string | null): DrugConflictMatchVO[] {
 
 export function PersonalWarningPage() {
   const { user, isAdmin } = useAuth()
-  const [targetUserId, setTargetUserId] = useState<number>(() => user?.id ?? 1)
+  const [selectedUser, setSelectedUser] = useState<number>()
+  if (!user?.id) return null
+  const targetUserId = isAdmin && selectedUser ? selectedUser : user.id
+  return <ProfileWorkspace key={JSON.stringify([user.id, user.role, targetUserId])}
+    targetUserId={targetUserId} setTargetUserId={setSelectedUser} />
+}
+
+// An account switch must discard unsaved health details, reports and in-flight responses together.
+function ProfileWorkspace({ targetUserId, setTargetUserId }: {
+  targetUserId: number; setTargetUserId: (id: number) => void
+}) {
+  const { user, isAdmin } = useAuth()
   const [adminUsers, setAdminUsers] = useState<AdminUserProfileSummary[]>([])
   const [members, setMembers] = useState<UserHealthMember[]>([])
   // null: 当前用户本人主档案; >0: 选中家庭成员档案 ID; -1: 正在新建家庭成员档案
@@ -119,6 +130,7 @@ export function PersonalWarningPage() {
   const loadSeqRef = useRef(0)
   const evaluationSeq = useRef(0)
   const [loadingProfile, setLoadingProfile] = useState(true)
+  const [profileUnavailable, setProfileUnavailable] = useState(false)
 
   const invalidateReport = () => {
     evaluationSeq.current++
@@ -132,12 +144,6 @@ export function PersonalWarningPage() {
   const hasUnsavedChanges = !savedProfile || (Object.keys(EMPTY_PROFILE_FORM) as (keyof typeof EMPTY_PROFILE_FORM)[])
     .some((field) => (savedProfile[field] ?? '') !== profileForm[field])
   const result = hasUnsavedChanges || report?.userId !== targetUserId ? null : report
-
-  useEffect(() => {
-    if (!isAdmin && user?.id && targetUserId !== user.id) {
-      setTargetUserId(user.id)
-    }
-  }, [isAdmin, user?.id, targetUserId])
 
   const handlePrintReport = () => {
     setPrintedAt(new Date().toLocaleString('zh-CN'))
@@ -210,75 +216,75 @@ export function PersonalWarningPage() {
     }
   }, [dishPage, dishKeyword, dishCategoryFilter, dishStallFilter, dishDomain])
 
-  const loadUserHealthAndHistory = async (uid: number, preserveMemberId?: number | null) => {
+  const loadUserHealthAndHistory = (uid: number, preserveMemberId?: number | null) => {
     const seq = ++loadSeqRef.current
-    setLoadingProfile(true)
-    const [pRes, hRes, mRes] = await Promise.allSettled([
+    return Promise.allSettled([
       healthProfileApi.getByUserId(uid),
       warningApi.getHistory(uid),
       healthProfileApi.listMembers(uid),
-    ])
-    if (seq !== loadSeqRef.current) return
-    setLoadingProfile(false)
-    let loadedPrimary = { ...EMPTY_PROFILE_FORM }
-    if (pRes.status === 'fulfilled' && pRes.value) {
-      const p = pRes.value
-      loadedPrimary = {
-        allergens: p.allergens || '',
-        chronicConditions: p.chronicConditions || '',
-        metabolicTraits: p.metabolicTraits || '',
-        currentMedications: p.currentMedications || '',
-        dietaryPreference: p.dietaryPreference || '',
-        emergencyContact: p.emergencyContact || '',
-        emergencyPhone: p.emergencyPhone || '',
+    ]).then(([pRes, hRes, mRes]) => {
+      if (seq !== loadSeqRef.current) return
+      setLoadingProfile(false)
+      if (pRes.status === 'rejected' || mRes.status === 'rejected') {
+        setProfileUnavailable(true)
+        return
       }
-      setHasSavedPrimaryProfile(true)
-    } else {
-      setHasSavedPrimaryProfile(false)
-    }
-    setPrimaryProfileSnapshot(loadedPrimary)
-
-    const loadedMembers = mRes.status === 'fulfilled' && Array.isArray(mRes.value) ? mRes.value : []
-    setMembers(loadedMembers)
-
-    const targetMember =
-      preserveMemberId && preserveMemberId > 0
-        ? loadedMembers.find((m) => m.id === preserveMemberId)
-        : undefined
-
-    if (targetMember && targetMember.id) {
-      setActiveMemberId(targetMember.id)
-      setMemberMeta({
-        memberName: targetMember.memberName || '',
-        relation: targetMember.relation || '家庭成员',
-      })
-      const nextForm = {
-        allergens: targetMember.allergens || '',
-        chronicConditions: targetMember.chronicConditions || '',
-        metabolicTraits: targetMember.metabolicTraits || '',
-        currentMedications: targetMember.currentMedications || '',
-        dietaryPreference: targetMember.dietaryPreference || '',
-        emergencyContact: targetMember.emergencyContact || '',
-        emergencyPhone: targetMember.emergencyPhone || '',
+      setProfileUnavailable(false)
+      let loadedPrimary = { ...EMPTY_PROFILE_FORM }
+      if (pRes.value) {
+        const p = pRes.value
+        loadedPrimary = {
+          allergens: p.allergens || '',
+          chronicConditions: p.chronicConditions || '',
+          metabolicTraits: p.metabolicTraits || '',
+          currentMedications: p.currentMedications || '',
+          dietaryPreference: p.dietaryPreference || '',
+          emergencyContact: p.emergencyContact || '',
+          emergencyPhone: p.emergencyPhone || '',
+        }
+        setHasSavedPrimaryProfile(true)
+      } else {
+        setHasSavedPrimaryProfile(false)
       }
-      setProfileForm(nextForm)
-      setDrugPickerOpen(Boolean(nextForm.currentMedications.trim()))
-    } else {
-      setActiveMemberId(null)
-      setMemberMeta({ memberName: '', relation: '父母' })
-      setProfileForm(loadedPrimary)
-      setDrugPickerOpen(Boolean(loadedPrimary.currentMedications.trim()))
-    }
+      setPrimaryProfileSnapshot(loadedPrimary)
 
-    setHistory(hRes.status === 'fulfilled' ? hRes.value : [])
+      const loadedMembers = Array.isArray(mRes.value) ? mRes.value : []
+      setMembers(loadedMembers)
+
+      const targetMember =
+        preserveMemberId && preserveMemberId > 0
+          ? loadedMembers.find((m) => m.id === preserveMemberId)
+          : undefined
+
+      if (targetMember && targetMember.id) {
+        setActiveMemberId(targetMember.id)
+        setMemberMeta({
+          memberName: targetMember.memberName || '',
+          relation: targetMember.relation || '家庭成员',
+        })
+        const nextForm = {
+          allergens: targetMember.allergens || '',
+          chronicConditions: targetMember.chronicConditions || '',
+          metabolicTraits: targetMember.metabolicTraits || '',
+          currentMedications: targetMember.currentMedications || '',
+          dietaryPreference: targetMember.dietaryPreference || '',
+          emergencyContact: targetMember.emergencyContact || '',
+          emergencyPhone: targetMember.emergencyPhone || '',
+        }
+        setProfileForm(nextForm)
+        setDrugPickerOpen(Boolean(nextForm.currentMedications.trim()))
+      } else {
+        setActiveMemberId(null)
+        setMemberMeta({ memberName: '', relation: '父母' })
+        setProfileForm(loadedPrimary)
+        setDrugPickerOpen(Boolean(loadedPrimary.currentMedications.trim()))
+      }
+
+      setHistory(hRes.status === 'fulfilled' ? hRes.value : [])
+    })
   }
 
   useEffect(() => {
-    invalidateReport()
-    setHistory([])
-    setMembers([])
-    setProfileForm({ ...EMPTY_PROFILE_FORM })
-    setActiveMemberId(null)
     void loadUserHealthAndHistory(targetUserId, null)
     // 序号用于识别用户切换后返回的旧请求，不持有 DOM 节点。
     const loadSequence = loadSeqRef
@@ -594,6 +600,18 @@ export function PersonalWarningPage() {
     }
   }, [result?.warningLevel])
 
+  if (profileUnavailable && !loadingProfile) {
+    return <div role="alert" className="flex flex-wrap items-center gap-3 p-6 text-sm">
+      档案未能完整读取，请重试后再编辑。
+      <Button type="button" size="sm" onClick={() => {
+        setLoadingProfile(true)
+        void loadUserHealthAndHistory(targetUserId, activeMemberId)
+      }}>重新读取档案</Button>
+      {isAdmin && user && user.id !== targetUserId &&
+        <Button variant="outline" size="sm" onClick={() => setTargetUserId(user.id)}>返回本人档案</Button>}
+    </div>
+  }
+
   if (loadingProfile) {
     return <p role="status" className="p-6 text-sm text-muted-foreground">正在读取档案与历史记录…</p>
   }
@@ -641,6 +659,7 @@ export function PersonalWarningPage() {
                 <Select
                   className="w-full sm:w-80"
                   disabled={savingProfile || deletingProfile}
+                  aria-label="选择健康档案用户"
                   value={String(targetUserId)}
                   onChange={(e) => setTargetUserId(Number(e.target.value))}
                 >

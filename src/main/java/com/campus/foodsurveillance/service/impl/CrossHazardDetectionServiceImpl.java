@@ -20,6 +20,7 @@ import com.campus.foodsurveillance.service.FileStorageService;
 import com.campus.foodsurveillance.service.UserHealthProfileService;
 import com.campus.foodsurveillance.vo.CrossHazardDetailVO;
 import com.campus.foodsurveillance.vo.DishSafetyReportVO;
+import com.campus.foodsurveillance.vo.InspectionEvidenceVO.RecipeInput;
 import com.campus.foodsurveillance.vo.DrugConflictMatchVO;
 import com.campus.foodsurveillance.vo.MlPredictionResultVO;
 import com.campus.foodsurveillance.vo.OcrScanResultVO;
@@ -180,7 +181,7 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
                     .append("繁殖风险偏高（预测细菌增殖 +").append(deltaLog).append(" log），请立即低温冷藏或限期下架。");
         }
         if (ingredientIds.isEmpty() || !ingredientMap.keySet().containsAll(ingredientIds)) {
-            mlResult.setNeedsHumanReview(true);
+            InspectionWorkflow.requireReview(mlResult, "INCOMPLETE_RECIPE");
             suggestion.append(" 配方不完整，需补齐后重新检测。");
         }
         if (Boolean.TRUE.equals(mlResult.getNeedsHumanReview()) && (mlResult.getPredictionSet() == null || mlResult.getPredictionSet().isEmpty())) {
@@ -196,6 +197,8 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
                 dishId, dish.getDishName(), matchedRules.size(), matchedGuides.size(), mlResult.getPredictedLevel());
         return DishSafetyReportVO.builder()
                 .dishId(dishId)
+                .recipeInput(new RecipeInput(
+                        dish.getCategory(), extraContext, ingredientNames, containsRaw))
                 .dishName(dish.getDishName())
                 .stallName(stallName)
                 .ingredientCount(ingredientCount)

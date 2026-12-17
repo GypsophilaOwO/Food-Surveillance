@@ -7,12 +7,12 @@
 ### 联网时准备
 
 - [ ] Windows x64 实体电脑。提前安装并初始化 Docker Desktop，切到 Linux 容器，确保重启后能打开。建议预留 12 GB 可用空间、为 Docker 分配 6 GB 以上内存。无需安装 Java、Python、MySQL、Redis 或 Node.js。
-- [ ] 复制 `FoodSurveillance-v2.3.1-Windows-x64.zip` 和同名的 `.zip.sha256`。不要复制已经运行过的目录。备好一张无个人信息的模拟配料表图片。尽量选择从未装过本项目的电脑，若已经用过，记录情况并保留原有数据。
+- [ ] 复制 `FoodSurveillance-v2.4.0-Windows-x64.zip` 和同名的 `.zip.sha256`。不要复制已经运行过的目录。备好一张无个人信息的模拟配料表图片。尽量选择从未装过本项目的电脑，若已经用过，记录情况并保留原有数据。
 - [ ] 在 ZIP 所在目录的 PowerShell 执行以下两行，核对两份摘要相同，解压到新的可写目录。不要提前启动项目。
 
 ```powershell
-certutil -hashfile .\FoodSurveillance-v2.3.1-Windows-x64.zip SHA256
-Get-Content .\FoodSurveillance-v2.3.1-Windows-x64.zip.sha256
+certutil -hashfile .\FoodSurveillance-v2.4.0-Windows-x64.zip SHA256
+Get-Content .\FoodSurveillance-v2.4.0-Windows-x64.zip.sha256
 ```
 
 ### 断网后操作

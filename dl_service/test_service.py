@@ -241,6 +241,14 @@ def exercise(base):
     })
     print("\n[INSP - 合规档口]", json.dumps(insp_good, ensure_ascii=False))
     assert insp_good["predictedLevel"] in ("SAFE", "LOW_RISK")
+    for prediction in (cn_dish, us_food, insp_bad, insp_good):
+        version = prediction["modelVersion"]
+        assert version.startswith("sha256:") and len(version) == 71
+        assert bool(prediction["reviewReasons"]) == prediction["needsHumanReview"]
+        assert prediction["reviewThresholds"]["entropy"] == 0.48
+        assert prediction["reviewThresholds"]["highRiskTail"] == 0.22
+    assert len({p["modelVersion"] for p in (cn_dish, us_food, insp_bad)}) == 3
+    assert insp_bad["modelVersion"] == insp_good["modelVersion"]
 
     # 各业态均走实际 HTTP 推理。这里只校验接口一致性，分组模型指标由离线脚本单独复评。
     for facility in ("restaurant_general", "restaurant_asian", "restaurant_latin_italian",

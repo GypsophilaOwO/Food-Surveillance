@@ -357,16 +357,17 @@ public class TraceService {
         admin();
         require(source==Ledger.FIELD,"演示记录不能关联正式巡检");
         return record(source,key,"LINK",id,dto,() -> {
-            var run = store.one("SELECT stall_id,dish_id,served_on FROM trace_run WHERE source='FIELD' AND id=? FOR UPDATE",id);
+            var run = store.one("SELECT stall_id,dish_id,served_on,inspection_id FROM trace_run WHERE source='FIELD' AND id=? FOR UPDATE",id);
             if (dto.inspectionId()!=null) {
+                require(run.get("inspection_id")==null || number(run,"inspection_id")==dto.inspectionId(),
+                        "该锅已关联其他巡检，请核实原始凭据并先解除旧关联");
                 require(!store.list("""
-                        SELECT id FROM hazard_inspection_log WHERE id=? AND stall_id=? AND dish_id=?
-                        AND DATE(create_time)=? AND inspection_source='ON_SITE' AND ml_confidence IS NOT NULL
-                        AND JSON_VALID(inspection_evidence)
-                        AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(inspection_evidence,'$.model')),'UNKNOWN')<>'UNKNOWN'
-                        AND LOWER(JSON_UNQUOTE(JSON_EXTRACT(inspection_evidence,'$.model'))) NOT LIKE '%fallback%' FOR SHARE
-                        """,dto.inspectionId(),run.get("stall_id"),run.get("dish_id"),run.get("served_on")).isEmpty(),
+                        SELECT h.id FROM hazard_inspection_log h WHERE h.id=? AND h.stall_id=? AND h.dish_id=?
+                        AND DATE(h.create_time)=? AND
+                        """+ON_SITE_MODEL+" FOR UPDATE",dto.inspectionId(),run.get("stall_id"),run.get("dish_id"),run.get("served_on")).isEmpty(),
                         "请选择同一门店、菜品、日期且有模型证据的现场巡检单");
+                require(store.list("SELECT id FROM trace_run WHERE inspection_id=? AND id<>?",dto.inspectionId(),id).isEmpty(),
+                        "该巡检已关联其他锅次，请重新核实");
             }
             store.db.update("UPDATE trace_run SET inspection_id=? WHERE id=?",dto.inspectionId(),id);
             return new Change(id,number(run,"stall_id"),null,id,dto.reason());

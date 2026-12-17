@@ -89,6 +89,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -310,7 +311,9 @@ class UpgradeSecurityAndFeaturesTest {
         RedisUtil redisUtil = Mockito.mock(RedisUtil.class);
         ApplicationEventPublisher publisher = Mockito.mock(ApplicationEventPublisher.class);
 
-        Mockito.when(redisUtil.get("inspection:overview:stats")).thenReturn(null);
+        // The previous shared summary could contain review notes. Never reuse it after upgrading.
+        Mockito.when(redisUtil.get("inspection:overview:stats")).thenReturn(
+                Map.of("demoExcluded", true, "recentPending", List.of(Map.of("rectificationRemark", "internal-note"))));
         Mockito.when(stallMapper.selectCount(Mockito.isNull())).thenReturn(8L);
         Mockito.when(stallMapper.selectCount(Mockito.notNull())).thenReturn(6L);
         Mockito.when(dishMapper.selectCount(Mockito.isNull())).thenReturn(150L);
@@ -341,6 +344,11 @@ class UpgradeSecurityAndFeaturesTest {
         @SuppressWarnings("unchecked")
         Map<String, Object> dist = (Map<String, Object>) stats.get("levelDistribution");
         assertEquals(170L, dist.get("HIGH_HAZARD"));
+        assertFalse(stats.toString().contains("internal-note"));
+        assertEquals(true, stats.get("publicSummary"));
+        Mockito.when(redisUtil.get("inspection:overview:stats")).thenReturn(stats);
+        assertEquals(stats, service.getOverviewStats());
+        Mockito.verify(inspMapper).selectOverviewCounts();
         Mockito.verify(redisUtil).set(eq("inspection:overview:stats"), any(), eq(60L));
     }
 
@@ -1413,6 +1421,10 @@ class UpgradeSecurityAndFeaturesTest {
         Mockito.when(feedbackMapper.insert(any(AiReviewFeedback.class))).thenReturn(1);
 
         AiReviewSubmitDTO fpDto = new AiReviewSubmitDTO();
+        Mockito.when(inspMapper.reviewVersion(anyLong())).thenReturn("a".repeat(64));
+        Mockito.when(inspMapper.rememberReview(anyString(), anyLong(), anyString(), anyString())).thenReturn(1);
+        fpDto.setExpectedVersion("a".repeat(64));
+        fpDto.setRequestId("review-fp");
         fpDto.setInspectionId(301L);
         fpDto.setHumanVerdict("FALSE_POSITIVE");
         fpDto.setCorrectedLevel("LOW_RISK");
@@ -1436,6 +1448,8 @@ class UpgradeSecurityAndFeaturesTest {
                 FoodDish.builder().id(6L).stallId(2L).dishName("广式腊味煲仔饭").build());
 
         AiReviewSubmitDTO fnDto = new AiReviewSubmitDTO();
+        fnDto.setExpectedVersion("a".repeat(64));
+        fnDto.setRequestId("review-fn");
         fnDto.setInspectionId(302L);
         fnDto.setHumanVerdict("FALSE_NEGATIVE");
         fnDto.setCorrectedLevel("HIGH_HAZARD");

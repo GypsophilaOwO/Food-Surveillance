@@ -1,6 +1,7 @@
 import { ArrowRight, ArrowRightLeft, CirclePause, History, PackageCheck, PencilLine, ShieldCheck, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Link } from 'react-router-dom'
+import { InspectionLink } from '@/pages/inspection/InspectionEvidence'
 import { scenes, type HistoryRow, type LotTrace, type Run, type RunTrace } from '@/api/trace'
 import { muted, panel, RunLabel, Tag } from './shared'
 import type { Action } from './TraceForm'
@@ -87,7 +88,7 @@ export function LotPanel({lot, open, edit, admin, source}: Props & {lot: LotTrac
   </div>
 }
 
-export function RunPanel({run, edit, open, admin, field}: Props & {run: RunTrace; field: boolean}) {
+export function RunPanel({run, edit, open, admin, field, candidate}: Props & {run: RunTrace; field: boolean; candidate?: number}) {
   const recipe = JSON.parse(run.recipe) as {id:number; name:string; proportion?:string}[]
   return <div className="grid min-w-0 gap-4">
     <section className={panel+' space-y-4'}>
@@ -97,8 +98,9 @@ export function RunPanel({run, edit, open, admin, field}: Props & {run: RunTrace
       </div>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" onClick={()=>edit({type:'revise',run})}><PencilLine size={14}/>补录 / 更正</Button>
-        {field && admin && <Button size="sm" variant="outline" onClick={()=>edit({type:'review',run})}>
-          {run.inspectionId?'现场巡检 #'+run.inspectionId:'关联现场巡检'}
+        {field && run.inspectionId != null && <InspectionLink id={run.inspectionId}/>}
+        {field && admin && <Button size="sm" variant="outline" onClick={()=>edit({type:'review',run,candidate})}>
+          {run.inspectionId?'调整巡检关联':candidate?'核对并关联巡检 #'+candidate:'关联现场巡检'}
         </Button>}
       </div>
       <div className="space-y-2 border-t pt-3">

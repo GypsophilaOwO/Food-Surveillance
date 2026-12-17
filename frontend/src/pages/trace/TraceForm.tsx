@@ -12,7 +12,8 @@ export type Action = { type: 'receive' | 'supplier' | 'serve' | 'import' }
   | { type: 'supplierState'; supplier: Supplier }
   | { type: 'lotState' | 'confirm'; lot: LotTrace }
   | { type: 'transfer' | 'return'; receipt: Receipt; lot: LotTrace }
-  | { type: 'revise' | 'review'; run: RunTrace }
+  | { type: 'revise'; run: RunTrace }
+  | { type: 'review'; run: RunTrace; candidate?: number }
 type Send = (path: string, body: object) => void
 const titles = { receive: '进货验收', import: '批量验收', supplier: '新增供应商', serve: '登记供餐', supplierState: '调整供应商状态',
   lotState: '调整批次状态', confirm: '核实外包装批号', transfer: '调拨至其他门店', return: '退回原料',
@@ -78,8 +79,8 @@ function BasicForm({action, options, site, send}: {action: Action; options: Opti
     {action.type === 'lotState' && <p>将为 {action.lot.ingredient} 批次 {action.lot.externalCode || action.lot.code} {action.lot.manualPaused ? '解除手动暂停' : '设置手动暂停'}。对全部接收门店生效，已有事件限制独立保留。</p>}
     {action.type === 'review' && <>
       <RunLabel run={action.run}/>
-      <Field label="现场巡检单号"><input className={control} type="number" name="inspection" min={1} defaultValue={action.run.inspectionId} required={!action.run.inspectionId}/></Field>
-      <p className={muted}>仅关联同门店、同菜品、同日的现场模型记录，每张巡检单只关联一锅。已有单号清空后保存可解除关联。</p>
+      <Field label="现场巡检单号"><input className={control} type="number" name="inspection" min={1} defaultValue={action.run.inspectionId ?? action.candidate} required={!action.run.inspectionId}/></Field>
+      <p className={muted}>仅关联同门店、同菜品、同日的现场模型记录，每张巡检单只关联一锅。更换关联前请先清空原单号，填写依据并保存解除。</p>
     </>}
     {action.type === 'receive' && <>
       <Place site={place} options={options} select={choose}/>

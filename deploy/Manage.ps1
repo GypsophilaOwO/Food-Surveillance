@@ -12,7 +12,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location -LiteralPath $root
 $state = Join-Path $root '.foodsurveillance'
-$config = Join-Path $state 'runtime-v231.env'
+$config = Join-Path $state 'runtime-v240.env'
 
 function Invoke-FoodDocker {
     & docker @args
@@ -66,7 +66,7 @@ function Initialize-FoodSettings {
     $values = ConvertFrom-StringData (Get-Content -LiteralPath $config -Raw)
     if ($values.COMPOSE_PROJECT_NAME -notmatch '^fsdemo-[0-9a-f]{12}$' -or
         $values.FS_PORT -notmatch '^\d{4,5}$' -or [int]$values.FS_PORT -lt 1024 -or [int]$values.FS_PORT -gt 65535) {
-        throw '请检查 .foodsurveillance\runtime-v231.env 的项目标识和端口。'
+        throw '请检查 .foodsurveillance\runtime-v240.env 的项目标识和端口。'
     }
     foreach ($key in 'FS_DB_PASSWORD','FS_ROOT_PASSWORD','FS_JWT_SECRET','DL_INTERNAL_TOKEN') {
         if ($values[$key] -notmatch '^[0-9a-f]{64}$') { throw "本机配置 $key 缺失或损坏，请恢复原配置。" }
@@ -121,11 +121,12 @@ function Test-FoodImages([string[]]$Names, $Manifest) {
 
 $lock = $null
 try {
-    Write-Host 'FoodSurveillance  v2.3.1   |   食安溯源与预警 · 本机演示'
+    Write-Host 'FoodSurveillance  v2.4.0   |   食安溯源与预警 · 本机演示'
     if (!(Test-Path -LiteralPath $config) -and
         ((Test-Path -LiteralPath (Join-Path $state 'runtime.env')) -or
-         (Test-Path -LiteralPath (Join-Path $state 'runtime-v230.env')))) {
-        Write-Warning '检测到旧版演示配置。v2.3.1 独立启动和停止，保留旧数据。请用旧版脚本或 Docker Desktop 停止原演示。'
+         (Test-Path -LiteralPath (Join-Path $state 'runtime-v230.env')) -or
+         (Test-Path -LiteralPath (Join-Path $state 'runtime-v231.env')))) {
+        Write-Warning '检测到旧版演示配置。v2.4.0 独立启动和停止，保留旧数据。请用旧版脚本或 Docker Desktop 停止原演示。'
     }
     if ($Action -eq 'Stop' -and !(Test-Path -LiteralPath $state)) {
         Write-Host '此目录还没有启动记录。'
@@ -173,7 +174,7 @@ try {
     $url = "http://127.0.0.1:$env:FS_PORT"
     $owned = @(Invoke-FoodDocker ps --filter "label=com.docker.compose.project=$project" --filter "publish=$env:FS_PORT" -q)
     if (!$owned.Count -and [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port -contains [int]$env:FS_PORT) {
-        throw "端口 $env:FS_PORT 已占用。可用 Start.cmd -Port 18081，或修改 .foodsurveillance\runtime-v231.env 中的 FS_PORT。"
+        throw "端口 $env:FS_PORT 已占用。可用 Start.cmd -Port 18081，或修改 .foodsurveillance\runtime-v240.env 中的 FS_PORT。"
     }
 
     $images = @(Invoke-FoodDocker @compose config --images)
@@ -200,14 +201,14 @@ try {
             Set-Content -LiteralPath $marker -Value $digest -Encoding ASCII
         }
     } else {
-        $marker = Join-Path $state "built-$edition-2.3.1"
+        $marker = Join-Path $state "built-$edition-2.4.0"
         if ($Rebuild -or $missing.Count -or !(Test-Path -LiteralPath $marker)) {
             Write-Host '正在构建。首次运行需要网络和一些时间，请勿关闭此窗口。'
             if ('redis:7-alpine' -in $missing) { Invoke-FoodDocker pull redis:7-alpine }
             Invoke-FoodDocker @compose build
-            Set-Content -LiteralPath $marker -Value '2.3.1' -Encoding ASCII
+            Set-Content -LiteralPath $marker -Value '2.4.0' -Encoding ASCII
             if (!$Core) {
-                Set-Content -LiteralPath (Join-Path $state 'built-core-2.3.1') -Value '2.3.1' -Encoding ASCII
+                Set-Content -LiteralPath (Join-Path $state 'built-core-2.4.0') -Value '2.4.0' -Encoding ASCII
             }
         }
     }

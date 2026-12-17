@@ -8,15 +8,16 @@ import subprocess
 import zipfile
 
 if __package__:
-    from .check_deployment import VERSION
+    from .check_deployment import EVALUATION_VERSION, VERSION
 else:
-    from check_deployment import VERSION
+    from check_deployment import EVALUATION_VERSION, VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ("Start.cmd", "Start-Core.cmd", "Stop.cmd", "deploy/Manage.ps1", "docker-compose.yml",
          "compose.ai.yml", "docs/deployment.md", "scripts/check_deployment.py",
          "Check-Offline.cmd", "deploy/CheckOffline.ps1", "docs/field-check-v2.3.md", "docs/incidents-v2.3.md",
-         f"frontend/public/inspection-compat-v{VERSION}.html")
+         f"docs/demo-v{VERSION}.md",
+         f"frontend/public/inspection-compat-v{EVALUATION_VERSION}.html")
 
 
 def digest(path):
@@ -56,7 +57,8 @@ def export(folder):
         "5. 双击 Stop.cmd 停止并保留数据。基础版使用 Start-Core.cmd，不开启 AI 与 OCR。\n"
         "6. 端口占用见 docs/deployment.md，断网验收见 docs/field-check-v2.3.md，演练见 docs/incidents-v2.3.md。\n"
         "7. 请保留首次运行生成的 .foodsurveillance 目录和原始 ZIP。旧版本请单独保存，不要覆盖解压。\n"
-        f"8. 仅看巡检评测可直接打开 frontend/public/inspection-compat-v{VERSION}.html，无需安装 Docker。\n",
+        f"8. 仅看巡检评测可直接打开 frontend/public/inspection-compat-v{EVALUATION_VERSION}.html，无需安装 Docker。\n"
+        f"9. 五分钟演示见 docs/demo-v{VERSION}.md。预置业务记录为模拟数据，联网不会自动接入商家。\n",
         encoding="utf-8-sig")
     archive = folder / "offline-images.tar"
     print("Saving:", *images, flush=True)

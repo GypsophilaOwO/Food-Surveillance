@@ -439,12 +439,21 @@ def predict_conformal_decision(
             selected_indices.append(int(idx))
 
     prediction_set = [class_names[i] for i in selected_indices]
-    high_tail_alert = bool(k_cls >= 4 and best_idx < 3 and probs[3] >= 0.22)
-    needs_review = bool(len(prediction_set) > 1 or norm_entropy >= entropy_threshold or high_tail_alert)
+    tail_threshold = 0.22
+    reasons = []
+    if len(prediction_set) > 1:
+        reasons.append("MULTIPLE_GRADES")
+    if norm_entropy >= entropy_threshold:
+        reasons.append("HIGH_ENTROPY")
+    if k_cls >= 4 and best_idx < 3 and probs[3] >= tail_threshold:
+        reasons.append("HIGH_RISK_TAIL")
 
     return {
         "predictionSet": prediction_set,
         "uncertaintyEntropy": round(norm_entropy, 4),
-        "needsHumanReview": needs_review,
+        "needsHumanReview": bool(reasons),
+        "reviewReasons": reasons,
+        "reviewThresholds": {"entropy": float(entropy_threshold), "highRiskTail": tail_threshold,
+                             **dict(zip(class_names, thresholds.tolist()))},
         "setSize": len(prediction_set),
     }

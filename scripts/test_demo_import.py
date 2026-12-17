@@ -6,6 +6,7 @@
 再设 TEST_LIVE_MODELS=1 将临时启动本地推理服务，验证 Java 到 Python 的 HTTP 契约与图片识别。
 """
 import os
+from contextlib import contextmanager
 from pathlib import Path
 import shutil
 import socket
@@ -75,7 +76,7 @@ class DemoPackageTest(unittest.TestCase):
 
     def test_old_ddl_does_not_replace_live_data(self):
         for name in ["upgrade_ingredient_library.sql", "upgrade_p0_p2_comprehensive.sql",
-                     "upgrade_v2_0_1.sql", "upgrade_inspection_v201.sql", "upgrade_v2_0_2.sql"]:
+                     "upgrade_v2_0_1.sql", "upgrade_inspection_v201.sql", "upgrade_v2_0_2.sql", "upgrade_v2_4_0.sql"]:
             self.assertNotRegex((DB / name).read_text(encoding="utf-8"),
                                 r"(?im)^\s*(?:INSERT|UPDATE|DELETE|TRUNCATE|REPLACE|DROP)\b")
 
@@ -160,6 +161,12 @@ class MySQLTest(unittest.TestCase):
         dl_port = ephemeral_port()
         endpoint = f"http://127.0.0.1:{dl_port}"
         env.update(DL_ENABLED="true", DL_BASE_URL=endpoint, FILE_UPLOAD_PATH=str(datadir.parent / "uploads"))
+        with self.live_models(dl_port):
+            subprocess.run(command, cwd=ROOT, env=env, check=True, timeout=300)
+
+    @contextmanager
+    def live_models(self, dl_port):
+        endpoint = f"http://127.0.0.1:{dl_port}"
         proc = subprocess.Popen(
             [sys.executable, "-B", "-m", "uvicorn", "app:app", "--host", "127.0.0.1", "--port", str(dl_port)],
             cwd=ROOT / "dl_service", creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
@@ -179,7 +186,7 @@ class MySQLTest(unittest.TestCase):
                     time.sleep(0.5)
             else:
                 self.fail("测试推理服务启动超时")
-            subprocess.run(command, cwd=ROOT, env=env, check=True, timeout=300)
+            yield
         finally:
             if proc.poll() is None:
                 proc.terminate()
@@ -193,16 +200,17 @@ class MySQLTest(unittest.TestCase):
         def query(sql):
             return demo.mysql(cmd, sql)
 
-        query("DROP TABLE inspection_request_receipt, inspection_accounting, inspection_review_history;")
+        query("DROP TABLE inspection_request_receipt, inspection_accounting, inspection_review_history, inspection_review_receipt;")
         query("ALTER TABLE personal_warning_log MODIFY matched_allergens VARCHAR(255);")
         query("ALTER TABLE hazard_inspection_log DROP INDEX uk_insp_request, DROP COLUMN request_key, "
               "DROP COLUMN input_hash, DROP COLUMN inspection_source, DROP COLUMN inspection_evidence;")
         query("INSERT INTO hazard_inspection_log (dish_id,stall_id,rectification_remark) VALUES (1,1,'legacy-row');")
         for _ in range(2):
-            for file in ("upgrade_v2_0_1.sql", "upgrade_inspection_v201.sql", "upgrade_v2_0_2.sql", "upgrade_v2_1_0.sql", "upgrade_v2_3_0.sql"):
+            for file in ("upgrade_v2_0_1.sql", "upgrade_inspection_v201.sql", "upgrade_v2_0_2.sql",
+                         "upgrade_v2_1_0.sql", "upgrade_v2_3_0.sql", "upgrade_v2_4_0.sql"):
                 query((DB / file).read_text(encoding="utf-8"))
         self.assertEqual(query("SELECT COUNT(*) FROM incident_gate; SELECT COUNT(*) FROM incident;"), "2\n0")
-        for table in ("inspection_request_receipt", "inspection_accounting", "inspection_review_history"):
+        for table in ("inspection_request_receipt", "inspection_accounting", "inspection_review_history", "inspection_review_receipt"):
             self.assertEqual(query(f"SELECT COUNT(*) FROM {table};"), "0")
         self.assertEqual(query("SELECT DATA_TYPE FROM information_schema.columns WHERE table_schema=DATABASE() "
                                "AND table_name='personal_warning_log' AND column_name='matched_allergens';"), "text")

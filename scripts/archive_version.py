@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import zipfile
 
-from .check_deployment import VERSION
+from .check_deployment import EVALUATION_VERSION, VERSION
 from .export_offline import ROOT, FILES, digest
 
 BASENAME = f"FoodSurveillance-v{VERSION}"
@@ -67,19 +67,19 @@ def research_files():
     for name in ("pretrained_minilm/config.json", "pretrained_minilm/pytorch_model.bin",
                  "emb_food_cn.npz", "emb_food_us.npz", "emb_inspection.npz"):
         files.add(artifacts / name)
-    reference = ROOT / f"docs/public-sources-v{VERSION}"
+    reference = ROOT / f"docs/public-sources-v{EVALUATION_VERSION}"
     hashes = json.loads((reference / "screen.json").read_bytes())["input_sha256"]
     for name in ("chinese_food_clean.csv", "off_food_clean.csv", "inspection_unified_clean.csv"):
         require(digest(data / name) == hashes[name], "Original CSV changed")
         files.add(data / name)
-    snapshot = ROOT / "target" / f"source-audit-v{VERSION}"
+    snapshot = ROOT / "target" / f"source-audit-v{EVALUATION_VERSION}"
     files.add(snapshot / "manifest.json")
     for name, item in json.loads((reference / "manifest.json").read_bytes()).items():
         path = snapshot / "raw" / name
         require(digest(path) == item["sha256"], "Source changed " + name)
         files.add(path)
     for stage in ("eval", "repair", "compat"):
-        folder = data / "raw" / f"inspection-{stage}-v{VERSION}"
+        folder = data / "raw" / f"inspection-{stage}-v{EVALUATION_VERSION}"
         require((folder / "cohort.json").is_file(), f"Missing snapshot {stage}")
         for path in folder.rglob("*"):
             if path.is_file():

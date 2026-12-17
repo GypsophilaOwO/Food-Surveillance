@@ -6,7 +6,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 from scripts.archive_version import BASENAME, ROOT, TOP
-from scripts.check_deployment import VERSION
+from scripts.check_deployment import EVALUATION_VERSION, VERSION
 from scripts.export_offline import FILES
 
 
@@ -49,14 +49,23 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("127.0.0.1:$" + "{FS_PORT:-18080}:80", docker)
         self.assertIn("foodsurveillance-demo-v" + VERSION.replace(".", ""), docker)
 
+    def test_backend_restart_proxy(self):
+        proxy = read("frontend/nginx.conf").split("location /api/ {", 1)[1].split("}", 1)[0]
+        self.assertIn("resolver 127.0.0.11 valid=1s ipv6=off;", proxy)
+        self.assertIn("resolver_timeout 2s;", proxy)
+        self.assertIn("proxy_connect_timeout 2s;", proxy)
+        self.assertIn("proxy_pass $backend;", proxy)
+        self.assertIn("proxy_read_timeout 60s;", proxy)
+        self.assertNotIn("non_idempotent", proxy)
+
     def test_dashboard_denominators_and_privacy(self):
-        page = "frontend/public/inspection-compat-v" + VERSION + ".html"
+        page = "frontend/public/inspection-compat-v" + EVALUATION_VERSION + ".html"
         self.assertIn(page, FILES)
         self.assertIn('href="/' + Path(page).name + '"', read("frontend/src/pages/trace/TracePage.tsx"))
         match = re.search(r'<script type="application/json" id="snapshot">(.*?)</script>', read(page), re.S)
         self.assertIsNotNone(match)
         data = json.loads(match[1])
-        report = json.loads(read(f"docs/inspection-compat-v{VERSION}/results.json"))
+        report = json.loads(read(f"docs/inspection-compat-v{EVALUATION_VERSION}/results.json"))
         self.assertEqual(set(data), {"original", "third", "fourth", "recent", "historical"})
         for name, group in data.items():
             for model in ("ft", "direct", "compatible"):

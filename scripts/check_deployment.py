@@ -5,7 +5,9 @@ import json
 from pathlib import Path
 import re
 
-VERSION = "2.3.1"
+VERSION = "2.4.0"
+# Frozen evaluation data have their own release cycle.
+EVALUATION_VERSION = "2.3.1"
 
 
 def require(condition, label):
@@ -44,7 +46,7 @@ def check(port, mode, label=None):
     require(f'name="application-version" content="{VERSION}"' in html, "frontend version")
     require(json.loads(request("/api/v3/api-docs"))["info"]["version"] == VERSION, "backend version")
     print("Frontend and API version", VERSION)
-    audit = request(f"/inspection-compat-v{VERSION}.html").decode()
+    audit = request(f"/inspection-compat-v{EVALUATION_VERSION}.html").decode()
     match = re.search(r'<script type="application/json" id="snapshot">(.*?)</script>', audit, re.S)
     require(match, "missing local inspection dashboard")
     cohorts = json.loads(match.group(1))

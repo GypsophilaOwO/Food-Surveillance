@@ -2,10 +2,30 @@
   "info": {
     "_postman_id": "c1f7b892-e421-4d32-9c9e-food-surveillance-2026",
     "name": "FoodSurveillance · 食安智能溯源与 AI 预警平台",
-    "description": "v2.3.1 覆盖认证、健康档案、菜品、风险巡检、OCR、AI 治理、进货验收、供餐追溯及事件范围预览。独立演示版请将 baseUrl 设为 http://127.0.0.1:18080/api。",
+    "description": "v2.4.0 覆盖认证、健康档案、菜品、风险巡检、OCR、AI 治理、进货验收、供餐追溯及事件范围预览。独立演示版请将 baseUrl 设为 http://127.0.0.1:18080/api。",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
+    {
+      "key": "fieldLotId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "inspectionId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reviewVersion",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reviewRequestId",
+      "value": "",
+      "type": "string"
+    },
     {
       "key": "traceDocument",
       "value": "SAMPLE-01",
@@ -1297,8 +1317,41 @@
           }
         },
         {
+          "name": "13.6.1 巡检证据与人工复核时间线（监管员或本店）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.unset('reviewVersion');",
+                  "pm.collectionVariables.unset('reviewRequestId');",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json().data;",
+                  "  if (data && data.reviewVersion) {",
+                  "    pm.collectionVariables.set('reviewVersion', data.reviewVersion);",
+                  "    pm.collectionVariables.set('reviewRequestId', pm.variables.replaceIn('{{$guid}}'));",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "description": "请从 13.6 选择非演示巡检编号填入 inspectionId。此请求只读。以管理员身份成功读取后，自动更新复核版本和下一次定案的操作号。",
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}", "type": "text" }],
+            "url": {
+              "raw": "{{baseUrl}}/ai-governance/inspections/{{inspectionId}}/evidence",
+              "host": ["{{baseUrl}}"],
+              "path": ["ai-governance", "inspections", "{{inspectionId}}", "evidence"]
+            }
+          }
+        },
+        {
           "name": "13.7 AI 存疑复核监管终审定案 (仅 ADMIN，支持同步联动工单与档口卫生分)",
           "request": {
+            "description": "先用 13.6.1 读取证据。本例仅适用于原判高于低度关注且确需调低的隔离测试工单。按实际情况修改等级、结论与依据后提交。响应丢失时原样重发本请求。收到 409 或重新定案时，请再读 13.6.1 并核对最新状态。",
             "method": "POST",
             "header": [
               { "key": "Content-Type", "value": "application/json" },
@@ -1306,7 +1359,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"inspectionId\": 1,\n  \"humanVerdict\": \"FALSE_POSITIVE\",\n  \"correctedLevel\": \"LOW_RISK\",\n  \"reviewNote\": \"现场复核已充分焯水去草酸，符合工艺豁免条件\",\n  \"syncWorkOrder\": true\n}"
+              "raw": "{\n  \"inspectionId\": {{inspectionId}},\n  \"expectedVersion\": \"{{reviewVersion}}\",\n  \"requestId\": \"{{reviewRequestId}}\",\n  \"humanVerdict\": \"FALSE_POSITIVE\",\n  \"correctedLevel\": \"LOW_RISK\",\n  \"reviewNote\": \"请按本次核验情况填写依据并核对等级\",\n  \"syncWorkOrder\": true\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/ai-governance/review-feedback",
@@ -1778,6 +1831,73 @@
                   "const body = pm.response.json();",
                   "pm.test('成功', () => pm.expect(body.code).to.eql(200));",
                   "pm.test('返回事件列表', () => pm.expect(body.data).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "16. 现场巡检与供餐核对 · 正式账本只读（需自备演练记录）",
+      "item": [
+        {
+          "name": "16.1 查询同店同菜当日未关联的锅次",
+          "request": {
+            "description": "监管员填入有模型证据的现场巡检 inspectionId。返回候选项仅供人工核实，空列表不代表没有供餐。",
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trace/FIELD/inspection-candidates/{{inspectionId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('查询成功', () => pm.expect(body.code).to.eql(200));",
+                  "pm.test('候选锅次列表', () => pm.expect(body.data).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "16.2 预览关联巡检的实际投料范围",
+          "request": {
+            "description": "监管员先核对原始凭证并在界面关联锅次。使用同步复核后仍在处理的 inspectionId 和该锅正式投料的内部 fieldLotId。不会立案或派发，不能套用模拟批号。",
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwtToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/incidents/FIELD/preview",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"inspectionId\": {{inspectionId}},\n  \"lotIds\": [{{fieldLotId}}]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('查询成功', () => pm.expect(body.code).to.eql(200));",
+                  "pm.test('取得影响范围与预览摘要', () => { pm.expect(body.data.scope).to.be.an('object'); pm.expect(body.data.digest).to.be.a('string').and.not.empty; });"
                 ]
               }
             }

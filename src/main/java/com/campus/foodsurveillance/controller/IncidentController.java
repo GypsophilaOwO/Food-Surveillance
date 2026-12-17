@@ -34,7 +34,7 @@ public class IncidentController {
     @RequireRole({"ADMIN"})
     @Operation(summary="按内部批次编号预览范围，不写入业务记录")
     public Result<Map<String,Object>> preview(@PathVariable Ledger source,@Valid @RequestBody Selection selection) {
-        return Result.success(queries.preview(source,selection.lotIds()));
+        return Result.success(queries.preview(source,selection.lotIds(),selection.inspectionId()));
     }
 
     @PostMapping

@@ -1,8 +1,20 @@
 # FoodSurveillance —— 食安智能溯源与 AI 预警平台
 
-**v2.3.1 · 数据质量与巡检分级复评**
+面向消费者、餐饮经营者和食品安全监管人员，覆盖社会餐厅、外卖快餐、社区助餐、企业团餐、中央厨房、商超及校园食堂。按原料批次追踪供餐记录，结合成分规则、模型预警与人工复核处理风险。
 
-[最终验收与归档](docs/quality-v2.3.1.md) · [独立部署](docs/deployment.md) · [下一版设计草案](docs/roadmap-v2.4.md)
+**v2.4.0 · 巡检证据与人工复核**
+
+从「档口巡检与隐患台账 → 证据详情」查看原始输入、模型版本、策略和历次人工结论。监管员核实现场巡检与供餐凭据后，可以从锅次查到实际投料的批次，预览影响范围，人工立案并跟进门店回执和结案。
+
+[五分钟演示](docs/demo-v2.4.0.md) · [独立部署](docs/deployment.md) · [操作与接口](docs/inspection-evidence-v2.4.md) · [验收与归档](docs/quality-v2.4.0.md) · [开发库 37 张表的数据来源](docs/data-provenance-v2.4.md)
+
+**[Windows 快速体验](#windows-快速体验)** 需要 Docker Desktop。预置巡检和追溯记录供演练，正式追溯账本初始为空。联网启动不会自动接入商家。模型评测使用各自的数据集，与业务演练分开统计。
+
+**从 v2.3.1 升级开发库**时先备份并验证还原，再执行 [upgrade_v2_4_0.sql](src/main/resources/db/upgrade_v2_4_0.sql) 并同步更新前后端和推理服务。新建库已在 `init.sql` 中包含回执表。旧客户端缺少操作号和版本时无法提交复核，详见[复核接口和重试](docs/inspection-evidence-v2.4.md#复核接口和重试)。
+
+## v2.3.1 · 数据质量与巡检分级复评
+
+[历史验收与归档](docs/quality-v2.3.1.md) · [v2.4.0 实施路线](docs/roadmap-v2.4.md)
 
 **v2.3.1 数据质量与巡检复评**已完成第五阶段。新增公开巡检离线兼容入口，保留原应用权重、历史数据与业务库。现场巡检增加了缺失描述核查，食品模型对花生与树坚果的旧标签歧义增加复核提示。
 
@@ -11,8 +23,6 @@
 - 第三阶段对[未见主体的巡检记录进行复评](docs/inspection-eval-v2.3.1/README.md)。旧测试集准确率复现为 **90.15%**，新样本为 **85.93%**，最高等级召回为 **69.22%**。[离线对比看板](docs/inspection-eval-v2.3.1/comparison.html)可切换城市查看混淆矩阵。
 - 第四阶段完成[清洗修复与独立评测](docs/inspection-repair-v2.3.1/README.md)。在 1,562 条新公开巡检记录上，原模型与候选方案准确率分别为 **88.41% 和 90.91%**，最高等级召回分别为 **74.92% 和 81.96%**。直接套用新分支会使旧表退步，详见[三轮对照页](frontend/public/inspection-v2.3.1.html)。
 - 第五阶段完成[新旧模型兼容与独立复评](docs/inspection-compat-v2.3.1/README.md)。原测试集逐条预测保持不变。1,682 条近期独立检查中，准确率 **90.25% → 92.39%**，最高等级召回 **79.35% → 82.60%**。另一组 1,407 条历史检查保留原模型的 **94.17%** 准确率和 **82.53%** 最高等级召回。可在「批次追溯 → 场景与复核」打开[五批离线对照页](frontend/public/inspection-compat-v2.3.1.html)。成绩仅限美国公开检查完成后的记录分级。
-
-面向消费者、餐饮经营者和食品安全监管人员，覆盖社会餐厅、外卖快餐、社区助餐、企业团餐、中央厨房、商超及校园食堂。按原料批次追踪供餐记录，结合成分规则、模型预警与人工复核处理风险。
 
 ## Windows 快速体验
 
@@ -208,7 +218,7 @@ docker compose stop
 
 大体积训练权重与数据集独立发布。以下步骤供本机 Python 开发或复现实验使用，Docker 部署可跳过。
 
-1. 下载 [v2.0 模型与数据包](https://github.com/GypsophilaOwO/Food-Surveillance/releases/download/v2.0.0/foodsurveillance-dl-models-v2.0.zip)，按[部署手册](docs/deployment.md)校验 SHA-256。v2.3.1 业务服务沿用该版权重。
+1. 下载 [v2.0 模型与数据包](https://github.com/GypsophilaOwO/Food-Surveillance/releases/download/v2.0.0/foodsurveillance-dl-models-v2.0.zip)，按[部署手册](docs/deployment.md)校验 SHA-256。v2.4.0 业务服务沿用该版权重。
 2. 将压缩包直接解压到**项目根目录**（`FoodSurveillance/`），解压后会自动就位以下全部运行与复现所需文件：
    - `dl_service/artifacts/*.pt`、`*.ubj`、`*.joblib`、`*.json`（中美双域 `MultimodalFTTransformer`、跨城市巡检融合模型、`XGBoost`、营养表布局标注器与非法添加探针）
    - `dl_service/artifacts/pretrained_minilm/`（`paraphrase-multilingual-MiniLM-L12-v2` 双语语义编码骨干，含 PyTorch 与 ONNX 权重）
@@ -223,9 +233,10 @@ docker compose stop
 2. [upgrade_inspection_v201.sql](src/main/resources/db/upgrade_inspection_v201.sql) 为巡检表增加请求键、输入摘要、来源、证据和唯一索引。
 3. [upgrade_v2_0_2.sql](src/main/resources/db/upgrade_v2_0_2.sql) 新建请求回执、实际扣分与报告快照、复核历史三张辅助表。已存在的台账不补写历史数值。
 4. [upgrade_v2_1_0.sql](src/main/resources/db/upgrade_v2_1_0.sql) 在当前选中的目标库新增 7 张 `trace_*` 表。请同步更新 Java、前端和 Python 服务。
-5. [upgrade_v2_3_0.sql](src/main/resources/db/upgrade_v2_3_0.sql) 新增 9 张事件、范围、任务、回执与公告相关表，初始化两条账本锁记录。保留旧库存和手动暂停。完成后核对 `/api/ready` 返回 UP。已有生效事件限制时，旧版应用无法识别这些限制，勿直接退回旧版恢复写入。
+5. [upgrade_v2_3_0.sql](src/main/resources/db/upgrade_v2_3_0.sql) 新增 9 张事件、范围、任务、回执与公告相关表，初始化两条账本锁记录。保留旧库存和手动暂停。已有生效事件限制时，旧版应用无法识别这些限制，勿直接退回旧版恢复写入。
+6. [upgrade_v2_4_0.sql](src/main/resources/db/upgrade_v2_4_0.sql) 添加人工复核回执表，保留同一操作的首次结果。不会补写旧单证据或导入模拟记录。
 
-更新后核对原有行数及结构，再启动新版服务。遇到问题可先回退应用代码并保留兼容的新增列，恢复备份前需核对升级后新增记录。**已有业务库不要重新执行初始化或知识库重建脚本**，其中包含重建参考数据的操作。更早版本需先按实际缺少的表结构迁到 v2.0。
+更新后核对原有行数及结构，再启动新版服务并核对 `/api/ready` 返回 UP。遇到问题可先回退应用代码并保留兼容的新增列，恢复备份前需核对升级后新增记录。**已有业务库不要重新执行初始化或知识库重建脚本**，其中包含重建参考数据的操作。更早版本需先按实际缺少的表结构迁到 v2.0。
 
 **新建独立演示库**按顺序执行 `src/main/resources/db/` 内的 `init.sql`、`upgrade_authoritative_knowledge_base.sql`、`upgrade_practical_enhancements.sql`、`upgrade_v2_1_0.sql`、`upgrade_v2_3_0.sql`。Docker 首次初始化已完成此步骤。需要完整演示数据时，在项目根目录运行下方命令，连接参数可通过 `--host`、`--port`、`--user`、`--mysql-bin` 和 MySQL 客户端配置提供。
 

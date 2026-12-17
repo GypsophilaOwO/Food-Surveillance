@@ -14,7 +14,10 @@ export interface Scope {
   returns:{eventId:number;receiptId:number;ticket:string;quantity:number;occurredAt:string}[]
   totals:Record<string,{incoming:number;used:number;available:number;returned:number}>
 }
-export interface Preview { scope:Scope; digest:string }
+export interface Preview {
+  scope:Scope; digest:string
+  inspection?: {inspectionId:number;runId:number;reviewId:number;level:string}
+}
 export interface Incident {
   id:number; title:string; state:'DRAFT'|'ACTIVE'|'CLOSED'|'CANCELLED'; version:number; revision:number
   createdAt:string; updatedAt:string
@@ -50,7 +53,7 @@ export interface Detail extends Incident,Preview {
 export interface Change {action:Operation;stallId?:number;lotId?:number;noticeId?:number;runId?:number}
 export const incidentApi = {
   list: (src:Ledger,signal:AbortSignal)=>request.get<BoardRow[]>(`/incidents/${src}`,{signal,silentError:true}),
-  preview: (src:Ledger,lotIds:number[],signal:AbortSignal)=>request.post<Preview>(`/incidents/${src}/preview`,{lotIds},{signal,silentError:true}),
+  preview: (src:Ledger,lotIds:number[],signal:AbortSignal,inspectionId?:number)=>request.post<Preview>(`/incidents/${src}/preview`,{lotIds,inspectionId},{signal,silentError:true}),
   detail: (src:Ledger,id:number,revision?:number,signal?:AbortSignal)=>
     request.get<Detail>(`/incidents/${src}/${id}`,{params:{revision},signal,silentError:true}),
   picture: (src:Ledger,id:number,receipt:number,signal?:AbortSignal)=>request.get<{mediaType:string;image:string}>(`/incidents/${src}/${id}/receipts/${receipt}/image`,{signal}),
