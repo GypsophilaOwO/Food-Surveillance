@@ -1,6 +1,6 @@
 # FoodSurveillance v2.4.0 · 最终验收与本地归档
 
-2026-12-17 · [五分钟演示](demo-v2.4.0.md) · [独立部署](deployment.md) · [巡检证据与接口](inspection-evidence-v2.4.md) · [数据来源](data-provenance-v2.4.md)
+2026-12-17 · [独立部署](deployment.md) · [巡检证据与接口](inspection-evidence-v2.4.md) · [数据来源](data-provenance-v2.4.md)
 
 **本版通过本机独立演示验收。** 已验证一条现场巡检从原判、人工复核、供餐凭据、实际投料到事件处置与结案的流程。初次打包发现后端重启后代理短暂使用旧地址，修复后重新构建镜像、打包、解压并验收。只使用本轮重新打包的文件。开发库未参与写入测试。
 
@@ -31,7 +31,7 @@
 
 - `release/FoodSurveillance-v2.4.0-Windows-x64.zip` 用于本机演示。大小 1,151,579,382 字节。SHA-256 为 `c556c5a9bbe2113bfd851dedf2d315161626d7153ff14533dc64dcd8b54376ff`。
 - `release/archive-v2.4.0/FoodSurveillance-v2.4.0-source.zip` 保存当前工作区的源码、脚本、测试与文档。清单中的 base_commit 记录基础提交，快照还包含工作区的修改和新文件。
-- `release/archive-v2.4.0/FoodSurveillance-v2.4.0-research-local.zip` 仅供本地复现。包含模型、清洗表、语义向量缓存、公开响应和分批评测快照，含原始来源字段。不要随简历发送或直接放入公共仓库。
+- `release/archive-v2.4.0/FoodSurveillance-v2.4.0-research-local.zip` 仅供本地复现。包含模型、清洗表、语义向量缓存、公开响应和分批评测快照，含原始来源字段。原始资料仅在本地留存。
 - 每个 ZIP 旁有校验值。归档目录中的 manifest.json 汇总三份文件。源码包和研究包解压到同一空目录后，共用 FoodSurveillance-v2.4.0 根目录。研究环境依赖自备，第二阶段缓存位于 target 下，清理构建目录前先保留快照。
 
 开发机按[回归入口](inspection-evidence-v2.4.md#回归入口)准备 MySQL、JDK、前端与浏览器依赖。在原 Git 工作区中使用 [export_offline.py](../scripts/export_offline.py) 和 [archive_version.py](../scripts/archive_version.py) 生成新归档。以下命令用于解压后离线核对已有快照。
@@ -46,4 +46,4 @@ python -B -m scripts.public_sources.compat_verify
 
 ## 尚未验证
 
-本轮在同一台 Windows 物理机完成。浏览器限制外部访问和停用推理服务不能代替另一台电脑拔网线冷启动。第二台电脑须先完成 Docker Desktop 初始化，按[断网与试点清单](field-check-v2.3.md)实测。尚未用授权商家台账核实实际覆盖率，也未验证长期高并发或生产部署。求职展示可先使用隔离实例与公开评测汇总。
+本轮在同一台 Windows 物理机完成。浏览器限制外部访问和停用推理服务不能代替另一台电脑拔网线冷启动。第二台电脑须先完成 Docker Desktop 初始化，按[断网与试点清单](field-check-v2.3.md)实测。尚未用授权商家台账核实实际覆盖率，也未验证长期高并发或生产部署。

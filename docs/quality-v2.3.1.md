@@ -64,7 +64,7 @@
 | --- | --- |
 | `release/FoodSurveillance-v2.3.1-Windows-x64.zip` | 1,151,516,609 字节，17 个文件，包含 5 个镜像、启动与自检脚本及离线对照页。SHA-256 为 `b9d69eae4a4169d8d211a96b9e1eee27468b1e622efe5c3067c9003041c8a68c` |
 | `release/archive-v2.3.1/FoodSurveillance-v2.3.1-source.zip` | 以工作区实际内容为准的源码、演示种子、文档和汇总报告。排除本地密钥、上传记录、依赖缓存及运行卷 |
-| `release/archive-v2.3.1/FoodSurveillance-v2.3.1-research-local.zip` | 本机复现用的权重、清洗表、三份语义向量缓存、公开响应和分阶段评测快照。含原始来源字段，仅供本地核查。对外提供前须核对许可与隐私，求职演示仅需应用和汇总报告 |
+| `release/archive-v2.3.1/FoodSurveillance-v2.3.1-research-local.zip` | 本机复现用的权重、清洗表、三份语义向量缓存、公开响应和分阶段评测快照。含原始来源字段，仅供本地核查。对外提供前须核对许可与隐私 |
 
 完整校验值位于 `release/archive-v2.3.1/manifest.json` 和各压缩包旁的 `.sha256`。先比对 SHA-256，再在空目录中将源码包和本地研究包解压到同一位置，共用 `FoodSurveillance-v2.3.1` 根目录。研究包不含 Python 环境，需另备[第五阶段运行依赖](inspection-compat-v2.3.1/results.json)及公开数据解析所需的 beautifulsoup4、openpyxl 和 xlrd 2.0.2。第二阶段缓存位于恢复目录的 `target/source-audit-v2.3.1` 下，执行 Maven clean 前应保留归档。
 
@@ -89,4 +89,4 @@ python -B -m scripts.public_sources.compat_verify
 
 1. 优先解决复核证据的呈现和回看。缺失描述、低置信度及与已发布结论冲突需要不同处理，单独展示模型分数无法支持判断。
 2. 前端静态检查由 21 条降至 14 条，仍集中在 7 个组件的副作用内同步更新状态。逐页补齐快速切换、取消请求和无障碍交互回归，再调整状态结构。不通过禁用规则消除告警。
-3. 在第二台电脑上记录断网冷启动时间、界面响应和重启留存。若只用于面试，可先用本机演示与汇总结果，保留未验证范围。
+3. 在第二台电脑上记录断网冷启动时间、界面响应和重启留存。

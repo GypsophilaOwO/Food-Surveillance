@@ -1,8 +1,8 @@
 # FoodSurveillance v2.4.1 · 工程质量与可信评测验收
 
-2026-12-17 至 2026-12-18 · [五分钟演示](demo-v2.4.1.md) · [部署手册](deployment.md) · [旧版验收](quality-v2.4.0.md) · [下一步候选计划](roadmap-v2.5.md)
+2026-12-17 至 2026-12-18 · [部署手册](deployment.md) · [旧版验收](quality-v2.4.0.md) · [下一步候选计划](roadmap-v2.5.md)
 
-本版用于个人作品、技术面试与竞赛复现。以本机 v2.4.0 源码归档为比较基线，共修改 44 份文件、新增 8 份文件。没有新增数据库迁移、修改开发库、重训模型或引入新样本。演示包首次运行在独立容器中建库。旧演示目录和卷保持独立，升级步骤见部署手册。
+以本机 v2.4.0 源码归档为比较基线，共修改 44 份文件、新增 8 份文件。没有新增数据库迁移、修改开发库、重训模型或引入新样本。演示包首次运行在独立容器中建库。旧演示目录和卷保持独立，升级步骤见部署手册。
 
 ## 修复与验证路径
 
@@ -42,7 +42,7 @@
 1. 从 [Windows 手册](deployment.md)开始。先校验 ZIP 旁的 SHA-256 清单，再解压到新目录。需要已初始化的 Docker Desktop 和 Linux 容器。只复制未启动的演示包。第二台物理机完全断网首次启动仍待[单独验收](field-check-v2.3.md)。
 2. 源码回归按[测试入口](inspection-evidence-v2.4.md#回归入口)准备依赖。为 `scripts.test_demo_import` 设置 `TEST_MYSQL_BIN`、`TEST_JAVA_WORKFLOW=1` 和 `TEST_LIVE_MODELS=1`。前端执行 `npm run lint`、`npm run build` 和 `npm test`。构建对应版本 JAR 后分别用 0 和 1 设置 `TEST_LIVE_MODELS` 运行 `python -B -m scripts.test_trace_ui`。
 3. 研究快照需按[依赖清单](../scripts/public_sources/requirements.txt)安装解析依赖，包括 xlrd 2.0.2。源码与研究包解压到同一空目录，保留研究包中的 target 数据快照，执行下列校验。归档不含 Python 环境。
-4. 本地 `release/archive-v2.4.1/manifest.json` 记录当前工作区快照、演示包和各压缩包摘要。源码包涵盖尚未提交的修改。研究包仅用于本机复查，不随面试材料公开分发。归档不含运行口令和数据库备份。
+4. 本地 `release/archive-v2.4.1/manifest.json` 记录当前工作区快照、演示包和各压缩包摘要。源码包涵盖尚未提交的修改。研究包仅用于本机复查。归档不含运行口令和数据库备份。
 
 ```powershell
 python -B -m unittest scripts.test_release

@@ -4,7 +4,7 @@
 
 | 我想做什么 | 从这里开始 |
 | --- | --- |
-| 第一次运行 | [Windows 与 Docker 部署](deployment.md) · [五分钟演示](demo-v2.4.1.md) |
+| 第一次运行 | [Windows 与 Docker 部署](deployment.md) |
 | 演示追溯与召回 | [七组模拟事件、真实公开案例与正式账本](trace-rehearsal-v2.5.md) |
 | 从源码开发 | [环境配置](development.md#环境与模型) · [数据库升级与新装](development.md#数据库升级与新装) · [启动服务](development.md#启动服务) · [自动化验证](development.md#自动化验证) |
 | 核查数据与模型 | [37 张表的数据来源](data-provenance-v2.4.md) · [离线数据审计](data-audit-v2.3.1.md) · [模型与性能评测](evaluation.md) |
