@@ -6,11 +6,11 @@
 
 [运行说明](deployment.md) · [事件演练](incidents-v2.3.md) · [第二台电脑核对清单](field-check-v2.3.md) · [下一版建议](roadmap-v2.4.md)
 
-## 从哪里开始演示
+## 运行与验证条件
 
-1. 将 `release/FoodSurveillance-v2.3.1-Windows-x64.zip` 完整解压到可写目录。先安装并初始化 Docker Desktop，使用 Linux 容器。双击 `Start.cmd`，等浏览器打开 [本机平台](http://127.0.0.1:18080)，再运行 `Check-Offline.cmd`。结束时双击同目录的 `Stop.cmd`。
-2. 使用监管演示身份进入「原料批次与供餐追溯」，选择模拟账本，查看鸡蛋混批示例。先区分已确认的 3 锅与仍待核实的 1 锅，再演示任务处置、凭证、复核和解封。保留待核实的原因，不推算实际食用人数。
-3. 打开「场景与复核」下的[五批模型对照页](../frontend/public/inspection-compat-v2.3.1.html)。也可在解压目录直接打开同名 HTML，离线查看汇总指标。页面中的公开检查记录与上一步模拟业务分开统计。
+Windows 包依赖已初始化的 Docker Desktop 和 Linux 容器。解压后使用 `Start.cmd` 启动[本机平台](http://127.0.0.1:18080)，通过 `Check-Offline.cmd` 验证服务，使用同目录的 `Stop.cmd` 停止。
+
+模拟账本的混批用例包含 3 锅已确认和 1 锅待核实，不推算实际食用人数。[五批模型对照页](../frontend/public/inspection-compat-v2.3.1.html)支持离线查看，评测统计仅使用对应的公开检查样本。
 
 ## 修复和复验
 
