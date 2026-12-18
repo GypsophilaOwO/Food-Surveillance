@@ -33,6 +33,8 @@ class IncidentDatabaseTest {
     @Autowired TraceQueries trace;
     @Autowired IncidentService service;
     @Autowired IncidentQueries read;
+    @Autowired IncidentRehearsal rehearsal;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
     final LocalDateTime start=LocalDateTime.now().minusDays(7).withHour(12).withNano(0);
     int seq;
     final String prefix="i230-"+UUID.randomUUID();
@@ -91,6 +93,52 @@ class IncidentDatabaseTest {
     long lotFor(long receipt){return db.queryForObject("SELECT lot_id FROM trace_receipt WHERE id=?",Long.class,receipt);}
     Serving dish(long receipt){
         return new Serving(1L,1L,Scene.DELIVERY,Meal.配送,prefix.substring(0,14),start,start.plusHours(1),false,List.of(new Usage(receipt,BigDecimal.ONE)));
+    }
+
+    @Test void rehearsalUsesTheWorkflowAndKeepsDispositionsOnRetry() {
+        var field = read.list(FIELD);
+        var existing = read.list(DEMO).size();
+        var pack = rehearsal.install(DEMO);
+        assertEquals(7, pack.created());
+        assertEquals(existing+7, read.list(DEMO).size());
+        var ids = pack.ids();
+        assertEquals(7, new HashSet<>(ids).size());
+        assertEquals(7, read.list(DEMO).stream().map(r->r.get("rehearsalScene")).filter(Objects::nonNull).distinct().count());
+        assertEquals(List.of("DRAFT","ACTIVE","ACTIVE","ACTIVE","ACTIVE","CLOSED","CANCELLED"),
+                ids.stream().map(id->detail(id).get("state")).toList());
+        assertEquals(3, number(scope(ids.get(0)).get("confirmed")));
+        assertEquals(1, number(scope(ids.get(0)).get("pending")));
+        assertEquals(2, rows(detail(ids.get(2)),"tasks").size());
+        assertEquals("RETURNED", first(detail(ids.get(3)),"tasks").get("state"));
+        assertEquals("SUBMITTED", first(detail(ids.get(4)),"tasks").get("state"));
+        assertEquals(0, number(first(detail(ids.get(5)),"holds").get("held")));
+        assertEquals(6, ids.stream().mapToInt(id->rows(detail(id),"tasks").size()).sum());
+        assertEquals(4, ids.stream().mapToInt(id->rows(detail(id),"evidence").size()).sum());
+        assertTrue(ids.stream().allMatch(id->rows(detail(id),"notices").isEmpty() && Boolean.FALSE.equals(detail(id).get("stale"))));
+        apply(ids.get(0),CANCEL,null);
+        UserContext.setCurrentUserId(333L);
+        assertEquals(new IncidentRehearsal.Result(0,ids),rehearsal.install(DEMO));
+        assertEquals("CANCELLED",detail(ids.get(0)).get("state"));
+        assertEquals(field,read.list(FIELD));
+        assertTrue(rows(trace.lot(DEMO,a),"incidents").stream().anyMatch(i->number(((Map<?,?>)i).get("id"))==ids.get(0)));
+        assertThrows(IllegalArgumentException.class,()->rehearsal.install(FIELD));
+        staff(1);
+        assertFalse(rows(trace.lot(DEMO,a),"incidents").stream().anyMatch(i->number(((Map<?,?>)i).get("id"))==ids.get(0)));
+        assertThrows(AccessDeniedException.class,()->rehearsal.install(DEMO));
+        assertThrows(AccessDeniedException.class,trace::landing);
+    }
+
+    @Test @Transactional(propagation=Propagation.NOT_SUPPORTED)
+    void rehearsalRollsBackTheWholePackOnMissingLastFixture() {
+        var before = read.list(DEMO);
+        int actions = db.queryForObject("SELECT COUNT(*) FROM incident_event",Integer.class);
+        var tx = new org.springframework.transaction.support.TransactionTemplate(transactions);
+        assertThrows(IllegalArgumentException.class,()->tx.executeWithoutResult(status->{
+            db.update("UPDATE trace_lot SET code='missing-demo' WHERE source='DEMO' AND code='D21-6-030'");
+            rehearsal.install(DEMO);
+        }));
+        assertEquals(before,read.list(DEMO));
+        assertEquals(actions,db.queryForObject("SELECT COUNT(*) FROM incident_event",Integer.class));
     }
 
     @Test void mixedScopeAndDistinctSupplier() {

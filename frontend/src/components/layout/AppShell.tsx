@@ -115,6 +115,8 @@ export function AppShell() {
   const currentNav = NAV_ITEMS.find((item) =>
     item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to),
   )
+  const ledgerView = ['/trace','/incidents'].includes(location.pathname)
+    ? new URLSearchParams(location.search).get('source') : null
 
   const handleLogout = () => {
     setUserMenuOpen(false)
@@ -191,7 +193,8 @@ export function AppShell() {
             return (
               <NavLink
                 key={item.to}
-                to={item.to}
+                to={ledgerView && ['FIELD','DEMO','PUBLIC'].includes(ledgerView) && ['/trace','/incidents'].includes(item.to)
+                  ? item.to+'?source='+ledgerView : item.to}
                 end={item.to === '/'}
                 onClick={() => setMobileOpen(false)}
                 className={({ isActive }) =>

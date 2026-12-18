@@ -4,6 +4,7 @@ import com.campus.foodsurveillance.annotation.RequireRole;
 import com.campus.foodsurveillance.common.Result;
 import com.campus.foodsurveillance.trace.IncidentCommand.*;
 import com.campus.foodsurveillance.trace.IncidentQueries;
+import com.campus.foodsurveillance.trace.IncidentRehearsal;
 import com.campus.foodsurveillance.trace.IncidentService;
 import com.campus.foodsurveillance.trace.TraceCommand.Ledger;
 import io.swagger.v3.oas.annotations.Operation;
@@ -22,6 +23,20 @@ import java.util.Map;
 public class IncidentController {
     private final IncidentQueries queries;
     private final IncidentService service;
+    private final IncidentRehearsal rehearsal;
+
+    @PostMapping("/rehearsal")
+    @RequireRole({"ADMIN"})
+    @Operation(summary="仅在模拟账本初始化七组演练，保留已创建的进度")
+    public Result<IncidentRehearsal.Result> install(@PathVariable Ledger source) {
+        return Result.success(rehearsal.install(source));
+    }
+
+    private void validateKey(String key) {
+        if (key != null && key.regionMatches(true, 0, IncidentRehearsal.PREFIX, 0, IncidentRehearsal.PREFIX.length())) {
+            throw new IllegalArgumentException("请勿使用系统演练操作号");
+        }
+    }
 
     @GetMapping
     @RequireRole({"ADMIN","STALL_STAFF"})
@@ -42,6 +57,7 @@ public class IncidentController {
     @Operation(summary="人工立案并留存首次核对快照")
     public Result<Long> create(@PathVariable Ledger source,@RequestHeader(value="Idempotency-Key",required=false) String key,
                                @Valid @RequestBody Create body) {
+        validateKey(key);
         return Result.success(service.create(source,key,body));
     }
 
@@ -58,6 +74,7 @@ public class IncidentController {
     @Operation(summary="按版本派发、签收、回执、复核、结案、调整限制和审批公告")
     public Result<Long> change(@PathVariable Ledger source,@PathVariable long id,
                                @RequestHeader(value="Idempotency-Key",required=false) String key,@Valid @RequestBody Change body) {
+        validateKey(key);
         return Result.success(service.change(source,id,key,body));
     }
 

@@ -1,10 +1,12 @@
+import { useState } from 'react'
 import { ArrowRight, ArrowRightLeft, CirclePause, History, PackageCheck, PencilLine, ShieldCheck, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Link } from 'react-router-dom'
 import { InspectionLink } from '@/pages/inspection/InspectionEvidence'
-import { scenes, type HistoryRow, type LotTrace, type Run, type RunTrace } from '@/api/trace'
+import { scenes, type HistoryRow, type Ledger, type LotTrace, type Run, type RunTrace } from '@/api/trace'
 import { muted, panel, RunLabel, Tag } from './shared'
 import type { Action } from './TraceForm'
+import { TraceFlow } from './TraceFlow'
 
 const actions: Record<string,string> = {
   RECEIVE: '进货验收', TRANSFER: '调拨', RETURN: '退货', CONFIRM: '补证', PAUSE: '暂停领用',
@@ -28,7 +30,13 @@ function Events({history}: {history: HistoryRow[]}) {
   </details>
 }
 
-export function LotPanel({lot, open, edit, admin, source}: Props & {lot: LotTrace; source: string}) {
+const incidentStates={DRAFT:'待核实',ACTIVE:'处置中',CLOSED:'已结案',CANCELLED:'已撤销'}
+export function LotPanel({lot:batch, open, edit, admin, source}: Props & {lot: LotTrace; source: Ledger}) {
+  const [site,pick]=useState(0)
+  const inSite=(row:{stallId:number})=>row.stallId===site
+  const lot=site?{...batch,receipts:batch.receipts.filter(inSite),hits:batch.hits.filter(inSite),pending:batch.pending.filter(inSite)}:batch
+  const sites=new Map(batch.receipts.map(r=>[r.stallId,r.stallName]))
+  const pauseAction=lot.manualPaused ? (lot.held?'解除手动暂停':'恢复领用') : (lot.held?'另设手动暂停':'暂停领用')
   const total = lot.hits.reduce((sum,row) => sum + Math.round(Number(row.used)*1000),0) / 1000
   const partial = lot.hits.filter(h=>!h.complete).length
   function row(run: Run) {
@@ -41,7 +49,7 @@ export function LotPanel({lot, open, edit, admin, source}: Props & {lot: LotTrac
       </div>
     </button>
   }
-  return <div className="grid min-w-0 gap-4">
+  return <div className="grid min-w-0 grid-cols-1 gap-4">
     <div className={panel+' space-y-3'}>
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="break-all text-xl font-semibold">{lot.ingredient} · {lot.externalCode || '缺外包装批号'}</h2>
@@ -50,21 +58,30 @@ export function LotPanel({lot, open, edit, admin, source}: Props & {lot: LotTrac
       <p className={muted+' break-all'}>{lot.supplier} · {lot.supplierCode}　内部编号 {lot.code}</p>
       {admin && <div className="flex flex-wrap gap-2">
         {!lot.externalCode && <Button size="sm" onClick={()=>edit({type:'confirm',lot})}><ShieldCheck size={14}/>补录批号</Button>}
-        <Button size="sm" variant="outline" onClick={()=>edit({type:'lotState',lot})}><CirclePause size={14}/>{lot.manualPaused ? lot.held?'解除手动暂停':'恢复领用':'暂停领用'}</Button>
+        <Button size="sm" variant="outline" onClick={()=>edit({type:'lotState',lot})}><CirclePause size={14}/>{pauseAction}</Button>
         {lot.externalCode && lot.receipts.some(r=>r.accepted) && <Button size="sm" asChild>
           <Link to={`/incidents?source=${source}&new=1&lot=${lot.lotId}`}>发起事件核查 <ArrowRight size={14}/></Link>
         </Button>}
       </div>}
-      {!!lot.held && <p className="text-sm text-amber-700 dark:text-amber-300">该批次受事件限制。手动恢复不会解除事件限制，请在事件处置页核对。</p>}
+      {!!lot.held && <p className="text-sm text-amber-700 dark:text-amber-300">该批次受事件限制，账面结余暂停领用。手动暂停与事件限制分别解除。</p>}
+      {!!lot.incidents?.length && <div className="max-h-32 space-y-1 overflow-auto border-t pt-2">
+        {lot.incidents.map(row=><Link key={row.id} to={'/incidents?source='+source+'&id='+row.id}
+          className="flex items-center gap-2 rounded-lg p-1 text-sm hover:bg-muted">
+          <span className="shrink-0 text-muted-foreground">{incidentStates[row.state]}</span>
+          <span className="min-w-0 break-words font-medium text-primary">关联事件 #{row.id} · {row.title}</span>
+          <ArrowRight size={15} className="shrink-0"/>
+        </Link>)}
+      </div>}
     </div>
-    <div className="grid items-start gap-4 xl:grid-cols-[1fr_1.3fr]">
+    <TraceFlow lot={lot} site={site} sites={sites} pick={pick} open={run=>open({type:'runs',id:run.runId})}/>
+    <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[1fr_1.3fr]">
       <section className={panel+' min-w-0'}>
         <h3 className="flex items-center gap-2 font-semibold"><PackageCheck size={18} className="text-primary"/>到货与流转 · {lot.receipts.length} 单</h3>
         <div className="mt-3 max-h-[550px] divide-y overflow-y-auto">
           {lot.receipts.map(r=><div key={r.receiptId} className="space-y-2 py-3 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2"><strong>{r.stallName}</strong><Tag warn={!r.accepted}>{r.accepted ? r.parentId?'已调入':'通过' : '拒收'}</Tag></div>
             <div className={muted+' break-all'}>验收单 #{r.receiptId} · {r.ticket} {r.parentId && ' · 原单 #'+r.parentId}<br/>{r.receivedAt}</div>
-            <div>收货 {r.quantity} · 可用 {r.available} · 退回 {r.returned} {lot.unit}</div>
+            <div>收货 {r.quantity} · {lot.paused || !lot.externalCode || !r.accepted ? '账面结余' : '可用'} {r.available} · 退回 {r.returned} {lot.unit}</div>
             {r.available>0 && <div className="flex flex-wrap gap-2">
               {admin && !!lot.externalCode && !lot.paused && <Button size="sm" variant="outline" onClick={()=>edit({type:'transfer',receipt:r,lot})}><ArrowRightLeft size={14}/>调拨</Button>}
               <Button size="sm" variant="outline" onClick={()=>edit({type:'return',receipt:r,lot})}><Undo2 size={14}/>退货</Button>

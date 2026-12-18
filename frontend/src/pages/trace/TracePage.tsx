@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import { Navigate, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Building2, ChartColumn, ClipboardList, CookingPot, FileUp, PackagePlus, Plus, Search, Truck } from 'lucide-react'
-import { useAuth } from '@/context/AuthContext'
+import { Link, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, ArrowRight, Building2, ChartColumn, ClipboardList, CookingPot, FileUp, PackagePlus, Plus, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { notify } from '@/lib/notify'
 import { scenes, type Ledger, type LotRow, type LotTrace, type Options, type Page, type Run, type RunTrace, type Stats } from '@/api/trace'
@@ -9,6 +8,8 @@ import { type Action, TraceForm } from './TraceForm'
 import { type Focus, LotPanel, RunPanel } from './TraceDetail'
 import { control, muted, panel, RunLabel, State, Tag } from './shared'
 import { useTrace } from './useTrace'
+import { LedgerPage } from './LedgerPage'
+import { SupplierDistribution } from './TraceFlow'
 import baseline from './inspection-baseline.json'
 
 const categories = {
@@ -81,17 +82,12 @@ function Coverage({stats, demo, inspect}: {stats: Stats; demo: boolean; inspect:
 }
 
 export function TracePage() {
-  const { isAdmin, isStaffOrAdmin } = useAuth()
-  const [params, setParams] = useSearchParams()
-  const source = params.get('source')==='DEMO'?'DEMO':'FIELD'
-  if (!isStaffOrAdmin) return <Navigate to="/dishes" replace/>
-  return <Workspace key={params.toString()} source={source} changeSource={s=>{if(s!==source) setParams({source:s})}} admin={isAdmin}
-    initialPending={source==='FIELD' && params.get('pending')==='1'}/>
+  return <LedgerPage module="trace">{(source,admin)=><Workspace source={source} admin={admin}/>}</LedgerPage>
 }
 
-function Workspace({source, changeSource, admin, initialPending}: {
-  source: Ledger; changeSource: (s: Ledger)=>void; admin: boolean; initialPending: boolean
-}) {
+function Workspace({source, admin}: {source: Ledger; admin: boolean}) {
+  const [params] = useSearchParams()
+  const initialPending = source==='FIELD' && params.get('pending')==='1'
   const demo = source==='DEMO'
   const [version, update] = useState(0)
   const [tab, select] = useState<Tab>(initialPending || !admin ? 'runs' : 'lots')
@@ -102,7 +98,6 @@ function Workspace({source, changeSource, admin, initialPending}: {
   const [q, search] = useState('')
   const [page, go] = useState(1)
   const [action, edit] = useState<Action>()
-  const [params] = useSearchParams()
   const [path, visit] = useState<Focus[]>(() => {
     if ((params.get('source')==='DEMO')!==demo) return []
     const lot=Number(params.get('lot')), run=Number(params.get('run'))
@@ -127,6 +122,7 @@ function Workspace({source, changeSource, admin, initialPending}: {
   const detail = useTrace<LotTrace|RunTrace>(focus ? `${source}/${focus.type}/${focus.id}` : null, version)
   const totalRuns = stats.data?.scenes.reduce((n,s)=>n+s.runs,0)
   const pending = stats.data?.scenes.reduce((n,s)=>n+s.pending,0)
+  const empty = !place && stats.data?.lots===0 && totalRuns===0
   function switchTab(next: Tab, status: Filter = 'all') {
     select(next); setFilter(status); visit([]); search(''); go(1); setDay(''); setScene('')
   }
@@ -142,21 +138,12 @@ function Workspace({source, changeSource, admin, initialPending}: {
       description: a.type==='import' ? `已处理 ${id} 行，重复记录不会重新入库` : `业务单号 #${id}`})
   }
   return <div className="min-w-0 space-y-4">
-    <header className="flex flex-wrap items-center justify-between gap-3">
-      <div className="min-w-0">
-        <h1 className="flex items-center gap-2 text-xl font-bold"><Truck className="text-primary" size={23}/>原料批次与供餐追溯</h1>
-        <p className={muted+' mt-1'}>按批号查供餐去向，按锅次核对实际投料、到货与供应商。</p>
-      </div>
-      <div className="flex rounded-xl border bg-muted/50 p-1">
-        {(['FIELD','DEMO'] as const).map(s=><button key={s} aria-pressed={source===s} onClick={()=>changeSource(s)}
-          className={`rounded-lg px-4 py-2 text-sm font-medium ${source===s?'bg-card shadow-sm':'text-muted-foreground'}`}>
-          {s==='FIELD'?'正式账本':'模拟账本'}
-        </button>)}
-      </div>
-    </header>
     {demo && <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm">
-      <span>模拟数据仅供演练，不影响正式记录、评分或通告。</span>
-      <Button size="sm" variant="outline" onClick={()=>{switchTab('lots');setPlace(0);search('D21-EGG')}}>查看鸡蛋混批示例 <ArrowRight size={14}/></Button>
+      <span><b>模拟演练</b> · 仅影响模拟账本，不计入正式记录或评分。</span>
+      <div className="flex flex-wrap gap-2">
+        {admin && <Button size="sm" variant="outline" onClick={()=>{switchTab('lots');setPlace(0);search('D21-EGG')}}>查看鸡蛋混批示例 <ArrowRight size={14}/></Button>}
+        <Button size="sm" variant="outline" asChild><Link to="/incidents?source=DEMO">查看演练事件</Link></Button>
+      </div>
     </div>}
     {options.error || stats.error ? <div className={panel}><State error={options.error || stats.error}/><Button variant="outline" onClick={()=>update(n=>n+1)}>重试</Button></div> :
       !options.data ? <State/> : <>
@@ -167,7 +154,7 @@ function Workspace({source, changeSource, admin, initialPending}: {
             <span>{focus.type==='lots'?'批次去向':'供餐明细'}</span>
           </div>
           {!detail.data ? <State error={detail.error} retry={()=>update(n=>n+1)}/> : 'receipts' in detail.data
-            ? <LotPanel admin={admin} source={source} open={open} edit={edit} lot={detail.data}/>
+            ? <LotPanel key={detail.data.lotId} admin={admin} source={source} open={open} edit={edit} lot={detail.data}/>
             : <RunPanel admin={admin} open={open} edit={edit} run={detail.data} field={!demo} candidate={candidate}/>}
         </> : <>
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -182,7 +169,14 @@ function Workspace({source, changeSource, admin, initialPending}: {
               <Button onClick={()=>edit({type:'serve'})}><Plus size={16}/>登记供餐</Button>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-5">
+          {empty && !demo ? <section className={panel+' space-y-2'}>
+            <h2 className="font-semibold">暂无正式记录，先从到货凭据开始</h2>
+            <p className="text-sm text-muted-foreground">由监管员登记供应商，按票据验收原料，再登记供餐和每锅的实际用量。正式账本保留录入来源，真实性仍需核对原始凭据。</p>
+            <div className="flex flex-wrap gap-2">
+              {admin && <Button size="sm" variant="outline" onClick={()=>switchTab('suppliers')}>管理供应商</Button>}
+              <Button size="sm" variant="outline" asChild><Link to="/trace?source=DEMO">进入模拟演练 <ArrowRight size={14}/></Link></Button>
+            </div>
+          </section> : <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-5">
             {([
               ['原料批次',stats.data?.lots,'lots','all'],['缺外包装批号',stats.data?.unverified,'lots','missing'],
               ['暂停领用',stats.data?.paused,'lots','paused'],['供餐锅次',totalRuns,'runs','all'],['投料待核实',pending,'runs','pending'],
@@ -191,7 +185,7 @@ function Workspace({source, changeSource, admin, initialPending}: {
               <p className={muted}>{title}</p>
               <div className={`mt-1 text-2xl font-semibold tabular-nums ${f!=='all' && value?'text-amber-700 dark:text-amber-300':''}`}>{value?.toLocaleString() ?? '—'}</div>
             </button>)}
-          </div>
+          </div>}
           <section className={panel+' min-w-0 space-y-4'}>
             <nav className="flex flex-wrap gap-1 border-b pb-3">
               {tabs.map(([k,label,Icon])=><Button size="sm" key={k} variant={tab===k?'secondary':'ghost'} aria-pressed={tab===k}
@@ -202,6 +196,8 @@ function Workspace({source, changeSource, admin, initialPending}: {
               setScene(scene)
             }}/> : <State/>)}
             {tab==='suppliers' && <div className="space-y-2">
+              {stats.data && <SupplierDistribution stats={stats.data} suppliers={options.data.suppliers}
+                search={name=>{switchTab('lots');search(name)}}/>}
               {admin && <Button size="sm" onClick={()=>edit({type:'supplier'})}><Plus size={14}/>新增供应商</Button>}
               {options.data.suppliers.length===0 && <State empty="尚无供应商，请先由监管管理员登记"/>}
               {options.data.suppliers.map(s=><div key={s.id} className="flex flex-wrap items-center gap-3 border-b py-3 text-sm">

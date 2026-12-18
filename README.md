@@ -17,7 +17,7 @@
 
 适用于社会餐厅、外卖快餐、社区助餐、企业团餐、中央厨房、商超及校园食堂。上方两个链接可直接体验模拟案例，完整平台在本机运行。
 
-**稳定版** [v2.4.1](https://github.com/GypsophilaOwO/Food-Surveillance/tree/b3b60ca3a84d2606d681efbf58ebbb8dc9b25012)　·　**当前源码** [v2.5.0 第一阶段 · 复核工作台](docs/review-workbench-v2.5.md)　·　[开发计划](docs/roadmap-v2.5.md)
+**稳定版** [v2.4.1](https://github.com/GypsophilaOwO/Food-Surveillance/tree/b3b60ca3a84d2606d681efbf58ebbb8dc9b25012)　·　**当前源码** [v2.5.0 第二阶段 · 追溯与召回演练](docs/trace-rehearsal-v2.5.md)　·　[开发计划](docs/roadmap-v2.5.md)
 
 ## Windows 快速体验
 

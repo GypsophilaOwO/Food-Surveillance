@@ -15,6 +15,7 @@ export interface Supplier { id: number; name: string; code: string; active: numb
 export interface Options { sites: Site[]; materials: Material[]; suppliers: Supplier[] }
 export interface Stats {
   lots: number; paused: number; unverified: number; receipts: number
+  distribution: {supplierId: number; lots: number; receipts: number; sites: number; missing: number}[]
   scenes: { scene: Scene; sites: number; runs: number; pending: number; linked: number
     reviewed: number; falsePositive: number; falseNegative: number }[]
 }
@@ -39,7 +40,10 @@ export interface HistoryRow {
   items?: string; quantity?: string; ticket?: string
   occurredAt?: string; targetId?: number
 }
-export interface LotTrace extends Lot { receipts: Receipt[]; hits: Run[]; pending: Run[]; history: HistoryRow[] }
+export interface LotTrace extends Lot {
+  receipts: Receipt[]; hits: Run[]; pending: Run[]; history: HistoryRow[]
+  incidents: {id:number;title:string;state:'DRAFT'|'ACTIVE'|'CLOSED'|'CANCELLED';held:number}[]
+}
 export interface RunTrace extends Run { recipe: string; items: (Stock & {used: number})[]; history: HistoryRow[] }
 export interface Page<T> { rows: T[]; total: number }
 export interface Summary extends Pick<Run, 'stallName'|'dishName'|'scene'|'meal'|'pot'|'startsAt'|'endsAt'|'complete'> {

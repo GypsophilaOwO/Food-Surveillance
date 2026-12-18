@@ -1,5 +1,5 @@
 import { request } from './client'
-import type { Ledger, Run } from './trace'
+import type { Ledger, Run, Scene } from './trace'
 
 export interface Delivery {
   receiptId:number; lotId:number; code:string; externalCode:string; ingredient:string; supplier:string; unit:string
@@ -22,7 +22,9 @@ export interface Incident {
   id:number; title:string; state:'DRAFT'|'ACTIVE'|'CLOSED'|'CANCELLED'; version:number; revision:number
   createdAt:string; updatedAt:string
 }
-export interface BoardRow extends Incident {tasks:number;approved:number;overdue:number}
+export interface BoardRow extends Incident {
+  tasks:number; approved:number; overdue:number; taskStates?:string; rehearsalScene?:Scene
+}
 export interface Task {
   id:number; stallId:number; stallName:string; state:'OPEN'|'SIGNED'|'SUBMITTED'|'RETURNED'|'APPROVED'
   signedBy?:number; signedAt?:string; dueAt:string; overdue:number
@@ -52,6 +54,7 @@ export interface Detail extends Incident,Preview {
 }
 export interface Change {action:Operation;stallId?:number;lotId?:number;noticeId?:number;runId?:number}
 export const incidentApi = {
+  installRehearsal: ()=>request.post<{created:number;ids:number[]}>('/incidents/DEMO/rehearsal',{}, {silentError:true}),
   list: (src:Ledger,signal:AbortSignal)=>request.get<BoardRow[]>(`/incidents/${src}`,{signal,silentError:true}),
   preview: (src:Ledger,lotIds:number[],signal:AbortSignal,inspectionId?:number)=>request.post<Preview>(`/incidents/${src}/preview`,{lotIds,inspectionId},{signal,silentError:true}),
   detail: (src:Ledger,id:number,revision?:number,signal?:AbortSignal)=>

@@ -10,7 +10,7 @@ import { useTrace } from './useTrace'
 export function TraceOverview() {
   const { data, error } = useTrace<Stats>('FIELD/stats')
   const pending = data?.scenes.reduce((count, scene)=>count+scene.pending,0)
-  return <Link to={pending?'/trace?pending=1':'/trace'} className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3 text-sm hover:border-primary">
+  return <Link to={pending?'/trace?source=FIELD&pending=1':'/trace?source=FIELD'} className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3 text-sm hover:border-primary">
     <PackageSearch size={18} className="text-primary"/><strong>原料批次与供餐</strong>
     <span className={muted}>{error?'追溯服务暂不可用':data ?
       `正式账本 · ${data.lots} 个批次 · ${pending} 锅投料待核实 · ${data.paused} 批暂停领用`:'正在汇总正式记录…'}</span>

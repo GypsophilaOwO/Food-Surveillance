@@ -1,8 +1,9 @@
 import { useCallback, useState, type FormEvent } from 'react'
-import { ArrowLeft, ArrowRight, Check, ClipboardCheck, Plus, RefreshCw, Search, ShieldAlert, X } from 'lucide-react'
-import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, ArrowRight, Check, ClipboardCheck, Plus, RefreshCw, Search, X } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
-import { useAuth } from '@/context/AuthContext'
+import { LedgerPage } from '@/pages/trace/LedgerPage'
+import { PrepareRehearsal, TaskHint } from './Rehearsal'
 import { useLatestQuery } from '@/hooks/useLatestQuery'
 import { incidentApi } from '@/api/incidents'
 import { scenes, type Ledger, type LotRow, type LotTrace, type Page, type Scene } from '@/api/trace'
@@ -22,13 +23,16 @@ type BoardProps={source:Ledger;admin:boolean;go:(id?:number|'new')=>void}
 function Board({source,admin,go}:BoardProps) {
   const [revision,reload]=useState(0)
   const [filter,choose]=useState('')
+  const [scene,selectScene]=useState('')
   const [keyword,search]=useState('')
   const fetch=useCallback((s:AbortSignal)=>incidentApi.list(source,s),[source])
   const {data:rows,error}=useLatestQuery(fetch,0,revision)
   const retry=()=>reload(n=>n+1)
-  const filtered=rows?.filter(r=>(!filter || r.state===filter) && (r.title+' #'+r.id).includes(keyword.trim()))
+  const rehearsals=rows?.flatMap(r=>r.rehearsalScene?[r.rehearsalScene]:[])??[]
+  const filtered=rows?.filter(r=>(!scene || scene===r.rehearsalScene) && (!filter || r.state===filter) && (r.title+' #'+r.id).includes(keyword.trim()))
   const active=rows?.filter(r=>r.state==='ACTIVE')??[]
   return <div className="space-y-4">
+    {admin && source==='DEMO' && rows && rehearsals.length<7 && <PrepareRehearsal refresh={retry}/>}
     <section className={panel+' space-y-4'}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -40,7 +44,7 @@ function Board({source,admin,go}:BoardProps) {
           {admin && <Button size="sm" onClick={()=>go('new')}><Plus size={16}/>新建事件</Button>}
         </div>
       </div>
-      <div className="grid grid-cols-3 gap-2">
+      {!!rows?.length && <><div className="grid grid-cols-3 gap-2">
         {([['处置中事件',active.length],['待完成任务',active.reduce((n,r)=>n+r.tasks-r.approved,0)],['超时任务',active.reduce((n,r)=>n+r.overdue,0)]] as const).map(([label,n],i)=>
           <div key={label} className={'rounded-xl p-3 '+(i===2&&n?'bg-amber-500/10 text-amber-700 dark:text-amber-300':'bg-muted/60')}>
             <div className="text-xs">{label}</div><b className="text-2xl tabular-nums">{rows?n:'—'}</b>
@@ -48,20 +52,30 @@ function Board({source,admin,go}:BoardProps) {
       </div>
       <div className="flex flex-wrap gap-2">
         <label className="relative min-w-0 flex-1"><Search size={15} className="absolute left-3 top-3 text-muted-foreground"/><input type="search" aria-label="搜索事件" placeholder="事件名称或编号" className={control+' pl-9'} value={keyword} onChange={e=>search(e.target.value)}/></label>
-        <select aria-label="事件状态" className={control+' w-auto'} value={filter} onChange={e=>choose(e.target.value)}>
+        {source==='DEMO' && !!rehearsals.length && <select aria-label="演练场景" className={control+' sm:w-auto'} value={scene} onChange={e=>selectScene(e.target.value)}>
+          <option value="">全部场景</option>
+          {rehearsals.map(s=><option key={s} value={s}>{scenes[s]}</option>)}
+        </select>}
+        <select aria-label="事件状态" className={control+' sm:w-auto'} value={filter} onChange={e=>choose(e.target.value)}>
           <option value="">全部状态</option>{Object.entries(status).map(([k,v])=><option key={k} value={k}>{v}</option>)}
         </select>
-      </div>
+      </div></>}
       {!rows ? <State error={error} retry={retry}/> : !filtered?.length ?
         <div className="space-y-2 rounded-2xl border border-dashed px-3 py-10 text-center">
           <ClipboardCheck className="mx-auto text-primary" size={32}/>
           <p className="text-sm font-medium">{rows.length?'未找到匹配的事件':'当前账本暂无'+(admin?'事件':'处置任务')}</p>
-          {admin && !rows.length && <p className={muted}>{source==='DEMO'?'点击新建事件，选择鸡蛋混批示例，完整演练一次处置流程。':'可以从已验收的批次发起核查。体验流程请先切换至模拟账本。'}</p>}
-          <Button asChild variant="link"><Link to={'/trace?source='+source}>查看原料追溯 <ArrowRight size={14}/></Link></Button>
+          {!rows.length && <p className={muted}>{admin ?
+            source==='DEMO'?'可以准备整组演练，也可以选择已验收的模拟批次单独立案。':'先按正式验收凭证核查批次，再由监管员立案。预览不会生成事件。':
+            '只显示本店收到的任务，监管员派发后即可签收。'}</p>}
+          {rows.length?<Button variant="link" onClick={()=>{choose('');search('');selectScene('')}}>清空筛选</Button>:<>
+            <Button asChild variant="link"><Link to={'/trace?source='+source}>查看原料追溯 <ArrowRight size={14}/></Link></Button>
+            {source==='FIELD' && <Button asChild size="sm" variant="outline"><Link to="/incidents?source=DEMO">进入模拟演练</Link></Button>}
+          </>}
         </div> :
         <div className="divide-y">{filtered.map(r=><button key={r.id} className="flex w-full flex-wrap items-center gap-3 rounded-xl px-2 py-4 text-left hover:bg-muted/60" onClick={()=>go(r.id)}>
           <div className="min-w-0 flex-1">
-            <div className="mb-1 flex flex-wrap items-center gap-2"><span className={muted}>#{r.id}</span><Tag warn={['DRAFT','ACTIVE'].includes(r.state)}>{status[r.state]}</Tag>{r.overdue>0&&<Tag warn>{r.overdue} 家超时</Tag>}</div>
+            <div className="mb-1 flex flex-wrap items-center gap-2"><span className={muted}>#{r.id}</span><Tag warn={['DRAFT','ACTIVE'].includes(r.state)}>{status[r.state]}</Tag>
+              <span className="text-xs font-medium"><TaskHint row={r}/></span>{r.overdue>0&&<Tag warn>{r.overdue} 家超时</Tag>}</div>
             <h3 className="break-all text-sm font-semibold">{r.title}</h3>
             <span className={muted}>范围 V{r.revision} · {r.updatedAt} 更新</span>
           </div>
@@ -194,23 +208,16 @@ function CreateCase({source,initial,go,inspection}:{source:Ledger;initial:number
 }
 
 export default function IncidentsPage() {
-  const {isAdmin,isStaffOrAdmin}=useAuth()
+  return <LedgerPage module="incidents">{(source,admin)=><IncidentWorkspace source={source} isAdmin={admin}/>}</LedgerPage>
+}
+
+function IncidentWorkspace({source,isAdmin}:{source:Ledger;isAdmin:boolean}) {
   const [params,set]=useSearchParams()
-  const source=params.get('source')==='DEMO'?'DEMO':'FIELD'
   const id=Number(params.get('id'))
   const create=isAdmin && params.get('new')==='1'
   const inspection=Number(params.get('inspection'))
   const go=(next?:number|'new')=>set(next==='new'?{source,new:'1'}:next?{source,id:String(next)}:{source})
-  if(!isStaffOrAdmin) return <Navigate to="/dishes" replace/>
   return <div className="min-w-0 space-y-4" key={source}>
-    <header className="flex flex-wrap items-start justify-between gap-3">
-      <div><h1 className="flex items-center gap-2 text-xl font-bold"><ShieldAlert className="text-primary" size={23}/>事件处置与召回</h1>
-        <p className={muted}>范围核查、批次限制、门店处置和复核记录</p></div>
-      <div className="flex gap-1 rounded-xl border bg-muted/50 p-1">
-        {(['FIELD','DEMO'] as const).map(s=><button key={s} aria-pressed={source===s} onClick={()=>{if(source!==s)set({source:s})}}
-          className={'rounded-lg px-4 py-2 text-sm font-medium '+(source===s?'bg-card text-primary shadow-sm':'text-muted-foreground')}>{s==='DEMO'?'模拟账本':'正式账本'}</button>)}
-      </div>
-    </header>
     {source==='DEMO'&&<p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-700 dark:text-amber-300">模拟演练 · 数据与正式账本隔离，监管员可代演门店操作，公告仅供预览。</p>}
     {create && params.has('inspection') ? (
       source==='FIELD' && Number.isSafeInteger(inspection) && inspection>0 ?

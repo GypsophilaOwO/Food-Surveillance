@@ -23,6 +23,13 @@ public class TraceController {
     private final TraceService service;
     private final TraceQueries queries;
 
+    @GetMapping("/landing")
+    @RequireRole({"ADMIN"})
+    @Operation(summary="仅在正式账本空白且有模拟批次时推荐演练")
+    public Result<Ledger> landing() {
+        return Result.success(queries.landing());
+    }
+
     @GetMapping("/summary")
     @Operation(summary="按菜品、日期和餐次查看正式供餐摘要")
     public Result<List<Map<String,Object>>> summary(@RequestParam long dishId,@RequestParam LocalDate day,

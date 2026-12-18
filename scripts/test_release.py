@@ -21,7 +21,8 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("CHANGELOG.md", read("README.md"))
         # Resolve local links as they appear in the source archive, including the project logo.
         for name in ("README.md", "CHANGELOG.md", "docs/README.md",
-                     "docs/development.md", "docs/evaluation.md"):
+                     "docs/development.md", "docs/evaluation.md",
+                     "docs/roadmap-v2.5.md", "docs/trace-rehearsal-v2.5.md"):
             text = read(name)
             for link in re.findall(r'(?:\]\(|(?:href|src)=")([^)"\s]+)', text):
                 path = link.split("#", 1)[0]

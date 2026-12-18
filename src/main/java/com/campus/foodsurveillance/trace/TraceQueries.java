@@ -18,6 +18,17 @@ import static com.campus.foodsurveillance.trace.TraceStore.*;
 public class TraceQueries {
     private final TraceStore store;
 
+    public Ledger landing() {
+        admin();
+        boolean demo = Boolean.TRUE.equals(store.db.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM trace_lot WHERE source='DEMO')
+                   AND NOT EXISTS(SELECT 1 FROM trace_supplier WHERE source='FIELD')
+                   AND NOT EXISTS(SELECT 1 FROM trace_run WHERE source='FIELD')
+                   AND NOT EXISTS(SELECT 1 FROM incident WHERE source='FIELD')
+                """, Boolean.class));
+        return demo ? Ledger.DEMO : Ledger.FIELD;
+    }
+
     private static final String LOT = """
             l.id lotId,l.code,l.external_code externalCode,l.ingredient_id ingredientId,l.ingredient_name ingredient,
             l.paused manualPaused, effective_pause paused, incident_hold held,m.unit,p.name supplier,p.code supplierCode
@@ -68,6 +79,13 @@ public class TraceQueries {
                 FROM trace_lot l JOIN trace_receipt r ON r.lot_id=l.id
                 WHERE l.source=? AND (? IS NULL OR r.stall_id=?)
                 """.replace("effective_pause",PAUSED),src,site,site);
+        stats.put("distribution",store.list("""
+                SELECT l.supplier_id supplierId,COUNT(DISTINCT l.id) lots,COUNT(*) receipts,
+                       COUNT(DISTINCT r.stall_id) sites,COUNT(DISTINCT IF(l.external_code IS NULL,l.id,NULL)) missing
+                FROM trace_lot l JOIN trace_receipt r ON r.lot_id=l.id
+                WHERE l.source=? AND (? IS NULL OR r.stall_id=?)
+                GROUP BY l.supplier_id ORDER BY lots DESC,l.supplier_id
+                """,src,site,site));
         stats.put("scenes",store.list("""
                 SELECT s.scene,COUNT(*) runs,SUM(s.complete=0) pending,COUNT(DISTINCT s.stall_id) sites,
                        COUNT(s.inspection_id) linked, COUNT(f.id) reviewed,
@@ -194,6 +212,15 @@ public class TraceQueries {
                 ORDER BY s.starts_at DESC
                 """,id,src,site,site,lot.get("ingredientId"),id);
         lot.put("pending",candidates);
+        // Same visibility as the incident board, including after a scope refresh.
+        lot.put("incidents", store.list("""
+                SELECT i.id,i.title,i.state,a.held FROM incident_lot a
+                JOIN incident i ON i.id=a.incident_id AND i.source=a.source
+                WHERE a.lot_id=? AND a.source=? AND (? IS NULL OR EXISTS(
+                    SELECT 1 FROM recall_task t WHERE t.incident_id=i.id
+                    AND t.revision=i.scope_version AND t.stall_id=?))
+                ORDER BY a.held DESC,i.updated_at DESC,i.id DESC
+                """,id,src,site,site));
         lot.put("history",history(src,null,id,site));
         return lot;
     }

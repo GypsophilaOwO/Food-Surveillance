@@ -46,10 +46,15 @@ public class IncidentQueries {
                 (SELECT COUNT(*) FROM recall_task t WHERE t.incident_id=i.id AND t.revision=i.scope_version
                   AND (? IS NULL OR t.stall_id=?) AND t.state='APPROVED') approved,
                 (SELECT COUNT(*) FROM recall_task t WHERE t.incident_id=i.id AND t.revision=i.scope_version
-                  AND (? IS NULL OR t.stall_id=?) AND t.state<>'APPROVED' AND t.due_at<NOW()) overdue
+                  AND (? IS NULL OR t.stall_id=?) AND t.state<>'APPROVED' AND t.due_at<NOW()) overdue,
+                (SELECT GROUP_CONCAT(DISTINCT t.state ORDER BY t.state) FROM recall_task t
+                  WHERE t.incident_id=i.id AND t.revision=i.scope_version AND (? IS NULL OR t.stall_id=?)) taskStates,
+                (SELECT SUBSTRING_INDEX(e.request_key,':',-1) FROM incident_event e
+                  WHERE e.incident_id=i.id AND e.version=1 AND e.source='DEMO'
+                  AND e.action='CREATE' AND e.request_key LIKE ?) rehearsalScene
                 FROM incident i WHERE i.source=?
                 """+SITE+" ORDER BY FIELD(i.state,'ACTIVE','DRAFT','CLOSED','CANCELLED'),i.updated_at DESC,i.id DESC",
-                site,site,site,site,site,site,source.name(),site,site);
+                site,site,site,site,site,site,site,site,IncidentRehearsal.PREFIX+"%",source.name(),site,site);
     }
 
     public Map<String,Object> detail(Ledger source,long id,Integer requested) {

@@ -10,10 +10,12 @@ import { useLatestQuery } from '@/hooks/useLatestQuery'
 import { muted, panel, State, Tag, control } from '@/pages/trace/shared'
 import { ScopePanel, ExportCase } from './ScopePanel'
 import { ActionDialog } from './ActionDialog'
+import { RehearsalGuide } from './Rehearsal'
 
 const taskLabels={OPEN:'待签收',SIGNED:'已签收',SUBMITTED:'待复核',RETURNED:'待补证',APPROVED:'已通过'}
 const notices={DRAFT:'草稿',PUBLISHED:'已发布',WITHDRAWN:'已撤回',SUPERSEDED:'已替换'}
 const states={DRAFT:'待核实',ACTIVE:'处置中',CLOSED:'已结案',CANCELLED:'已撤销'}
+const actor=(id:number)=>id===0?'模拟生成':'#'+id
 
 function EvidenceRow({source,info,row}:{source:Ledger;info:Detail;row:Proof}) {
   const [open,toggle]=useState(false)
@@ -21,7 +23,7 @@ function EvidenceRow({source,info,row}:{source:Ledger;info:Detail;row:Proof}) {
   const {data,error}=useLatestQuery(open?load:null)
   const proof=JSON.parse(row.details) as Evidence
   return <div className="space-y-1 rounded-lg bg-muted/50 p-3 text-xs leading-5">
-    <div className="font-medium">回执 #{row.id}　经办人 #{row.operatorId}　{row.createdAt}</div>
+    <div className="font-medium">回执 #{row.id}　经办人 {actor(row.operatorId)}　{row.createdAt}</div>
     <p className="whitespace-pre-wrap break-all">{row.evidence}</p>
     {proof.lines.map(l=><p key={l.receiptId} className="break-all">单 #{l.receiptId} · 清点 {l.counted} · 隔离 {l.isolated}　{l.difference}</p>)}
     {proof.excluded.map(c=><p key={c.runId} className="break-all">锅次 #{c.runId} · 排除依据　{c.basis}</p>)}
@@ -86,7 +88,8 @@ export function IncidentDetail({id,source,admin,back}:{id:number;source:Ledger;a
         <h2 className="break-all text-xl font-semibold">{info.title}</h2>
         {confirmation && <span role="status" className="inline-flex items-center gap-1 text-xs text-primary"><CheckCircle2 size={14}/>{confirmation}</span>}
       </div>
-      {admin && <div className="space-y-1 break-all text-sm"><p className={muted}>来源　{info.origin}　·　负责人　{info.owner}　·　立案人 #{info.openedBy}</p><p>{info.clue}</p></div>}
+      {admin && <div className="space-y-1 break-all text-sm"><p className={muted}>来源　{info.origin}　·　负责人　{info.owner}　·　立案人 {info.openedBy==null?'未记录':actor(info.openedBy)}</p><p>{info.clue}</p></div>}
+      {source==='DEMO' && admin && !history && <RehearsalGuide info={info} show={select}/>}
       {admin && source==='FIELD' && info.inspection && <div className="flex flex-wrap items-center gap-2 rounded-xl bg-muted/50 p-3 text-sm">
         <span>立案时人工结论 · 复核 #{info.inspection.reviewId}</span><RiskBadge level={info.inspection.level}/>
         <InspectionLink id={info.inspection.inspectionId}/>
@@ -137,7 +140,7 @@ export function IncidentDetail({id,source,admin,back}:{id:number;source:Ledger;a
             <ClipboardList size={18} className="text-primary"/><h3 className="font-semibold">{t.stallName}</h3>
             <Tag warn={t.state!=='APPROVED'}>{taskLabels[t.state]}</Tag>{!!t.overdue&&<Tag warn>已超时</Tag>}
           </div>
-          <p className={muted}>任务 #{t.id} · 截止 {t.dueAt}　{t.signedBy && '签收人 #'+t.signedBy+' · '+t.signedAt}</p>
+          <p className={muted}>任务 #{t.id} · 截止 {t.dueAt}　{t.signedBy!=null && '签收人 '+actor(t.signedBy)+' · '+t.signedAt}</p>
           {t.state==='RETURNED' && <p className="break-all text-sm text-amber-700 dark:text-amber-300">补证要求　{reason?.reason}</p>}
           {evidence.map(p=><EvidenceRow key={p.id} source={source} info={info} row={p}/>)}
           {writable && active && <div className="flex flex-wrap gap-2">
@@ -171,7 +174,7 @@ export function IncidentDetail({id,source,admin,back}:{id:number;source:Ledger;a
     {tab==='log' && <section className={panel+' space-y-3'}>
       <h3 className="flex items-center gap-2 font-semibold"><History size={18}/>操作记录</h3>
       {info.events.map(e=><div key={e.version} className="space-y-1 border-l-2 border-primary/40 pl-3 text-sm">
-        <b>{actionLabels[e.action]}</b><div className={muted}>{e.createdAt} · 操作员 #{e.operatorId} · 范围 V{e.revision} {e.stallId && ' · 门店 #'+e.stallId}{e.lotId && ' · 批次 #'+e.lotId}</div>
+        <b>{actionLabels[e.action]}</b><div className={muted}>{e.createdAt} · 操作员 {actor(e.operatorId)} · 范围 V{e.revision} {e.stallId && ' · 门店 #'+e.stallId}{e.lotId && ' · 批次 #'+e.lotId}</div>
         <p className="break-all">{e.reason}</p>
       </div>)}
       {!info.events.length && <State empty="尚无本门店的处置记录"/>}

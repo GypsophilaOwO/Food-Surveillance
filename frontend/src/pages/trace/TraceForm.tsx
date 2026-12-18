@@ -108,7 +108,7 @@ function BasicForm({action, options, site, send}: {action: Action; options: Opti
       <Field label="外包装批号"><input required={action.type==='confirm'} name="external" className={control} maxLength={100} placeholder="缺少批号的到货单将待核实，暂不可领用" /></Field>}
     {action.type==='confirm' && <p className={muted}>请核对 {action.lot.supplier} 供应的 {action.lot.ingredient}。若供应商、原料和批号与已有批次相同，这张验收单会归入已有批次，保留原内部编号和操作记录。</p>}
     {isMove && <>
-      <div>{action.receipt.stallName} · {action.lot.ingredient} · 可用 {action.receipt.available} {action.lot.unit}</div>
+      <div>{action.receipt.stallName} · {action.lot.ingredient} · {action.type==='return'?'账面结余':'可调拨'} {action.receipt.available} {action.lot.unit}</div>
       {action.type==='transfer' && <Place options={options} site={place} except={action.receipt.stallId} select={choose}/>}
       <Amount unit={action.lot.unit} max={action.receipt.available}/>
       {action.type==='return' && <p className={muted}>同一验收单的每张退货凭证只能登记一次。分次退货请使用各自的凭证编号。</p>}
