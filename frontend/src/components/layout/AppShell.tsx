@@ -174,7 +174,7 @@ export function AppShell() {
                   FoodSurveillance
                 </div>
                 <div className="truncate text-[11px] text-muted-foreground">
-                  {'食安溯源 · v2.5.0-rc.1'}
+                  {'食安溯源 · v2.5.0'}
                 </div>
               </div>
             )}

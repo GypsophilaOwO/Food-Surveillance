@@ -2,8 +2,10 @@
 import argparse
 import hashlib
 import json
+import shutil
 from pathlib import Path
 import subprocess
+import tempfile
 import zipfile
 
 from .check_deployment import EVALUATION_VERSION, VERSION
@@ -13,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BASENAME = f"FoodSurveillance-v{VERSION}"
 ARCHIVE = ROOT / "release" / f"archive-v{VERSION}"
 PROJECT = {"docs", "src", "frontend", "scripts", "deploy", "postman", "dl_service"}
-TOP = {".dockerignore", ".gitattributes", ".gitignore", "Dockerfile", "README.md", "CHANGELOG.md", "pom.xml",
+TOP = {".github/workflows/quality.yml", ".dockerignore", ".gitattributes", ".gitignore", "Dockerfile", "README.md", "CHANGELOG.md", "pom.xml",
        "启动网站.cmd", "停止网站.cmd", "打开食安平台.url", "docker-compose.yml"}
 EXT = {".cjs", ".cmd", ".conf", ".css", ".html", ".in", ".java", ".js", ".json", ".md", ".mjs",
        ".ps1", ".py", ".sha256", ".sql", ".svg", ".ts", ".tsx", ".txt", ".xml", ".yml"}
@@ -29,11 +31,13 @@ def git(*args):
 
 
 def source_files():
-    # Inspect working-tree bytes including new modules. Do not stage or export commit history.
-    files = git("ls-files", "--cached", "--others", "--exclude-standard", "-z").rstrip("\0").split("\0")
+    # Never add untracked documents, local configs or generated test data to a release.
+    files = git("ls-files", "--cached", "-z").rstrip("\0").split("\0")
     keep = set()
     for name in files:
         p = Path(name)
+        require(not name.startswith(("docs/demo-v", "private-notes/")) and p.name.lower() not in
+                {"public.env", "site-admin.txt", "food.json", "cert.pem"}, "Private file " + name)
         if name == "uploads/.gitkeep" or name in TOP:
             keep.add(name)
             continue
@@ -51,6 +55,7 @@ def source_files():
                 or (p.parent == Path("scripts/demo") and p.suffix == ".csv")), "Review new source " + name)
         keep.add(name)
     require(TOP.issubset(keep), "Missing launch files")
+    require(keep == set(files), "Review excluded tracked paths: " + str(sorted(set(files) - keep)))
     return sorted(keep)
 
 
@@ -137,14 +142,44 @@ def pack(kind, paths, folder):
     return dict(file=path.name, bytes=path.stat().st_size, sha256=checksum, files=len(members))
 
 
+def release_files(stage, commit, source):
+    """Prepare a standalone, source-only directory for manual release review."""
+    publish = stage / "github-release"
+    publish.mkdir()
+    package = stage / source["file"]
+    for item in (package, package.with_suffix(".zip.sha256")):
+        shutil.copyfile(item, publish / item.name)
+    require(digest(publish / package.name) == source["sha256"], "Release copy differs")
+    notes = (ROOT / "docs" / f"release-v{VERSION}.md").read_text(encoding="utf-8").rstrip()
+    body = (f"{notes}\n\n## 源码校验\n\n源码提交 `{commit}`。以下校验值仅适用于附带的源码包。\n\n"
+            f"```text\n{source['sha256']}  {package.name}\n```\n")
+    (publish / f"{BASENAME}-release.md").write_text(body, encoding="utf-8", newline="\n")
+
+
+def clean_commit():
+    require(not git("status", "--porcelain", "--untracked-files=no"), "Commit tracked changes before archiving")
+    return git("rev-parse", "HEAD")
+
+
 def archive(folder):
-    folder.mkdir(parents=True, exist_ok=False)
-    report = dict(version=VERSION, base_commit=git("rev-parse", "HEAD"), snapshot="working-tree",
-                  entrypoint="https://web.gypsophilaowo.cn/food/", source=pack("source", source_files(), folder),
-                  private_research=pack("research-local", research_files(), folder))
-    output = folder / "manifest.json"
-    output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
-    print(output.read_text(encoding="utf-8"))
+    require(not folder.exists(), "Archive already exists")
+    commit = clean_commit()
+    sources, research = source_files(), research_files()
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=folder.parent, prefix="archive-validation-") as tmp:
+        stage = Path(tmp) / "verified"
+        stage.mkdir()
+        report = dict(version=VERSION, base_commit=commit, snapshot="clean-checkout",
+                      source_tree=git("rev-parse", "HEAD^{tree}"),
+                      entrypoint="https://web.gypsophilaowo.cn/food/", source=pack("source", sources, stage),
+                      private_research=pack("research-local", research, stage))
+        release_files(stage, commit, report["source"])
+        output = stage / "manifest.json"
+        output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
+        require(clean_commit() == commit, "Revision changed during archive")
+        require(not folder.exists(), "Archive already exists")
+        stage.rename(folder)
+    print((folder / "manifest.json").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

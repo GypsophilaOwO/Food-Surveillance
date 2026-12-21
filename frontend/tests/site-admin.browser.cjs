@@ -7,7 +7,7 @@ const { chromium } = require('playwright')
 
 const port = process.env.FS_QA_PORT
 assert(/^[1-9][0-9]{3,4}$/.test(port) && Number(port) <= 65535)
-const qa = fs.realpathSync(path.resolve(__dirname, '../../target/accounts-qa/lab'))
+const qa = fs.realpathSync(path.resolve(__dirname, '../../target/qa250/lab'))
 const secret = fs.readFileSync(path.join(qa, 'site-admin.txt'), 'utf8').trim()
 assert(/^[0-9a-f]{48}$/.test(secret))
 const origin = 'http://127.0.0.1:' + port
@@ -92,7 +92,7 @@ async function main(browser) {
   await button('确认停用').click()
   await button('恢复').waitFor()
   assert.equal((await read()).active, 0)
-  const permission = { id, username, previousStallId: null, stallId: 1 }
+  const permission = { id, username, previousStallId: null, stallId: 1, accessVersion: fresh.accessVersion }
   await api('auth/merchant/assign', admin, permission, 409)
   await api('auth/info', personal, null, 401)
   await login(401)
@@ -100,6 +100,7 @@ async function main(browser) {
   await button('恢复').click()
   await button('确认恢复').click()
   await button('停用').waitFor()
+  await api('auth/merchant/assign', admin, permission, 409)
   await api('auth/info', personal, null, 401)
   const restored = (await login()).token
   await button('门店权限').click()
@@ -113,7 +114,13 @@ async function main(browser) {
   assert.equal(staff.user.role, 'STALL_STAFF')
   await api('admin/site/events', staff.token, null, 403)
   await render(browser, staff.token, false)
-  await api('auth/merchant/assign', admin, { ...permission, previousStallId: 1, stallId: null })
+  const current = await api('auth/merchant/lookup', admin, { username })
+  assert.equal(current.accessVersion, 3)
+  const changed = await api('auth/merchant/assign', admin, {
+    ...permission, previousStallId: 1, stallId: null, accessVersion: current.accessVersion,
+  })
+  assert.equal(changed.accessVersion, 4)
+  await api('auth/merchant/assign', admin, { ...permission, accessVersion: 2 }, 409)
   await api('auth/info', staff.token, null, 401)
   await api('auth/info', restored, null, 401)
   const again = await login()

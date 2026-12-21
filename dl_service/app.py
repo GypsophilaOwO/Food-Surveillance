@@ -246,7 +246,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="FoodSurveillance · AI 推理服务",
     description="基于 8 篇科学/顶刊文献重构的双域多模态食安推理、微生物动力学、ConText 否定识别与保形校准服务",
-    version="2.5.0-rc.1",
+    version="2.5.0",
     lifespan=lifespan,
 )
 

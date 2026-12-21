@@ -2,11 +2,11 @@
 
 [项目首页](../README.md) · [文档导航](README.md) · [更新日志](../CHANGELOG.md) · [Docker 与 Windows 部署](deployment.md)
 
-只想运行演示时，使用[首页的 Windows 快速体验](../README.md#windows-快速体验)或[手动运行 Compose](deployment.md#从源码构建)。Docker 首次启动会初始化独立的数据库。下面的步骤用于单独运行和调试源码中的各个服务。
+日常访问使用[在线平台](../README.md#在线使用)。主机启停见[网站部署](deployment.md#主机日常操作)。下面的步骤用于单独运行和调试源码中的各个服务。
 
 ## 环境与模型
 
-准备 JDK 17、Maven 3.8+、Node.js 20.19+ 或 22.12+、Python 3.10+、MySQL 8.x 或 9.x 和 Redis。建议在独立的 Python 环境中安装依赖。
+准备 JDK 17、Maven 3.8+、Node.js 20.19+ 或 22.12+、Python 3.11（归档脚本要求 3.11 或更高版本）、MySQL 8.x 或 9.x 和 Redis。建议在独立的 Python 环境中安装依赖。
 
 | 服务 | 默认地址 | 配置入口 |
 | --- | --- | --- |
@@ -17,11 +17,11 @@
 
 Java 服务使用 `SPRING_DATASOURCE_URL`、`SPRING_DATASOURCE_USERNAME`、`SPRING_DATASOURCE_PASSWORD` 和 `SPRING_REDIS_HOST`、`SPRING_REDIS_PORT`、`SPRING_REDIS_PASSWORD`。使用单独的 `JWT_SECRET`。如启用内部调用令牌，两端配置相同的 `DL_INTERNAL_TOKEN`。本机凭据请放在 IDE 或进程环境中。
 
-在本机运行推理或复现实验时，下载 [v2.0 模型与数据包](https://github.com/GypsophilaOwO/Food-Surveillance/releases/download/v2.0.0/foodsurveillance-dl-models-v2.0.zip)，按[部署手册](deployment.md#cpu-推理资源)核对 SHA-256。先解压到空目录，再按压缩包中的目录结构把缺少的资源放回项目，保留现有源码和评测报告。
+在本机运行推理或复现实验时，下载 [v2.0 模型与数据包](https://github.com/GypsophilaOwO/Food-Surveillance/releases/download/v2.0.0/foodsurveillance-dl-models-v2.0.zip)，按[运行资源清单](../dl_service/runtime-models.sha256)逐个核对 SHA-256。先解压到空目录，再按压缩包中的目录结构把缺少的资源放回项目，保留现有源码和评测报告。
 
 - `dl_service/artifacts/` 存放食品、巡检、OCR 模型与 `pretrained_minilm/` 双语编码器。
 - `dl_service/data/` 存放三张清洗表，`external/` 下有知识库参考文件及外部评测资料。
-- [运行资源清单](../dl_service/runtime-models.sha256)列出 CPU 推理所需文件。只调试业务流程时，可在 Java 进程中设置 `DL_ENABLED=false` 使用规则模式，跳过模型服务。
+- [运行资源清单](../dl_service/runtime-models.sha256)列出部署时校验的模型文件。只调试业务流程时，可在 Java 进程中设置 `DL_ENABLED=false` 使用规则模式，跳过模型服务。
 
 ## 数据库升级与新装
 
@@ -29,9 +29,9 @@ Java 服务使用 `SPRING_DATASOURCE_URL`、`SPRING_DATASOURCE_USERNAME`、`SPRI
 
 **先暂停写入、备份并验证还原。** 核对目标实例和 `food_surveillance_db`，确认当前已执行的迁移。MySQL 会自动提交结构变更。已有业务库不要重跑初始化、知识库重建或演示导入脚本。
 
-以下顺序适用于结构完整的起始版本。部分升级过的库需要先比对实际表和字段，再补齐缺项。
+下表针对开发库。公网实例另需第 7 步，已完成账号表迁移的候选版无需重复执行。以下顺序适用于结构完整的起始版本。部分升级过的库需要先比对实际表和字段，再补齐缺项。
 
-| 当前数据库版本 | 升级至 v2.5.0-rc.1 |
+| 当前数据库版本 | 开发库升级至 v2.5.0 |
 | --- | --- |
 | v2.4.0 或 v2.4.1 | 无新增 SQL |
 | v2.3.0 或 v2.3.1 | 第 6 步 |

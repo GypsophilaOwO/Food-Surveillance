@@ -592,6 +592,34 @@ class UpgradeSecurityAndFeaturesTest {
     }
 
     @Test
+    void publicSiteRejectsUnverifiedSessionsWhenRedisIsUnavailable() throws Exception {
+        JwtUtil jwt = createJwtUtil();
+        RedisUtil redis = Mockito.mock(RedisUtil.class);
+        Mockito.when(redis.isRevoked(anyString())).thenThrow(new RedisConnectionFailureException("unavailable"));
+        JwtInterceptor interceptor = new JwtInterceptor(jwt, redis);
+        ReflectionTestUtils.setField(interceptor, "publicSite", true);
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/auth/info");
+        request.addHeader("Authorization", "Bearer " + jwt.generateToken(2L, "sample", "STUDENT"));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        assertFalse(interceptor.preHandle(request, response, new Object()));
+        assertEquals(503, response.getStatus());
+        assertNull(UserContext.getCurrentUserId());
+    }
+
+    @Test
+    void publicSiteDoesNotAuditLogoutBeforeRevocationSucceeds() {
+        JwtUtil jwt = createJwtUtil();
+        RedisUtil redis = Mockito.mock(RedisUtil.class);
+        SiteAccounts accounts = Mockito.mock(SiteAccounts.class);
+        UserServiceImpl service = new UserServiceImpl(new BCryptPasswordEncoder(), jwt, redis, accounts);
+        ReflectionTestUtils.setField(service, "publicSite", true);
+        Mockito.doThrow(new RedisConnectionFailureException("unavailable")).when(redis).revoke(anyString(), anyLong());
+        String token = jwt.generateToken(2L, "sample", "STUDENT");
+        assertThrows(RedisConnectionFailureException.class, () -> service.logout(token));
+        Mockito.verifyNoInteractions(accounts);
+    }
+
+    @Test
     @DisplayName("测试15：Redis 断连异常时 RedisUtil 与 JwtInterceptor 应优雅降级不抛 500")
     @SuppressWarnings("unchecked")
     void testRedisUtilGracefulFallbackWhenRedisDown() throws Exception {

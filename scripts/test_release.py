@@ -2,8 +2,12 @@
 import json
 import re
 import unittest
+import tempfile
+from unittest.mock import patch
 from pathlib import Path
 from xml.etree import ElementTree
+
+from scripts import archive_version as archiver
 
 from scripts.archive_version import ROOT, TOP, source_files
 from scripts.check_deployment import EVALUATION_VERSION, VERSION, check_priority
@@ -24,6 +28,7 @@ class ReleaseTests(unittest.TestCase):
                      "docs/development.md", "docs/evaluation.md",
                      "docs/roadmap-v2.5.md", "docs/trace-rehearsal-v2.5.md",
                      "docs/engineering-v2.5.md", "docs/model-card-v2.5.md",
+                     f"docs/quality-v{VERSION}.md", f"docs/release-v{VERSION}.md",
                      "docs/review-priority-v2.5/README.md"):
             text = read(name)
             for link in re.findall(r'(?:\]\(|(?:href|src)=")([^)"\s]+)', text):
@@ -32,6 +37,38 @@ class ReleaseTests(unittest.TestCase):
                     continue
                 target = (ROOT / name).parent / path
                 self.assertTrue(target.exists(), f"{name} -> {link}")
+
+    def test_archives_reject_dirty_trees_and_private_files(self):
+        with patch.object(archiver, "git", return_value=" M frontend/package.json"):
+            with self.assertRaisesRegex(ValueError, "Commit tracked changes"):
+                archiver.clean_commit()
+        for private in ("docs/demo-v2.5.md", "private-notes/review.md", "deploy/site-admin.txt"):
+            with patch.object(archiver, "git", return_value=private + "\0") as query:
+                with self.assertRaisesRegex(ValueError, "Private file"):
+                    source_files()
+                self.assertNotIn("--others", query.call_args.args)
+
+    def test_release_files_exclude_local_research(self):
+        with tempfile.TemporaryDirectory() as directory:
+            stage = Path(directory)
+            (stage / "research-local.zip").write_bytes(b"local")
+            source = archiver.pack("source", ["README.md"], stage)
+            archiver.release_files(stage, "a" * 40, source)
+            ready = stage / "github-release"
+            notes = archiver.BASENAME + "-release.md"
+            self.assertEqual({item.name for item in ready.iterdir()},
+                             {source["file"], source["file"] + ".sha256", notes})
+            self.assertIn(archiver.digest(ready / source["file"]), (ready / notes).read_text("utf-8"))
+            with self.assertRaisesRegex(ValueError, "already exists"):
+                archiver.archive(stage)
+
+    def test_release_dependencies_and_image_change_guard(self):
+        requirement = read("dl_service/requirements-docker.txt")
+        self.assertRegex(requirement, r"(?m)^torch @ https://download-r2\.pytorch\.org/whl/cu\d+/.+#sha256=[0-9a-f]{64}$")
+        self.assertIn("SPRING_DATA_REDIS_TIMEOUT: 2s", read("docker-compose.yml"))
+        start = read("deploy/Manage.ps1")
+        self.assertLess(start.index("$tag -notin $images"), start.index("if (($running -contains 'tunnel')"))
+        self.assertIn("contents: read", read(".github/workflows/quality.yml"))
 
     def test_project_versions(self):
         pom = ElementTree.parse(ROOT / "pom.xml").getroot()

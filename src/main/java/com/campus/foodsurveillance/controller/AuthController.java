@@ -12,6 +12,8 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataAccessException;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 /**
@@ -45,9 +47,17 @@ public class AuthController {
         try {
             LoginVO vo = userService.login(dto);
             return Result.success("登录成功", vo);
+        } catch (DataAccessException unavailable) {
+            throw unavailable;
         } catch (Exception e) {
             return Result.error(401, "用户名或密码错误，连续失败请稍后再试");
         }
+    }
+
+    @ExceptionHandler(DataAccessException.class)
+    @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
+    public Result<Void> unavailable() {
+        return Result.error(503, "暂时无法核实账号状态，请稍后重试");
     }
 
     @Operation(summary = "获取当前登录用户信息", description = "【需JWT认证】通过请求头 Authorization: Bearer <Token> 自动解析 UserContext 并获取当前用户个人资料")

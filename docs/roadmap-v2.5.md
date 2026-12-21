@@ -1,6 +1,6 @@
 # FoodSurveillance v2.5.0 · 智能复核与 AI 决策优化
 
-[复核工作台](review-workbench-v2.5.md)、[追溯与召回演练](trace-rehearsal-v2.5.md)和[复核排序实验](review-priority-v2.5/README.md)已在开发源码中完成。[工程交付候选版](engineering-v2.5.md)采用在线账号和主机 GPU 推理。第五阶段版本归档待完成。
+[复核工作台](review-workbench-v2.5.md)、[追溯与召回演练](trace-rehearsal-v2.5.md)和[复核排序实验](review-priority-v2.5/README.md)均已完成。[工程交付](engineering-v2.5.md)采用在线账号和主机 GPU 推理。第五阶段见[正式版验收](quality-v2.5.0.md)。
 
 ## 第一阶段 · 拆分复核工作台
 
@@ -19,6 +19,10 @@
 ## 第四阶段 · 工程交付
 
 v2.5.0-rc.1 采用[统一公网入口](deployment.md)。管理员可查看[账号、登录审计与网站运行概况](deployment.md#账号与审计)。验收检查登录注册、门店授权、跨店隔离、GPU 推理与启停恢复，见[公网清单](field-check-v2.3.md)。两份历史样本看板继续独立核对分母。
+
+## 第五阶段 · 正式版验收
+
+v2.5.0 完成授权冲突、异常退出和登录失败计数修复。验收覆盖三类账号、两本账和故障恢复。[版本说明](release-v2.5.0.md)列出变更及兼容要求。
 
 ## 交付顺序
 

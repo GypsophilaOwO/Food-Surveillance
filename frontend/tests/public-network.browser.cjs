@@ -131,6 +131,22 @@ async function check(browser) {
   await page.unroute(info)
   console.log('No retry after sign-out')
 
+  let logoutCalls = 0
+  await page.route('**/api/auth/logout', route => {
+    logoutCalls++
+    assert.equal(route.request().headers().authorization, 'Bearer logout-test')
+    return route.fulfill({contentType: 'application/json', body: '{"code":200,'})
+  })
+  await page.evaluate(() => localStorage.setItem('foodsec_token', 'logout-test'))
+  await page.goto(root + 'management')
+  await page.getByRole('button', {name: /network-test/}).click()
+  await page.getByRole('menuitem', {name: '退出登录'}).click()
+  await username.waitFor()
+  await page.getByText('未能确认服务器已注销这次登录。').waitFor()
+  assert.equal(await page.evaluate(() => localStorage.getItem('foodsec_token')), null)
+  assert.equal(logoutCalls, 1)
+  console.log('Cleared local session and warned on incomplete logout response')
+
   await page.route('**/*.css', route => route.abort(), {times: 1})
   await page.reload()
   await page.getByText(/页面样式加载失败/).waitFor()

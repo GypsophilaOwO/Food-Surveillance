@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "c1f7b892-e421-4d32-9c9e-food-surveillance-2026",
     "name": "FoodSurveillance · 食安智能溯源与 AI 预警平台",
-    "description": "v2.5.0-rc.1 覆盖认证、健康档案、菜品、风险巡检、OCR、AI 治理、进货验收、供餐追溯及事件范围预览。独立演示版请将 baseUrl 设为 http://127.0.0.1:18080/api。",
+    "description": "v2.5.0 覆盖认证、健康档案、菜品、风险巡检、OCR、AI 治理、进货验收、供餐追溯及事件范围预览。独立演示版请将 baseUrl 设为 http://127.0.0.1:18080/api。",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [

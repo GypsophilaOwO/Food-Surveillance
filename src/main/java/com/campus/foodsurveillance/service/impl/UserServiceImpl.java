@@ -87,8 +87,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         }
 
         String normalizedUsername = dto.getUsername().trim();
-        String failKey = LOGIN_FAIL_KEY_PREFIX + normalizedUsername.toLowerCase();
-        Object failObj = redisUtil.get(failKey);
+        String name = normalizedUsername.toLowerCase(java.util.Locale.ROOT);
+        String failKey = LOGIN_FAIL_KEY_PREFIX + (publicSite ? JwtUtil.sha256Hex(name) : name);
+        Object failObj = publicSite ? redisUtil.loginFailures(failKey) : redisUtil.get(failKey);
         if (failObj instanceof Number failNum && failNum.longValue() >= MAX_LOGIN_FAIL_ATTEMPTS) {
             if (publicSite) siteAccounts.record(Action.LOGIN_LOCKED, null);
             log.warn("登录拦截: 连续失败次数过多已临时锁定");
@@ -97,7 +98,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
 
         User user = getOne(new LambdaQueryWrapper<User>().eq(User::getUsername, normalizedUsername));
         if (user == null) {
-            redisUtil.incrementWithTtl(failKey, LOGIN_LOCK_SECONDS);
+            if (publicSite) redisUtil.recordLoginFailure(failKey, LOGIN_LOCK_SECONDS);
+            else redisUtil.incrementWithTtl(failKey, LOGIN_LOCK_SECONDS);
             if (publicSite) siteAccounts.record(Action.LOGIN_FAILED, null);
             log.warn("登录失败: 账号验证未通过");
             throw new RuntimeException("用户名或密码错误");
@@ -109,7 +111,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
                 && (storedPassword.startsWith("$2a$") || storedPassword.startsWith("$2b$") || storedPassword.startsWith("$2y$"));
         boolean match = isBcryptHash && passwordEncoder.matches(dto.getPassword(), storedPassword);
         if (!match) {
-            Long fails = redisUtil.incrementWithTtl(failKey, LOGIN_LOCK_SECONDS);
+            Long fails = publicSite ? redisUtil.recordLoginFailure(failKey, LOGIN_LOCK_SECONDS)
+                    : redisUtil.incrementWithTtl(failKey, LOGIN_LOCK_SECONDS);
             if (publicSite) siteAccounts.record(Action.LOGIN_FAILED, user.getId());
             log.warn("登录失败: 密码错误, failCount={}", fails);
             throw new RuntimeException("用户名或密码错误");
@@ -137,8 +140,12 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         long ttl = jwtUtil.getRemainingTtlSeconds(token);
         if (ttl > 0) {
             String key = JwtInterceptor.BLACKLIST_KEY_PREFIX + JwtUtil.sha256Hex(token);
-            redisUtil.set(key, "1", ttl);
-            if (publicSite) siteAccounts.record(Action.LOGOUT, jwtUtil.getUserIdFromToken(token));
+            if (publicSite) {
+                redisUtil.revoke(key, ttl);
+                siteAccounts.record(Action.LOGOUT, jwtUtil.getUserIdFromToken(token));
+            } else {
+                redisUtil.set(key, "1", ttl);
+            }
             log.info("用户主动登出，JWT 已加入 Redis 黑名单: ttl={}s", ttl);
         }
     }

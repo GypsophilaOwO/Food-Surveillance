@@ -90,7 +90,7 @@ function Initialize-SitePassword {
 }
 
 try {
-    Write-Host "FoodSurveillance v2.5.0-rc.1  |  $site"
+    Write-Host "FoodSurveillance v2.5.0  |  $site"
     foreach ($name in @('public.env','config.yml','food.json')) {
         if (!(Test-Path -LiteralPath (Join-Path $env:FOOD_TUNNEL_DIR $name) -PathType Leaf)) {
             throw "当前 Windows 账户缺少站点配置 $name。请切回配置网站的账户。其他用户直接访问 $site"
@@ -143,6 +143,8 @@ try {
             if ($service -notin $running) { continue }
             $id = Invoke-SiteCompose ps --quiet $service
             $tag = docker inspect --format '{{.Config.Image}}' $id
+            # A previously published tag can still point to a valid image after a version change.
+            if ($LASTEXITCODE -ne 0 -or $tag -notin $images) { $changed = $true; break }
             $active = docker inspect --format '{{.Image}}' $id
             $expected = docker image inspect --format '{{.Id}}' $tag
             if ($expected -ne $active) { $changed = $true; break }

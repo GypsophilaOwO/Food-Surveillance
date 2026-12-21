@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { notify } from '@/lib/notify'
 import type { CanteenStall } from '@/types'
 
-type Account = { id: number; username: string; stallId: number | null }
+type Account = { id: number; username: string; stallId: number | null; accessVersion: number }
 
 type Props = { stalls: CanteenStall[]; selected?: Account; onChanged?: () => void }
 
@@ -39,6 +39,7 @@ export function MerchantAccess({ stalls, selected, onChanged }: Props) {
     try {
       const changed = await request.post<Account>('/auth/merchant/assign', {
         id: account.id, username: account.username, previousStallId: account.stallId, stallId,
+        accessVersion: account.accessVersion,
       })
       setAccount(changed)
       notify('权限已更新', { description: '请通知该用户重新登录。' })

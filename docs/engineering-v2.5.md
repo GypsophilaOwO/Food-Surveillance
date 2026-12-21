@@ -2,7 +2,7 @@
 
 [项目首页](../README.md) · [部署手册](deployment.md) · [模型说明](model-card-v2.5.md) · [访问检查](field-check-v2.3.md)
 
-**候选版 v2.5.0-rc.1** 使用统一的在线账号入口。沿用 v2.4.1 的训练权重和人工核验规则，公网库增加两张[账号与审计表](deployment.md#账号与审计)。应用由一台 Windows 主机运行，主机可用性和上行网络直接影响访问。稳定版记录见 [v2.4.1 验收](quality-v2.4.1.md)。
+**v2.5.0** 使用统一的在线账号入口。沿用 v2.4.1 的训练权重和人工核验规则，公网库增加两张[账号与审计表](deployment.md#账号与审计)。应用由一台 Windows 主机运行，主机可用性和上行网络直接影响访问。正式版结果见 [v2.5.0 验收](quality-v2.5.0.md)。
 
 ## 请求路径
 
@@ -26,7 +26,7 @@ flowchart TB
 ## 身份和业务边界
 
 - [入口与登录](../frontend/src/context/AuthProvider.tsx)使用账号和 JWT。公开实例仅放行登录注册、就绪检查和登录页所需的概览信息。管理员使用主机独立凭据，预置示例账号不可用于公网登录。
-- [门店授权](../src/main/java/com/campus/foodsurveillance/controller/MerchantAccessController.java)按注册用户名核对账号，设置或解除单店绑定。提交时锁定账号并比对上一次绑定。并发操作以冲突返回，禁止自选管理员权限。
+- [门店授权](../src/main/java/com/campus/foodsurveillance/controller/MerchantAccessController.java)按注册用户名核对账号，设置或解除单店绑定。提交时锁定账号并比对上一次绑定和权限版本。并发操作以冲突返回，禁止自选管理员权限。
 - [账号检查](../src/main/java/com/campus/foodsurveillance/interceptor/PublicAccountInterceptor.java)在验证令牌后核对当前角色和门店。身份变更后旧凭证失效。普通账号只能对模拟追溯与事件发起只读查询，店家仍受门店范围约束。
 - [模拟事件](../src/main/java/com/campus/foodsurveillance/config/PublicSiteCatalog.java)在独立库内初始化。预置业务记录来自演练，公开通报保留原文链接。用户自行填写的内容保存在网站的数据库，不能据此认定为真实经营记录。
 - [图片处理](../src/main/java/com/campus/foodsurveillance/service/FileStorageService.java)区分即时配料识别与业务上传。前者不在平台相册留档，后者入卷，预览时需要身份凭据。体验站只适合非敏感的示例素材。
@@ -41,6 +41,8 @@ flowchart TB
 
 ## 验收记录
 
+下表记录第四阶段候选版的检查结果。第五阶段重新运行的测试与范围见[正式版验收](quality-v2.5.0.md)。
+
 | 范围 | 已检查内容 |
 | --- | --- |
 | 工程 | 174 项 Java 测试、5 项导入测试、9 项发布检查、前端静态检查、12 项前端测试与生产构建 |
@@ -52,7 +54,7 @@ flowchart TB
 
 公网检查使用 [HTTPS 验证脚本](../scripts/check_deployment.py)和[浏览器测试](../frontend/tests/public.browser.cjs)。创建账号和修改权限的测试只使用临时隔离库。主机本地的直连测试出现过超时，不能据此承诺跨地区的时延、连续可用性或真实商家试点效果。
 
-账号专项仅针对一次性隔离站点，需设置 `FS_QA_PORT` 为该站点的回环端口。测试读取 `target/accounts-qa/lab/site-admin.txt` 中隔离站点的临时 48 位十六进制口令。运行 `node frontend/tests/site-admin.browser.cjs` 会在测试库创建和修改账号。不要复制公网配置到测试目录。
+账号专项仅针对一次性隔离站点，需设置 `FS_QA_PORT` 为该站点的回环端口。测试读取 `target/qa250/lab/site-admin.txt` 中隔离站点的临时 48 位十六进制口令。运行 `node frontend/tests/site-admin.browser.cjs` 会在测试库创建和修改账号。不要复制公网配置到测试目录。
 
 ### 弱网回归
 

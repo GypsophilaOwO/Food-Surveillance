@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { authApi, TOKEN_STORAGE_KEY, USER_STORAGE_KEY } from '@/api'
+import { ApiError, authApi, TOKEN_STORAGE_KEY, USER_STORAGE_KEY } from '@/api'
+import { notify } from '@/lib/notify'
 import { clearOcrDraft } from '@/lib/ocrDishDraft'
 import { useLatestQuery } from '@/hooks/useLatestQuery'
 import type { LoginDTO, LoginVO } from '@/types'
@@ -37,7 +38,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem(USER_STORAGE_KEY)
     setSession(null)
     window.dispatchEvent(new Event(sessionChanged))
-    if (token) void authApi.logout(token).catch(() => {})
+    if (token) void authApi.logout(token).catch(error => {
+      if (!readToken() && !(error instanceof ApiError && error.code === 401)) {
+        notify('已清除本机登录信息', { description: '未能确认服务器已注销这次登录。', variant: 'warning' })
+      }
+    })
   }, [token])
 
   const login = useCallback(async (dto: LoginDTO) => {

@@ -97,7 +97,7 @@ class PublicAccountInterceptorTest {
         var db = mock(JdbcTemplate.class);
         var access = new MerchantAccessController(db, org.mockito.Mockito.mock(SiteAccounts.class));
         assertEquals(403, access.lookup(new MerchantAccessController.Lookup("member")).getCode());
-        assertEquals(403, access.assign(new MerchantAccessController.Assignment(8, "member", null, 1L)).getCode());
+        assertEquals(403, access.assign(new MerchantAccessController.Assignment(8, "member", null, 1L, 0L)).getCode());
         verifyNoInteractions(db);
     }
 }

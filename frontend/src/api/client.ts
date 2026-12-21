@@ -64,12 +64,13 @@ function handleUnauthorized(config?: AxiosRequestConfig) {
 // do not confirm registration or store a session without a valid API result.
 http.interceptors.response.use(response => {
   const { config, data } = response
+  const emptyResult = config.url === '/admin/site/status' || config.url === '/auth/logout'
   const siteAction = publicSite && config.method === 'post' &&
-    ['/admin/site/status', '/auth/merchant/lookup', '/auth/merchant/assign'].includes(config.url ?? '')
+    (emptyResult || ['/auth/merchant/lookup', '/auth/merchant/assign'].includes(config.url ?? ''))
   if (!isPortalRead(config) && !isAuthSubmission(config) && !siteAction) return response
   if (typeof data?.code !== 'number' ||
-      (data.code === 200 && ((data.data == null && config.url !== '/admin/site/status') ||
-        (config.url === '/admin/site/status' && typeof data.message !== 'string') ||
+      (data.code === 200 && ((data.data == null && !emptyResult) ||
+        (emptyResult && typeof data.message !== 'string') ||
         (config.url === '/auth/login' && (!data.data.token || !data.data.user))))) {
     throw new AxiosError('未收到完整响应', 'ERR_INCOMPLETE_RESPONSE', config)
   }

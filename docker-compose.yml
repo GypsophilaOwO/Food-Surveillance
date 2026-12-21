@@ -13,7 +13,7 @@ x-local: &local
 
 services:
   mysql:
-    image: foodsurveillance/mysql-demo:2.5.0-rc.1
+    image: foodsurveillance/mysql-demo:2.5.0
     pull_policy: never
     build:
       context: .
@@ -54,7 +54,7 @@ services:
       retries: 10
 
   backend:
-    image: foodsurveillance/public-backend:2.5.0-rc.1
+    image: foodsurveillance/public-backend:2.5.0
     pull_policy: never
     build: .
     secrets: [site_admin]
@@ -73,6 +73,8 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${FS_DB_PASSWORD:?Use the website launcher}
       SPRING_REDIS_HOST: redis
       SPRING_REDIS_PORT: "6379"
+      SPRING_DATA_REDIS_CONNECT_TIMEOUT: 2s
+      SPRING_DATA_REDIS_TIMEOUT: 2s
       MYBATIS_PLUS_CONFIGURATION_LOG_IMPL: org.apache.ibatis.logging.nologging.NoLoggingImpl
       SPRING_APPLICATION_JSON: '{"food":{"public-site":true}}'
       CORS_ALLOWED_ORIGIN_PATTERNS: "https://web.gypsophilaowo.cn"
@@ -89,7 +91,7 @@ services:
       - upload_data:/app/uploads
 
   frontend:
-    image: foodsurveillance/public-frontend:2.5.0-rc.1
+    image: foodsurveillance/public-frontend:2.5.0
     pull_policy: never
     build: ./frontend
     networks: [private, gateway]
@@ -134,7 +136,7 @@ services:
         bind: {create_host_path: false}
 
   dl-service:
-    image: foodsurveillance/dl-service-gpu:2.5.0-rc.1
+    image: foodsurveillance/dl-service-gpu:2.5.0
     pull_policy: never
     build: ./dl_service
     platform: linux/amd64

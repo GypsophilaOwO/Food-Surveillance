@@ -1,0 +1,40 @@
+name: Quality checks
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check release files and published evaluation results
+        run: python -B -m unittest -v scripts.test_release
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Package and run tests independent of databases and private model files
+        run: mvn -B -ntp -Dtest=PublicAccountInterceptorTest,PredictionContractTest,PersonalWarningReliabilityTest,UpgradeSecurityAndFeaturesTest package
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Check and build public frontend
+        working-directory: frontend
+        env:
+          VITE_FOOD_PUBLIC: 'true'
+        run: |
+          npm ci --no-audit --no-fund
+          npm run lint
+          npm test
+          npm run build

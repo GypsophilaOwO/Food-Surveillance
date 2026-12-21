@@ -9,6 +9,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
@@ -24,6 +26,8 @@ public class JwtInterceptor implements HandlerInterceptor {
 
     private final JwtUtil jwtUtil;
     private final RedisUtil redisUtil;
+    @Value("${food.public-site:false}")
+    private boolean publicSite;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public JwtInterceptor(JwtUtil jwtUtil) {
@@ -45,7 +49,7 @@ public class JwtInterceptor implements HandlerInterceptor {
 
         // 1. 获取 Authorization 请求头
         String authHeader = request.getHeader("Authorization");
-        boolean publicGetPolicy = "GET".equalsIgnoreCase(request.getMethod())
+        boolean publicGetPolicy = !publicSite && "GET".equalsIgnoreCase(request.getMethod())
                 && request.getRequestURI() != null
                 && request.getRequestURI().endsWith("/ai-governance/policy");
 
@@ -70,7 +74,17 @@ public class JwtInterceptor implements HandlerInterceptor {
             returnUnauthorized(response, "登录已过期或凭证非法，请重新登录");
             return false;
         }
-        if (redisUtil != null && Boolean.TRUE.equals(redisUtil.hasKey(BLACKLIST_KEY_PREFIX + JwtUtil.sha256Hex(token)))) {
+        String key = BLACKLIST_KEY_PREFIX + JwtUtil.sha256Hex(token);
+        boolean revoked;
+        try {
+            revoked = publicSite ? redisUtil.isRevoked(key) : redisUtil != null && Boolean.TRUE.equals(redisUtil.hasKey(key));
+        } catch (DataAccessException unavailable) {
+            response.setStatus(503);
+            response.setContentType("application/json;charset=UTF-8");
+            response.getWriter().write(objectMapper.writeValueAsString(Result.error(503, "暂时无法核实登录状态，请稍后重试")));
+            return false;
+        }
+        if (revoked) {
             if (publicGetPolicy) {
                 return true;
             }

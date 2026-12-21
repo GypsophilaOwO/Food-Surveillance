@@ -17,7 +17,7 @@
 
 适用于社会餐厅、外卖快餐、社区助餐、企业团餐、中央厨房、商超及校园食堂。网站由项目维护者的电脑提供服务，开放时间取决于主机和网络。
 
-**稳定版** [v2.4.1](docs/quality-v2.4.1.md)　·　**当前源码** [v2.5.0-rc.1 · 工程交付](docs/engineering-v2.5.md)　·　[开发计划](docs/roadmap-v2.5.md)
+**稳定版** [v2.5.0](docs/quality-v2.5.0.md)　·　[系统架构](docs/engineering-v2.5.md)　·　[开发计划](docs/roadmap-v2.5.md)
 
 ## 在线使用
 
@@ -39,4 +39,4 @@
 
 - **应用**　React、TypeScript、Spring Boot、MyBatis-Plus、MySQL、Redis。[功能与代码入口](docs/README.md#功能与代码入口) · [本地开发与测试](docs/development.md)
 - **推理**　FastAPI、PyTorch、XGBoost、RapidOCR。模型不可用时使用规则提示，待人工核验的工单暂不扣分。[巡检证据与复核](docs/inspection-evidence-v2.4.md)
-- **数据**　公开巡检记录用于事后分级评测，预置业务数据用于流程演练。尚未在真实门店验证预警效果。[数据来源](docs/data-provenance-v2.4.md) · [模型评测](docs/evaluation.md) · [稳定版验收](docs/quality-v2.4.1.md)
+- **数据**　公开巡检记录用于事后分级评测，预置业务数据用于流程演练。尚未在真实门店验证预警效果。[数据来源](docs/data-provenance-v2.4.md) · [模型评测](docs/evaluation.md) · [稳定版验收](docs/quality-v2.5.0.md)

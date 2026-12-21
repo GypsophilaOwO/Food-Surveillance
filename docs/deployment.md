@@ -24,6 +24,8 @@
 
 新装公网库随镜像初始化。已有公网库须在更新后端前备份 MySQL 并在独立实例试恢复，核对原表结构、行数和内容，再对该库执行 [upgrade_public_accounts.sql](../src/main/resources/db/upgrade_public_accounts.sql)。脚本只新增 `site_account_state` 和 `site_auth_event`，支持重复执行。核对原表和就绪检查，保留备份。不要将已有数据卷当空库初始化，也不要让旧后端绕过已生效的停用限制。普通开发库无需本脚本。
 
+门店授权请求需要最新的 `accessVersion`。升级时同步切换前后端，出现版本冲突时刷新页面并重新查询账号。若无法访问 Redis，网站暂停核验会话并返回 503。退出时浏览器会先清除本机登录信息，若提示服务端未确认注销，请在网站恢复后核对账号状态。
+
 ## 主机日常操作
 
 在已完成站点配置的 Windows 账户操作。主机需要联网、保持唤醒和登录，运行支持 NVIDIA GPU 的 Docker Desktop 与 Linux 容器。使用浏览器的其他人无需安装开发工具。

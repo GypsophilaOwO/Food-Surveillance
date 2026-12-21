@@ -1,10 +1,10 @@
-"""Read-only HTTPS checks of the hosted site. No credentials are sent."""
+"""Read-only deployment checks. Only public HTTPS or an explicit loopback test port."""
 import argparse
 import json
 import re
 from time import sleep
 
-VERSION = "2.5.0-rc.1"
+VERSION = "2.5.0"
 # Frozen evaluation data have their own release cycle.
 EVALUATION_VERSION = "2.3.1"
 PRIORITY_PAGE = "review-priority-v2.5.html"
@@ -33,8 +33,12 @@ def check_priority(html):
     return windows["q1"]["raw"]["20"]["fifo"]["selected"]
 
 
-def check(direct=False):
+def check(direct=False, qa_port=None):
     base = "https://web.gypsophilaowo.cn/food/"
+    if qa_port is not None:
+        require(isinstance(qa_port, int) and 1024 <= qa_port <= 65535, "Invalid local QA port")
+        base = f"http://127.0.0.1:{qa_port}/food/"
+        direct = True
     import requests
     client = requests.Session()
     client.trust_env = not direct
@@ -78,4 +82,6 @@ def check(direct=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--direct", action="store_true", help="Ignore system proxy settings")
-    check(parser.parse_args().direct)
+    parser.add_argument("--qa-port", type=int, help="Check an isolated instance bound to 127.0.0.1")
+    args = parser.parse_args()
+    check(args.direct, args.qa_port)

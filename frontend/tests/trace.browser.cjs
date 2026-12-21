@@ -104,8 +104,9 @@ async function run() {
     await page.unroute(metricsPath)
     await page.route('**/api/ml-inspection/overview-stats', route=>route.abort(), {times:1})
     await page.reload()
-    await btn('重新加载概览').click()
-    await btn('重新加载概览').waitFor({state:'hidden'})
+    const overviewError = page.getByRole('alert').filter({hasText:'总览统计加载失败'})
+    await overviewError.getByRole('button', {name:'重新加载', exact:true}).click()
+    await overviewError.waitFor({state:'hidden'})
     await page.locator('canvas').first().waitFor()
     // Switching between sites must not carry a description or apply late history to another site.
     await page.goto(base+'/inspections?tab=evaluate')
