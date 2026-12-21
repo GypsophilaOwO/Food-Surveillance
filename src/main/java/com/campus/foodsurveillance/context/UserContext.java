@@ -49,6 +49,10 @@ public class UserContext {
         return "ADMIN".equalsIgnoreCase(getCurrentUserRole());
     }
 
+    public static boolean isDemoReader() {
+        return "DEMO_READER".equals(getCurrentUserRole());
+    }
+
     /**
      * 判断当前登录上下文是否为目标用户本人或管理员（用于防 IDOR 横向越权校验）
      */

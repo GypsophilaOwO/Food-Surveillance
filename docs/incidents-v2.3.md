@@ -44,7 +44,7 @@
 
 ## 接口约定
 
-前缀为 `/api/incidents/{source}`，其中 `source` 为 `FIELD` 或 `DEMO`。登录后使用本账号会话。请求结构见本机 [OpenAPI](http://127.0.0.1:18080/api/v3/api-docs)。
+前缀为 `/api/incidents/{source}`，其中 `source` 为 `FIELD` 或 `DEMO`。登录后使用本账号会话。请求结构见[开发环境的接口说明](development.md)。
 
 | 方法及相对路径 | 用途 |
 | --- | --- |

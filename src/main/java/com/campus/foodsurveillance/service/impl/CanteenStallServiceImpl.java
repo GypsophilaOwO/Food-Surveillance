@@ -89,6 +89,9 @@ public class CanteenStallServiceImpl extends ServiceImpl<CanteenStallMapper, Can
         redisUtil.delete("inspection:overview:stats");
         redisUtil.delete("inspection:overview:stats:CN");
         redisUtil.delete("inspection:overview:stats:US");
+        for (String scope : new String[]{"ALL", "CN", "US"}) {
+            redisUtil.delete(AiGovernanceServiceImpl.ANALYTICS_CACHE_PREFIX + ":" + scope);
+        }
         if (smartSearchService != null) {
             smartSearchService.evictIndex();
         }

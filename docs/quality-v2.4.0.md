@@ -34,7 +34,7 @@
 - `release/archive-v2.4.0/FoodSurveillance-v2.4.0-research-local.zip` 仅供本地复现。包含模型、清洗表、语义向量缓存、公开响应和分批评测快照，含原始来源字段。原始资料仅在本地留存。
 - 每个 ZIP 旁有校验值。归档目录中的 manifest.json 汇总三份文件。源码包和研究包解压到同一空目录后，共用 FoodSurveillance-v2.4.0 根目录。研究环境依赖自备，第二阶段缓存位于 target 下，清理构建目录前先保留快照。
 
-开发机按[回归入口](inspection-evidence-v2.4.md#回归入口)准备 MySQL、JDK、前端与浏览器依赖。在原 Git 工作区中使用 [export_offline.py](../scripts/export_offline.py) 和 [archive_version.py](../scripts/archive_version.py) 生成新归档。以下命令用于解压后离线核对已有快照。
+开发机按[回归入口](inspection-evidence-v2.4.md#回归入口)准备 MySQL、JDK、前端与浏览器依赖。在原 Git 工作区中使用 `export_offline.py` 和 [archive_version.py](../scripts/archive_version.py) 生成新归档。以下命令用于解压后离线核对已有快照。
 
 ```powershell
 python -B -m unittest scripts.test_release

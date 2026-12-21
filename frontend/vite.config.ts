@@ -3,7 +3,25 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
-  plugins: [react()],
+  base: process.env.VITE_FOOD_PUBLIC === 'true' ? '/food/' : '/',
+  plugins: [
+    react(),
+    {
+      name: 'show-start-screen-before-css',
+      apply: 'build',
+      // Keep the entry stylesheet ahead of React rendering, but let the browser
+      // paint the self-contained startup screen while the CSS is in transit.
+      transformIndexHtml: {
+        order: 'post',
+        handler(html) {
+          const styles = html.match(/<link\b[^>]*\brel="stylesheet"[^>]*>/g)
+          if (!styles) return html
+          for (const style of styles) html = html.replace(style, '')
+          return html.replace('</body>', styles.join('\n') + '\n</body>')
+        },
+      },
+    },
+  ],
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),

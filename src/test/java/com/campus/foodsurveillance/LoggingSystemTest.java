@@ -1,5 +1,7 @@
 package com.campus.foodsurveillance;
 
+import com.campus.foodsurveillance.service.SiteAccounts;
+
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -98,7 +100,7 @@ class LoggingSystemTest {
         JwtInterceptor jwtInterceptor = new JwtInterceptor(jwtUtil);
 
         // 验证 WebMvcConfig 中的注册顺序与优先级
-        WebMvcConfig webMvcConfig = new WebMvcConfig(jwtInterceptor, loggingInterceptor);
+        WebMvcConfig webMvcConfig = new WebMvcConfig(jwtInterceptor, loggingInterceptor, org.mockito.Mockito.mock(com.campus.foodsurveillance.mapper.UserMapper.class));
         InterceptorRegistry registry = new InterceptorRegistry();
         webMvcConfig.addInterceptors(registry);
         @SuppressWarnings("unchecked")
@@ -192,7 +194,7 @@ class LoggingSystemTest {
             User cachedUser = User.builder().id(2L).username("student_zhang").role("STUDENT").build();
             Mockito.when(redisUtil.get("user:info:2")).thenReturn(cachedUser);
 
-            UserServiceImpl service = new UserServiceImpl(new BCryptPasswordEncoder(), jwtUtil, redisUtil);
+            UserServiceImpl service = new UserServiceImpl(new BCryptPasswordEncoder(), jwtUtil, redisUtil, org.mockito.Mockito.mock(SiteAccounts.class));
             User fetched = service.getUserInfo(2L);
             assertNotNull(fetched);
 

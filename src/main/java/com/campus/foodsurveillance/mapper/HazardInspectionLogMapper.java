@@ -105,12 +105,18 @@ public interface HazardInspectionLogMapper extends BaseMapper<HazardInspectionLo
             @Param("keyword") String keyword,
             @Param("dataDomain") String dataDomain,
             @Param("matchedDishIds") List<Long> matchedDishIds,
-            @Param("matchedStallIds") List<Long> matchedStallIds
+            @Param("matchedStallIds") List<Long> matchedStallIds,
+            @Param("demo") boolean demo,
+            @Param("inspectionId") Long inspectionId
     );
 
     Map<String, Object> selectOverviewCounts();
 
     Map<String, Object> selectOverviewCountsByDomain(@Param("dataDomain") String dataDomain);
+
+    Map<String, Object> selectDemoCounts(@Param("dataDomain") String dataDomain);
+
+    List<Map<String, Object>> selectDemoPriorityRows(@Param("dataDomain") String dataDomain);
 
     Map<String, Object> selectDomainBreakdownCounts();
 

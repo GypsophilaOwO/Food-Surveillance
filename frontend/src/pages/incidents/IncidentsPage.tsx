@@ -1,3 +1,4 @@
+import { useDemoReader } from '@/lib/publicSite'
 import { useCallback, useState, type FormEvent } from 'react'
 import { ArrowLeft, ArrowRight, Check, ClipboardCheck, Plus, RefreshCw, Search, X } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -21,6 +22,7 @@ const status={DRAFT:'待核实',ACTIVE:'处置中',CLOSED:'已结案',CANCELLED:
 type BoardProps={source:Ledger;admin:boolean;go:(id?:number|'new')=>void}
 
 function Board({source,admin,go}:BoardProps) {
+  const demoReader = useDemoReader()
   const [revision,reload]=useState(0)
   const [filter,choose]=useState('')
   const [scene,selectScene]=useState('')
@@ -36,8 +38,8 @@ function Board({source,admin,go}:BoardProps) {
     <section className={panel+' space-y-4'}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">{admin?'事件台账':'门店处置任务'}</h2>
-          <p className={muted}>{admin?'核对批次去向，跟进门店签收、处置和复核。':'仅显示分配给当前门店的任务，清点后请逐单提交凭证。'}</p>
+          <h2 className="text-lg font-semibold">{(admin||demoReader)?'事件台账':'门店处置任务'}</h2>
+          <p className={muted}>{(admin||demoReader)?'核对批次去向，跟进门店签收、处置和复核。':'仅显示分配给当前门店的任务，清点后请逐单提交凭证。'}</p>
         </div>
         <div className="flex gap-2">
           <Button size="sm" variant="outline" onClick={retry}><RefreshCw size={14}/>刷新</Button>
@@ -212,13 +214,14 @@ export default function IncidentsPage() {
 }
 
 function IncidentWorkspace({source,isAdmin}:{source:Ledger;isAdmin:boolean}) {
+  const demoReader = useDemoReader()
   const [params,set]=useSearchParams()
   const id=Number(params.get('id'))
   const create=isAdmin && params.get('new')==='1'
   const inspection=Number(params.get('inspection'))
   const go=(next?:number|'new')=>set(next==='new'?{source,new:'1'}:next?{source,id:String(next)}:{source})
   return <div className="min-w-0 space-y-4" key={source}>
-    {source==='DEMO'&&<p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-700 dark:text-amber-300">模拟演练 · 数据与正式账本隔离，监管员可代演门店操作，公告仅供预览。</p>}
+    {source==='DEMO'&&<p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-700 dark:text-amber-300">{demoReader?'模拟演练 · 可查阅影响范围、门店回执和处置进度。':'模拟演练 · 数据与正式账本隔离，监管员可代演门店操作，公告仅供预览。'}</p>}
     {create && params.has('inspection') ? (
       source==='FIELD' && Number.isSafeInteger(inspection) && inspection>0 ?
         <FromInspection key={inspection} id={inspection} go={go}/> : <State error="请从正式账本的现场巡检进入核查"/>

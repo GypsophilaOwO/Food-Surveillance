@@ -1,3 +1,4 @@
+import { useDemoReader } from '@/lib/publicSite'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Building2, ChartColumn, ClipboardList, CookingPot, FileUp, PackagePlus, Plus, Search } from 'lucide-react'
@@ -50,7 +51,7 @@ function Coverage({stats, demo, inspect}: {stats: Stats; demo: boolean; inspect:
         <h3 className="text-sm font-semibold">v2.5.0 复核排序实验</h3>
         <p className={muted}>切换复核名额，比较按时间、风险概率和不确定性排序的覆盖率。只回放公开巡检记录，当前工单顺序不变。</p>
       </div>
-      <a href="/review-priority-v2.5.html" target="_blank" rel="noopener noreferrer"
+      <a href={import.meta.env.BASE_URL + 'review-priority-v2.5.html'} target="_blank" rel="noopener noreferrer"
         className="inline-flex items-center gap-2 text-sm font-medium text-primary underline underline-offset-4">
         查看复核排序实验 <ArrowRight className="size-4" aria-hidden="true"/>
       </a>
@@ -61,11 +62,11 @@ function Coverage({stats, demo, inspect}: {stats: Stats; demo: boolean; inspect:
         <p className={muted}>对照历史和近期两组独立样本，查看最高风险召回、漏判与误报。仅用于公开巡检研究。</p>
       </div>
       <div className="flex flex-wrap items-center gap-4">
-        <a href="/inspection-compat-v2.3.1.html" target="_blank" rel="noopener noreferrer"
+        <a href={import.meta.env.BASE_URL + 'inspection-compat-v2.3.1.html'} target="_blank" rel="noopener noreferrer"
           className="inline-flex items-center gap-2 text-sm font-medium text-primary underline underline-offset-4">
           查看新旧模型对照 <ArrowRight className="size-4" aria-hidden="true" />
         </a>
-        <a href="/inspection-v2.3.1.html" target="_blank" rel="noopener noreferrer"
+        <a href={import.meta.env.BASE_URL + 'inspection-v2.3.1.html'} target="_blank" rel="noopener noreferrer"
           className="inline-flex items-center gap-2 text-sm text-muted-foreground underline underline-offset-4">
           查看三轮对比 <ArrowRight className="size-4" aria-hidden="true" />
         </a>
@@ -96,11 +97,12 @@ export function TracePage() {
 }
 
 function Workspace({source, admin}: {source: Ledger; admin: boolean}) {
+  const demoReader = useDemoReader()
   const [params] = useSearchParams()
-  const initialPending = source==='FIELD' && params.get('pending')==='1'
+  const initialPending = params.get('pending')==='1'
   const demo = source==='DEMO'
   const [version, update] = useState(0)
-  const [tab, select] = useState<Tab>(initialPending || !admin ? 'runs' : 'lots')
+  const [tab, select] = useState<Tab>(initialPending || !(admin || demoReader) ? 'runs' : 'lots')
   const [filter, setFilter] = useState<Filter>(initialPending?'pending':'all')
   const [place, setPlace] = useState(0)
   const [scene, setScene] = useState('')
@@ -149,9 +151,9 @@ function Workspace({source, admin}: {source: Ledger; admin: boolean}) {
   }
   return <div className="min-w-0 space-y-4">
     {demo && <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm">
-      <span><b>模拟演练</b> · 仅影响模拟账本，不计入正式记录或评分。</span>
+      <span><b>模拟演练</b> · {demoReader?'只读查阅，按批号或锅次核对投料和去向。':'仅影响模拟账本，不计入正式记录或评分。'}</span>
       <div className="flex flex-wrap gap-2">
-        {admin && <Button size="sm" variant="outline" onClick={()=>{switchTab('lots');setPlace(0);search('D21-EGG')}}>查看鸡蛋混批示例 <ArrowRight size={14}/></Button>}
+        {(admin || demoReader) && <Button size="sm" variant="outline" onClick={()=>{switchTab('lots');setPlace(0);search('D21-EGG')}}>查看鸡蛋混批示例 <ArrowRight size={14}/></Button>}
         <Button size="sm" variant="outline" asChild><Link to="/incidents?source=DEMO">查看演练事件</Link></Button>
       </div>
     </div>}
@@ -168,16 +170,16 @@ function Workspace({source, admin}: {source: Ledger; admin: boolean}) {
             : <RunPanel admin={admin} open={open} edit={edit} run={detail.data} field={!demo} candidate={candidate}/>}
         </> : <>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            {admin ? <select aria-label="按门店筛选" className={control+' sm:max-w-xs'} value={place}
+            {(admin || demoReader) ? <select aria-label="按门店筛选" className={control+' sm:max-w-xs'} value={place}
               onChange={e=>{setPlace(Number(e.target.value));go(1)}}>
               <option value={0}>全部门店 / 档口</option>
               {options.data.sites.map(s=><option key={s.id} value={s.id}>{s.venue} · {s.name}</option>)}
             </select> : <strong>{options.data.sites[0]?.name}</strong>}
-            <div className="flex flex-wrap gap-2">
+            {!demoReader && <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={()=>edit({type:'import'})}><FileUp size={16}/>批量验收</Button>
               <Button variant="outline" onClick={()=>edit({type:'receive'})}><PackagePlus size={16}/>进货验收</Button>
               <Button onClick={()=>edit({type:'serve'})}><Plus size={16}/>登记供餐</Button>
-            </div>
+            </div>}
           </div>
           {empty && !demo ? <section className={panel+' space-y-2'}>
             <h2 className="font-semibold">暂无正式记录，先从到货凭据开始</h2>

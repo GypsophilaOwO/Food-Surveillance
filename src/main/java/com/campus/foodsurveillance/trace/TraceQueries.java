@@ -59,7 +59,7 @@ public class TraceQueries {
     }
 
     public Map<String,Object> options(Ledger ledger) {
-        Long site = scope(null);
+        Long site = queryScope(ledger, null);
         String src = ledger.name();
         return Map.of(
                 "sites",store.list("SELECT id,stall_name name,canteen_name venue,status FROM canteen_stall WHERE (? IS NULL OR id=?) ORDER BY id",site,site),
@@ -71,7 +71,7 @@ public class TraceQueries {
     }
 
     public Map<String,Object> stats(Ledger ledger, Long stallId) {
-        Long site = scope(stallId);
+        Long site = queryScope(ledger, stallId);
         String src = ledger.name();
         var stats = store.one("""
                 SELECT COUNT(DISTINCT l.id) lots,COUNT(DISTINCT IF(effective_pause,l.id,NULL)) paused,
@@ -111,7 +111,7 @@ public class TraceQueries {
     }
 
     public Map<String,Object> lots(Ledger ledger, Long stallId, String search, String status, int page) {
-        Long site = scope(stallId);
+        Long site = queryScope(ledger, stallId);
         String filter = switch (status) {
             case "paused" -> " AND "+PAUSED;
             case "missing" -> " AND l.external_code IS NULL";
@@ -129,7 +129,7 @@ public class TraceQueries {
     }
 
     public Map<String,Object> runs(Ledger ledger, Long stallId, String search, LocalDate day, Scene scene, boolean pending, int page) {
-        Long site = scope(stallId);
+        Long site = queryScope(ledger, stallId);
         String category = scene==null ? null : scene.name();
         return page(RUN,"""
                 FROM trace_run s WHERE source=? AND (? IS NULL OR s.stall_id=?) AND (? IS NULL OR s.served_on=?)
@@ -167,7 +167,7 @@ public class TraceQueries {
     }
 
     public Map<String,Object> run(Ledger ledger, long id) {
-        Long site = scope(null);
+        Long site = queryScope(ledger, null);
         String src = ledger.name();
         var run = store.one("SELECT "+RUN+"""
                 ,CAST(s.recipe AS CHAR) recipe FROM trace_run s
@@ -182,7 +182,7 @@ public class TraceQueries {
     }
 
     public Map<String,Object> lot(Ledger ledger, long id) {
-        Long site = scope(null);
+        Long site = queryScope(ledger, null);
         String src = ledger.name();
         var lot = store.one("SELECT "+LOT+FROM_LOT+"""
                 WHERE l.source=? AND l.id=? AND EXISTS(SELECT 1 FROM trace_receipt r

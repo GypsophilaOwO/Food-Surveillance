@@ -1,4 +1,5 @@
-import { Suspense, useEffect, useRef, useState } from 'react'
+import { publicSite } from '@/lib/publicSite'
+import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Activity,
@@ -54,6 +55,25 @@ const ROLE_LABELS: Record<string, string> = {
   STALL_STAFF: '门店 / 档口负责人',
   STUDENT: '个人消费者',
   TEACHER: '居民 / 教职工',
+}
+
+// A failed lazy import stays rejected. Keep navigation available and let the
+// user reload the document explicitly to fetch the current asset manifest.
+class PageBoundary extends Component<{ children: ReactNode }> {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  render() {
+    if (!this.state.failed) return this.props.children
+    return (
+      <section role="alert" className="mx-auto mt-12 max-w-md rounded-2xl border bg-card p-6">
+        <h2 className="font-semibold">页面未能加载</h2>
+        <p className="my-3 text-sm text-muted-foreground">请检查网络后重新加载，或从菜单打开其他页面。</p>
+        <Button onClick={() => window.location.reload()}>重新加载</Button>
+      </section>
+    )
+  }
 }
 
 export function AppShell() {
@@ -124,19 +144,17 @@ export function AppShell() {
     navigate('/login')
   }
 
-  const dlOnline = dlHealth?.status === 'UP' && !dlHealth.forceRuleFallback
+  const hasCuda = Boolean(dlHealth?.cudaAvailable && dlHealth.device?.startsWith('cuda'))
+  const dlOnline = (!publicSite || hasCuda) && dlHealth?.status === 'UP' && !dlHealth.forceRuleFallback
     && Boolean(dlHealth.cnFoodModelLoaded && dlHealth.usFoodModelLoaded && dlHealth.inspectionModelLoaded)
   const engineLabel = !dlHealth ? '正在检查引擎'
     : dlHealth.status === 'UNKNOWN' ? '引擎状态未知'
     : dlOnline ? 'AI 引擎在线'
     : ['UP', 'DEGRADED'].includes(dlHealth.status) && !dlHealth.forceRuleFallback ? '部分模型未就绪'
     : dlHealth.status === 'DISABLED' ? '本地规则模式' : '规则引擎备援中'
-  const hasCuda = Boolean(dlHealth?.cudaAvailable)
   const hardwareLabel = hasCuda
-    ? dlHealth?.gpuName || 'CUDA GPU'
-    : dlHealth?.gpuName && dlHealth.gpuName !== 'CPU'
-      ? dlHealth.gpuName
-      : 'CPU 本地计算'
+    ? publicSite ? '服务器 GPU · ' + (dlHealth?.gpuName?.replace(/^NVIDIA GeForce | Laptop GPU$/g, '') || 'CUDA') : dlHealth?.gpuName || 'CUDA GPU'
+    : '服务器 CPU'
   const runtimeModeLabel = !dlOnline
     ? dlHealth?.forceRuleFallback ? '管理员已启用规则模式' : engineLabel
     : hasCuda
@@ -156,7 +174,7 @@ export function AppShell() {
                   FoodSurveillance
                 </div>
                 <div className="truncate text-[11px] text-muted-foreground">
-                  {import.meta.env.VITE_FOOD_DEMO === 'true' ? '本机演示 · v2.4.1' : '食安溯源与预警 · v2.4.1'}
+                  {'食安溯源 · v2.5.0-rc.1'}
                 </div>
               </div>
             )}
@@ -188,7 +206,7 @@ export function AppShell() {
 
         {/* Navigation Links (Nutrigo mint/lime active pill) */}
         <nav className="space-y-1">
-          {NAV_ITEMS.filter(item => !item.staffOnly || isStaffOrAdmin).map((item) => {
+          {NAV_ITEMS.filter(item => !item.staffOnly || publicSite || isStaffOrAdmin).map((item) => {
             const Icon = item.icon
             return (
               <NavLink
@@ -365,7 +383,7 @@ export function AppShell() {
                       <span className="font-mono text-foreground">{hardwareLabel}</span>
                     </div>
                   )}
-                  <div>{dlOnline ? '中餐、进口食品及现场巡检模型已加载' : '模型不可用时，风险评估使用本地规则。图片识别需要推理服务。'}</div>
+                  <div>{dlOnline ? '中餐、进口食品及现场巡检模型已加载' : '模型不可用时，风险评估使用服务端规则。图片识别需要推理服务。'}</div>
                   <div className="pt-0.5 text-[10px] opacity-80">
                     每 30 秒刷新，实际使用的引擎以检测结果为准。
                   </div>
@@ -494,9 +512,11 @@ export function AppShell() {
         </header>
 
         <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">
-          <Suspense fallback={<p role="status" className="p-6 text-sm text-muted-foreground">正在加载页面…</p>}>
-            <Outlet context={dlHealth} />
-          </Suspense>
+          <PageBoundary key={location.pathname}>
+            <Suspense fallback={<p role="status" className="p-6 text-sm text-muted-foreground">正在加载页面…</p>}>
+              <Outlet context={dlHealth} />
+            </Suspense>
+          </PageBoundary>
         </main>
       </div>
     </div>

@@ -651,6 +651,13 @@ export interface StallRiskRankItem {
 
 export interface AiBusinessAnalyticsVO {
   dataDomain: string
+  demoInspections?: {
+    source: 'DEMO'
+    levelDistribution: Record<string, number>
+    rectificationFunnel: AiBusinessAnalyticsVO['rectificationFunnel']
+    priorityRows: InspectionDetailJoinItem[]
+    stallRiskRanking: StallRiskRankItem[]
+  }
   activePolicy: import('./models').AiPolicyConfig
   topRiskIngredients: TopRiskIngredientItem[]
   stallRiskRanking: StallRiskRankItem[]
@@ -678,6 +685,9 @@ export interface AiBusinessAnalyticsVO {
     uncertainQueueCount: number
   }
   clinicalTagExposure?: {
+    activeDishes?: number
+    ingredientCount?: number
+    guideCount?: number
     highSodiumDishes?: number
     highPurineDishes?: number
     alcoholDishes?: number

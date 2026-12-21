@@ -59,7 +59,7 @@ import java.util.Set;
 public class AiGovernanceServiceImpl implements AiGovernanceService {
 
     public static final String POLICY_CACHE_KEY = "ai:governance:policy";
-    public static final String ANALYTICS_CACHE_PREFIX = "ai:governance:analytics:v241";
+    public static final String ANALYTICS_CACHE_PREFIX = "ai:governance:analytics:v250:2";
     private static final Set<String> VALID_MODES = Set.of("CAMPUS_STRICT", "BALANCED", "RELAXED_PILOT", "CUSTOM");
     private static final Set<String> VALID_VERDICTS = Set.of("ACCURATE", "FALSE_POSITIVE", "FALSE_NEGATIVE");
     private static final List<String> VALID_LEVELS = List.of("SAFE", "LOW_RISK", "MEDIUM_RISK", "HIGH_HAZARD");
@@ -211,13 +211,13 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
         String normDomain = normalizeDomain(dataDomain);
         String cacheKey = ANALYTICS_CACHE_PREFIX + ":" + (normDomain != null ? normDomain : "ALL");
         Object cached = redisUtil.get(cacheKey);
-        if (cached instanceof Map<?, ?> map) {
+        if (cached instanceof Map<?, ?> map && map.containsKey("demoInspections")) {
             return (Map<String, Object>) map;
         }
 
         AiPolicyConfig policy = getActivePolicy();
         List<Map<String, Object>> topIngredients = feedbackMapper.selectTopRiskIngredients(normDomain, 8);
-        List<Map<String, Object>> stallRanking = feedbackMapper.selectStallRiskRanking(normDomain, 8);
+        List<Map<String, Object>> stallRanking = feedbackMapper.selectStallRiskRanking(normDomain, 8, false);
         Map<String, Object> overviewCounts = normDomain == null
                 ? inspectionLogMapper.selectOverviewCounts()
                 : inspectionLogMapper.selectOverviewCountsByDomain(normDomain);
@@ -227,6 +227,27 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
                 policy.getReviewConfidenceFloor() != null ? policy.getReviewConfidenceFloor() : BigDecimal.valueOf(0.78)
         );
 
+        Map<String, Object> feedbackStats = feedbackStats(fbSummary, uncertainQueueCount);
+
+        Map<String, Object> clinicalTagExposure = feedbackMapper.selectClinicalTagExposure(normDomain);
+        List<Map<String, Object>> stallCcpExposure = feedbackMapper.selectStallCcpExposure(normDomain, 6);
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("dataDomain", normDomain != null ? normDomain : "ALL");
+        payload.put("activePolicy", policy);
+        payload.put("topRiskIngredients", topIngredients != null ? topIngredients : Collections.emptyList());
+        payload.put("stallRiskRanking", stallRanking != null ? stallRanking : Collections.emptyList());
+        payload.put("rectificationFunnel", rectificationFunnel(overviewCounts));
+        payload.put("demoInspections", demoInspections(normDomain));
+        payload.put("feedbackStats", feedbackStats);
+        payload.put("clinicalTagExposure", clinicalTagExposure != null ? clinicalTagExposure : Collections.emptyMap());
+        payload.put("stallCcpExposure", stallCcpExposure != null ? stallCcpExposure : Collections.emptyList());
+
+        redisUtil.set(cacheKey, payload, 60);
+        return payload;
+    }
+
+    private static Map<String, Object> rectificationFunnel(Map<String, Object> overviewCounts) {
         long totalInsp = toLong(overviewCounts != null ? overviewCounts.get("totalInspections") : 0);
         long pending = toLong(overviewCounts != null ? overviewCounts.get("pendingInspections") : 0);
         long submitted = toLong(overviewCounts != null ? overviewCounts.get("submittedCount") : 0);
@@ -245,24 +266,23 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
         funnel.put("dismissedCount", dismissed);
         funnel.put("reviewRequiredCount", toLong(overviewCounts != null ? overviewCounts.get("reviewRequiredCount") : 0));
         funnel.put("closureRate", closureRate);
+        return funnel;
+    }
 
-        Map<String, Object> feedbackStats = feedbackStats(fbSummary, uncertainQueueCount);
-
-        Map<String, Object> clinicalTagExposure = feedbackMapper.selectClinicalTagExposure(normDomain);
-        List<Map<String, Object>> stallCcpExposure = feedbackMapper.selectStallCcpExposure(normDomain, 6);
-
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("dataDomain", normDomain != null ? normDomain : "ALL");
-        payload.put("activePolicy", policy);
-        payload.put("topRiskIngredients", topIngredients != null ? topIngredients : Collections.emptyList());
-        payload.put("stallRiskRanking", stallRanking != null ? stallRanking : Collections.emptyList());
-        payload.put("rectificationFunnel", funnel);
-        payload.put("feedbackStats", feedbackStats);
-        payload.put("clinicalTagExposure", clinicalTagExposure != null ? clinicalTagExposure : Collections.emptyMap());
-        payload.put("stallCcpExposure", stallCcpExposure != null ? stallCcpExposure : Collections.emptyList());
-
-        redisUtil.set(cacheKey, payload, 60);
-        return payload;
+    private Map<String, Object> demoInspections(String domain) {
+        Map<String, Object> counts = inspectionLogMapper.selectDemoCounts(domain);
+        if (counts == null) counts = Map.of();
+        Map<String, Object> demo = new LinkedHashMap<>();
+        demo.put("source", "DEMO");
+        demo.put("levelDistribution", Map.of(
+                "SAFE", toLong(counts.get("safeCount")),
+                "LOW_RISK", toLong(counts.get("lowRiskCount")),
+                "MEDIUM_RISK", toLong(counts.get("mediumRiskCount")),
+                "HIGH_HAZARD", toLong(counts.get("highHazardCount"))));
+        demo.put("rectificationFunnel", rectificationFunnel(counts));
+        demo.put("priorityRows", inspectionLogMapper.selectDemoPriorityRows(domain));
+        demo.put("stallRiskRanking", feedbackMapper.selectStallRiskRanking(domain, 8, true));
+        return demo;
     }
 
     @Override

@@ -324,6 +324,71 @@ class InspectionDatabaseTest {
     }
 
     @Test
+    void demoOverviewMatchesReadOnlyLedgerByDomainAndStatus() throws Exception {
+        long domains = 0;
+        for (String domain : List.of("ALL", "CN", "US")) {
+            var result = governance.getBusinessAnalytics(domain);
+            var demo = (Map<?, ?>) result.get("demoInspections");
+            assertEquals("DEMO", demo.get("source"));
+            var funnel = (Map<?, ?>) demo.get("rectificationFunnel");
+            var levels = (Map<?, ?>) demo.get("levelDistribution");
+            long count = ((Number) funnel.get("totalInspections")).longValue();
+            if ("ALL".equals(domain)) assertEquals(2400, count);
+            else domains += count;
+            assertEquals(count, levels.values().stream().mapToLong(n -> ((Number) n).longValue()).sum());
+            assertEquals(count, inspections.listInspectionDetailsPage(1, 5, null, "DEMO", null, null, domain).getTotal());
+            var ranking = (List<?>) demo.get("stallRiskRanking");
+            assertFalse(ranking.isEmpty());
+            long previousHigh = Long.MAX_VALUE;
+            for (Object item : ranking) {
+                var row = (Map<?, ?>) item;
+                long stall = ((Number) row.get("stallId")).longValue();
+                long high = ((Number) row.get("highHazardCount")).longValue();
+                assertTrue(high <= previousHigh);
+                previousHigh = high;
+                assertEquals(high, inspections.listInspectionDetailsPage(1, 1, stall, null, "HIGH_HAZARD", null, domain, true, null).getTotal());
+                assertEquals(((Number) row.get("openOrderCount")).longValue(),
+                        inspections.listInspectionDetailsPage(1, 1, stall, "OPEN", null, null, domain, true, null).getTotal());
+                long samples = ((Number) row.get("totalInspections")).longValue();
+                assertTrue(samples > 0);
+                assertEquals(samples, inspections.listInspectionDetailsPage(1, 1, stall, null, null, null, domain, true, null).getTotal());
+            }
+            var exposure = (Map<?, ?>) result.get("clinicalTagExposure");
+            assertEquals(db.queryForObject("SELECT COUNT(*) FROM food_ingredient", Long.class),
+                    ((Number) exposure.get("ingredientCount")).longValue());
+            assertEquals(db.queryForObject("SELECT COUNT(*) FROM food_hazard_control_guide", Long.class),
+                    ((Number) exposure.get("guideCount")).longValue());
+            assertEquals(db.queryForObject("SELECT COUNT(*) FROM food_dish WHERE status=1 AND (?='ALL' OR data_domain=?)", Long.class, domain, domain),
+                    ((Number) exposure.get("activeDishes")).longValue());
+            assertEquals(inspections.getOverviewStats(domain).get("totalInspections"),
+                    ((Map<?, ?>) result.get("rectificationFunnel")).get("totalInspections"));
+            var pending = inspections.listInspectionDetailsPage(1, 5, null, "PENDING", null, null, domain, true, null);
+            assertEquals(funnel.get("pendingCount"), pending.getTotal());
+            var rows = (List<?>) demo.get("priorityRows");
+            assertFalse(rows.isEmpty());
+            assertTrue(rows.size() <= 5);
+            double previous = Double.POSITIVE_INFINITY;
+            for (Object item : rows) {
+                var row = (Map<?, ?>) item;
+                double risk = ((Number) row.get("compositeRiskScore")).doubleValue();
+                assertTrue(risk <= previous);
+                previous = risk;
+                assertTrue(List.of("PENDING", "SUBMITTED", "REJECTED").contains(row.get("inspectionStatus")));
+                assertFalse(row.containsKey("rectificationRemark") || row.containsKey("inspectionEvidence"));
+                if (!"ALL".equals(domain)) assertEquals(domain, row.get("dataDomain"));
+            }
+            String id = ((Map<?, ?>) rows.get(0)).get("inspectionId").toString();
+            api.perform(get("/ml-inspection/detail-page").param("demo", "true").param("inspectionId", id)
+                    .param("status", "OPEN").param("dataDomain", domain))
+                    .andExpect(jsonPath("$.data.total").value(1))
+                    .andExpect(jsonPath("$.data.records[0].inspectionSource").value("DEMO"));
+            api.perform(get("/ml-inspection/detail-page").param("inspectionId", id))
+                    .andExpect(jsonPath("$.data.total").value(0));
+        }
+        assertEquals(2400, domains);
+    }
+
+    @Test
     void demoRecordsStayOutsideBusinessData() {
         var total = inspections.getOverviewStats();
         assertEquals(2400L, total.get("demoInspectionCount"));

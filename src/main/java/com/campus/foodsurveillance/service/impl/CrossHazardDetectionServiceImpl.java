@@ -35,6 +35,9 @@ import java.util.stream.Collectors;
 @Slf4j
 @Service
 public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionService {
+    @org.springframework.beans.factory.annotation.Value("${food.public-site:false}")
+    private boolean publicSite;
+
 
     private final FoodDishMapper dishMapper;
     private final FoodIngredientMapper ingredientMapper;
@@ -453,7 +456,8 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
 
     @Override
     public OcrScanResultVO scanLabelImage(MultipartFile file) {
-        FileStorageService.StoredImage saved = fileStorageService.validateAndStoreImage(file);
+        FileStorageService.StoredImage saved = publicSite
+                ? fileStorageService.validateForAnalysis(file) : fileStorageService.validateAndStoreImage(file);
         try {
             OcrScanResultVO ocrResult = mlInferenceEngine.scanFoodLabelImage(saved.bytes(), saved.filename());
             if (ocrResult == null) {

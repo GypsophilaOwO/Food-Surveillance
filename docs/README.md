@@ -4,12 +4,12 @@
 
 | 我想做什么 | 从这里开始 |
 | --- | --- |
-| 第一次运行 | [Windows 与 Docker 部署](deployment.md) |
+| 访问网站 | [在线平台](https://web.gypsophilaowo.cn/food/) · [主机与隧道管理](deployment.md) |
 | 演示追溯与召回 | [七组模拟事件、真实公开案例与正式账本](trace-rehearsal-v2.5.md) |
 | 对比不同复核顺序 | [固定名额下的排序实验](review-priority-v2.5/README.md) · [离线看板](../frontend/public/review-priority-v2.5.html) |
 | 从源码开发 | [环境配置](development.md#环境与模型) · [数据库升级与新装](development.md#数据库升级与新装) · [启动服务](development.md#启动服务) · [自动化验证](development.md#自动化验证) |
-| 核查数据与模型 | [37 张表的数据来源](data-provenance-v2.4.md) · [离线数据审计](data-audit-v2.3.1.md) · [模型与性能评测](evaluation.md) |
-| 检查版本质量 | [稳定版验收](quality-v2.4.1.md) · [复核工作台验收](review-workbench-v2.5.md) · [第二台电脑验证清单](field-check-v2.3.md) |
+| 核查数据与模型 | [v2.4 基础库的 37 张表](data-provenance-v2.4.md) · [公网新增的 2 张账号与审计表](deployment.md#账号与审计) · [离线数据审计](data-audit-v2.3.1.md) · [模型与性能评测](evaluation.md) |
+| 检查版本质量 | [第四阶段架构及验收](engineering-v2.5.md) · [模型说明](model-card-v2.5.md) · [稳定版验收](quality-v2.4.1.md) · [复核工作台验收](review-workbench-v2.5.md) · [公网验收清单](field-check-v2.3.md) |
 
 ## 功能与代码入口
 
@@ -24,7 +24,7 @@
 | [事件处置与召回](../frontend/src/pages/incidents/IncidentsPage.tsx) | 预览影响范围、派发任务、收取凭证、审核公告和结案 | [事件操作与权限](incidents-v2.3.md) |
 | [智能食安检测](../frontend/src/pages/surveillance/CrossHazardPlaygroundPage.tsx) | 调整存放时长和环境温度，查看预警和触发依据 | [检测接口](../src/main/java/com/campus/foodsurveillance/controller/CrossHazardController.java) |
 | [档口巡检与隐患台账](../frontend/src/pages/inspection/StallInspectionPage.tsx) | 单菜巡检、批量排查、现场研判、人工复核和整改 | [证据时间线](inspection-evidence-v2.4.md) · [复核工作台](review-workbench-v2.5.md) |
-| [基础档案与风控策略](../frontend/src/pages/management/OperationsManagementPage.tsx) | 维护成分、门店、知识库与审核策略 | [策略接口](../src/main/java/com/campus/foodsurveillance/controller/AiGovernanceController.java) |
+| [基础档案与风控策略](../frontend/src/pages/management/OperationsManagementPage.tsx) | 维护成分、门店与审核策略，管理公网账号并查看运行状态 | [策略接口](../src/main/java/com/campus/foodsurveillance/controller/AiGovernanceController.java) · [账号与审计](deployment.md#账号与审计) |
 
 ## 从一条预警查到处置结果
 
@@ -35,7 +35,7 @@
 
 ## 服务和接口
 
-[React 页面](../frontend/src/pages)通过 `/api` 访问 [Spring Boot 控制器](../src/main/java/com/campus/foodsurveillance/controller)。Java 负责身份和门店权限、业务事务、MySQL 持久化与 Redis 缓存，并调用 [FastAPI 推理服务](../dl_service/app.py)执行检测和 OCR。数据库结构见 [SQL 目录](../src/main/resources/db)。
+[React 页面](../frontend/src/pages)在公网通过 `/food/api` 访问 [Spring Boot 控制器](../src/main/java/com/campus/foodsurveillance/controller)。Java 负责身份和门店权限、业务事务、MySQL 持久化与 Redis 缓存，并调用 [FastAPI 推理服务](../dl_service/app.py)执行检测和 OCR。数据库结构见 [SQL 目录](../src/main/resources/db)。
 
 - [Postman 接口集合](../postman/FoodSurveillance_API_Postman_Collection.json)包含登录、检测、复核、追溯及事件操作。调用写接口请使用隔离演示环境。
 - 单菜、现场与批量建档返回 `inspectionId`、`inspectionStatus` 和 `deduplicated`。批量任务按菜品分别提交，用 `failedWorkOrders` 和 `workOrderError` 定位失败项。

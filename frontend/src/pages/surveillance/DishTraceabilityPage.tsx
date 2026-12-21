@@ -43,6 +43,7 @@ import { SmartSearchInput } from '@/components/ui/smart-search-input'
 import { takeOcrDraft } from '@/lib/ocrDishDraft'
 import { useAuth } from '@/context/AuthContext'
 import { useLatestQuery } from '@/hooks/useLatestQuery'
+import { QueryFailure } from '@/components/ui/query-failure'
 import { ServingSummary } from '@/pages/trace/TraceLinks'
 import { notify } from '@/lib/notify'
 import { formatDishPrice } from '@/lib/utils'
@@ -169,8 +170,8 @@ export function DishTraceabilityPage() {
     return stalls.find(s => (s.dataDomain || 'CN').toUpperCase() === domain) ?? stalls[0]
   }
   const [expanded, setExpanded] = useState<Record<number, boolean>>({})
-  const [ccpGuidesByDish, setCcpGuidesByDish] = useState<Record<number, FoodHazardControlGuide[]>>({})
-  const fetchedCcpRef = useRef<Set<number>>(new Set())
+  // 缺省为待加载，null 为请求失败，只有空数组表示确认无匹配项。
+  const [ccpGuidesByDish, setCcpGuidesByDish] = useState<Record<number, FoodHazardControlGuide[] | null>>({})
   const searchBoxWrapRef = useRef<HTMLDivElement | null>(null)
 
   const [dataDomain, setDataDomain] = useState<DataDomainFilter>(() => {
@@ -306,7 +307,7 @@ export function DishTraceabilityPage() {
 
   const validateDraft = useCallback((signal: AbortSignal) =>
     dishApi.validate(buildDraftPayload(), editingDishId, signal), [buildDraftPayload, editingDishId])
-  const {data: validationResult, loading: validatingDraft} = useLatestQuery(createOpen ? validateDraft : null, 320)
+  const {data: validationResult, loading: validatingDraft, error: draftError, reload: retryDraft} = useLatestQuery(createOpen ? validateDraft : null, 320)
   const fetchDetails = useCallback((signal: AbortSignal) => dishApi.pageDetails({
     page,
     size: PAGE_SIZE,
@@ -482,34 +483,29 @@ export function DishTraceabilityPage() {
     return Array.from(map.values())
   }, [rows])
 
+  const failedGuides = groupedDishes.filter(d => ccpGuidesByDish[d.dishId] === null)
+  const clearGuides = (ids: number[]) => setCcpGuidesByDish(prev => {
+    const next = { ...prev }
+    for (const id of ids) delete next[id]
+    return next
+  })
+
   useEffect(() => {
-    const pendingIds = groupedDishes
-      .map((d) => d.dishId)
-      .filter((id) => !fetchedCcpRef.current.has(id))
-    if (pendingIds.length === 0) return
+    const ids = groupedDishes.map(d => d.dishId).filter(id => ccpGuidesByDish[id] === undefined)
+    if (!ids.length) return
     let cancelled = false
-    Promise.allSettled(
-      pendingIds.map(async (id) => ({
-        dishId: id,
-        guides: await crossHazardApi.matchHazardGuides(id),
-      })),
-    ).then((results) => {
+    Promise.allSettled(ids.map(id => crossHazardApi.matchHazardGuides(id))).then(results => {
       if (cancelled) return
-      const updates: Record<number, FoodHazardControlGuide[]> = {}
-      for (const res of results) {
-        if (res.status === 'fulfilled') {
-          fetchedCcpRef.current.add(res.value.dishId)
-          updates[res.value.dishId] = res.value.guides || []
-        }
-      }
-      if (Object.keys(updates).length > 0) {
-        setCcpGuidesByDish((prev) => ({ ...prev, ...updates }))
-      }
+      setCcpGuidesByDish(prev => {
+        const next = { ...prev }
+        results.forEach((result, index) => {
+          next[ids[index]] = result.status === 'fulfilled' && Array.isArray(result.value) ? result.value : null
+        })
+        return next
+      })
     })
-    return () => {
-      cancelled = true
-    }
-  }, [groupedDishes])
+    return () => { cancelled = true }
+  }, [groupedDishes, ccpGuidesByDish])
 
   const handleUpdateStatus = async (dish: GroupedDish, nextStatus: number) => {
     await dishApi.updateStatus(dish.dishId, nextStatus)
@@ -619,7 +615,8 @@ export function DishTraceabilityPage() {
       notify('请填写规范菜品名称并至少添加 1 项配方成分', { variant: 'warning' })
       return
     }
-    if (validationResult && !validationResult.valid) {
+    if (!validationResult) return
+    if (!validationResult.valid) {
       notify('请先修正红线拦截项后再提交', {
         description: validationResult.hardErrors[0],
         variant: 'warning',
@@ -630,7 +627,7 @@ export function DishTraceabilityPage() {
     try {
       if (editingDishId != null) {
         const updated = await dishApi.update(editingDishId, payload)
-        fetchedCcpRef.current.delete(editingDishId)
+        clearGuides([editingDishId])
         notify('菜品档案与配方已更新', {
           description: `#${updated.id} ${updated.dishName}${
             updated.status === 2 ? '（已提交监管审核）' : ''
@@ -683,7 +680,7 @@ export function DishTraceabilityPage() {
               }}
             />
             <span className="text-xs text-muted-foreground">
-              当前共匹配 <b className="tabular-nums text-foreground">{totalDishes}</b> 项在管菜品 / 食品档案
+              当前共匹配 <b className="tabular-nums text-foreground">{details?.total ?? '—'}</b> 项在管菜品 / 食品档案
             </span>
           </div>
 
@@ -963,6 +960,8 @@ export function DishTraceabilityPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
+          {failedGuides.length > 0 && <QueryFailure name={`本页 ${failedGuides.length} 道菜品的防控指南`}
+            retry={() => clearGuides(failedGuides.map(d => d.dishId))} />}
           {loading ? (
             <div className="py-12 text-center text-xs text-muted-foreground">正在加载全息档案...</div>
           ) : listError ? (
@@ -1030,6 +1029,8 @@ export function DishTraceabilityPage() {
                             {DISH_STATUS_META[dish.dishStatus ?? 1]?.label || '在售'}
                           </Badge>
                           {hasRaw && <Badge variant="warn">含生鲜原料</Badge>}
+                        {ccpGuidesByDish[dish.dishId] === null && <Badge variant="warn">防控指南未加载</Badge>}
+                        {ccpGuidesByDish[dish.dishId] === undefined && <Badge variant="outline">正在核对防控指南…</Badge>}
                           {dishGuides.length > 0 && (
                             <Badge variant="danger" className="gap-1">
                               <ShieldAlert className="h-3 w-3" />
@@ -1331,12 +1332,12 @@ export function DishTraceabilityPage() {
             })
           )}
 
-          <PaginationBar
+          {details && <PaginationBar
             page={page}
             pageSize={PAGE_SIZE}
             total={totalDishes}
             onPageChange={setPage}
-          />
+          />}
         </CardContent>
       </Card>
 
@@ -1762,15 +1763,14 @@ export function DishTraceabilityPage() {
             </div>
 
             {/* 4. Live Completeness Checklist & Tiered Anti-Junk Validation Panel */}
+              {draftError && <QueryFailure name="配方完整度核验" retry={retryDraft} />}
+              {validatingDraft && <p role="status" className="text-xs">正在核验配方…</p>}
             {validationResult && (
               <div className="space-y-2.5 rounded-xl border border-border bg-card p-3.5 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 font-semibold text-foreground">
                     <ShieldCheck className="h-4 w-4 text-primary" />
                     <span>实时信息完整度与防瞎填体检</span>
-                    {validatingDraft && (
-                      <span className="text-[11px] font-normal text-muted-foreground">核验中...</span>
-                    )}
                   </div>
                   <Badge variant={validationResult.targetStatusOnSave === 2 ? 'ai' : 'safe'}>
                     {validationResult.targetStatusLabel}
@@ -1884,7 +1884,7 @@ export function DishTraceabilityPage() {
               </Button>
               <Button
                 type="submit"
-                disabled={creating || (validationResult != null && !validationResult.valid)}
+                disabled={creating || !validationResult?.valid}
               >
                 {creating
                   ? '保存中...'

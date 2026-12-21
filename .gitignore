@@ -57,6 +57,12 @@ dl_service/artifacts/pretrained_minilm/
 dl_service/artifacts/*.zip
 .env
 .foodsurveillance/
+# Host-only website and Cloudflare credentials, even if copied into the checkout
+public.env
+site-admin.txt
+food.json
+cert.pem
+.cloudflared/
 /offline-check-*.txt
 /release/FoodSurveillance-*-Windows-x64*/
 /release/FoodSurveillance-*-Windows-x64*.zip*

@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useLatestQuery } from '@/hooks/useLatestQuery'
+import { QueryFailure } from '@/components/ui/query-failure'
 import {
   AlertOctagon,
   Check,
@@ -36,14 +38,9 @@ import { useAuth } from '@/context/AuthContext'
 import { notify } from '@/lib/notify'
 import { cn, formatDateTime, formatDishPrice } from '@/lib/utils'
 import type {
-  AdminUserProfileSummary,
   CanteenStall,
-  DiseaseCatalogVO,
-  DrugCatalogCategoryVO,
   DrugConflictMatchVO,
   FoodDish,
-  FoodHazardControlGuide,
-  PersonalWarningLog,
   PersonalWarningResultVO,
   UserHealthMember,
 } from '@/types'
@@ -91,39 +88,30 @@ function ProfileWorkspace({ targetUserId, setTargetUserId }: {
   targetUserId: number; setTargetUserId: (id: number) => void
 }) {
   const { user, isAdmin } = useAuth()
-  const [adminUsers, setAdminUsers] = useState<AdminUserProfileSummary[]>([])
   const [members, setMembers] = useState<UserHealthMember[]>([])
   // null: 当前用户本人主档案; >0: 选中家庭成员档案 ID; -1: 正在新建家庭成员档案
   const [activeMemberId, setActiveMemberId] = useState<number | null>(null)
   const [memberMeta, setMemberMeta] = useState({ memberName: '', relation: '父母' })
   const [hasSavedPrimaryProfile, setHasSavedPrimaryProfile] = useState(false)
   const [activeTab, setActiveTab] = useState<'evaluate' | 'profile' | 'history'>('evaluate')
-  const [diseaseCatalog, setDiseaseCatalog] = useState<DiseaseCatalogVO | null>(null)
   const [diseaseDetailOpen, setDiseaseDetailOpen] = useState(false)
 
-  const [dishes, setDishes] = useState<FoodDish[]>([])
   const [dishCache, setDishCache] = useState<Record<number, FoodDish>>({})
   const [dishPage, setDishPage] = useState(1)
-  const [dishTotal, setDishTotal] = useState(0)
   const [dishDomain, setDishDomain] = useState<DataDomainFilter>('CN')
   const [dishKeyword, setDishKeyword] = useState('')
   const [dishCategoryFilter, setDishCategoryFilter] = useState('')
   const [dishStallFilter, setDishStallFilter] = useState('')
-  const [dishLoading, setDishLoading] = useState(false)
-  const [stalls, setStalls] = useState<CanteenStall[]>([])
   const [selectedDishIds, setSelectedDishIds] = useState<number[]>([])
   const [portionInputs, setPortionInputs] = useState<Record<number, string>>({})
   const [evaluating, setEvaluating] = useState(false)
   const [report, setResult] = useState<PersonalWarningResultVO | null>(null)
-  const [history, setHistory] = useState<PersonalWarningLog[]>([])
 
   const [profileForm, setProfileForm] = useState({ ...EMPTY_PROFILE_FORM })
   const [primaryProfileSnapshot, setPrimaryProfileSnapshot] = useState({ ...EMPTY_PROFILE_FORM })
-  const [drugCatalog, setDrugCatalog] = useState<DrugCatalogCategoryVO[]>([])
   const [drugPickerOpen, setDrugPickerOpen] = useState(false)
-  const [activeDrugCat, setActiveDrugCat] = useState('')
+  const [chosenDrugCat, setActiveDrugCat] = useState('')
   const [drugSearch, setDrugSearch] = useState('')
-  const [allergenGuides, setAllergenGuides] = useState<FoodHazardControlGuide[]>([])
   const [savingProfile, setSavingProfile] = useState(false)
   const [deletingProfile, setDeletingProfile] = useState(false)
   const [printedAt, setPrintedAt] = useState('')
@@ -150,79 +138,39 @@ function ProfileWorkspace({ targetUserId, setTargetUserId }: {
     window.setTimeout(() => window.print(), 40)
   }
 
-  useEffect(() => {
-    stallApi
-      .list()
-      .then((sList) => setStalls(sList))
-      .catch(() => {})
-    crossHazardApi
-      .getDrugCatalog()
-      .then((cat) => {
-        setDrugCatalog(cat || [])
-        if (cat && cat.length > 0) setActiveDrugCat(cat[0].category)
-      })
-      .catch(() => {})
-    crossHazardApi
-      .pageHazardGuides({ hazardCategory: 'GB 7718 强制致敏原', size: 12 })
-      .then((res) => setAllergenGuides(res.records || []))
-      .catch(() => {})
-    healthProfileApi
-      .getDiseaseCatalog()
-      .then((cat) => setDiseaseCatalog(cat))
-      .catch(() => {})
-    if (isAdmin) {
-      healthProfileApi
-        .listAdminUsers()
-        .then((uList) => setAdminUsers(uList || []))
-        .catch(() => {})
-    }
-  }, [isAdmin])
+  const accounts = useLatestQuery(isAdmin ? healthProfileApi.listAdminUsers : null)
+  const adminUsers = accounts.data ?? []
+  const stallQuery = useLatestQuery(useCallback((signal: AbortSignal) => stallApi.list(undefined, signal), []))
+  const stalls = useMemo(() => stallQuery.data ?? [], [stallQuery.data])
+  const medicines = useLatestQuery(crossHazardApi.getDrugCatalog)
+  const drugCatalog = useMemo(() => medicines.data ?? [], [medicines.data])
+  const activeDrugCat = chosenDrugCat || drugCatalog[0]?.category || ''
+  const allergens = useLatestQuery(useCallback(() =>
+    crossHazardApi.pageHazardGuides({ hazardCategory: 'GB 7718 强制致敏原', size: 12 }), []))
+  const allergenGuides = useMemo(() => allergens.data?.records ?? [], [allergens.data])
+  const diseases = useLatestQuery(healthProfileApi.getDiseaseCatalog)
+  const diseaseCatalog = diseases.data
+  const historyQuery = useLatestQuery(useCallback(() => warningApi.getHistory(targetUserId), [targetUserId]))
+  const history = historyQuery.data ?? []
 
-  useEffect(() => {
-    let cancelled = false
-    const timer = window.setTimeout(() => {
-      setDishLoading(true)
-      dishApi
-        .page({
-          page: dishPage,
-          size: DISH_PAGE_SIZE,
-          status: 1,
-          keyword: dishKeyword.trim() || undefined,
-          category: dishCategoryFilter || undefined,
-          stallId: dishStallFilter ? Number(dishStallFilter) : undefined,
-          dataDomain: dishDomain || undefined,
-        })
-        .then((res) => {
-          if (cancelled) return
-          const dList = res.records || []
-          setDishes(dList)
-          setDishTotal(res.total ?? dList.length)
-          setDishCache((prev) => {
-            const next = { ...prev }
-            for (const d of dList) {
-              if (d.id) next[d.id] = d
-            }
-            return next
-          })
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (!cancelled) setDishLoading(false)
-        })
-    }, dishKeyword.trim() ? 220 : 0)
-    return () => {
-      cancelled = true
-      window.clearTimeout(timer)
-    }
-  }, [dishPage, dishKeyword, dishCategoryFilter, dishStallFilter, dishDomain])
+  const loadDishes = useCallback((signal: AbortSignal) => dishApi.page({
+    page: dishPage,
+    size: DISH_PAGE_SIZE,
+    status: 1,
+    keyword: dishKeyword.trim() || undefined,
+    category: dishCategoryFilter || undefined,
+    stallId: dishStallFilter ? Number(dishStallFilter) : undefined,
+    dataDomain: dishDomain || undefined,
+  }, signal), [dishPage, dishKeyword, dishCategoryFilter, dishStallFilter, dishDomain])
+  const dishQuery = useLatestQuery(loadDishes, dishKeyword.trim() ? 220 : 0)
+  const dishes = dishQuery.data?.records ?? []
 
-  const loadUserHealthAndHistory = (uid: number, preserveMemberId?: number | null) => {
+  const loadHealthProfiles = (uid: number, preserveMemberId?: number | null) => {
     const seq = ++loadSeqRef.current
     return Promise.allSettled([
       healthProfileApi.getByUserId(uid),
-      warningApi.getHistory(uid),
       healthProfileApi.listMembers(uid),
-    ]).then(([pRes, hRes, mRes]) => {
+    ]).then(([pRes, mRes]) => {
       if (seq !== loadSeqRef.current) return
       setLoadingProfile(false)
       if (pRes.status === 'rejected' || mRes.status === 'rejected') {
@@ -280,12 +228,11 @@ function ProfileWorkspace({ targetUserId, setTargetUserId }: {
         setDrugPickerOpen(Boolean(loadedPrimary.currentMedications.trim()))
       }
 
-      setHistory(hRes.status === 'fulfilled' ? hRes.value : [])
     })
   }
 
   useEffect(() => {
-    void loadUserHealthAndHistory(targetUserId, null)
+    void loadHealthProfiles(targetUserId, null)
     // 序号用于识别用户切换后返回的旧请求，不持有 DOM 节点。
     const loadSequence = loadSeqRef
     const assessmentSequence = evaluationSeq
@@ -348,6 +295,8 @@ function ProfileWorkspace({ targetUserId, setTargetUserId }: {
 
   const toggleDish = (dishId: number) => {
     invalidateReport()
+    const selected = dishes.find(d => d.id === dishId)
+    if (selected) setDishCache(prev => ({ ...prev, [dishId]: selected }))
     setPortionInputs((prev) => ({ ...prev, [dishId]: '' }))
     setSelectedDishIds((prev) =>
       prev.includes(dishId) ? prev.filter((id) => id !== dishId) : [...prev, dishId],
@@ -398,12 +347,7 @@ function ProfileWorkspace({ targetUserId, setTargetUserId }: {
               ? 'success'
               : 'warning',
       })
-      if (vo.historySaved) {
-        const ownerSeq = loadSeqRef.current
-        warningApi.getHistory(targetUserId).then((logs) => {
-          if (ownerSeq === loadSeqRef.current && seq === evaluationSeq.current) setHistory(logs)
-        }).catch(() => {})
-      }
+      if (vo.historySaved) historyQuery.reload()
     } catch {
       // 错误提示由全局拦截器统一展示
     } finally {
@@ -523,7 +467,7 @@ function ProfileWorkspace({ targetUserId, setTargetUserId }: {
           description: '点餐预警与拍照识图将实时应用最新过敏原、慢病及用药规则',
           variant: 'success',
         })
-        await loadUserHealthAndHistory(targetUserId, null)
+        await loadHealthProfiles(targetUserId, null)
       } else {
         const savedMember = await healthProfileApi.saveMember({
           id: activeMemberId > 0 ? activeMemberId : undefined,
@@ -536,14 +480,9 @@ function ProfileWorkspace({ targetUserId, setTargetUserId }: {
           description: `${savedMember.memberName} (${savedMember.relation}) 已加入顶部切换栏`,
           variant: 'success',
         })
-        await loadUserHealthAndHistory(targetUserId, savedMember.id ?? null)
+        await loadHealthProfiles(targetUserId, savedMember.id ?? null)
       }
-      if (isAdmin) {
-        healthProfileApi
-          .listAdminUsers()
-          .then((uList) => setAdminUsers(uList || []))
-          .catch(() => {})
-      }
+      if (isAdmin) accounts.reload()
     } catch {
       // 错误提示由全局拦截器统一展示
     } finally {
@@ -566,18 +505,13 @@ function ProfileWorkspace({ targetUserId, setTargetUserId }: {
       if (activeMemberId === null) {
         await healthProfileApi.remove(targetUserId)
         notify('本人健康档案已清空', { variant: 'success' })
-        await loadUserHealthAndHistory(targetUserId, null)
+        await loadHealthProfiles(targetUserId, null)
       } else if (activeMemberId > 0) {
         await healthProfileApi.deleteMember(activeMemberId)
         notify('已删除该家庭成员档案', { variant: 'success' })
-        await loadUserHealthAndHistory(targetUserId, null)
+        await loadHealthProfiles(targetUserId, null)
       }
-      if (isAdmin) {
-        healthProfileApi
-          .listAdminUsers()
-          .then((uList) => setAdminUsers(uList || []))
-          .catch(() => {})
-      }
+      if (isAdmin) accounts.reload()
     } catch {
       // 错误提示由全局拦截器统一展示
     } finally {
@@ -605,7 +539,7 @@ function ProfileWorkspace({ targetUserId, setTargetUserId }: {
       档案未能完整读取，请重试后再编辑。
       <Button type="button" size="sm" onClick={() => {
         setLoadingProfile(true)
-        void loadUserHealthAndHistory(targetUserId, activeMemberId)
+        void loadHealthProfiles(targetUserId, activeMemberId)
       }}>重新读取档案</Button>
       {isAdmin && user && user.id !== targetUserId &&
         <Button variant="outline" size="sm" onClick={() => setTargetUserId(user.id)}>返回本人档案</Button>}
@@ -613,11 +547,16 @@ function ProfileWorkspace({ targetUserId, setTargetUserId }: {
   }
 
   if (loadingProfile) {
-    return <p role="status" className="p-6 text-sm text-muted-foreground">正在读取档案与历史记录…</p>
+    return <p role="status" className="p-6 text-sm text-muted-foreground">正在读取健康档案…</p>
   }
 
   return (
     <div className="space-y-6">
+      {accounts.error && <QueryFailure name="健康档案用户列表" retry={accounts.reload} />}
+      {stallQuery.error && <QueryFailure name="档口目录" retry={stallQuery.reload} />}
+      {medicines.error && <QueryFailure name="药品目录" retry={medicines.reload} />}
+      {allergens.error && <QueryFailure name="过敏原指南" retry={allergens.reload} />}
+      {diseases.error && <QueryFailure name="疾病目录" retry={diseases.reload} />}
       {/* User Health Context Switcher + Same-Account Family Members Bar */}
       <Card className="no-print">
         <CardContent className="space-y-3 p-4">
@@ -658,7 +597,7 @@ function ProfileWorkspace({ targetUserId, setTargetUserId }: {
               {isAdmin || !user ? (
                 <Select
                   className="w-full sm:w-80"
-                  disabled={savingProfile || deletingProfile}
+                  disabled={savingProfile || deletingProfile || !adminUsers.length}
                   aria-label="选择健康档案用户"
                   value={String(targetUserId)}
                   onChange={(e) => setTargetUserId(Number(e.target.value))}
@@ -672,11 +611,7 @@ function ProfileWorkspace({ targetUserId, setTargetUserId }: {
                       </option>
                     ))
                   ) : (
-                    user && (
-                      <option value={String(user.id)}>
-                        当前登录 ({user.realName || user.username} · #{user.id})
-                      </option>
-                    )
+                  <option value={String(targetUserId)}>当前档案 · 用户 #{targetUserId}</option>
                   )}
                 </Select>
               ) : (
@@ -758,7 +693,7 @@ function ProfileWorkspace({ targetUserId, setTargetUserId }: {
           </TabsTrigger>
           <TabsTrigger value="history" className="shrink-0 gap-1.5">
             <History className="h-4 w-4" />
-            历史预警日志 ({history.length})
+            历史预警日志 ({historyQuery.data?.length ?? '—'})
           </TabsTrigger>
         </TabsList>
 
@@ -855,7 +790,7 @@ function ProfileWorkspace({ targetUserId, setTargetUserId }: {
                 </Select>
               </div>
 
-              {dishLoading ? (
+              {dishQuery.error ? <QueryFailure name="点餐列表" retry={dishQuery.reload} /> : dishQuery.loading ? (
                 <div className="rounded-2xl border border-dashed border-border py-12 text-center text-xs text-muted-foreground">
                   正在检索备选菜品...
                 </div>
@@ -954,12 +889,12 @@ function ProfileWorkspace({ targetUserId, setTargetUserId }: {
               </div>
               )}
 
-              <PaginationBar
+              {dishQuery.data && <PaginationBar
                 page={dishPage}
                 pageSize={DISH_PAGE_SIZE}
-                total={dishTotal}
+                total={dishQuery.data.total}
                 onPageChange={setDishPage}
-              />
+              />}
             </div>
 
             {/* Sticky Nutrigo Result Panel (5 cols) */}
@@ -1753,7 +1688,8 @@ function ProfileWorkspace({ targetUserId, setTargetUserId }: {
               <CardDescription>显示当前账号最近 50 条已保存的预警记录</CardDescription>
             </CardHeader>
             <CardContent>
-              {history.length === 0 ? (
+              {historyQuery.error ? <QueryFailure name="历史预警日志" retry={historyQuery.reload} /> :
+              historyQuery.loading ? <p role="status">正在加载预警记录…</p> : history.length === 0 ? (
                 <div className="rounded-xl bg-muted/50 py-10 text-center text-xs text-muted-foreground">
                   该用户暂无历史预警记录，前往“点餐组合实时预警”完成一次评估即可生成日志
                 </div>

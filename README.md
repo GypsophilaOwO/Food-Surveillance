@@ -7,26 +7,25 @@
 <p align="center"><strong>食安智能溯源与 AI 预警平台</strong></p>
 
 <p align="center">
-  <a href="https://gypsophilaowo.cn/#projects">批次追溯演示</a> ·
-  <a href="https://gypsophilaowo.cn/review.html">脱敏复核样例</a> ·
+  <a href="https://web.gypsophilaowo.cn/food/">在线平台</a> ·
+  <a href="https://gypsophilaowo.cn/">个人作品集</a> ·
   <a href="docs/README.md">项目文档</a> ·
   <a href="CHANGELOG.md"><strong>更新日志</strong></a>
 </p>
 
 **一批原料出了问题，哪些餐次用过它？** FoodSurveillance 将进货验收、实际投料和供餐记录关联起来。巡检出现预警后，监管员可以核对建档依据、查看历次人工复核，再决定是否立案、派发任务和跟进召回。
 
-适用于社会餐厅、外卖快餐、社区助餐、企业团餐、中央厨房、商超及校园食堂。上方两个链接可直接体验模拟案例，完整平台在本机运行。
+适用于社会餐厅、外卖快餐、社区助餐、企业团餐、中央厨房、商超及校园食堂。网站由项目维护者的电脑提供服务，开放时间取决于主机和网络。
 
-**稳定版** [v2.4.1](docs/quality-v2.4.1.md)　·　**当前源码** [v2.5.0 第三阶段 · 复核排序实验](docs/review-priority-v2.5/README.md)　·　[开发计划](docs/roadmap-v2.5.md)
+**稳定版** [v2.4.1](docs/quality-v2.4.1.md)　·　**当前源码** [v2.5.0-rc.1 · 工程交付](docs/engineering-v2.5.md)　·　[开发计划](docs/roadmap-v2.5.md)
 
-## Windows 快速体验
+## 在线使用
 
-1. 安装并启动 Docker Desktop，选择 Linux 容器。下载并解压源码，首次构建需要联网。
-2. 在项目根目录双击 [Start.cmd](Start.cmd) 启动完整版。只体验追溯与处置流程时，可用 [Start-Core.cmd](Start-Core.cmd) 启动规则版。
-3. 打开[本机平台](http://127.0.0.1:18080)，选择「食安监管员」，进入「原料批次与供餐追溯 → 模拟账本 → 查看鸡蛋混批示例」。
-4. 用 [Stop.cmd](Stop.cmd) 停止服务并保留数据。离线打包、环境自检和手动启动见[部署手册](docs/deployment.md)。
+打开 [食安平台](https://web.gypsophilaowo.cn/food/)，选择「注册食安档案」并登录。电脑和手机使用同一网址。AI 推理在服务器的 GPU 上运行。
 
-> 演示数据与正式账本分开保存。演示账号仅供本机使用。已有开发库请先查阅[数据库升级与新装](docs/development.md#数据库升级与新装)。
+个人账号可以使用菜品检测、个人预警和模拟追溯。店家须由管理员绑定门店，监管操作仅对授权账号开放。请使用虚构的体验资料，避免上传真实健康信息、证照和商业数据。已有演练记录不代表真实门店情况。
+
+站点维护和启停见[部署手册](docs/deployment.md)。开发环境与公网账号、数据库相互独立。
 
 ## 角色与权限
 

@@ -49,6 +49,14 @@ public class FileStorageService {
     }
 
     public StoredImage validateAndStoreImage(MultipartFile file) {
+        return validateImage(file, true);
+    }
+
+    public StoredImage validateForAnalysis(MultipartFile file) {
+        return validateImage(file, false);
+    }
+
+    private StoredImage validateImage(MultipartFile file, boolean store) {
         if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("请选择要上传的图片文件");
         }
@@ -91,6 +99,7 @@ public class FileStorageService {
 
         String canonicalExt = "jpeg".equals(detectedType) ? "jpg" : detectedType;
         String filename = UUID.randomUUID().toString().replace("-", "") + "." + canonicalExt;
+        if (!store) return new StoredImage(null, filename, null, bytes);
         Path destination = uploadDirectory.resolve(filename).normalize();
         if (!destination.startsWith(uploadDirectory)) {
             throw new IllegalArgumentException("文件路径无效");

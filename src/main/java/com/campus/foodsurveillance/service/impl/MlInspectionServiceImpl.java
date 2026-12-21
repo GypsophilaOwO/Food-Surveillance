@@ -579,7 +579,8 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
 
     @Override
     public PageResultVO<Map<String, Object>> listInspectionDetailsPage(
-            long page, long size, Long stallId, String status, String level, String keyword, String dataDomain) {
+            long page, long size, Long stallId, String status, String level, String keyword, String dataDomain,
+            boolean demo, Long inspectionId) {
         long safePage = Math.max(1L, page);
         long safeSize = Math.min(50L, Math.max(1L, size));
         String normDomain = normalizeDomain(dataDomain);
@@ -603,7 +604,7 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
         }
         IPage<Map<String, Object>> resultPage = hazardInspectionLogMapper.listInspectionDetailsPage(
                 new Page<>(safePage, safeSize), stallId, status, level, sqlKeyword, normDomain,
-                matchedDishIds, matchedStallIds);
+                matchedDishIds, matchedStallIds, demo, inspectionId);
         return PageResultVO.<Map<String, Object>>builder()
                 .records(resultPage.getRecords())
                 .total(resultPage.getTotal())

@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useLatestQuery } from '@/hooks/useLatestQuery'
+import { QueryFailure } from '@/components/ui/query-failure'
+import { useCallback, useMemo, useState } from 'react'
 import {
   AlertTriangle,
   BookOpen,
@@ -16,16 +18,9 @@ import { RiskBadge } from '@/components/ui/risk-badge'
 import { Select } from '@/components/ui/select'
 import { SmartSearchInput } from '@/components/ui/smart-search-input'
 import { cn } from '@/lib/utils'
-import type {
-  CrossHazardRule,
-  DrugFoodConflict,
-  FoodAdditiveStandard,
-  FoodHazardControlGuide,
-  KnowledgeSummaryVO,
-} from '@/types'
+import type { KnowledgeSummaryVO } from '@/types'
 
 interface AuthorityKnowledgeBasePanelProps {
-  rules: CrossHazardRule[]
   summary: KnowledgeSummaryVO | null
   initialSubTab?: string
   initialKeyword?: string
@@ -83,7 +78,6 @@ const OVEREXPOSURE_LABEL: Record<string, { label: string; cls: string }> = {
 }
 
 export function AuthorityKnowledgeBasePanel({
-  rules,
   summary,
   initialSubTab,
   initialKeyword,
@@ -103,9 +97,7 @@ export function AuthorityKnowledgeBasePanel({
   )
   const [guideCategory, setGuideCategory] = useState('')
   const [guideSeverity, setGuideSeverity] = useState('')
-  const [guides, setGuides] = useState<FoodHazardControlGuide[]>([])
-  const [guideTotal, setGuideTotal] = useState(0)
-  const [guideLoading, setGuideLoading] = useState(false)
+
 
   // Sub-tab 3: Additives state
   const [addPage, setAddPage] = useState(1)
@@ -114,9 +106,7 @@ export function AuthorityKnowledgeBasePanel({
   )
   const [addRiskLevel, setAddRiskLevel] = useState('')
   const [addOverexposure, setAddOverexposure] = useState('')
-  const [additives, setAdditives] = useState<FoodAdditiveStandard[]>([])
-  const [addTotal, setAddTotal] = useState(0)
-  const [addLoading, setAddLoading] = useState(false)
+
 
   // Sub-tab 4: Drug-food conflicts state
   const [drugPage, setDrugPage] = useState(1)
@@ -124,13 +114,11 @@ export function AuthorityKnowledgeBasePanel({
     normalizeSubTab(initialSubTab) === 'drugs' && initialKeyword ? initialKeyword : '',
   )
   const [drugSeverity, setDrugSeverity] = useState('')
-  const [drugConflicts, setDrugConflicts] = useState<DrugFoodConflict[]>([])
-  const [drugTotal, setDrugTotal] = useState(0)
-  const [drugLoading, setDrugLoading] = useState(false)
+  const rules = useLatestQuery(subTab === 'cross' ? crossHazardApi.listRules : null)
 
   const filteredRules = useMemo(() => {
     const kw = ruleSearch.trim().toLowerCase()
-    return rules.filter((r) => {
+    return (rules.data ?? []).filter((r) => {
       if (ruleCategory && (r.ruleCategory || '') !== ruleCategory) return false
       if (!kw) return true
       const hay = [
@@ -145,93 +133,36 @@ export function AuthorityKnowledgeBasePanel({
         .toLowerCase()
       return hay.includes(kw)
     })
-  }, [rules, ruleSearch, ruleCategory])
+  }, [rules.data, ruleSearch, ruleCategory])
 
-  useEffect(() => {
-    if (subTab !== 'guides') return
-    let cancelled = false
-    const timer = window.setTimeout(() => {
-      setGuideLoading(true)
-      crossHazardApi
-        .pageHazardGuides({
-          page: guidePage,
-          size: 12,
-          keyword: guideKeyword.trim() || undefined,
-          hazardCategory: guideCategory || undefined,
-          severity: guideSeverity || undefined,
-        })
-        .then((res) => {
-          if (cancelled) return
-          setGuides(res.records || [])
-          setGuideTotal(res.total || 0)
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (!cancelled) setGuideLoading(false)
-        })
-    }, guideKeyword.trim() ? 220 : 0)
-    return () => {
-      cancelled = true
-      window.clearTimeout(timer)
-    }
-  }, [subTab, guidePage, guideKeyword, guideCategory, guideSeverity])
+  const loadGuide = useCallback(() => crossHazardApi.pageHazardGuides({
+      page: guidePage,
+      size: 12,
+      keyword: guideKeyword.trim() || undefined,
+      hazardCategory: guideCategory || undefined,
+      severity: guideSeverity || undefined,
+    }), [guidePage, guideKeyword, guideCategory, guideSeverity])
+  const guideQuery = useLatestQuery(subTab === 'guides' ? loadGuide : null, guideKeyword.trim() ? 220 : 0)
+  const guides = guideQuery.data?.records ?? []
 
-  useEffect(() => {
-    if (subTab !== 'additives') return
-    let cancelled = false
-    const timer = window.setTimeout(() => {
-      setAddLoading(true)
-      crossHazardApi
-        .pageAdditives({
-          page: addPage,
-          size: 12,
-          keyword: addKeyword.trim() || undefined,
-          riskLevel: addRiskLevel || undefined,
-          efsaOverexposure: addOverexposure || undefined,
-        })
-        .then((res) => {
-          if (cancelled) return
-          setAdditives(res.records || [])
-          setAddTotal(res.total || 0)
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (!cancelled) setAddLoading(false)
-        })
-    }, addKeyword.trim() ? 220 : 0)
-    return () => {
-      cancelled = true
-      window.clearTimeout(timer)
-    }
-  }, [subTab, addPage, addKeyword, addRiskLevel, addOverexposure])
+  const loadAdd = useCallback(() => crossHazardApi.pageAdditives({
+      page: addPage,
+      size: 12,
+      keyword: addKeyword.trim() || undefined,
+      riskLevel: addRiskLevel || undefined,
+      efsaOverexposure: addOverexposure || undefined,
+    }), [addPage, addKeyword, addRiskLevel, addOverexposure])
+  const addQuery = useLatestQuery(subTab === 'additives' ? loadAdd : null, addKeyword.trim() ? 220 : 0)
+  const additives = addQuery.data?.records ?? []
 
-  useEffect(() => {
-    if (subTab !== 'drugs') return
-    let cancelled = false
-    const timer = window.setTimeout(() => {
-      setDrugLoading(true)
-      crossHazardApi
-        .pageDrugConflicts({
-          page: drugPage,
-          size: 12,
-          keyword: drugKeyword.trim() || undefined,
-          severity: drugSeverity || undefined,
-        })
-        .then((res) => {
-          if (cancelled) return
-          setDrugConflicts(res.records || [])
-          setDrugTotal(res.total || 0)
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (!cancelled) setDrugLoading(false)
-        })
-    }, drugKeyword.trim() ? 220 : 0)
-    return () => {
-      cancelled = true
-      window.clearTimeout(timer)
-    }
-  }, [subTab, drugPage, drugKeyword, drugSeverity])
+  const loadDrug = useCallback(() => crossHazardApi.pageDrugConflicts({
+      page: drugPage,
+      size: 12,
+      keyword: drugKeyword.trim() || undefined,
+      severity: drugSeverity || undefined,
+    }), [drugPage, drugKeyword, drugSeverity])
+  const drugQuery = useLatestQuery(subTab === 'drugs' ? loadDrug : null, drugKeyword.trim() ? 220 : 0)
+  const drugConflicts = drugQuery.data?.records ?? []
 
   return (
     <div className="space-y-4">
@@ -250,19 +181,19 @@ export function AuthorityKnowledgeBasePanel({
             </div>
             <div className="flex flex-wrap gap-2 text-xs">
               <Badge variant="outline" className="gap-1">
-                交叉法规 {summary?.crossRuleCount ?? rules.length} 条
+                交叉法规 {summary?.crossRuleCount ?? rules.data?.length ?? '—'} 条
               </Badge>
               <Badge variant="outline" className="gap-1">
-                高危防控指南 {summary?.hazardGuideCount ?? 0} 条
+                高危防控指南 {summary?.hazardGuideCount ?? '—'} 条
               </Badge>
               <Badge variant="outline" className="gap-1">
-                国标/EFSA 添加剂 {summary?.additiveCount ?? 0} 种
+                国标/EFSA 添加剂 {summary?.additiveCount ?? '—'} 种
               </Badge>
               <Badge variant="outline" className="gap-1">
-                EFSA ADI 毒理值 {summary?.efsaAdiCount ?? 0} 项
+                EFSA ADI 毒理值 {summary?.efsaAdiCount ?? '—'} 项
               </Badge>
               <Badge variant="outline" className="gap-1">
-                NMPA 药食冲突 {summary?.drugConflictCount ?? 0} 条
+                NMPA 药食冲突 {summary?.drugConflictCount ?? '—'} 条
               </Badge>
             </div>
           </div>
@@ -296,7 +227,7 @@ export function AuthorityKnowledgeBasePanel({
               )}
             >
               <BookOpen className="h-3.5 w-3.5" />
-              成分交叉毒理与法规规则 ({summary?.crossRuleCount ?? rules.length})
+              成分交叉毒理与法规规则 ({summary?.crossRuleCount ?? rules.data?.length ?? '—'})
             </button>
             <button
               type="button"
@@ -309,7 +240,7 @@ export function AuthorityKnowledgeBasePanel({
               )}
             >
               <ShieldAlert className="h-3.5 w-3.5" />
-              高危食材与致病菌防控库 ({summary?.hazardGuideCount ?? 0})
+              高危食材与致病菌防控库 ({summary?.hazardGuideCount ?? '—'})
             </button>
             <button
               type="button"
@@ -322,7 +253,7 @@ export function AuthorityKnowledgeBasePanel({
               )}
             >
               <FlaskConical className="h-3.5 w-3.5" />
-              GB 2760 &amp; EFSA 添加剂毒理限量库 ({summary?.additiveCount ?? 0})
+              GB 2760 &amp; EFSA 添加剂毒理限量库 ({summary?.additiveCount ?? '—'})
             </button>
             <button
               type="button"
@@ -335,7 +266,7 @@ export function AuthorityKnowledgeBasePanel({
               )}
             >
               <Pill className="h-3.5 w-3.5" />
-              NMPA 临床药食相互作用库 ({summary?.drugConflictCount ?? 0})
+              NMPA 临床药食相互作用库 ({summary?.drugConflictCount ?? '—'})
             </button>
           </div>
 
@@ -364,6 +295,8 @@ export function AuthorityKnowledgeBasePanel({
                 </Select>
               </div>
 
+          {rules.error ? <QueryFailure name="交叉毒理规则" retry={rules.reload} /> :
+            rules.loading ? <p role="status">正在加载规则…</p> :
               <div className="grid gap-3 md:grid-cols-2">
                 {filteredRules.map((rule) => (
                   <div
@@ -420,7 +353,7 @@ export function AuthorityKnowledgeBasePanel({
                     未检索到匹配的成分交叉毒理规则
                   </div>
                 )}
-              </div>
+              </div>}
             </div>
           )}
 
@@ -468,7 +401,7 @@ export function AuthorityKnowledgeBasePanel({
                 </Select>
               </div>
 
-              {guideLoading ? (
+              {guideQuery.error ? <QueryFailure name="防控指南" retry={guideQuery.reload} /> : guideQuery.loading ? (
                 <div className="py-10 text-center text-xs text-muted-foreground">
                   正在加载高危食材与致病菌防控指南...
                 </div>
@@ -560,12 +493,12 @@ export function AuthorityKnowledgeBasePanel({
                 </div>
               )}
 
-              <PaginationBar
+              {guideQuery.data && <PaginationBar
                 page={guidePage}
                 pageSize={12}
-                total={guideTotal}
+                total={guideQuery.data.total}
                 onPageChange={setGuidePage}
-              />
+              />}
             </div>
           )}
 
@@ -612,7 +545,7 @@ export function AuthorityKnowledgeBasePanel({
                 </Select>
               </div>
 
-              {addLoading ? (
+              {addQuery.error ? <QueryFailure name="添加剂列表" retry={addQuery.reload} /> : addQuery.loading ? (
                 <div className="py-10 text-center text-xs text-muted-foreground">
                   正在加载权威添加剂毒理标准数据...
                 </div>
@@ -709,12 +642,12 @@ export function AuthorityKnowledgeBasePanel({
                 </div>
               )}
 
-              <PaginationBar
+              {addQuery.data && <PaginationBar
                 page={addPage}
                 pageSize={12}
-                total={addTotal}
+                total={addQuery.data.total}
                 onPageChange={setAddPage}
-              />
+              />}
             </div>
           )}
 
@@ -748,7 +681,7 @@ export function AuthorityKnowledgeBasePanel({
                 </Select>
               </div>
 
-              {drugLoading ? (
+              {drugQuery.error ? <QueryFailure name="药食冲突列表" retry={drugQuery.reload} /> : drugQuery.loading ? (
                 <div className="py-10 text-center text-xs text-muted-foreground">
                   正在加载 NMPA 临床药食冲突数据...
                 </div>
@@ -819,12 +752,12 @@ export function AuthorityKnowledgeBasePanel({
                 </div>
               )}
 
-              <PaginationBar
+              {drugQuery.data && <PaginationBar
                 page={drugPage}
                 pageSize={12}
-                total={drugTotal}
+                total={drugQuery.data.total}
                 onPageChange={setDrugPage}
-              />
+              />}
             </div>
           )}
         </CardContent>

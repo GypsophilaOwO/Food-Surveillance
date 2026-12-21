@@ -1,6 +1,5 @@
-# Keep existing demo volumes with their original schema when upgrading.
-name: foodsurveillance-demo-v241
-
+# Public web service. No host bindings. Only the connector can reach the edge.
+name: fs-visitor
 x-local: &local
   TZ: Asia/Shanghai
   HTTP_PROXY: ""
@@ -14,7 +13,7 @@ x-local: &local
 
 services:
   mysql:
-    image: foodsurveillance/mysql-demo:2.4.1
+    image: foodsurveillance/mysql-demo:2.5.0-rc.1
     pull_policy: never
     build:
       context: .
@@ -22,9 +21,9 @@ services:
     environment:
       <<: *local
       MYSQL_DATABASE: food_surveillance_db
-      MYSQL_USER: food_app
-      MYSQL_PASSWORD: ${FS_DB_PASSWORD:-local-demo-only}
-      MYSQL_ROOT_PASSWORD: ${FS_ROOT_PASSWORD:-local-demo-root-only}
+      MYSQL_USER: fs_public
+      MYSQL_PASSWORD: ${FS_DB_PASSWORD:?Use the website launcher}
+      MYSQL_ROOT_PASSWORD: ${FS_ROOT_PASSWORD:?Use the website launcher}
       MYSQL_ROOT_HOST: localhost
     command: [--character-set-server=utf8mb4, --collation-server=utf8mb4_unicode_ci]
     networks: [private]
@@ -55,11 +54,14 @@ services:
       retries: 10
 
   backend:
-    image: foodsurveillance/backend:2.4.1
+    image: foodsurveillance/public-backend:2.5.0-rc.1
     pull_policy: never
     build: .
+    secrets: [site_admin]
     networks: [private]
     depends_on:
+      dl-service:
+        condition: service_healthy
       mysql:
         condition: service_healthy
       redis:
@@ -67,31 +69,96 @@ services:
     environment:
       <<: *local
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/food_surveillance_db?useUnicode=true&characterEncoding=utf-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
-      SPRING_DATASOURCE_USERNAME: food_app
-      SPRING_DATASOURCE_PASSWORD: ${FS_DB_PASSWORD:-local-demo-only}
+      SPRING_DATASOURCE_USERNAME: fs_public
+      SPRING_DATASOURCE_PASSWORD: ${FS_DB_PASSWORD:?Use the website launcher}
       SPRING_REDIS_HOST: redis
       SPRING_REDIS_PORT: "6379"
       MYBATIS_PLUS_CONFIGURATION_LOG_IMPL: org.apache.ibatis.logging.nologging.NoLoggingImpl
-      DL_ENABLED: "false"
-      JWT_SECRET: ${FS_JWT_SECRET:-foodsurveillance-local-demo-only-change-for-other-use}
+      SPRING_APPLICATION_JSON: '{"food":{"public-site":true}}'
+      CORS_ALLOWED_ORIGIN_PATTERNS: "https://web.gypsophilaowo.cn"
+      SPRINGDOC_API_DOCS_ENABLED: "false"
+      SPRINGDOC_SWAGGER_UI_ENABLED: "false"
+      SERVER_ERROR_INCLUDE_MESSAGE: never
+      SERVER_ERROR_INCLUDE_STACKTRACE: never
+      DL_ENABLED: "true"
+      DL_BASE_URL: http://dl-service:8000
+      DL_INTERNAL_TOKEN: ${DL_INTERNAL_TOKEN:?Use the website launcher}
+      JWT_SECRET: ${FS_JWT_SECRET:?Use the website launcher}
       FILE_UPLOAD_PATH: /app/uploads/
     volumes:
       - upload_data:/app/uploads
 
   frontend:
-    image: foodsurveillance/frontend:2.4.1
+    image: foodsurveillance/public-frontend:2.5.0-rc.1
     pull_policy: never
     build: ./frontend
-    networks: [private, web]
+    networks: [private, gateway]
     depends_on:
       backend:
         condition: service_healthy
     environment: *local
-    ports:
-      - "127.0.0.1:${FS_PORT:-18080}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/food/ | grep -q 'id=\"root\"' && wget -qO- http://127.0.0.1/food/api/ready | grep -qx UP"]
+  tunnel:
+    profiles: [publish]
+    image: cloudflare/cloudflared@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    command: tunnel --config /etc/cloudflared/config.yml --no-autoupdate run
+    depends_on:
+      frontend:
+        condition: service_healthy
+    # The host resolver may answer NXDOMAIN for Cloudflare's SRV discovery.
+    # Override only this connector's upstreams. Docker still resolves "frontend".
+    dns: [223.5.5.5, 119.29.29.29]
+    # Retry errors while running, without auto-publishing after a Docker restart.
+    restart: on-failure
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:20241", "ready"]
+      interval: 8s
+      timeout: 5s
+      retries: 8
+      start_period: 12s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [gateway, web]
+    volumes:
+      - type: bind
+        source: ${FOOD_TUNNEL_DIR:?Use the website launcher}/food.json
+        target: /etc/cloudflared/food.json
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${FOOD_TUNNEL_DIR:?Use the website launcher}/config.yml
+        target: /etc/cloudflared/config.yml
+        read_only: true
+        bind: {create_host_path: false}
+
+  dl-service:
+    image: foodsurveillance/dl-service-gpu:2.5.0-rc.1
+    pull_policy: never
+    build: ./dl_service
+    platform: linux/amd64
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    networks: [private]
+    environment:
+      <<: *local
+      DL_REQUIRE_CUDA: "1"
+      DL_INTERNAL_TOKEN: ${DL_INTERNAL_TOKEN:?Use the website launcher}
+
+secrets:
+  site_admin:
+    file: ${FOOD_TUNNEL_DIR:?Use the website launcher}/site-admin.txt
 
 networks:
   private:
+    internal: true
+  gateway:
     internal: true
   web: {}
 volumes:

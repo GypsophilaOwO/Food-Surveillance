@@ -57,7 +57,7 @@
 
 ## 复跑与后续
 
-- [Java 和浏览器测试入口](quality-v2.2.1.md#复跑入口)沿用上一版的环境变量和执行命令。新增 [IncidentDatabaseTest](../src/test/java/com/campus/foodsurveillance/IncidentDatabaseTest.java) 只在明确配置为一次性数据库时启用。Windows 版另有 [Check-Offline.cmd](../Check-Offline.cmd)。
+- [Java 和浏览器测试入口](quality-v2.2.1.md#复跑入口)沿用上一版的环境变量和执行命令。新增 [IncidentDatabaseTest](../src/test/java/com/campus/foodsurveillance/IncidentDatabaseTest.java) 只在明确配置为一次性数据库时启用。Windows 版另有 `Check-Offline.cmd`。
 - 前端静态检查保留原有 21 条警告，其中 19 条涉及副作用中同步更新状态、2 条涉及组件导出。新增事件页面未产生对应警告。Vite 仍提示 ECharts 分块约 627 kB。Java 构建有既有注解元数据警告。
 - 开发库已有 v2.1 或 v2.2 结构时，使用新版源码前需先备份、验证恢复并执行 [增量迁移](../src/main/resources/db/upgrade_v2_3_0.sql)。Windows 新版演示包无需手工操作数据库。
 - 商业环境优先核对配送、销售、外卖订单行与锅次的关联缺口。当前只提供人工审核的站内公告，没有外部消息送达和实收统计，也未强制不同监管员分别起草和审批。使用授权的独立试点环境进行平行核对，勿将真实资料导入带公开演示账号的离线包。

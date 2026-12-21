@@ -32,8 +32,8 @@ export const mlInspectionApi = {
       signal,
       params: dataDomain ? { dataDomain } : undefined,
     }),
-  evaluateStall: (dto: StallInspectionCheckDTO) =>
-    request.post<MlPredictionResultVO>('/ml-inspection/evaluate-stall', dto),
+  evaluateStall: (dto: StallInspectionCheckDTO, signal?: AbortSignal) =>
+    request.post<MlPredictionResultVO>('/ml-inspection/evaluate-stall', dto, {signal}),
   getStallProfile: (stallId: number) =>
     request.get<StallInspectionProfileVO>(`/ml-inspection/stall-profile/${stallId}`),
   createFromEvaluation: (dto: StallInspectionWorkOrderDTO) =>
@@ -41,7 +41,9 @@ export const mlInspectionApi = {
   getPendingList: () => request.get<HazardInspectionLog[]>('/ml-inspection/pending-list'),
   listDetails: (params?: InspectionDetailQuery) =>
     request.get<InspectionDetailJoinItem[]>('/ml-inspection/detail-list', { params }),
-  pageDetails: (params?: InspectionDetailQuery & { page?: number; size?: number }, signal?: AbortSignal) =>
+  pageDetails: (params?: InspectionDetailQuery & {
+    page?: number; size?: number; demo?: boolean; inspectionId?: string
+  }, signal?: AbortSignal) =>
     request.get<PageResultVO<InspectionDetailJoinItem>>('/ml-inspection/detail-page', { params, signal }),
   rectify: (dto: RectificationDTO) => request.post<boolean>('/ml-inspection/rectify', dto),
 }

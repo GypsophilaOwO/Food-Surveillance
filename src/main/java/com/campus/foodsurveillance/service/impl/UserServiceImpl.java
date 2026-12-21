@@ -7,6 +7,8 @@ import com.campus.foodsurveillance.dto.RegisterDTO;
 import com.campus.foodsurveillance.interceptor.JwtInterceptor;
 import com.campus.foodsurveillance.mapper.UserMapper;
 import com.campus.foodsurveillance.model.User;
+import com.campus.foodsurveillance.service.SiteAccounts;
+import com.campus.foodsurveillance.service.SiteAccounts.Action;
 import com.campus.foodsurveillance.service.UserService;
 import com.campus.foodsurveillance.util.RedisUtil;
 import com.campus.foodsurveillance.util.JwtUtil;
@@ -15,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 
@@ -23,26 +26,37 @@ import java.time.LocalDateTime;
 @RequiredArgsConstructor
 public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements UserService {
 
+    @org.springframework.beans.factory.annotation.Value("${food.public-site:false}")
+    private boolean publicSite;
+
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
     private final RedisUtil redisUtil;
+    private final SiteAccounts siteAccounts;
     private static final long CACHE_EXPIRE_SECONDS = 300;
     private static final String LOGIN_FAIL_KEY_PREFIX = "auth:login:fail:";
     private static final int MAX_LOGIN_FAIL_ATTEMPTS = 5;
     private static final long LOGIN_LOCK_SECONDS = 300;
 
     @Override
+    @Transactional
     public User register(RegisterDTO dto) {
-        log.info("用户注册请求: username={}", dto != null ? dto.getUsername() : null);
+        log.info("用户注册请求");
         if (dto == null || dto.getUsername() == null || dto.getUsername().isBlank()
                 || dto.getPassword() == null || dto.getPassword().isBlank()) {
             log.warn("注册失败: 用户名或密码为空");
             throw new RuntimeException("用户名和密码不能为空");
         }
 
+        dto.setUsername(dto.getUsername().trim());
+        if (publicSite && (dto.getUsername().length() < 3 || dto.getUsername().chars().anyMatch(Character::isISOControl)
+                || dto.getPassword().length() < 10
+                || dto.getPassword().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72)) {
+            throw new IllegalArgumentException("用户名至少 3 个字符，密码至少 10 个字符且最多 72 个 UTF-8 字节");
+        }
         long count = count(new LambdaQueryWrapper<User>().eq(User::getUsername, dto.getUsername()));
         if (count > 0) {
-            log.warn("注册失败: 用户名已存在, username={}", dto.getUsername());
+            log.warn("注册失败: 用户名已存在");
             throw new RuntimeException("用户名已存在: " + dto.getUsername());
         }
 
@@ -58,13 +72,14 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
                 .createTime(LocalDateTime.now())
                 .build();
         save(user);
-        log.info("用户注册成功: userId={}, username={}, role={}", user.getId(), user.getUsername(), user.getRole());
+        if (publicSite) siteAccounts.record(Action.REGISTER, user.getId());
+        log.info("用户注册成功: userId={}", user.getId());
         return user;
     }
 
     @Override
     public LoginVO login(LoginDTO dto) {
-        log.info("用户登录请求: username={}", dto != null ? dto.getUsername() : null);
+        log.info("用户登录请求");
         if (dto == null || dto.getUsername() == null || dto.getUsername().isBlank()
                 || dto.getPassword() == null || dto.getPassword().isBlank()) {
             log.warn("登录失败: 用户名或密码为空");
@@ -75,14 +90,16 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         String failKey = LOGIN_FAIL_KEY_PREFIX + normalizedUsername.toLowerCase();
         Object failObj = redisUtil.get(failKey);
         if (failObj instanceof Number failNum && failNum.longValue() >= MAX_LOGIN_FAIL_ATTEMPTS) {
-            log.warn("登录拦截: 连续失败次数过多已临时锁定, username={}", normalizedUsername);
+            if (publicSite) siteAccounts.record(Action.LOGIN_LOCKED, null);
+            log.warn("登录拦截: 连续失败次数过多已临时锁定");
             throw new RuntimeException("密码连续错误次数过多，账号已临时锁定 5 分钟，请稍后再试");
         }
 
         User user = getOne(new LambdaQueryWrapper<User>().eq(User::getUsername, normalizedUsername));
         if (user == null) {
             redisUtil.incrementWithTtl(failKey, LOGIN_LOCK_SECONDS);
-            log.warn("登录失败: 用户名不存在, username={}", normalizedUsername);
+            if (publicSite) siteAccounts.record(Action.LOGIN_FAILED, null);
+            log.warn("登录失败: 账号验证未通过");
             throw new RuntimeException("用户名或密码错误");
         }
 
@@ -93,18 +110,19 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         boolean match = isBcryptHash && passwordEncoder.matches(dto.getPassword(), storedPassword);
         if (!match) {
             Long fails = redisUtil.incrementWithTtl(failKey, LOGIN_LOCK_SECONDS);
-            log.warn("登录失败: 密码错误, username={}, failCount={}", normalizedUsername, fails);
+            if (publicSite) siteAccounts.record(Action.LOGIN_FAILED, user.getId());
+            log.warn("登录失败: 密码错误, failCount={}", fails);
             throw new RuntimeException("用户名或密码错误");
         }
 
+        String token = publicSite ? siteAccounts.signIn(user)
+                : jwtUtil.generateToken(user.getId(), user.getUsername(), user.getRole(), user.getStallId());
+        if (token == null) throw new RuntimeException("用户名或密码错误");
         redisUtil.delete(failKey);
-        // 生成带多维角色、账号及商户绑定档口 Claims 的高安全 JWT 令牌
-        String token = jwtUtil.generateToken(user.getId(), user.getUsername(), user.getRole(), user.getStallId());
         user.setPassword(null); // 脱敏，杜绝安全泄漏
         user.setToken(token);
 
-        log.info("用户登录成功: userId={}, username={}, role={}, stallId={}",
-                user.getId(), user.getUsername(), user.getRole(), user.getStallId());
+        log.info("用户登录成功: userId={}", user.getId());
         return LoginVO.builder()
                 .token(token)
                 .user(user)
@@ -120,6 +138,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         if (ttl > 0) {
             String key = JwtInterceptor.BLACKLIST_KEY_PREFIX + JwtUtil.sha256Hex(token);
             redisUtil.set(key, "1", ttl);
+            if (publicSite) siteAccounts.record(Action.LOGOUT, jwtUtil.getUserIdFromToken(token));
             log.info("用户主动登出，JWT 已加入 Redis 黑名单: ttl={}s", ttl);
         }
     }
@@ -132,6 +151,11 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
 
     @Override
     public User getUserInfo(Long userId) {
+        if (publicSite) {
+            User user = getById(userId);
+            if (user != null) user.setPassword(null);
+            return user;
+        }
         String cacheKey = "user:info:" + userId;
         Object cached = redisUtil.get(cacheKey);
         if (cached instanceof User cachedUser) {

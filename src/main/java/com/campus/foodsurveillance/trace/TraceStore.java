@@ -44,6 +44,11 @@ class TraceStore {
         if (!UserContext.isAdmin()) throw new AccessDeniedException("仅监管管理员可执行此操作");
     }
 
+    static Long queryScope(TraceCommand.Ledger source, Long requested) {
+        if (UserContext.isDemoReader() && source == TraceCommand.Ledger.DEMO) return requested;
+        return scope(requested);
+    }
+
     static Long scope(Long requested) {
         if (UserContext.isAdmin()) return requested;
         Long site = UserContext.getCurrentStallId();

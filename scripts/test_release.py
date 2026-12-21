@@ -1,13 +1,12 @@
-"""Offline release checks without a running database, containers or model weights."""
+"""Public site release checks without a running database, containers or model weights."""
 import json
 import re
 import unittest
 from pathlib import Path
 from xml.etree import ElementTree
 
-from scripts.archive_version import BASENAME, ROOT, TOP
-from scripts.check_deployment import EVALUATION_VERSION, VERSION
-from scripts.export_offline import FILES
+from scripts.archive_version import ROOT, TOP, source_files
+from scripts.check_deployment import EVALUATION_VERSION, VERSION, check_priority
 
 
 def read(name):
@@ -20,9 +19,11 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("v" + VERSION, read("CHANGELOG.md"))
         self.assertIn("CHANGELOG.md", read("README.md"))
         # Resolve local links as they appear in the source archive, including the project logo.
-        for name in ("README.md", "CHANGELOG.md", "docs/README.md",
+        for name in ("README.md", "CHANGELOG.md", "docs/README.md", "docs/deployment.md",
+                     "docs/field-check-v2.3.md",
                      "docs/development.md", "docs/evaluation.md",
                      "docs/roadmap-v2.5.md", "docs/trace-rehearsal-v2.5.md",
+                     "docs/engineering-v2.5.md", "docs/model-card-v2.5.md",
                      "docs/review-priority-v2.5/README.md"):
             text = read(name)
             for link in re.findall(r'(?:\]\(|(?:href|src)=")([^)"\s]+)', text):
@@ -43,42 +44,92 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn(f'.version("{VERSION}")', read(java + "config/SwaggerConfig.java"))
         self.assertIn(f'version="{VERSION}"', read("dl_service/app.py"))
         for name in (java + "FoodSurveillanceApplication.java", "frontend/src/components/layout/AppShell.tsx",
-                     "frontend/src/pages/auth/AuthKitchenPortal.tsx", "README.md",
+                     "README.md",
                      "postman/FoodSurveillance_API_Postman_Collection.json"):
             self.assertIn("v" + VERSION, read(name), name)
 
     def test_archive_and_launchers(self):
-        for name in TOP.union(FILES):
-            self.assertTrue((ROOT / name).is_file(), name)
-        self.assertEqual(len(FILES), len(set(FILES)))
-        self.assertIn(BASENAME + "-Windows-x64.zip", read("docs/deployment.md"))
-        for name in FILES:
-            self.assertFalse({".foodsurveillance", "uploads", "logs", "target", "release"} & set(Path(name).parts))
-            self.assertNotIn(".env", name)
-        for name in ("deploy/Manage.ps1", "deploy/CheckOffline.ps1"):
-            self.assertTrue((ROOT / name).read_bytes().startswith(b"\xef\xbb\xbf"))
-            self.assertIn(VERSION, read(name))
-            self.assertIn("runtime-v" + VERSION.replace(".", "") + ".env", read(name))
-        self.assertIn(re.escape(VERSION), read("deploy/CheckOffline.ps1"))
-        docker = read("docker-compose.yml") + "\n" + read("compose.ai.yml")
-        versions = re.findall(r"image:\s+foodsurveillance/[\w-]+:([\d.]+)", docker)
-        self.assertEqual(versions, [VERSION]*4)
-        self.assertIn("127.0.0.1:$" + "{FS_PORT:-18080}:80", docker)
-        self.assertIn("foodsurveillance-demo-v" + VERSION.replace(".", ""), docker)
+        sources = set(source_files())
+        self.assertTrue(TOP.issubset(sources))
+        for path in ("启动网站.cmd", "停止网站.cmd", "deploy/Manage.ps1"):
+            self.assertIn(path, sources)
+        for path in ("Start.cmd", "Stop.cmd", "Start-Core.cmd", "Check-Offline.cmd", "scripts/export_offline.py"):
+            self.assertNotIn(path, sources)
+        self.assertTrue((ROOT / "deploy/Manage.ps1").read_bytes().startswith(b"\xef\xbb\xbf"))
+        self.assertIn(VERSION, read("deploy/Manage.ps1"))
+        for name in sources:
+            self.assertFalse(name.startswith(("docs/demo-v", "private-notes/", ".foodsurveillance/")))
+            self.assertNotIn(Path(name).name, ("public.env", "site-admin.txt", "food.json", "cert.pem"))
+        self.assertEqual(read("打开食安平台.url").splitlines(),
+                         ["[InternetShortcut]", "URL=https://web.gypsophilaowo.cn/food/"])
+
+    def test_account_site_only_uses_the_tunnel_and_gpu(self):
+        docker = read("docker-compose.yml")
+        versions = re.findall(r"image:\s+foodsurveillance/[\w-]+:([\w.-]+)", docker)
+        self.assertEqual(versions, [VERSION] * 4)
+        self.assertNotIn("ports:", docker)
+        self.assertEqual(docker.count("internal: true"), 2)
+        self.assertIn("capabilities: [gpu]", docker)
+        self.assertIn('DL_REQUIRE_CUDA: "1"', docker)
+        self.assertIn("secrets: [site_admin]", docker)
+        self.assertIn("profiles: [publish]", docker)
+        self.assertNotIn("123456", read("frontend/src/pages/auth/AuthKitchenPortal.tsx"))
+        self.assertIn("proxy_set_header Authorization $http_authorization;", read("frontend/nginx.conf"))
+
+    def test_tunnel_retries_without_republishing_after_manual_stop(self):
+        compose = read("docker-compose.yml")
+        tunnel = compose.split("\n  tunnel:\n", 1)[1].split("\n  dl-service:", 1)[0]
+        self.assertRegex(tunnel, r"(?m)^    restart: on-failure$")
+        self.assertRegex(tunnel, r"(?m)^    dns: \[[\d.]+, [\d.]+\]$")
+        self.assertEqual(compose.count("\n    dns:"), 1)
+        launcher = read("deploy/Manage.ps1")
+        start = launcher.split("    Confirm-Engine\n", 1)[1]
+        self.assertLess(start.index("up -d --no-deps"), start.index("$publishing = $false"))
+        self.assertLess(start.index("$publishing = $false"), start.index("Confirm-SiteTunnel -WaitSeconds"))
+        self.assertIn("stop --timeout 10 tunnel", launcher.split("if ($Action -eq 'Stop')", 1)[1].split("return", 1)[0])
+
+    def test_priority_dashboard_ships_and_is_checked(self):
+        name = "review-priority-v2.5.html"
+        self.assertIn(name, read("scripts/check_deployment.py"))
+        html = read("frontend/public/" + name)
+        self.assertEqual(check_priority(html), 209)
+        with self.assertRaisesRegex(RuntimeError, "missing priority"):
+            check_priority(read("frontend/index.html"))
+        with self.assertRaisesRegex(RuntimeError, "priority totals"):
+            check_priority(html.replace('"missed":', '"missed":-1,"unused":', 1))
+
+    def test_model_card_uses_the_two_distinct_denominators(self):
+        card = read("docs/model-card-v2.5.md")
+        legacy = json.loads(read(f"docs/inspection-compat-v{EVALUATION_VERSION}/results.json"))
+        original = legacy["original"]["ft"]["overall"]
+        self.assertIn(f'{original["correct"] / original["rows"]:.2%}', card)
+        self.assertIn(f'{original["rows"]:,} 次巡检', card)
+
+        experiment = json.loads(read("docs/review-priority-v2.5/results.json"))
+        sample = experiment["windows"][experiment["primary"]]
+        methods = sample["raw"]["20"]
+        self.assertIn(f'{sample["rows"]:,} 次检查', card)
+        self.assertIn(f'{methods["fifo"]["selected"]} 个名额', card)
+        for name in ("fifo", "stack_risk"):
+            row = methods[name]
+            hits, total = row["hits"], sample["highest"]
+            self.assertIn(f'| {hits} / {total} | {hits/total:.2%} | {hits/row["selected"]:.2%} | {total-hits} |', card)
+        low, high = sample["bootstrap"]["intervals"]["delta"]
+        self.assertIn(f'{100*low:.2f} 至 {100*high:.2f} 个百分点', card)
 
     def test_backend_restart_proxy(self):
-        proxy = read("frontend/nginx.conf").split("location /api/ {", 1)[1].split("}", 1)[0]
-        self.assertIn("resolver 127.0.0.11 valid=1s ipv6=off;", proxy)
+        proxy = read("frontend/nginx.conf").split("location /food/api/ {", 1)[1].split("location /food/assets/", 1)[0]
+        self.assertIn("resolver 127.0.0.11 valid=2s ipv6=off;", proxy)
         self.assertIn("resolver_timeout 2s;", proxy)
-        self.assertIn("proxy_connect_timeout 2s;", proxy)
+        self.assertIn("proxy_connect_timeout 3s;", proxy)
         self.assertIn("proxy_pass $backend;", proxy)
         self.assertIn("proxy_read_timeout 60s;", proxy)
         self.assertNotIn("non_idempotent", proxy)
 
     def test_dashboard_denominators_and_privacy(self):
         page = "frontend/public/inspection-compat-v" + EVALUATION_VERSION + ".html"
-        self.assertIn(page, FILES)
-        self.assertIn('href="/' + Path(page).name + '"', read("frontend/src/pages/trace/TracePage.tsx"))
+        self.assertTrue((ROOT / page).is_file())
+        self.assertIn("href={import.meta.env.BASE_URL + '" + Path(page).name + "'}", read("frontend/src/pages/trace/TracePage.tsx"))
         match = re.search(r'<script type="application/json" id="snapshot">(.*?)</script>', read(page), re.S)
         self.assertIsNotNone(match)
         data = json.loads(match[1])

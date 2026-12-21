@@ -111,8 +111,11 @@ public class MlInspectionController {
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String level,
             @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) String dataDomain) {
-        return Result.success(mlInspectionService.listInspectionDetailsPage(page, size, stallId, status, level, keyword, dataDomain));
+            @RequestParam(required = false) String dataDomain,
+            @RequestParam(defaultValue = "false") boolean demo,
+            @RequestParam(required = false) Long inspectionId) {
+        return Result.success(mlInspectionService.listInspectionDetailsPage(
+                page, size, stallId, status, level, keyword, dataDomain, demo, inspectionId));
     }
 
     @Operation(summary = "商户提交隐患整改处理反馈", description = "仅 ADMIN 或 STALL_STAFF 可提交整改与复核")

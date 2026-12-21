@@ -2,6 +2,9 @@ package com.campus.foodsurveillance.config;
 
 import com.campus.foodsurveillance.interceptor.JwtInterceptor;
 import com.campus.foodsurveillance.interceptor.LoggingInterceptor;
+import com.campus.foodsurveillance.interceptor.PublicAccountInterceptor;
+import com.campus.foodsurveillance.mapper.UserMapper;
+import org.springframework.beans.factory.annotation.Value;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
@@ -16,9 +19,20 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     private final JwtInterceptor jwtInterceptor;
     private final LoggingInterceptor loggingInterceptor;
+    private final UserMapper users;
+    @Value("${food.public-site:false}")
+    private boolean publicSite;
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
+        if (publicSite) {
+            String[] anonymous = {"/ready", "/auth/login", "/auth/register", "/ml-inspection/dl-health",
+                    "/ml-inspection/overview-stats", "/cross-hazard/knowledge-summary", "/bulletin/active"};
+            registry.addInterceptor(jwtInterceptor).order(0).addPathPatterns("/**").excludePathPatterns(anonymous);
+            registry.addInterceptor(new PublicAccountInterceptor(users)).order(1)
+                    .addPathPatterns("/**").excludePathPatterns(anonymous);
+            return;
+        }
         registry.addInterceptor(loggingInterceptor)
                 .order(0)
                 .addPathPatterns("/**")

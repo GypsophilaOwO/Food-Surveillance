@@ -20,6 +20,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 public class JwtInterceptor implements HandlerInterceptor {
 
     public static final String BLACKLIST_KEY_PREFIX = "jwt:blacklist:";
+    public static final String ACCESS_VERSION = JwtInterceptor.class.getName() + ".accessVersion";
 
     private final JwtUtil jwtUtil;
     private final RedisUtil redisUtil;
@@ -60,7 +61,8 @@ public class JwtInterceptor implements HandlerInterceptor {
 
         // 3. 截取 Token 并验证签名、有效期及 Redis 登出黑名单
         String token = authHeader.substring(7).trim();
-        if (!jwtUtil.validateToken(token)) {
+        var claims = jwtUtil.getClaimsFromToken(token);
+        if (claims == null || claims.getExpiration() == null) {
             if (publicGetPolicy) {
                 return true;
             }
@@ -78,6 +80,13 @@ public class JwtInterceptor implements HandlerInterceptor {
         }
 
         // 4. 解析用户ID并存入 ThreadLocal 上下文供业务使用
+        // Tokens issued before account management have version zero.
+        Object version = claims.getOrDefault("accessVersion", 0L);
+        if (!(version instanceof Number number) || number.longValue() < 0) {
+            returnUnauthorized(response, "请重新登录");
+            return false;
+        }
+        request.setAttribute(ACCESS_VERSION, number.longValue());
         Long userId = jwtUtil.getUserIdFromToken(token);
         if (userId == null) {
             log.warn("JWT认证失败: Token载荷缺少有效userId, URI={}", request.getRequestURI());

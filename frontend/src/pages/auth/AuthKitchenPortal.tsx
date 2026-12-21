@@ -1,9 +1,8 @@
+import { publicSite } from '@/lib/publicSite'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowRight,
-  ChevronDown,
-  ChevronUp,
   Eye,
   EyeOff,
   Moon,
@@ -54,32 +53,7 @@ const DEFAULT_STORIES: DiningStory[] = [
   },
 ]
 
-const QUICK_ROLES = [
-  {
-    label: '食安监管员',
-    desc: '全场景巡检与总览',
-    username: 'admin',
-    dotClass: 'bg-[#1E563B]',
-  },
-  {
-    label: '敏感受限人群',
-    desc: '常见过敏原温柔拦截',
-    username: 'student_zhang',
-    dotClass: 'bg-[#C95E38]',
-  },
-  {
-    label: '慢病忌口人群',
-    desc: '高尿酸低嘌呤筛选',
-    username: 'teacher_li',
-    dotClass: 'bg-[#D97706]',
-  },
-  {
-    label: '门店负责人',
-    desc: '菜品补录与台账整改',
-    username: 'stall_wang',
-    dotClass: 'bg-[#0D9488]',
-  },
-]
+
 
 interface PublicStats {
   dishCount: number | null
@@ -189,9 +163,7 @@ function createDustMotes(): DustMote[] {
  * 方案 B · 宣纸晨雾羽化渐融 × 东方朱泥印章 × 全幅自然晨光厨房（60fps 离屏贴片版）
  * 统一承载 /login 与 /register，切换登录/注册时厨房画面与光影零闪烁衔接。
  */
-const brandLine = import.meta.env.VITE_FOOD_DEMO === 'true'
-  ? 'v2.4.1 · 本机演示 · 仅供模拟体验'
-  : '用心看清每一味食材 · 温柔守护全家三餐'
+const brandLine = '用心看清每一味食材 · 温柔守护全家三餐'
 
 export function AuthKitchenPortal() {
   const { isAuthenticated, loading, login, register } = useAuth()
@@ -206,8 +178,6 @@ export function AuthKitchenPortal() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [showLoginPwd, setShowLoginPwd] = useState(false)
-  const [showQuickRoles, setShowQuickRoles] = useState(true)
-  const [selectedRole, setSelectedRole] = useState('')
   const [loginSubmitting, setLoginSubmitting] = useState(false)
 
   // 注册表单状态
@@ -262,48 +232,34 @@ export function AuthKitchenPortal() {
     ]
   }, [stats.liveBulletin])
 
-  // 静默加载公开只读食安指标（已在 WebMvcConfig 白名单开放）
+  // 各项独立显示，慢请求不阻塞已有的结果。离开登录页时取消其余请求。
   useEffect(() => {
-    let active = true
-    Promise.allSettled([
-      request.get<OverviewStatsVO>('/ml-inspection/overview-stats', { silentError: true }),
-      request.get<KnowledgeSummaryVO>('/cross-hazard/knowledge-summary', { silentError: true }),
-      request.get<DlHealthStatus>('/ml-inspection/dl-health', { silentError: true }),
-      request.get<EarlyWarningBulletin[]>('/bulletin/active', { silentError: true }),
-    ]).then(([overviewRes, kbRes, healthRes, bulletinRes]) => {
-      if (!active) return
-      setStats((prev) => {
-        const next = { ...prev }
-        if (overviewRes.status === 'fulfilled' && overviewRes.value?.totalDishes != null) {
-          next.dishCount = overviewRes.value.totalDishes
-        }
-        if (kbRes.status === 'fulfilled' && kbRes.value) {
-          const kb = kbRes.value
-          const sum =
-            (kb.crossRuleCount || 0) +
-            (kb.additiveCount || 0) +
-            (kb.drugConflictCount || 0) +
-            (kb.hazardGuideCount || 0)
-          next.knowledgeCount = sum
-        }
-        if (healthRes.status === 'fulfilled' && healthRes.value) {
-          next.dlOnline = healthRes.value.status === 'UP' && !healthRes.value.forceRuleFallback
-            && Boolean(healthRes.value.cnFoodModelLoaded && healthRes.value.usFoodModelLoaded && healthRes.value.inspectionModelLoaded)
-        }
-        if (
-          bulletinRes.status === 'fulfilled' &&
-          Array.isArray(bulletinRes.value) &&
-          bulletinRes.value.length > 0
-        ) {
-          next.liveBulletin = bulletinRes.value[0]
-        }
-        return next
-      })
-    })
-    return () => {
-      active = false
+    if (loading || isAuthenticated) return
+    const controller = new AbortController()
+    const { signal } = controller
+    async function load<T>(url: string, pick: (data: T) => Partial<PublicStats>) {
+      const data = await request.get<T>(url, { silentError: true, signal }).catch(() => null)
+      if (data == null || signal.aborted) return
+      const patch = pick(data)
+      setStats(prev => ({ ...prev, ...patch }))
     }
-  }, [])
+    void load<OverviewStatsVO>('/ml-inspection/overview-stats', overview => ({
+      dishCount: overview.totalDishes ?? null,
+    }))
+    void load<KnowledgeSummaryVO>('/cross-hazard/knowledge-summary', kb => ({
+      knowledgeCount: (kb.crossRuleCount ?? 0) + (kb.additiveCount ?? 0)
+        + (kb.drugConflictCount ?? 0) + (kb.hazardGuideCount ?? 0),
+    }))
+    void load<DlHealthStatus>('/ml-inspection/dl-health', health => ({
+      dlOnline: health.status === 'UP' && !health.forceRuleFallback
+        && (!publicSite || Boolean(health.cudaAvailable && health.device?.startsWith('cuda')))
+        && Boolean(health.cnFoodModelLoaded && health.usFoodModelLoaded && health.inspectionModelLoaded),
+    }))
+    void load<EarlyWarningBulletin[]>('/bulletin/active', bulletins => ({
+      liveBulletin: Array.isArray(bulletins) ? bulletins[0] ?? null : null,
+    }))
+    return () => controller.abort()
+  }, [loading, isAuthenticated])
 
   // 左侧餐桌轻提示自动轮播
   useEffect(() => {
@@ -614,6 +570,7 @@ export function AuthKitchenPortal() {
 
   const handleLoginSubmit = async (e: FormEvent) => {
     e.preventDefault()
+    if (loginSubmitting || regSubmitting) return
     if (!username.trim() || !password.trim()) {
       notify('请填写用户名和密码', { variant: 'warning' })
       return
@@ -635,9 +592,11 @@ export function AuthKitchenPortal() {
 
   const handleRegisterSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    if (regForm.username.trim().length < 3 || regForm.password.length < 6) {
+    if (loginSubmitting || regSubmitting) return
+    if (regForm.username.trim().length < 3 || regForm.password.length < (publicSite ? 10 : 6) ||
+        (publicSite && new TextEncoder().encode(regForm.password).length > 72)) {
       notify('格式提示', {
-        description: '用户名需至少 3 个字符，密码需至少 6 个字符',
+        description: publicSite ? '用户名至少 3 个字符，密码至少 10 个字符且最多 72 个 UTF-8 字节' : '用户名需至少 3 个字符，密码需至少 6 个字符',
         variant: 'warning',
       })
       return
@@ -659,7 +618,6 @@ export function AuthKitchenPortal() {
       })
       setUsername(createdUsername)
       setPassword('')
-      setSelectedRole('')
       setRegForm({
         username: '',
         password: '',
@@ -696,7 +654,7 @@ export function AuthKitchenPortal() {
       {/* ==================== 桌面端全屏自然晨光厨房画布（60fps 离屏柔雾 + 拉远延迟漫游） ==================== */}
       <div
         ref={bgViewportRef}
-        className="pointer-events-none fixed inset-0 hidden overflow-hidden lg:block"
+        className="pointer-events-none fixed inset-0 hidden overflow-hidden bg-gradient-to-br from-[#455944] to-[#1c3529] lg:block"
       >
         <div ref={worldLayerRef} className="absolute will-change-transform">
           {/* 底图与左上角轻风绿植共享同一层明暗滤镜，确保昼夜切换与贴片边缘零接缝 */}
@@ -711,6 +669,7 @@ export function AuthKitchenPortal() {
             <img
               ref={heroImgRef}
               src={sunlitKitchenHero}
+              decoding="async"
               alt="自然晨光里的居家厨房：慢炖红烧肉与青菜砂锅、胡桃木砧板新鲜时蔬、竹篮土鸡蛋、橡木层板杂粮罐与窗台迷迭香"
               className="h-full w-full object-cover"
             />
@@ -768,11 +727,12 @@ export function AuthKitchenPortal() {
       </div>
 
       {/* ==================== 移动端顶部晨光厨房羽化头图 ==================== */}
-      <div className="relative h-56 w-full overflow-hidden lg:hidden">
+      <div className="relative h-56 w-full overflow-hidden bg-[#39543f] lg:hidden">
         <img
           src={sunlitKitchenHero}
+          decoding="async"
           alt="晨光厨房"
-          className="h-full w-full object-cover object-center transition-[filter] duration-300"
+          className="absolute inset-0 h-full w-full object-cover object-center transition-[filter] duration-300"
           style={{
             filter: isDark
               ? 'brightness(0.72) contrast(1.06) sepia(0.14)'
@@ -815,7 +775,7 @@ export function AuthKitchenPortal() {
             type="button"
             onClick={toggleTheme}
             aria-label={isDark ? '切换晨光浅色主题' : '切换暮光深色主题'}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/30 bg-black/25 text-white backdrop-blur-md transition hover:bg-black/40"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/30 bg-black/25 text-white backdrop-blur-md transition hover:bg-black/40"
           >
             {isDark ? <Sun className="h-4 w-4 text-amber-300" /> : <Moon className="h-4 w-4" />}
           </button>
@@ -941,7 +901,7 @@ export function AuthKitchenPortal() {
                       stats.dlOnline ? 'bg-emerald-400' : 'bg-amber-300',
                     )}
                   />
-                  <span>{stats.dlOnline ? '智能护航在线' : '规则底座守护'}</span>
+                  <span>{stats.dlOnline ? '智能护航在线' : 'AI 引擎暂未就绪'}</span>
                 </div>
               </>
             )}
@@ -1003,6 +963,7 @@ export function AuthKitchenPortal() {
               <button
                 type="button"
                 onClick={() => switchMode('login')}
+                disabled={regSubmitting}
                 className={cn(
                   'rounded-lg py-1.5 transition-all duration-300',
                   mode === 'login'
@@ -1017,6 +978,7 @@ export function AuthKitchenPortal() {
               <button
                 type="button"
                 onClick={() => switchMode('register')}
+                disabled={loginSubmitting}
                 className={cn(
                   'rounded-lg py-1.5 transition-all duration-300',
                   mode === 'register'
@@ -1049,7 +1011,6 @@ export function AuthKitchenPortal() {
                       value={username}
                       onChange={(e) => {
                         setUsername(e.target.value)
-                        setSelectedRole('')
                       }}
                       placeholder="请输入用户名或账号"
                       autoComplete="username"
@@ -1068,7 +1029,6 @@ export function AuthKitchenPortal() {
                         value={password}
                         onChange={(e) => {
                           setPassword(e.target.value)
-                          setSelectedRole('')
                         }}
                         placeholder="请输入登录密码"
                         autoComplete="current-password"
@@ -1098,61 +1058,7 @@ export function AuthKitchenPortal() {
                     <ArrowRight className="h-4 w-4 text-[#F3C89A]" />
                   </button>
 
-                  {/* 体验角色快捷填充 */}
-                  <div
-                    className={cn(
-                      'space-y-2 border-t pt-3 transition-colors duration-300',
-                      isDark ? 'border-white/[0.12]' : 'border-[#18452E]/[0.12]',
-                    )}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setShowQuickRoles((v) => !v)}
-                      className="flex w-full items-center justify-between text-xs font-medium opacity-75 transition hover:opacity-100"
-                    >
-                      <span>快捷体验角色（演示免输密码）</span>
-                      {showQuickRoles ? (
-                        <ChevronUp className="h-3.5 w-3.5" />
-                      ) : (
-                        <ChevronDown className="h-3.5 w-3.5" />
-                      )}
-                    </button>
-
-                    {showQuickRoles && (
-                      <div className="grid grid-cols-2 gap-2">
-                        {QUICK_ROLES.map((acc) => {
-                          const active = selectedRole === acc.username
-                          return (
-                            <button
-                              key={acc.username}
-                              type="button"
-                              onClick={() => {
-                                setUsername(acc.username)
-                                setPassword('123456')
-                                setSelectedRole(acc.username)
-                              }}
-                              className={cn(
-                                'rounded-xl border px-3 py-1.5 text-left transition-colors duration-300',
-                                active
-                                  ? isDark
-                                    ? 'border-[#34D399]/60 bg-[#1E563B]/30 ring-1 ring-[#34D399]/35'
-                                    : 'border-[#1E563B] bg-[#1E563B]/[0.07] ring-1 ring-[#1E563B]/25'
-                                  : isDark
-                                    ? 'border-white/[0.12] bg-white/[0.04] hover:border-white/25 hover:bg-white/[0.08]'
-                                    : 'border-[#18452E]/[0.13] bg-white/65 hover:border-[#1E563B]/45 hover:bg-white',
-                              )}
-                            >
-                              <div className="flex items-center gap-1.5 text-xs font-semibold">
-                                <span className={cn('h-1.5 w-1.5 rounded-full', acc.dotClass)} />
-                                <span>{acc.label}</span>
-                              </div>
-                              <div className="mt-0.5 text-[11px] opacity-65">{acc.desc}</div>
-                            </button>
-                          )
-                        })}
-                      </div>
-                    )}
-                  </div>
+                  <p className="text-xs leading-5 opacity-75">注册后可使用个人检测与预警。店家账号由管理员绑定门店。</p>
                 </form>
               ) : (
                 /* ==================== 视图 2：原地融合注册表单 ==================== */
@@ -1161,13 +1067,14 @@ export function AuthKitchenPortal() {
                   onSubmit={handleRegisterSubmit}
                   className="kitchen-form-enter space-y-2.5"
                 >
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid gap-2.5 min-[380px]:grid-cols-2">
                     <div className="space-y-1">
                       <label className="block text-xs font-medium opacity-85" htmlFor="reg-username">
                         用户名 *
                       </label>
                       <input
                         id="reg-username"
+                        autoComplete="username"
                         type="text"
                         value={regForm.username}
                         onChange={(e) => setRegForm({ ...regForm, username: e.target.value })}
@@ -1183,10 +1090,11 @@ export function AuthKitchenPortal() {
                       <div className="relative">
                         <input
                           id="reg-password"
+                          autoComplete="new-password"
                           type={showRegPwd ? 'text' : 'password'}
                           value={regForm.password}
                           onChange={(e) => setRegForm({ ...regForm, password: e.target.value })}
-                          placeholder="至少6位"
+                          placeholder={publicSite ? '至少 10 个字符' : '至少 6 个字符'}
                           required
                           className={cn(inputBaseClass, 'px-3 py-1.5 pr-9')}
                         />
@@ -1202,7 +1110,7 @@ export function AuthKitchenPortal() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid gap-2.5 min-[380px]:grid-cols-2">
                     <div className="space-y-1">
                       <label className="block text-xs font-medium opacity-85" htmlFor="reg-realname">
                         姓名 / 称呼
@@ -1212,7 +1120,7 @@ export function AuthKitchenPortal() {
                         type="text"
                         value={regForm.realName}
                         onChange={(e) => setRegForm({ ...regForm, realName: e.target.value })}
-                        placeholder="如：林女士（选填）"
+                        placeholder="选填"
                         className={cn(inputBaseClass, 'px-3 py-1.5')}
                       />
                     </div>
@@ -1222,16 +1130,16 @@ export function AuthKitchenPortal() {
                       </label>
                       <input
                         id="reg-phone"
-                        type="text"
+                        type="tel"
                         value={regForm.phone}
                         onChange={(e) => setRegForm({ ...regForm, phone: e.target.value })}
-                        placeholder="手机号（选填）"
+                        placeholder="选填"
                         className={cn(inputBaseClass, 'px-3 py-1.5')}
                       />
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid gap-2.5 min-[380px]:grid-cols-2">
                     <div className="space-y-1">
                       <label className="block text-xs font-medium opacity-85" htmlFor="reg-email">
                         电子邮箱
@@ -1254,7 +1162,7 @@ export function AuthKitchenPortal() {
                         type="text"
                         value={regForm.department}
                         onChange={(e) => setRegForm({ ...regForm, department: e.target.value })}
-                        placeholder="单位 / 社区 / 学校（选填）"
+                        placeholder="选填"
                         className={cn(inputBaseClass, 'px-3 py-1.5')}
                       />
                     </div>

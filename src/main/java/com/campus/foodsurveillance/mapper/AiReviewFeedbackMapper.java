@@ -16,7 +16,8 @@ public interface AiReviewFeedbackMapper extends BaseMapper<AiReviewFeedback> {
 
     List<Map<String, Object>> selectTopRiskIngredients(@Param("dataDomain") String dataDomain, @Param("limit") int limit);
 
-    List<Map<String, Object>> selectStallRiskRanking(@Param("dataDomain") String dataDomain, @Param("limit") int limit);
+    List<Map<String, Object>> selectStallRiskRanking(@Param("dataDomain") String dataDomain,
+                                                    @Param("limit") int limit, @Param("demo") boolean demo);
 
     Map<String, Object> selectFeedbackSummary(@Param("dataDomain") String dataDomain);
 

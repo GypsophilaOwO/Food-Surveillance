@@ -1,5 +1,6 @@
 import { useLatestQuery } from '@/hooks/useLatestQuery'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { publicSite } from '@/lib/publicSite'
+import { useCallback, useMemo, useState } from 'react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -36,13 +37,10 @@ import { DomainFilterBar, DomainTag, type DataDomainFilter } from '@/components/
 import { RiskBadge } from '@/components/ui/risk-badge'
 import { useAuth } from '@/context/AuthContext'
 import { TraceOverview } from '@/pages/trace/TraceLinks'
+import { InspectionSourceSwitch } from '@/pages/inspection/InspectionSourceSwitch'
 import { domainReport, metricPercent } from '@/lib/modelMetrics'
 import { cn, formatDateTime, formatPercent } from '@/lib/utils'
-import type {
-  DlHealthStatus,
-  EarlyWarningBulletin,
-  ModelMetricsVO,
-} from '@/types'
+import type { DlHealthStatus } from '@/types'
 
 const POLICY_MODE_LABELS: Record<string, string> = {
   CAMPUS_STRICT: '严管巡查模式',
@@ -68,50 +66,53 @@ export function OverviewPage() {
   const navigate = useNavigate()
   const { isAdmin, isStaffOrAdmin } = useAuth()
   const [domainFilter, setDomainFilter] = useState<DataDomainFilter>('')
+  const [demoChoice, setDemoChoice] = useState<boolean | null>(null)
   const [stallPanelTab, setStallPanelTab] = useState<'risk' | 'ccp'>('risk')
-  const [bulletins, setBulletins] = useState<EarlyWarningBulletin[]>([])
-  const [metrics, setMetrics] = useState<ModelMetricsVO | null>(null)
+  const notices = useLatestQuery(bulletinApi.getActive)
+  const benchmarks = useLatestQuery(mlInspectionApi.getModelMetrics)
+  const bulletins = notices.data
+  const metrics = benchmarks.data ?? null
   const dlHealth = useOutletContext<DlHealthStatus | null>()
   const [benchmarkOpen, setBenchmarkOpen] = useState(false)
 
   const domainQuery = domainFilter || 'ALL'
 
-  // 域无关静态元数据仅挂载加载一次
-  useEffect(() => {
-    Promise.allSettled([
-      bulletinApi.getActive(),
-      mlInspectionApi.getModelMetrics(),
-    ]).then(([bRes, mRes]) => {
-      if (bRes.status === 'fulfilled') setBulletins(bRes.value)
-      if (mRes.status === 'fulfilled') setMetrics(mRes.value)
-    })
-  }, [])
-
-  const fetchDomain = useCallback(async (signal: AbortSignal) => {
-    const domain = domainFilter || undefined
-    const [stalls, overview, analytics] = await Promise.all([
-      stallApi.list(domain, signal),
-      mlInspectionApi.getOverviewStats(domain, signal),
-      aiGovernanceApi.getAnalytics(domain, signal),
-    ])
-    return { stalls, overview, analytics }
-  }, [domainFilter])
-  const { data, loading, error, reload } = useLatestQuery(fetchDomain)
-  const stalls = useMemo(() => data?.stalls ?? [], [data?.stalls])
-  const overviewStats = data?.overview
-  const analytics = data?.analytics
-
-  const totalStalls = overviewStats?.totalStalls ?? stalls.length
-  const excellentStalls =
-    overviewStats?.excellentStalls ?? stalls.filter((s) => s.safetyGrade === 'A').length
+  const directory = useLatestQuery(useCallback((signal: AbortSignal) =>
+    stallApi.list(domainFilter || undefined, signal), [domainFilter]))
+  const overview = useLatestQuery(useCallback((signal: AbortSignal) =>
+    mlInspectionApi.getOverviewStats(domainFilter || undefined, signal), [domainFilter]))
+  const report = useLatestQuery(useCallback((signal: AbortSignal) =>
+    aiGovernanceApi.getAnalytics(domainFilter || undefined, signal), [domainFilter]))
+  const partial = [
+    { name: '档口目录', query: directory }, { name: '总览统计', query: overview },
+    { name: '风险分析', query: report }, { name: '预警通告', query: notices },
+    { name: '模型评测', query: benchmarks },
+  ].filter(item => item.query.error)
+  const overviewStats = overview.data
+  const analytics = report.data
+  const stalls = useMemo(() => directory.data ?? [], [directory.data])
+  const totalStalls = overviewStats?.totalStalls ?? directory.data?.length
+  const excellentStalls = overviewStats?.excellentStalls ?? directory.data?.filter(s => s.safetyGrade === 'A').length
   const totalDishes = overviewStats?.totalDishes ?? 0
-  const totalInspections = overviewStats?.totalInspections ?? 0
+  const totalInspections = overviewStats?.totalInspections ?? analytics?.rectificationFunnel.totalInspections
   const pendingCount = overviewStats?.pendingInspections ?? 0
-  const recentPending = overviewStats?.recentPending ?? []
+  const sample = analytics?.demoInspections
+  const demoCount = sample?.rectificationFunnel.totalInspections ?? 0
+  // Only the public site starts with samples when its formal ledger is empty.
+  const demo = demoChoice ?? (publicSite && totalInspections === 0 && demoCount > 0)
+  const funnel = demo ? sample?.rectificationFunnel : analytics?.rectificationFunnel
+  const distribution = demo ? sample?.levelDistribution : overviewStats?.levelDistribution
+  const recentPending = (demo ? sample?.priorityRows : overviewStats?.recentPending) ?? []
+  const openOrders = funnel ? funnel.pendingCount + funnel.submittedCount + funnel.rejectedCount : 0
+  const ledger = `/inspections?domain=${domainQuery}&source=${demo ? 'DEMO' : 'FIELD'}`
+  const scope = demo ? '模拟巡检' : '正式巡检'
+  const rankings = (demo ? sample?.stallRiskRanking : analytics?.stallRiskRanking) ?? []
+  const unavailable = report.loading || (!demo && overview.loading) ? '正在加载巡检统计…'
+    : !funnel || !distribution ? '巡检统计暂不可用' : null
 
   const urgentBulletin = useMemo(() => {
     const order: Record<string, number> = { URGENT: 3, WARNING: 2, INFO: 1 }
-    return [...bulletins].sort((a, b) => (order[b.level] ?? 0) - (order[a.level] ?? 0))[0]
+    return [...(bulletins ?? [])].sort((a, b) => (order[b.level] ?? 0) - (order[a.level] ?? 0))[0]
   }, [bulletins])
 
   const topChartStalls = useMemo(() => {
@@ -125,38 +126,25 @@ export function OverviewPage() {
       .slice(0, 8)
   }, [stalls])
 
-  const levelPieOption = useMemo<EChartsCoreOption>(() => {
-    const dist = overviewStats?.levelDistribution ?? {}
-    const counts = {
-      SAFE: Number(dist.SAFE ?? 0),
-      LOW_RISK: Number(dist.LOW_RISK ?? 0),
-      MEDIUM_RISK: Number(dist.MEDIUM_RISK ?? 0),
-      HIGH_HAZARD: Number(dist.HIGH_HAZARD ?? 0),
-    }
-
-    return {
-      tooltip: { trigger: 'item', formatter: '{b}: {c} 条 ({d}%)<br/>点击查看对应巡检台账' },
-      legend: { bottom: 0, itemGap: 10, textStyle: { fontSize: 11 } },
-      series: [
-        {
-          type: 'pie',
-          radius: ['42%', '66%'],
-          center: ['50%', '39%'],
-          itemStyle: { borderRadius: 6 },
-          label: { show: false },
-          data: [
-            { value: counts.SAFE, name: '安全 (SAFE)', levelKey: 'SAFE', itemStyle: { color: '#10B981' } },
-            { value: counts.LOW_RISK, name: '低关注', levelKey: 'LOW_RISK', itemStyle: { color: '#F59E0B' } },
-            { value: counts.MEDIUM_RISK, name: '中隐患', levelKey: 'MEDIUM_RISK', itemStyle: { color: '#F97316' } },
-            { value: counts.HIGH_HAZARD, name: '高危', levelKey: 'HIGH_HAZARD', itemStyle: { color: '#EF4444' } },
-          ],
-        },
-      ],
-    }
-  }, [overviewStats?.levelDistribution])
+  const riskItems = useMemo(() => [
+    { levelKey: 'SAFE', name: '安全', itemStyle: { color: '#10B981' } },
+    { levelKey: 'LOW_RISK', name: '低关注', itemStyle: { color: '#F59E0B' } },
+    { levelKey: 'MEDIUM_RISK', name: '中隐患', itemStyle: { color: '#F97316' } },
+    { levelKey: 'HIGH_HAZARD', name: '高危', itemStyle: { color: '#EF4444' } },
+  ].map(item => ({ ...item, value: Number(distribution?.[item.levelKey] ?? 0) })), [distribution])
+  const classified = riskItems.reduce((sum, item) => sum + item.value, 0)
+  const levelPieOption = useMemo<EChartsCoreOption>(() => ({
+    animationDuration: 350,
+    tooltip: { trigger: 'item', formatter: '{b} {c} 条 ({d}%)' },
+    series: [{
+      type: 'pie', radius: ['66%', '90%'], stillShowZeroSum: false,
+      itemStyle: { borderRadius: 5 }, label: { show: false }, data: riskItems,
+    }],
+  }), [riskItems])
 
   const stallHygieneOption = useMemo<EChartsCoreOption>(() => {
     return {
+      animationDuration: 350,
       tooltip: {
         trigger: 'axis',
         formatter: (params: unknown) => {
@@ -172,7 +160,8 @@ export function OverviewPage() {
         data: topChartStalls.map((s) => s.stallName),
         axisLabel: {
           fontSize: 11,
-          interval: 0,
+          interval: 'auto',
+          hideOverlap: true,
           rotate: topChartStalls.length > 4 ? 18 : 0,
           formatter: (val: string) => (val.length > 8 ? `${val.slice(0, 8)}…` : val),
         },
@@ -188,7 +177,7 @@ export function OverviewPage() {
             color: (params: { value: number }) =>
               Number(params.value) >= 90 ? '#059669' : '#F59E0B',
           },
-          data: topChartStalls.map((s) => Number(s.hygieneScore ?? 90)),
+          data: topChartStalls.map((s) => s.hygieneScore == null ? null : Number(s.hygieneScore)),
         },
       ],
     }
@@ -277,7 +266,7 @@ export function OverviewPage() {
         count: exp?.ccpHazardDishes ?? 0,
         accentText: 'text-rose-600 dark:text-rose-400',
         accentBar: 'bg-rose-500',
-        secondaryLabel: '26 条 CCP 红线',
+        secondaryLabel: exp?.guideCount == null ? '查看防控指引' : `${exp.guideCount} 条防控指引`,
         secondaryKind: 'guide',
         secondaryPath: '/cross-hazard?tab=rules&subtab=guides',
       },
@@ -304,9 +293,19 @@ export function OverviewPage() {
   return (
     <div className="space-y-5">
       {isStaffOrAdmin && <TraceOverview/>}
-      {error && <div role="alert" className="flex items-center gap-3 rounded-lg border p-4">
-        当前分区统计加载失败，请重试。
-        <Button variant="outline" onClick={reload}>重新加载概览</Button>
+      {publicSite && !isStaffOrAdmin && (
+        <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card px-5 py-4">
+          <div className="min-w-0 flex-1 basis-64">
+            <h1 className="font-semibold">食安智能溯源与 AI 预警</h1>
+            <p className="mt-1 text-sm text-muted-foreground">检测菜品、管理个人饮食档案，或在模拟账本中查看批次去向和事件处置。</p>
+          </div>
+          <Button onClick={() => navigate('/cross-hazard')}><FlaskConical size={16}/>智能检测</Button>
+          <Button variant="outline" onClick={() => navigate('/trace')} >批次追溯<ArrowRight size={16}/></Button>
+        </section>
+      )}
+      {partial.length > 0 && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border p-4">
+        {partial.map(item => item.name).join('、')}加载失败，其余数据仍可查看。
+        <Button variant="outline" onClick={() => partial.forEach(item => item.query.reload())}>重新加载</Button>
       </div>}
       {/* 1. Dual-Domain View Isolation Bar + Active AI Policy Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -348,6 +347,7 @@ export function OverviewPage() {
             type="button"
             variant="outline"
             size="sm"
+              disabled={!metrics}
             onClick={() => setBenchmarkOpen(true)}
           >
             <FileBarChart2 className="h-3.5 w-3.5 text-[#6366F1]" />
@@ -381,7 +381,7 @@ export function OverviewPage() {
             className="shrink-0"
             onClick={() => navigate('/management?tab=bulletins')}
           >
-            全部通告 ({bulletins.length})
+            全部通告 ({bulletins?.length})
           </Button>
         </div>
       )}
@@ -400,9 +400,9 @@ export function OverviewPage() {
               </div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold tabular-nums">{loading || error ? '--' : totalStalls}</div>
+              <div className="text-2xl font-bold tabular-nums">{totalStalls ?? '--'}</div>
               <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
-                <span>A 级优秀 {excellentStalls} 家</span>
+                <span>A 级优秀 {excellentStalls ?? '—'} 家</span>
                 <span className="inline-flex items-center gap-0.5 font-medium text-primary opacity-75 transition group-hover:opacity-100">
                   档口管理 <ArrowUpRight className="h-3 w-3" />
                 </span>
@@ -421,7 +421,7 @@ export function OverviewPage() {
               </div>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold tabular-nums">{loading || error ? '--' : totalDishes}</div>
+              <div className="text-2xl font-bold tabular-nums">{overviewStats ? totalDishes : '--'}</div>
               <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
                 <span>原料、营养与 CCP 逐项追溯</span>
                 <span className="inline-flex items-center gap-0.5 font-medium text-primary opacity-75 transition group-hover:opacity-100">
@@ -436,28 +436,28 @@ export function OverviewPage() {
             onClick={() => navigate(`/inspections?status=PENDING&domain=${domainQuery}`)}
           >
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardDescription>待整改巡检隐患</CardDescription>
+              <CardDescription>正式巡检 · 待整改</CardDescription>
               <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FFEDD5] text-[#9A3412]">
                 <AlertTriangle className="h-4 w-4" />
               </div>
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold tabular-nums text-[#F97316]">
-                {loading || error ? '--' : pendingCount}
+                {overviewStats ? pendingCount : '--'}
               </div>
               <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
                 <span>累计巡检台账 {overviewStats ? totalInspections : '—'} 条</span>
                 <span className="inline-flex items-center gap-0.5 font-medium text-[#F97316] opacity-80 transition group-hover:opacity-100">
-                  立即处置 <ArrowUpRight className="h-3 w-3" />
+                  查看台账 <ArrowUpRight className="h-3 w-3" />
                 </span>
               </div>
             </CardContent>
           </Card>
 
           <Card
-            className="group cursor-pointer transition hover:border-[#6366F1]/60"
-            onClick={() => setBenchmarkOpen(true)}
-            title="点击查看食品分级与巡检模型的历史评测"
+            className={cn('group transition', (metrics || benchmarks.error) && 'cursor-pointer hover:border-[#6366F1]/60')}
+            onClick={() => metrics ? setBenchmarkOpen(true) : benchmarks.error && benchmarks.reload()}
+            title={metrics ? '点击查看食品分级与巡检模型的历史评测' : undefined}
           >
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardDescription>食品分级 · 离线准确率</CardDescription>
@@ -471,7 +471,7 @@ export function OverviewPage() {
                   <span key={code} className="text-xs text-muted-foreground">
                     {code === 'CN' ? '中餐' : '进口'}{' '}
                     <strong className="text-lg tabular-nums text-[#6366F1]">
-                      {metricPercent(domainReport(metrics, code)?.accuracy, 2)}
+                      {metrics ? metricPercent(domainReport(metrics, code)?.accuracy, 2) : '—'}
                     </strong>
                   </span>
                 ))}
@@ -479,7 +479,7 @@ export function OverviewPage() {
               <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
                 <span>规则标签 · 历史测试集</span>
                 <span className="inline-flex items-center gap-0.5 font-medium text-[#6366F1] opacity-80 transition group-hover:opacity-100">
-                  精度报告 <ArrowUpRight className="h-3 w-3" />
+                  {benchmarks.loading ? '加载中…' : benchmarks.error ? '重试' : '精度报告'} <ArrowUpRight className="h-3 w-3" />
                 </span>
               </div>
             </CardContent>
@@ -541,7 +541,7 @@ export function OverviewPage() {
 
           <button
             type="button"
-            onClick={() => navigate(isStaffOrAdmin ? '/inspections?tab=evaluate' : '/inspections')}
+            onClick={() => navigate(isStaffOrAdmin ? '/inspections?tab=evaluate' : ledger)}
             className="flex items-center justify-between gap-2.5 rounded-2xl border border-border bg-card px-3.5 py-2.5 text-left transition hover:border-[#F97316]/50 hover:bg-muted/30"
           >
             <div className="flex items-center gap-2.5">
@@ -553,7 +553,7 @@ export function OverviewPage() {
                   {isStaffOrAdmin ? '档口现场违规 AI 研判' : '档口巡检公开台账'}
                 </div>
                 <div className="text-[11px] text-muted-foreground">
-                  {isStaffOrAdmin ? '现场描述快检 · 情景批量排雷' : '透明查看各档口抽检分级与整改进展'}
+                  {isStaffOrAdmin ? '现场描述快检 · 情景批量排雷' : `${scope} · 风险分级与整改进展`}
                 </div>
               </div>
             </div>
@@ -576,13 +576,14 @@ export function OverviewPage() {
                   点击卡片主区域直接筛选出对应受影响菜品清单；点击右下角快捷链接直达关联药食冲突、CCP 防控红线或成分特征库
                 </CardDescription>
               </div>
-              <Badge variant="outline">222 成分特征库实时联动</Badge>
+              <Badge variant="outline">成分特征库 · {analytics.clinicalTagExposure.ingredientCount ?? '—'} 种</Badge>
             </div>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {clinicalCards.map((item) => {
-                const ratio = totalDishes > 0 ? Math.min(100, Math.round((item.count / totalDishes) * 100)) : 0
+                const activeDishes = analytics.clinicalTagExposure?.activeDishes ?? totalDishes
+                const ratio = activeDishes > 0 ? Math.round((item.count / activeDishes) * 100) : 0
                 return (
                   <div
                     key={item.key}
@@ -790,7 +791,7 @@ export function OverviewPage() {
                   </CardTitle>
                   <CardDescription className="mt-0.5">
                     {stallPanelTab === 'risk'
-                      ? '按高危检出与未销号工单排序，点击直达该档口巡检台账或菜单'
+                      ? `${scope} · 仅列有已核定记录的档口，按高危次数和待办数排序`
                       : '展示各档口毒素/冷链/组胺/含酒红线分布与巡检联调动态卫生分'}
                   </CardDescription>
                 </div>
@@ -826,15 +827,13 @@ export function OverviewPage() {
 
             <CardContent className="space-y-2.5 text-xs">
               {stallPanelTab === 'risk' ? (
-                analytics.stallRiskRanking.length === 0 ? (
-                  <div className="py-8 text-center text-muted-foreground">暂无档口巡检画像</div>
+                rankings.length === 0 ? (
+                  <div className="py-8 text-center text-muted-foreground">当前分区暂无已核定的{scope}记录</div>
                 ) : (
-                  analytics.stallRiskRanking.slice(0, 6).map((st) => {
+                  rankings.slice(0, 6).map((st) => {
                     const hasOpen = Number(st.openOrderCount ?? 0) > 0
                     const stDomain = st.dataDomain || domainQuery
-                    const inspectionTarget = hasOpen
-                      ? `/inspections?stallId=${st.stallId}&status=OPEN&domain=${stDomain}`
-                      : `/inspections?stallId=${st.stallId}&domain=${stDomain}`
+                    const inspectionTarget = `${ledger}&stallId=${st.stallId}${hasOpen ? '&status=OPEN' : ''}`
                     return (
                       <div
                         key={st.stallId}
@@ -879,7 +878,10 @@ export function OverviewPage() {
                             >
                               看在售菜品
                             </button>
-                            <span
+                            <button
+                            type="button"
+                            aria-label={`${scope} · ${st.stallName} · ${hasOpen ? '查看待办' : '查巡检记录'}`}
+                            onClick={(e) => { e.stopPropagation(); navigate(inspectionTarget) }}
                               className={cn(
                                 'inline-flex items-center gap-0.5 rounded-md px-2 py-0.5 font-medium',
                                 hasOpen
@@ -887,9 +889,9 @@ export function OverviewPage() {
                                   : 'bg-muted/60 text-foreground',
                               )}
                             >
-                              {hasOpen ? `处置待办` : '查巡检记录'}
+                              {hasOpen ? '查看待办' : '查巡检记录'}
                               <ArrowRight className="h-3 w-3" />
-                            </span>
+                            </button>
                           </div>
                         </div>
                       </div>
@@ -947,7 +949,7 @@ export function OverviewPage() {
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation()
-                              navigate(`/inspections?stallId=${st.stallId}&domain=${stDomain}`)
+                              navigate(`${ledger}&stallId=${st.stallId}`)
                             }}
                             className="rounded-md border border-border bg-card px-2 py-0.5 font-medium text-muted-foreground transition hover:border-primary/50 hover:text-primary"
                           >
@@ -969,33 +971,69 @@ export function OverviewPage() {
       )}
 
       {/* 5. Interactive Charts Row */}
+      <section className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-semibold">巡检风险与整改进度</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {demo ? '模拟记录仅供查看，不计入正式统计、档口评分或人工复核。'
+              : '风险分布和整改队列只统计正式巡检，模拟记录单独展示。'}
+          </p>
+        </div>
+        <InspectionSourceSwitch demo={demo} onChange={setDemoChoice}
+          formalCount={overviewStats?.totalInspections} demoCount={sample?.rectificationFunnel.totalInspections} />
+      </section>
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <Card className="lg:col-span-5">
+        <Card className="min-w-0 lg:col-span-5">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">AI 巡检风险分级分布</CardTitle>
-            <CardDescription>点击任意风险扇区，直达对应定级的巡检台账</CardDescription>
+            <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+              AI 巡检风险分级分布 <Badge variant="outline">{scope}</Badge>
+            </CardTitle>
+            <CardDescription>选择风险等级，查看对应的巡检记录</CardDescription>
           </CardHeader>
           <CardContent>
-            <EChartBox
-              option={levelPieOption}
-              height={240}
-              onChartClick={(params) => {
-                const raw = params.data as { levelKey?: string } | undefined
-                if (raw?.levelKey) {
-                  navigate(`/inspections?level=${raw.levelKey}&domain=${domainQuery}`)
-                }
-              }}
-            />
+            {!classified || unavailable ? (
+              <div role="status" className="flex min-h-60 flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
+                {unavailable ?? `当前分区暂无已分级的${scope}记录`}
+                {!unavailable && !demo && demoCount > 0 && (
+                  <Button variant="outline" size="sm" onClick={() => setDemoChoice(true)}>查看模拟巡检</Button>
+                )}
+              </div>
+            ) : <>
+              <div className="relative">
+                <EChartBox option={levelPieOption} height={166} onChartClick={params => {
+                  const item = riskItems[Number(params.dataIndex)]
+                  if (item?.value) navigate(`${ledger}&level=${item.levelKey}`)
+                }} />
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                  <strong className="text-xl tabular-nums">{classified.toLocaleString('zh-CN')}</strong>
+                  <span className="text-xs text-muted-foreground">已分级</span>
+                </div>
+              </div>
+              <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1">
+                {riskItems.map(item => (
+                  <button type="button" key={item.levelKey} disabled={!item.value}
+                    onClick={() => navigate(`${ledger}&level=${item.levelKey}`)}
+                    className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs hover:bg-muted disabled:opacity-60">
+                    <span className="h-2 w-2 rounded-full" style={{ background: item.itemStyle.color }} />
+                    {item.name}<strong className="ml-auto tabular-nums">{item.value.toLocaleString('zh-CN')}</strong>
+                  </button>
+                ))}
+              </div>
+            </>}
           </CardContent>
         </Card>
 
         <Card className="lg:col-span-7">
           <CardHeader className="pb-2">
             <CardTitle className="text-base">在营档口卫生信誉评分对比</CardTitle>
-            <CardDescription>90 分及以上为 A 级翡翠优良档口；点击柱条直达对应档口巡检台账</CardDescription>
+            <CardDescription>点击柱条查看该档口的{scope}记录。模拟巡检不影响评分。</CardDescription>
           </CardHeader>
           <CardContent>
-            <EChartBox
+            {topChartStalls.length === 0 ? (
+              <p className="py-12 text-center text-sm text-muted-foreground">
+                {directory.loading ? '正在加载档口…' : directory.error ? '档口目录暂不可用' : '当前分区暂无档口'}
+              </p>
+            ) : <EChartBox
               option={stallHygieneOption}
               height={240}
               onChartClick={(params) => {
@@ -1003,11 +1041,11 @@ export function OverviewPage() {
                 const target = idx >= 0 ? topChartStalls[idx] : undefined
                 if (target?.id) {
                   navigate(
-                    `/inspections?stallId=${target.id}&domain=${target.dataDomain || domainQuery}`,
+                    `${ledger}&stallId=${target.id}`,
                   )
                 }
               }}
-            />
+            />}
           </CardContent>
         </Card>
       </div>
@@ -1017,21 +1055,24 @@ export function OverviewPage() {
         <CardHeader className="pb-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <CardTitle className="text-base">整改闭环漏斗与高优先待办队列</CardTitle>
+              <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+                整改闭环漏斗与高优先待办队列 <Badge variant="outline">{demo ? '模拟 · 只读' : scope}</Badge>
+              </CardTitle>
               <CardDescription className="mt-0.5">
-                点击状态卡快速筛选对应阶段工单；点击下方待办行直接定位处置，或一键进入单菜复检
+                {demo ? '点击状态查看对应模拟记录。队列按风险分从高到低展示前 5 条待办。'
+                  : '选择工单状态或待办记录，查看对应的正式巡检台账。'}
               </CardDescription>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {analytics && (
-                <Badge variant="safe">
+              {funnel && (
+                <Badge variant={demo ? 'outline' : 'safe'}>
                   <ShieldCheck className="h-3 w-3" />
-                  {analytics.rectificationFunnel.closureRate == null
+                  {funnel.closureRate == null
                     ? '暂无整改工单'
-                    : `闭环率 ${formatPercent(analytics.rectificationFunnel.closureRate, 1)}`}
+                    : `${demo ? '模拟' : ''}闭环率 ${formatPercent(funnel.closureRate, 1)} · ${funnel.rectifiedCount}/${openOrders + funnel.rectifiedCount}`}
                 </Badge>
               )}
-              {analytics && isStaffOrAdmin && (
+              {analytics && !demo && isStaffOrAdmin && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -1042,66 +1083,60 @@ export function OverviewPage() {
                   AI 复核队列 ({analytics.feedbackStats.uncertainQueueCount})
                 </Button>
               )}
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => navigate(`/inspections?domain=${domainQuery}`)}
-              >
-                全部巡检台账
+              {openOrders > 0 && (
+                <Button variant="outline" size="sm" onClick={() => navigate(`${ledger}&status=OPEN`)}>
+                  查看 {openOrders} 条待办
+                </Button>
+              )}
+              <Button variant="outline" size="sm" onClick={() => navigate(ledger)}>
+                全部{scope}
               </Button>
             </div>
           </div>
         </CardHeader>
 
         <CardContent className="space-y-4">
-          {Boolean(overviewStats?.demoInspectionCount) && (
-            <p className="text-xs text-muted-foreground">已排除 {overviewStats?.demoInspectionCount} 条演示记录，可在巡检台账单独查看。</p>
-          )}
-          {analytics && (
+          {analytics && funnel && (
             <div className="grid grid-cols-2 gap-2.5 text-xs lg:grid-cols-6">
               {[
                 {
                   status: 'REVIEW_REQUIRED',
                   label: '待人工核验',
-                  code: 'REVIEW_REQUIRED',
-                  count: analytics.rectificationFunnel.reviewRequiredCount ?? 0,
+                  count: funnel.reviewRequiredCount ?? 0,
                   cls: 'text-amber-600 dark:text-amber-400',
                 },
                 {
                   status: 'PENDING',
                   label: '待商户整改',
-                  code: 'PENDING',
-                  count: analytics.rectificationFunnel.pendingCount,
+                  count: funnel.pendingCount,
                   cls: 'text-[#F97316]',
                 },
                 {
                   status: 'SUBMITTED',
                   label: '待监管复核',
-                  code: 'SUBMITTED',
-                  count: analytics.rectificationFunnel.submittedCount,
+                  count: funnel.submittedCount,
                   cls: 'text-[#6366F1]',
                 },
                 {
                   status: 'RECTIFIED',
                   label: '已复核销号',
-                  code: 'RECTIFIED',
-                  count: analytics.rectificationFunnel.rectifiedCount,
+                  count: funnel.rectifiedCount,
                   cls: 'text-[#059669]',
                 },
                 {
                   status: 'REJECTED',
                   label: '驳回重改',
-                  code: 'REJECTED',
-                  count: analytics.rectificationFunnel.rejectedCount,
+                  count: funnel.rejectedCount,
                   cls: 'text-[#EF4444]',
                 },
+                ...(demo ? [{
+                  status: 'DISMISSED', label: '无需整改', count: funnel.dismissedCount, cls: 'text-muted-foreground',
+                }] : []),
               ].map((st) => (
                 <button
                   key={st.status}
                   type="button"
-                  onClick={() =>
-                    navigate(`/inspections?status=${st.status}&domain=${domainQuery}`)
-                  }
+                  onClick={() => navigate(`${ledger}&status=${st.status}`)}
                   className="group rounded-xl border border-border bg-muted/20 p-3 text-left transition hover:border-primary/50 hover:bg-card"
                 >
                   <div className="flex items-center justify-between text-muted-foreground">
@@ -1114,7 +1149,7 @@ export function OverviewPage() {
                 </button>
               ))}
 
-              <button
+              {!demo && <button
                 type="button"
                 disabled={!isStaffOrAdmin}
                 title="同一工单按最新复核计一次，仅统计能核对模型版本与原判的记录"
@@ -1131,13 +1166,13 @@ export function OverviewPage() {
                   一致 {analytics.feedbackStats.modelAgreementCount}/{analytics.feedbackStats.modelReviewedCount} ·
                   规则 {analytics.feedbackStats.ruleReviewedCount} · 依据不足 {analytics.feedbackStats.unverifiedReviewedCount}
                 </div>
-              </button>
+              </button>}
             </div>
           )}
 
           {recentPending.length === 0 ? (
             <div className="rounded-xl bg-muted/50 py-8 text-center text-xs text-muted-foreground">
-              当前暂无待整改记录，待人工核验的巡检单可在上方查看。
+              {unavailable ?? `当前分区暂无${scope}待办`}
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -1156,7 +1191,7 @@ export function OverviewPage() {
                   {recentPending.slice(0, 5).map((item) => {
                     const rowDomain = item.dataDomain ?? item.stallDomain ?? domainQuery
                     const rowStatus = item.inspectionStatus || 'PENDING'
-                    const rowTarget = `/inspections?stallId=${item.stallId}&status=${rowStatus}&keyword=${encodeURIComponent(item.dishName || '')}&domain=${rowDomain}`
+                    const rowTarget = `${ledger}&inspectionId=${item.inspectionId}`
                     return (
                       <tr
                         key={item.inspectionId}
@@ -1186,7 +1221,7 @@ export function OverviewPage() {
                         </td>
                         <td className="whitespace-nowrap py-2.5 text-right">
                           <div className="inline-flex items-center gap-1.5">
-                            <button
+                            {!demo && <button
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation()
@@ -1195,11 +1230,12 @@ export function OverviewPage() {
                               className="rounded-md border border-border bg-card px-2 py-1 text-[11px] font-medium text-muted-foreground transition hover:border-[#6366F1] hover:text-[#6366F1]"
                             >
                               复检
-                            </button>
-                            <span className="inline-flex items-center gap-0.5 rounded-md bg-primary/10 px-2 py-1 text-[11px] font-medium text-primary">
-                              {rowStatus === 'SUBMITTED' ? '复核' : '处置'}
+                            </button>}
+                            <button type="button" onClick={event => { event.stopPropagation(); navigate(rowTarget) }}
+                              className="inline-flex items-center gap-0.5 rounded-md bg-primary/10 px-2 py-1 text-[11px] font-medium text-primary">
+                              {demo || !isStaffOrAdmin ? '查看' : rowStatus === 'SUBMITTED' ? '复核' : '处置'}
                               <ArrowRight className="h-3 w-3" />
-                            </span>
+                            </button>
                           </div>
                         </td>
                       </tr>

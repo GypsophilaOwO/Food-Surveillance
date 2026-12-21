@@ -31,7 +31,7 @@
         LIMIT #{limit}
     </select>
 
-    <!-- 聚合各档口真实巡检风险暴露度、待整改积压与闭环率排行 -->
+    <!-- 与台账按同一菜品分区和来源统计。没有已核定巡检的档口不参与排名。 -->
     <select id="selectStallRiskRanking" resultType="map">
         SELECT
             s.id AS stallId,
@@ -47,15 +47,13 @@
             COALESCE(SUM(CASE WHEN h.inspection_status = 'RECTIFIED' THEN 1 ELSE 0 END), 0) AS rectifiedCount,
             ROUND(COALESCE(AVG(h.composite_risk_score), 0), 1) AS avgRiskScore
         FROM canteen_stall s
-        LEFT JOIN hazard_inspection_log h ON s.id = h.stall_id
-          AND NOT <include refid="com.campus.foodsurveillance.mapper.HazardInspectionLogMapper.demoRow"/> AND h.inspection_status != 'REVIEW_REQUIRED'
-        <where>
-            <if test="dataDomain != null and dataDomain != ''">
-                AND s.data_domain = #{dataDomain}
-            </if>
-        </where>
+        INNER JOIN hazard_inspection_log h ON s.id = h.stall_id
+        INNER JOIN food_dish d ON h.dish_id = d.id
+        WHERE h.inspection_status != 'REVIEW_REQUIRED'
+        AND <if test="!demo">NOT</if> <include refid="com.campus.foodsurveillance.mapper.HazardInspectionLogMapper.demoRow"/>
+        <if test="dataDomain != null and dataDomain != ''">AND d.data_domain = #{dataDomain}</if>
         GROUP BY s.id, s.stall_name, s.canteen_name, s.data_domain, s.hygiene_score, s.safety_grade
-        ORDER BY highHazardCount DESC, openOrderCount DESC, avgRiskScore DESC
+        ORDER BY highHazardCount DESC, openOrderCount DESC, avgRiskScore DESC, s.id
         LIMIT #{limit}
     </select>
 
@@ -241,6 +239,9 @@
     <!-- [P2-5] 统计在售菜单中各类临床/药食/致敏原风控标签覆盖菜品数 -->
     <select id="selectClinicalTagExposure" resultType="map">
         SELECT
+            COUNT(DISTINCT d.id) AS activeDishes,
+            (SELECT COUNT(*) FROM food_ingredient) AS ingredientCount,
+            (SELECT COUNT(*) FROM food_hazard_control_guide) AS guideCount,
             COUNT(DISTINCT CASE WHEN fi.clinical_tags LIKE '%高钠%' THEN d.id END) AS highSodiumDishes,
             COUNT(DISTINCT CASE WHEN fi.purine_level = 'HIGH' OR fi.clinical_tags LIKE '%高嘌呤%' THEN d.id END) AS highPurineDishes,
             COUNT(DISTINCT CASE WHEN fi.clinical_tags LIKE '%含酒精%' THEN d.id END) AS alcoholDishes,
@@ -250,8 +251,8 @@
             COUNT(DISTINCT CASE WHEN r.is_raw = 1 OR fi.clinical_tags LIKE '%天然毒素%' OR fi.clinical_tags LIKE '%米酵菌酸%' OR fi.clinical_tags LIKE '%冷链%高危%' OR fi.clinical_tags LIKE '%组胺%' OR fi.clinical_tags LIKE '%诺如%' OR fi.clinical_tags LIKE '%弧菌%' THEN d.id END) AS ccpHazardDishes,
             COUNT(DISTINCT CASE WHEN fi.allergen_code IS NOT NULL THEN d.id END) AS gbAllergenDishes
         FROM food_dish d
-        INNER JOIN dish_ingredient_relation r ON d.id = r.dish_id
-        INNER JOIN food_ingredient fi ON r.ingredient_id = fi.id
+        LEFT JOIN dish_ingredient_relation r ON d.id = r.dish_id
+        LEFT JOIN food_ingredient fi ON r.ingredient_id = fi.id
         <where>
             d.status = 1
             <if test="dataDomain != null and dataDomain != ''">

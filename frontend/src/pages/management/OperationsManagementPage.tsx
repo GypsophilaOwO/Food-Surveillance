@@ -1,5 +1,6 @@
 import { useLatestQuery } from '@/hooks/useLatestQuery'
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { QueryFailure } from '@/components/ui/query-failure'
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
 import {
   BrainCircuit,
@@ -46,18 +47,18 @@ import { SmartSearchInput } from '@/components/ui/smart-search-input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/context/AuthContext'
+import { publicSite } from '@/lib/publicSite'
+import { MerchantAccess } from './MerchantAccess'
+import { SiteAdminPanel } from './SiteAdminPanel'
 import { notify } from '@/lib/notify'
 import { formatDateTime } from '@/lib/utils'
 import type {
-  AiPolicyConfig,
   AiPolicyUpdateDTO,
   CanteenStall,
   DlHealthStatus,
   EarlyWarningBulletin,
   FileUploadResult,
   FoodIngredient,
-  JobPosition,
-  ModelMetricsVO,
 } from '@/types'
 
 const POLICY_PRESETS: Array<{
@@ -139,10 +140,12 @@ export function OperationsManagementPage() {
   const allowedTabs = isStaffOrAdmin
     ? ['stalls', 'ingredients', 'bulletins', 'jobs', 'uploads', 'ai-policy']
     : ['stalls', 'ingredients', 'bulletins', 'jobs', 'ai-policy']
-  const activeTab = allowedTabs.includes(rawTab) ? rawTab : 'stalls'
+  const canManageSite = publicSite && isAdmin
+  const activeTab = allowedTabs.includes(rawTab) || (canManageSite && rawTab === 'site') ? rawTab : 'stalls'
   const [submittingAction, setSubmittingAction] = useState(false)
 
-  const [stalls, setStalls] = useState<CanteenStall[]>([])
+  const stallQuery = useLatestQuery(useCallback((signal: AbortSignal) => stallApi.list(undefined, signal), []))
+  const stalls = stallQuery.data ?? []
   const [stallDomain, setStallDomain] = useState<DataDomainFilter>(() => {
     const raw = (searchParams.get('domain') || '').toUpperCase()
     if (raw === 'ALL') return ''
@@ -182,9 +185,10 @@ export function OperationsManagementPage() {
       setIngPage(1)
     }
   }
-  const [bulletins, setBulletins] = useState<EarlyWarningBulletin[]>([])
-  const [jobs, setJobs] = useState<JobPosition[]>([])
-  const [jobsUnavailable, setJobsUnavailable] = useState(false)
+  const bulletinQuery = useLatestQuery(bulletinApi.getActive)
+  const bulletins = bulletinQuery.data ?? []
+  const jobQuery = useLatestQuery(useCallback(() => jobPositionApi.list(true), []))
+  const jobs = jobQuery.data ?? []
 
   // Stall create
   const [stallModal, setStallModal] = useState(false)
@@ -238,22 +242,43 @@ export function OperationsManagementPage() {
   // File upload
   const [uploading, setUploading] = useState(false)
   const [uploadedFile, setUploadedFile] = useState<FileUploadResult | null>(null)
+  const [preview, setPreview] = useState('')
+  useEffect(() => {
+    if (!uploadedFile) return
+    let current = true
+    let url = ''
+    fileApi.preview(uploadedFile.filename).then(({ data }) => {
+      if (current) {
+        url = URL.createObjectURL(data)
+        setPreview(url)
+      }
+    }).catch(() => { /* The request client reports the failure. */ })
+    return () => {
+      current = false
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [uploadedFile])
 
   // AI Policy & Engine Governance
-  const [policyForm, setPolicyForm] = useState<AiPolicyUpdateDTO>({
-    policyMode: 'BALANCED',
-    autoBulletinThreshold: 80,
-    pendingOrderThreshold: 55,
-    reviewConfidenceFloor: 0.78,
-    autoBulletinEnabled: 1,
-    forceRuleFallback: 0,
-    defaultScanTemp: 32,
-    defaultScanHours: 4,
+  const policyQuery = useLatestQuery(aiGovernanceApi.getPolicy)
+  const policyMeta = policyQuery.data
+  const [draft, setDraft] = useState<AiPolicyUpdateDTO | null>(null)
+  const policyForm = draft ?? (policyMeta && {
+    policyMode: policyMeta.policyMode || 'BALANCED',
+    autoBulletinThreshold: Number(policyMeta.autoBulletinThreshold ?? 80),
+    pendingOrderThreshold: Number(policyMeta.pendingOrderThreshold ?? 55),
+    reviewConfidenceFloor: Number(policyMeta.reviewConfidenceFloor ?? 0.78),
+    autoBulletinEnabled: Number(policyMeta.autoBulletinEnabled ?? 1),
+    forceRuleFallback: Number(policyMeta.forceRuleFallback ?? 0),
+    defaultScanTemp: Number(policyMeta.defaultScanTemp ?? 32),
+    defaultScanHours: Number(policyMeta.defaultScanHours ?? 4),
   })
-  const [policyMeta, setPolicyMeta] = useState<AiPolicyConfig | null>(null)
+  const setPolicyForm = (update: (current: AiPolicyUpdateDTO) => AiPolicyUpdateDTO) => {
+    if (policyForm) setDraft(prev => update(prev ?? policyForm))
+  }
   const [savingPolicy, setSavingPolicy] = useState(false)
   const dlHealth = useOutletContext<DlHealthStatus | null>()
-  const [modelMetrics, setModelMetrics] = useState<ModelMetricsVO | null>(null)
+  const metrics = useLatestQuery(mlInspectionApi.getModelMetrics)
   const [benchmarkOpen, setBenchmarkOpen] = useState(false)
 
   const queryIngredients = useCallback((signal: AbortSignal) => ingredientApi.page({
@@ -263,50 +288,6 @@ export function OperationsManagementPage() {
   }, signal), [ingPage, ingCategory, ingKeyword, ingAllergenOnly, ingMinHazard])
   const ingredientQuery = useLatestQuery(queryIngredients, ingKeyword.trim() ? 200 : 0)
   const ingredients = ingredientQuery.data?.records ?? []
-  const ingTotal = ingredientQuery.data?.total ?? 0
-
-  const refreshId = useRef(0)
-  const loadAll = useCallback(() => {
-    const requestId = ++refreshId.current
-    return Promise.allSettled([
-      stallApi.list(),
-      bulletinApi.getActive(),
-      jobPositionApi.list(true),
-      aiGovernanceApi.getPolicy(),
-      mlInspectionApi.getModelMetrics(),
-    ]).then(([sRes, bRes, jRes, pRes, mRes]) => {
-      if (requestId !== refreshId.current) return
-      if (sRes.status === 'fulfilled') setStalls(sRes.value)
-      if (bRes.status === 'fulfilled') setBulletins(bRes.value)
-      if (jRes.status === 'fulfilled') {
-        setJobs(jRes.value)
-        setJobsUnavailable(false)
-      } else {
-        setJobsUnavailable(true)
-      }
-      if (pRes.status === 'fulfilled' && pRes.value) {
-        const p = pRes.value
-        setPolicyMeta(p)
-        setPolicyForm({
-          policyMode: p.policyMode || 'BALANCED',
-          autoBulletinThreshold: Number(p.autoBulletinThreshold ?? 80),
-          pendingOrderThreshold: Number(p.pendingOrderThreshold ?? 55),
-          reviewConfidenceFloor: Number(p.reviewConfidenceFloor ?? 0.78),
-          autoBulletinEnabled: Number(p.autoBulletinEnabled ?? 1),
-          forceRuleFallback: Number(p.forceRuleFallback ?? 0),
-          defaultScanTemp: Number(p.defaultScanTemp ?? 32),
-          defaultScanHours: Number(p.defaultScanHours ?? 4),
-        })
-      }
-      if (mRes.status === 'fulfilled') setModelMetrics(mRes.value)
-    })
-  }, [])
-
-  useEffect(() => {
-    void loadAll()
-    const generation = refreshId
-    return () => { generation.current++ }
-  }, [loadAll])
 
   const handleCreateStall = async (e: FormEvent) => {
     e.preventDefault()
@@ -331,7 +312,7 @@ export function OperationsManagementPage() {
         status: 1,
         dataDomain: 'CN',
       })
-      await loadAll()
+      stallQuery.reload()
     } catch {
       // 错误提示由全局拦截器统一展示
     } finally {
@@ -386,7 +367,7 @@ export function OperationsManagementPage() {
         content: '',
         targetStallId: undefined,
       })
-      await loadAll()
+      bulletinQuery.reload()
     } catch {
       // 错误提示由全局拦截器统一展示
     } finally {
@@ -410,7 +391,7 @@ export function OperationsManagementPage() {
         salaryRange: '面议',
         location: '中心美食街区',
       })
-      await loadAll()
+      jobQuery.reload()
     } catch {
       // 错误提示由全局拦截器统一展示
     } finally {
@@ -424,7 +405,7 @@ export function OperationsManagementPage() {
     try {
       await jobPositionApi.remove(id)
       notify('岗位已删除', { variant: 'success' })
-      await loadAll()
+      jobQuery.reload()
     } catch {
       // 错误提示由全局拦截器统一展示
     } finally {
@@ -442,7 +423,7 @@ export function OperationsManagementPage() {
         description: stall.stallName,
         variant: nextStatus === 1 ? 'success' : 'warning',
       })
-      await loadAll()
+      stallQuery.reload()
     } catch {
       // 错误提示由全局拦截器统一展示
     } finally {
@@ -456,7 +437,7 @@ export function OperationsManagementPage() {
     try {
       await bulletinApi.revoke(id)
       notify('预警通告已解除', { variant: 'success' })
-      await loadAll()
+      bulletinQuery.reload()
     } catch {
       // 错误提示由全局拦截器统一展示
     } finally {
@@ -470,6 +451,7 @@ export function OperationsManagementPage() {
     setUploading(true)
     try {
       const res = await fileApi.uploadImage(file)
+      setPreview('')
       setUploadedFile(res)
       notify('图片上传成功', { description: res.filename, variant: 'success' })
     } catch {
@@ -482,16 +464,17 @@ export function OperationsManagementPage() {
 
   const handleSavePolicy = async (e: FormEvent) => {
     e.preventDefault()
+    if (!policyMeta || !policyForm || savingPolicy || !isAdmin) return
     setSavingPolicy(true)
     try {
       const saved = await aiGovernanceApi.updatePolicy(policyForm)
-      setPolicyMeta(saved)
+      setDraft(null)
       window.dispatchEvent(new CustomEvent('foodsec:policy-updated'))
       notify('全站 AI 风控策略已更新生效', {
         description: `模式: ${saved.policyMode} · 建档 ≥${saved.pendingOrderThreshold}分 · 通告 ≥${saved.autoBulletinThreshold}分`,
         variant: 'success',
       })
-      await loadAll()
+      policyQuery.reload()
     } catch {
       // 错误提示由全局拦截器统一展示
     } finally {
@@ -508,19 +491,22 @@ export function OperationsManagementPage() {
       <TabsList className="flex-nowrap overflow-x-auto w-fit max-w-full">
         <TabsTrigger value="stalls" className="shrink-0 gap-1.5 px-2.5 text-[13px]">
           <Store className="h-3.5 w-3.5" />
-          档口档案 ({stalls.length})
+          档口档案 ({stallQuery.data?.length ?? '—'})
         </TabsTrigger>
+        {canManageSite && <TabsTrigger value="site" className="shrink-0 gap-1.5 px-2.5 text-[13px]">
+          <ShieldCheck className="h-3.5 w-3.5" />账号与审计
+        </TabsTrigger>}
         <TabsTrigger value="ingredients" className="shrink-0 gap-1.5 px-2.5 text-[13px]">
           <Wheat className="h-3.5 w-3.5" />
-          成分特征库 ({ingTotal})
+          成分特征库 ({ingredientQuery.data?.total ?? '—'})
         </TabsTrigger>
         <TabsTrigger value="bulletins" className="shrink-0 gap-1.5 px-2.5 text-[13px]">
           <Megaphone className="h-3.5 w-3.5" />
-          预警通告 ({bulletins.length})
+          预警通告 ({bulletinQuery.data?.length ?? '—'})
         </TabsTrigger>
         <TabsTrigger value="jobs" className="shrink-0 gap-1.5 px-2.5 text-[13px]">
           <Briefcase className="h-3.5 w-3.5" />
-          食安岗位 ({jobs.length})
+          食安岗位 ({jobQuery.data?.length ?? '—'})
         </TabsTrigger>
         {isStaffOrAdmin && (
           <TabsTrigger value="uploads" className="shrink-0 gap-1.5 px-2.5 text-[13px]">
@@ -534,8 +520,15 @@ export function OperationsManagementPage() {
         </TabsTrigger>
       </TabsList>
 
+      {canManageSite && activeTab === 'site' && <TabsContent value="site">
+        <SiteAdminPanel health={dlHealth} stalls={stallQuery.data} retryStalls={stallQuery.reload} />
+      </TabsContent>}
+
       {/* Stalls */}
       <TabsContent value="stalls" className="space-y-4">
+        {stallQuery.loading ? <p role="status">正在加载档口档案…</p> :
+          !stallQuery.data ? <QueryFailure name="档口档案" retry={stallQuery.reload} /> : <>
+        {publicSite && isAdmin && <MerchantAccess stalls={stalls} />}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold">餐饮档口与进口专柜档案</h2>
@@ -617,6 +610,7 @@ export function OperationsManagementPage() {
             </Card>
           ))}
         </div>
+        </>}
       </TabsContent>
 
       {/* Ingredients */}
@@ -787,31 +781,34 @@ export function OperationsManagementPage() {
               </table>
             )}
 
-            <PaginationBar
+            {ingredientQuery.data && <PaginationBar
               page={ingPage}
               pageSize={ING_PAGE_SIZE}
-              total={ingTotal}
+              total={ingredientQuery.data.total}
               onPageChange={setIngPage}
-            />
+            />}
           </CardContent>
         </Card>
       </TabsContent>
 
       {/* Bulletins */}
       <TabsContent value="bulletins" className="space-y-4">
+        {bulletinQuery.loading ? <p role="status">正在加载预警通告…</p> :
+          !bulletinQuery.data ? <QueryFailure name="预警通告" retry={bulletinQuery.reload} /> : <>
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-base font-semibold">生效中的食品安全预警通告</h2>
             <p className="text-xs text-muted-foreground">支持面向全域或特定档口下发警示</p>
           </div>
           {isAdmin && (
-            <Button type="button" onClick={() => setBulModal(true)}>
+            <Button type="button" disabled={!stallQuery.data} onClick={() => setBulModal(true)}>
               <Megaphone className="h-4 w-4" />
               发布预警通告
             </Button>
           )}
         </div>
-
+        {isAdmin && stallQuery.error && <QueryFailure name="通告发布范围" retry={stallQuery.reload} />}
+        {!bulletins.length && <p className="text-sm text-muted-foreground">暂无生效中的通告</p>}
         <div className="space-y-3">
           {bulletins.map((b) => (
             <Card key={b.id}>
@@ -850,10 +847,13 @@ export function OperationsManagementPage() {
             </Card>
           ))}
         </div>
+        </>}
       </TabsContent>
 
       {/* Job Positions (JWT + ADMIN RBAC) */}
       <TabsContent value="jobs" className="space-y-4">
+        {jobQuery.loading ? <p role="status">正在加载食安岗位…</p> :
+          !jobQuery.data ? <QueryFailure name="食安岗位" retry={jobQuery.reload} /> : <>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2">
             <h2 className="text-base font-semibold">食品安全管理岗位中心</h2>
@@ -870,13 +870,7 @@ export function OperationsManagementPage() {
           )}
         </div>
 
-        {jobsUnavailable ? (
-          <Card>
-            <CardContent className="py-10 text-center text-xs text-muted-foreground">
-              暂未从后端读取到岗位列表（请确认当前 MySQL 库中已创建 <code>job_position</code> 数据表后刷新重试）。
-            </CardContent>
-          </Card>
-        ) : jobs.length === 0 ? (
+        {jobs.length === 0 ? (
           <Card>
             <CardContent className="py-10 text-center text-xs text-muted-foreground">
               当前暂无岗位记录，ADMIN 管理员可点击右上角“新增岗位”添加。
@@ -921,22 +915,23 @@ export function OperationsManagementPage() {
             ))}
           </div>
         )}
+        </>}
       </TabsContent>
 
       {/* File Upload Demo */}
       <TabsContent value="uploads">
         <Card>
           <CardHeader>
-            <CardTitle>监管图片与商户证照上传组件 (/files/upload)</CardTitle>
+            <CardTitle>监管图片与商户证照</CardTitle>
             <CardDescription>
-              支持 JPG / JPEG / PNG / GIF，单文件最大 5MB，自动回传静态访问地址
+              支持 JPG / JPEG / PNG / GIF，单文件最大 5MB，请勿上传含个人隐私或真实证件的图片
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-muted/30 p-8 text-center transition hover:border-primary/60">
               <ImagePlus className="h-8 w-8 text-primary" />
               <span className="text-sm font-medium">
-                {uploading ? '正在上传至本地服务目录...' : '点击选择图片上传（JPG / PNG / GIF ≤ 5MB）'}
+                {uploading ? '正在上传…' : '点击选择图片上传（JPG / PNG / GIF ≤ 5MB）'}
               </span>
               <input
                 type="file"
@@ -949,22 +944,22 @@ export function OperationsManagementPage() {
 
             {uploadedFile && (
               <div className="grid gap-4 rounded-2xl border border-border bg-background p-4 sm:grid-cols-2">
-                <img
-                  src={uploadedFile.url}
+                {preview && <img
+                  src={preview}
                   alt={uploadedFile.filename}
                   className="max-h-56 w-full rounded-xl object-contain bg-muted/40"
-                />
+                />}
                 <div className="space-y-2 text-xs">
                   <div>
-                    <span className="font-semibold">访问 URL：</span>
-                    <span className="font-mono text-primary">{uploadedFile.url}</span>
+                    <span className="font-semibold">文件路径 </span>
+                    <span className="font-mono text-primary">{import.meta.env.BASE_URL}api/uploads/{uploadedFile.filename}</span>
                   </div>
                   <div>
                     <span className="font-semibold">UUID 文件名：</span>
                     <span className="font-mono">{uploadedFile.filename}</span>
                   </div>
                   <div className="text-muted-foreground">
-                    已通过文件头魔数与分辨率安全校验，仅返回受控访问 URL。
+                    已通过文件头魔数与分辨率安全校验，登录后可预览。
                   </div>
                 </div>
               </div>
@@ -975,6 +970,8 @@ export function OperationsManagementPage() {
 
       {/* AI Risk Governance & Policy Configuration */}
       <TabsContent value="ai-policy" className="space-y-5">
+        {policyQuery.loading ? <p role="status">正在加载AI 风控策略…</p> :
+          !policyMeta || !policyForm ? <QueryFailure name="AI 风控策略" retry={policyQuery.reload} /> : <>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold">全站 AI 智能风控策略与容灾治理中心</h2>
@@ -986,13 +983,13 @@ export function OperationsManagementPage() {
             {dlHealth?.forceRuleFallback && (
               <Badge variant="warn">本地毒理规则容灾模式运行中</Badge>
             )}
-            <Button type="button" variant="outline" size="sm" onClick={() => setBenchmarkOpen(true)}>
+            <Button type="button" variant="outline" size="sm" disabled={!metrics.data} onClick={() => setBenchmarkOpen(true)}>
               <FileBarChart2 className="h-3.5 w-3.5 text-[#6366F1]" />
               查看引擎精度与国标盲测白皮书
             </Button>
           </div>
         </div>
-
+        {metrics.error && <QueryFailure name="模型评测报告" retry={metrics.reload} />}
         {/* 3 Scenario Presets */}
         <div className="grid gap-4 md:grid-cols-3">
           {POLICY_PRESETS.map((preset) => {
@@ -1211,9 +1208,10 @@ export function OperationsManagementPage() {
         <EngineBenchmarkDialog
           open={benchmarkOpen}
           onOpenChange={setBenchmarkOpen}
-          metrics={modelMetrics}
+          metrics={metrics.data ?? null}
           health={dlHealth}
         />
+        </>}
       </TabsContent>
 
       {/* Dialogs */}

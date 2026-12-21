@@ -155,9 +155,10 @@
         INNER JOIN canteen_stall s ON h.stall_id = s.id
         <where>
             <choose>
-                <when test="inspectionStatus == 'DEMO'"><include refid="demoRow"/></when>
+                <when test="demo or inspectionStatus == 'DEMO'"><include refid="demoRow"/></when>
                 <otherwise>NOT <include refid="demoRow"/></otherwise>
             </choose>
+            <if test="inspectionId != null">AND h.id = #{inspectionId}</if>
             <if test="stallId != null">
                 AND h.stall_id = #{stallId}
             </if>
@@ -203,25 +204,20 @@
         ORDER BY h.create_time DESC
     </select>
 
-    <select id="selectOverviewCounts" resultType="map">
-        SELECT
-            COUNT(*) AS totalInspections,
-            (SELECT COUNT(*) FROM hazard_inspection_log h WHERE <include refid="demoRow"/>) AS demoInspectionCount,
-            COALESCE(SUM(CASE WHEN inspection_status = 'PENDING' THEN 1 ELSE 0 END), 0) AS pendingInspections,
-            COALESCE(SUM(CASE WHEN inspection_status = 'SUBMITTED' THEN 1 ELSE 0 END), 0) AS submittedCount,
-            COALESCE(SUM(CASE WHEN inspection_status = 'REJECTED' THEN 1 ELSE 0 END), 0) AS rejectedCount,
-            COALESCE(SUM(CASE WHEN inspection_status = 'RECTIFIED' THEN 1 ELSE 0 END), 0) AS rectifiedCount,
-            COALESCE(SUM(CASE WHEN inspection_status = 'DISMISSED' THEN 1 ELSE 0 END), 0) AS dismissedCount,
-            COALESCE(SUM(CASE WHEN inspection_status = 'REVIEW_REQUIRED' THEN 1 ELSE 0 END), 0) AS reviewRequiredCount,
-            COALESCE(SUM(CASE WHEN ml_predicted_level = 'SAFE' THEN 1 ELSE 0 END), 0) AS safeCount,
-            COALESCE(SUM(CASE WHEN ml_predicted_level = 'LOW_RISK' THEN 1 ELSE 0 END), 0) AS lowRiskCount,
-            COALESCE(SUM(CASE WHEN ml_predicted_level = 'MEDIUM_RISK' THEN 1 ELSE 0 END), 0) AS mediumRiskCount,
-            COALESCE(SUM(CASE WHEN ml_predicted_level = 'HIGH_HAZARD' THEN 1 ELSE 0 END), 0) AS highHazardCount
-        FROM hazard_inspection_log h
-        WHERE NOT <include refid="demoRow"/>
-    </select>
+    <sql id="statusAndLevelCounts">
+            COALESCE(SUM(CASE WHEN h.inspection_status = 'PENDING' THEN 1 ELSE 0 END), 0) AS pendingInspections,
+            COALESCE(SUM(CASE WHEN h.inspection_status = 'SUBMITTED' THEN 1 ELSE 0 END), 0) AS submittedCount,
+            COALESCE(SUM(CASE WHEN h.inspection_status = 'REJECTED' THEN 1 ELSE 0 END), 0) AS rejectedCount,
+            COALESCE(SUM(CASE WHEN h.inspection_status = 'RECTIFIED' THEN 1 ELSE 0 END), 0) AS rectifiedCount,
+            COALESCE(SUM(CASE WHEN h.inspection_status = 'DISMISSED' THEN 1 ELSE 0 END), 0) AS dismissedCount,
+            COALESCE(SUM(CASE WHEN h.inspection_status = 'REVIEW_REQUIRED' THEN 1 ELSE 0 END), 0) AS reviewRequiredCount,
+            COALESCE(SUM(CASE WHEN h.ml_predicted_level = 'SAFE' THEN 1 ELSE 0 END), 0) AS safeCount,
+            COALESCE(SUM(CASE WHEN h.ml_predicted_level = 'LOW_RISK' THEN 1 ELSE 0 END), 0) AS lowRiskCount,
+            COALESCE(SUM(CASE WHEN h.ml_predicted_level = 'MEDIUM_RISK' THEN 1 ELSE 0 END), 0) AS mediumRiskCount,
+            COALESCE(SUM(CASE WHEN h.ml_predicted_level = 'HIGH_HAZARD' THEN 1 ELSE 0 END), 0) AS highHazardCount
+    </sql>
 
-    <select id="selectRecentPendingSummary" resultType="map">
+    <sql id="summaryWithCatalog">
         SELECT
             h.id AS inspectionId,
             h.dish_id AS dishId,
@@ -237,6 +233,38 @@
         FROM hazard_inspection_log h
         INNER JOIN food_dish d ON h.dish_id = d.id
         INNER JOIN canteen_stall s ON h.stall_id = s.id
+    </sql>
+
+    <!-- Same scope as the read-only DEMO ledger, including recognised legacy rows. -->
+    <select id="selectDemoCounts" resultType="map">
+        SELECT COUNT(*) AS totalInspections, <include refid="statusAndLevelCounts"/>
+        FROM hazard_inspection_log h
+        INNER JOIN food_dish d ON h.dish_id = d.id
+        INNER JOIN canteen_stall s ON h.stall_id = s.id
+        WHERE <include refid="demoRow"/>
+        <if test="dataDomain != null">AND d.data_domain = #{dataDomain}</if>
+    </select>
+
+    <select id="selectDemoPriorityRows" resultType="map">
+        <include refid="summaryWithCatalog"/>
+        WHERE <include refid="demoRow"/>
+          AND h.inspection_status IN ('PENDING', 'SUBMITTED', 'REJECTED')
+        <if test="dataDomain != null">AND d.data_domain = #{dataDomain}</if>
+        ORDER BY h.composite_risk_score DESC, h.create_time DESC, h.id DESC
+        LIMIT 5
+    </select>
+
+    <select id="selectOverviewCounts" resultType="map">
+        SELECT
+            COUNT(*) AS totalInspections,
+            (SELECT COUNT(*) FROM hazard_inspection_log h WHERE <include refid="demoRow"/>) AS demoInspectionCount,
+            <include refid="statusAndLevelCounts"/>
+        FROM hazard_inspection_log h
+        WHERE NOT <include refid="demoRow"/>
+    </select>
+
+    <select id="selectRecentPendingSummary" resultType="map">
+        <include refid="summaryWithCatalog"/>
         WHERE h.inspection_status IN ('PENDING', 'SUBMITTED', 'REJECTED')
           AND NOT <include refid="demoRow"/>
         ORDER BY h.create_time DESC
@@ -244,21 +272,7 @@
     </select>
 
     <select id="selectRecentPendingSummaryByDomain" resultType="map">
-        SELECT
-            h.id AS inspectionId,
-            h.dish_id AS dishId,
-            d.dish_name AS dishName,
-            d.data_domain AS dataDomain,
-            h.stall_id AS stallId,
-            s.stall_name AS stallName,
-            s.canteen_name AS canteenName,
-            h.composite_risk_score AS compositeRiskScore,
-            h.ml_predicted_level AS mlPredictedLevel,
-            h.inspection_status AS inspectionStatus,
-            h.create_time AS createTime
-        FROM hazard_inspection_log h
-        INNER JOIN food_dish d ON h.dish_id = d.id
-        INNER JOIN canteen_stall s ON h.stall_id = s.id
+        <include refid="summaryWithCatalog"/>
         WHERE h.inspection_status IN ('PENDING', 'SUBMITTED', 'REJECTED')
           AND NOT <include refid="demoRow"/>
           AND d.data_domain = #{dataDomain}
@@ -271,16 +285,7 @@
             COUNT(*) AS totalInspections,
             (SELECT COUNT(*) FROM hazard_inspection_log h JOIN food_dish dx ON dx.id=h.dish_id
              WHERE <include refid="demoRow"/> AND dx.data_domain = #{dataDomain}) AS demoInspectionCount,
-            COALESCE(SUM(CASE WHEN h.inspection_status = 'PENDING' THEN 1 ELSE 0 END), 0) AS pendingInspections,
-            COALESCE(SUM(CASE WHEN h.inspection_status = 'SUBMITTED' THEN 1 ELSE 0 END), 0) AS submittedCount,
-            COALESCE(SUM(CASE WHEN h.inspection_status = 'REJECTED' THEN 1 ELSE 0 END), 0) AS rejectedCount,
-            COALESCE(SUM(CASE WHEN h.inspection_status = 'RECTIFIED' THEN 1 ELSE 0 END), 0) AS rectifiedCount,
-            COALESCE(SUM(CASE WHEN h.inspection_status = 'DISMISSED' THEN 1 ELSE 0 END), 0) AS dismissedCount,
-            COALESCE(SUM(CASE WHEN h.inspection_status = 'REVIEW_REQUIRED' THEN 1 ELSE 0 END), 0) AS reviewRequiredCount,
-            COALESCE(SUM(CASE WHEN h.ml_predicted_level = 'SAFE' THEN 1 ELSE 0 END), 0) AS safeCount,
-            COALESCE(SUM(CASE WHEN h.ml_predicted_level = 'LOW_RISK' THEN 1 ELSE 0 END), 0) AS lowRiskCount,
-            COALESCE(SUM(CASE WHEN h.ml_predicted_level = 'MEDIUM_RISK' THEN 1 ELSE 0 END), 0) AS mediumRiskCount,
-            COALESCE(SUM(CASE WHEN h.ml_predicted_level = 'HIGH_HAZARD' THEN 1 ELSE 0 END), 0) AS highHazardCount
+            <include refid="statusAndLevelCounts"/>
         FROM hazard_inspection_log h
         INNER JOIN food_dish d ON h.dish_id = d.id
         WHERE d.data_domain = #{dataDomain}

@@ -1,0 +1,78 @@
+package com.campus.foodsurveillance.service;
+
+import com.campus.foodsurveillance.context.UserContext;
+import com.campus.foodsurveillance.model.User;
+import com.campus.foodsurveillance.util.JwtUtil;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Objects;
+
+/** Public site only. All grant changes and sign-ins lock sys_user before site_account_state. */
+@Service
+@RequiredArgsConstructor
+public class SiteAccounts {
+    private final JdbcTemplate db;
+    private final JwtUtil jwt;
+
+    public enum Action {
+        REGISTER, LOGIN_SUCCESS, LOGIN_FAILED, LOGIN_LOCKED, LOGIN_DISABLED, LOGOUT,
+        SUSPEND, RESTORE, ASSIGN, UNASSIGN
+    }
+
+    public void record(Action action, Long subject) {
+        write(action, subject, null, null, null);
+    }
+
+    private void write(Action action, Long subject, Long operator, Long previousStall, Long stall) {
+        db.update("""
+                INSERT INTO site_auth_event(action,subject_id,operator_id,previous_stall_id,stall_id)
+                VALUES(?,?,?,?,?)
+                """, action.name(), subject, operator, previousStall, stall);
+    }
+
+    public record Access(boolean suspended, long version) {}
+
+    public Access lockedAccess(long id) {
+        var rows = db.query("SELECT suspended,access_version FROM site_account_state WHERE user_id=? FOR UPDATE",
+                (rs, n) -> new Access(rs.getBoolean(1), rs.getLong(2)), id);
+        return rows.isEmpty() ? new Access(false, 0) : rows.get(0);
+    }
+
+    // Null lets a rejected attempt commit its audit event before the caller reports failure.
+    @Transactional
+    public String signIn(User user) {
+        long id = user.getId();
+        var matches = db.query("SELECT role,stall_id FROM sys_user WHERE id=? FOR UPDATE",
+                (rs, n) -> Objects.equals(user.getRole(), rs.getString(1))
+                        && Objects.equals(user.getStallId(), rs.getObject(2, Long.class)), id);
+        if (matches.isEmpty() || !matches.get(0) || (id >= 2 && id <= 6)) {
+            record(Action.LOGIN_FAILED, id);
+            return null;
+        }
+        Access access = lockedAccess(id);
+        if (access.suspended()) {
+            record(Action.LOGIN_DISABLED, id);
+            return null;
+        }
+        String token = jwt.generateToken(id, user.getUsername(), user.getRole(), user.getStallId(), access.version());
+        db.update("""
+                INSERT INTO site_account_state(user_id,last_login_at,last_active_at) VALUES(?,NOW(3),NOW(3))
+                ON DUPLICATE KEY UPDATE last_login_at=NOW(3),last_active_at=NOW(3)
+                """, id);
+        record(Action.LOGIN_SUCCESS, id);
+        return token;
+    }
+
+    /** Caller has locked and checked the target and the administrator in the same transaction. */
+    public void change(long subject, Action action, Long previousStall, Long stall) {
+        boolean suspended = action == Action.SUSPEND;
+        db.update("""
+                INSERT INTO site_account_state(user_id,suspended,access_version) VALUES(?,?,1)
+                ON DUPLICATE KEY UPDATE suspended=?,access_version=access_version+1
+                """, subject, suspended, suspended);
+        write(action, subject, Objects.requireNonNull(UserContext.getCurrentUserId()), previousStall, stall);
+    }
+}

@@ -134,7 +134,7 @@ class ReportTests(unittest.TestCase):
     def test_page_is_reproducible_and_anonymous(self):
         html = report.PAGE.read_text(encoding="utf-8")
         self.assertEqual(report.render(), html)
-        self.assertIn('href="/review-priority-v2.5.html"', (report.ROOT / "frontend/src/pages/trace/TracePage.tsx")
+        self.assertIn("href={import.meta.env.BASE_URL + 'review-priority-v2.5.html'}", (report.ROOT / "frontend/src/pages/trace/TracePage.tsx")
                       .read_text(encoding="utf-8"))
         payload = re.search(r'<script id="snapshot" type="application/json">(.*?)</script>', html)[1]
         self.assertEqual(set(json.loads(payload)), set(report.WINDOWS))

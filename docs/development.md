@@ -31,7 +31,7 @@ Java 服务使用 `SPRING_DATASOURCE_URL`、`SPRING_DATASOURCE_USERNAME`、`SPRI
 
 以下顺序适用于结构完整的起始版本。部分升级过的库需要先比对实际表和字段，再补齐缺项。
 
-| 当前数据库版本 | 升级至 v2.4.1 或 v2.5.0 第一阶段 |
+| 当前数据库版本 | 升级至 v2.5.0-rc.1 |
 | --- | --- |
 | v2.4.0 或 v2.4.1 | 无新增 SQL |
 | v2.3.0 或 v2.3.1 | 第 6 步 |
@@ -46,6 +46,7 @@ Java 服务使用 `SPRING_DATASOURCE_URL`、`SPRING_DATASOURCE_USERNAME`、`SPRI
 4. [upgrade_v2_1_0.sql](../src/main/resources/db/upgrade_v2_1_0.sql) 在当前选中的库增加 7 张追溯表。
 5. [upgrade_v2_3_0.sql](../src/main/resources/db/upgrade_v2_3_0.sql) 增加 9 张事件及召回表和两条账本锁记录。已有生效事件限制时，勿直接退回无法识别限制的旧版应用写入。
 6. [upgrade_v2_4_0.sql](../src/main/resources/db/upgrade_v2_4_0.sql) 增加 `inspection_review_receipt`，保留首次终审回执，不补写旧工单证据。
+7. 仅公网实例需要 [upgrade_public_accounts.sql](../src/main/resources/db/upgrade_public_accounts.sql)。先完成[公网库备份验证](deployment.md#账号与审计)。
 
 升级后核对原表行数与新结构，同步更新前端、Java 和推理服务，确认 `/api/ready` 返回 `UP`。如需恢复备份，先核对升级后新增的记录。旧客户端缺少操作号和版本时无法终审，见[复核接口和重试](inspection-evidence-v2.4.md#复核接口和重试)。
 
@@ -58,6 +59,7 @@ Java 服务使用 `SPRING_DATASOURCE_URL`、`SPRING_DATASOURCE_USERNAME`、`SPRI
 3. [upgrade_practical_enhancements.sql](../src/main/resources/db/upgrade_practical_enhancements.sql)
 4. [upgrade_v2_1_0.sql](../src/main/resources/db/upgrade_v2_1_0.sql)
 5. [upgrade_v2_3_0.sql](../src/main/resources/db/upgrade_v2_3_0.sql)
+6. 仅公网实例需要 [upgrade_public_accounts.sql](../src/main/resources/db/upgrade_public_accounts.sql)。
 
 需要演示记录时，在项目根目录执行下列命令。按本机设置指定 `--host`、`--port`、`--user` 和 `--mysql-bin`，用 MySQL 客户端配置传入凭据。
 
@@ -100,11 +102,11 @@ npm ci
 npm run dev
 ```
 
-[Postman 集合](../postman/FoodSurveillance_API_Postman_Collection.json)的 `baseUrl` 在本地开发时为 `http://127.0.0.1:8088/api`，Docker 演示时为 `http://127.0.0.1:18080/api`。可在 Docker 启动后打开 [Swagger UI](http://127.0.0.1:18080/api/swagger-ui.html)。
+[Postman 集合](../postman/FoodSurveillance_API_Postman_Collection.json)用于独立开发库，默认开发地址为 `http://127.0.0.1:8088/api`。公网使用 `/food/api/`，关闭 Swagger，使用单独的注册账号。
 
 ### 内置演示账号
 
-仅用于本机演练，初始密码为 `123456`。请勿将演示配置直接开放到公网。
+仅供隔离的源码开发环境使用，公网不接受这些演示凭据。开发初始密码为 `123456`。请勿将演示配置直接开放到公网。
 
 | 账号 | 角色 | 体验内容 |
 | --- | --- | --- |

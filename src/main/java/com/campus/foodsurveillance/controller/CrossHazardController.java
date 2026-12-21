@@ -43,6 +43,9 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/cross-hazard")
 public class CrossHazardController {
+    @org.springframework.beans.factory.annotation.Value("${food.public-site:false}")
+    private boolean publicSite;
+
 
     private static final String KNOWLEDGE_SUMMARY_CACHE_KEY = "knowledge:authority:summary:v3";
     private static final String DRUG_CATALOG_CACHE_KEY = "knowledge:drug:catalog:v1";
@@ -347,6 +350,9 @@ public class CrossHazardController {
         if (dto.getDishIds() == null || dto.getDishIds().size() < 2) {
             return Result.error(400, "跨菜品检测至少需要选择两个菜品");
         }
+        if (publicSite && dto.getDishIds().size() > 12) {
+            return Result.error(400, "公开体验每次最多选择 12 道菜品");
+        }
         List<CrossHazardDetailVO> details = crossHazardDetectionService.detectMultiDishCrossHazards(dto);
         return Result.success("跨菜品成分碰撞检测完成", details);
     }
@@ -361,7 +367,7 @@ public class CrossHazardController {
         } catch (IllegalArgumentException e) {
             return Result.error(400, e.getMessage());
         } catch (Exception e) {
-            return Result.error(e.getMessage());
+            return Result.error(publicSite ? "图片识别未完成，请换用清晰的配料表图片" : e.getMessage());
         }
     }
 }

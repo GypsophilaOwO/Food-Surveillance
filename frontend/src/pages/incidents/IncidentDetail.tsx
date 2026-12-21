@@ -1,3 +1,4 @@
+import { useDemoReader } from '@/lib/publicSite'
 import { useCallback, useState } from 'react'
 import { ArrowLeft, CheckCircle2, ClipboardList, History, Megaphone, RefreshCw, ShieldAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -50,11 +51,12 @@ function Differences({before,after,source}:{before:Scope;after:Scope;source:Ledg
 }
 
 export function IncidentDetail({id,source,admin,back}:{id:number;source:Ledger;admin:boolean;back:()=>void}) {
+  const demoReader = useDemoReader()
   const [revision,view]=useState<number>()
   const [refresh,reload]=useState(0)
   const [change,act]=useState<Change>()
   const [confirmation,confirm]=useState('')
-  const [tab,select]=useState<'scope'|'tasks'|'notice'|'log'>(admin?'scope':'tasks')
+  const [tab,select]=useState<'scope'|'tasks'|'notice'|'log'>((admin||demoReader)?'scope':'tasks')
   const load=useCallback((s:AbortSignal)=>incidentApi.detail(source,id,revision,s),[id,source,revision])
   const {data:info,error}=useLatestQuery(load,0,refresh)
   const retry=()=>{confirm('');view(undefined);reload(n=>n+1)}
@@ -64,7 +66,7 @@ export function IncidentDetail({id,source,admin,back}:{id:number;source:Ledger;a
   </div>
   if(!info) return <>{top}<State error={error} retry={retry}/></>
   const history=info.viewRevision!==info.revision
-  const writable=!history && !info.stale
+  const writable=!demoReader && !history && !info.stale
   const active=info.state==='ACTIVE', draft=info.state==='DRAFT', closed=info.state==='CLOSED'
   const approved=info.tasks.filter(t=>t.state==='APPROVED').length
   const done=!!info.tasks.length && approved===info.tasks.length
@@ -124,7 +126,7 @@ export function IncidentDetail({id,source,admin,back}:{id:number;source:Ledger;a
         {info.holds.map(h=><div key={h.lotId} className="flex flex-wrap items-center gap-2 text-sm">
           <b className="break-all">{h.code}</b><Tag warn={!!h.held}>{h.held?'本事件限制中':'本事件已解除'}</Tag>
           {!!h.manualPaused && <Tag warn>手动暂停</Tag>}{h.otherHolds>0 && <Tag warn>另有 {h.otherHolds} 件限制</Tag>}
-          {closed && (!h.held||writable) && op({action:h.held?'RELEASE':'HOLD',lotId:h.lotId})}
+          {!demoReader && closed && (!h.held||writable) && op({action:h.held?'RELEASE':'HOLD',lotId:h.lotId})}
         </div>)}
       </section>}
       <ScopePanel source={source} scope={info.scope} canExport={admin} heading={'范围快照 V'+info.viewRevision}

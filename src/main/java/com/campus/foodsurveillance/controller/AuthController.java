@@ -32,8 +32,10 @@ public class AuthController {
             User user = userService.register(dto);
             user.setPassword(null); // 脱敏
             return Result.success("注册成功", user);
-        } catch (Exception e) {
+        } catch (IllegalArgumentException e) {
             return Result.error(e.getMessage());
+        } catch (Exception e) {
+            return Result.error("注册未完成，请检查信息或更换用户名");
         }
     }
 
@@ -44,7 +46,7 @@ public class AuthController {
             LoginVO vo = userService.login(dto);
             return Result.success("登录成功", vo);
         } catch (Exception e) {
-            return Result.error(401, e.getMessage());
+            return Result.error(401, "用户名或密码错误，连续失败请稍后再试");
         }
     }
 

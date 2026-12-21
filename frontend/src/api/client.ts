@@ -1,3 +1,4 @@
+import { publicSite } from '@/lib/publicSite'
 import axios, { AxiosError, type AxiosRequestConfig } from 'axios'
 import { notify } from '@/lib/notify'
 import type { ApiResult } from '@/types'
@@ -5,6 +6,7 @@ import type { ApiResult } from '@/types'
 declare module 'axios' {
   export interface AxiosRequestConfig {
     silentError?: boolean
+    retriedPublicRead?: boolean
   }
 }
 
@@ -22,15 +24,27 @@ export class ApiError extends Error {
 }
 
 export const http = axios.create({
-  baseURL: '/api',
-  timeout: 15000,
+  baseURL: import.meta.env.BASE_URL + 'api',
+  timeout: publicSite ? 45000 : 15000,
 })
+
+// Only these small reads can be replayed. Never retry submissions or inference.
+const portalReads = new Set([
+  '/ml-inspection/dl-health', '/ml-inspection/overview-stats',
+  '/cross-hazard/knowledge-summary', '/bulletin/active', '/auth/info',
+  '/admin/site/overview', '/admin/site/accounts', '/admin/site/events',
+])
+const isPortalRead = (config: AxiosRequestConfig) =>
+  publicSite && config.method === 'get' && portalReads.has(config.url ?? '')
+const isAuthSubmission = (config: AxiosRequestConfig) =>
+  publicSite && config.method === 'post' && (config.url === '/auth/login' || config.url === '/auth/register')
 
 http.interceptors.request.use((config) => {
   const token = localStorage.getItem(TOKEN_STORAGE_KEY)
   if (token && !config.headers.has('Authorization')) {
     config.headers.Authorization = `Bearer ${token}`
   }
+  if (isPortalRead(config)) config.timeout = Math.min(config.timeout || 12000, 12000)
   return config
 }, undefined, { synchronous: true })
 
@@ -45,6 +59,22 @@ function handleUnauthorized(config?: AxiosRequestConfig) {
   window.dispatchEvent(new CustomEvent('foodsec:unauthorized'))
   return true
 }
+
+// A gateway may return HTML or a truncated body with HTTP 200. In particular,
+// do not confirm registration or store a session without a valid API result.
+http.interceptors.response.use(response => {
+  const { config, data } = response
+  const siteAction = publicSite && config.method === 'post' &&
+    ['/admin/site/status', '/auth/merchant/lookup', '/auth/merchant/assign'].includes(config.url ?? '')
+  if (!isPortalRead(config) && !isAuthSubmission(config) && !siteAction) return response
+  if (typeof data?.code !== 'number' ||
+      (data.code === 200 && ((data.data == null && config.url !== '/admin/site/status') ||
+        (config.url === '/admin/site/status' && typeof data.message !== 'string') ||
+        (config.url === '/auth/login' && (!data.data.token || !data.data.user))))) {
+    throw new AxiosError('未收到完整响应', 'ERR_INCOMPLETE_RESPONSE', config)
+  }
+  return response
+})
 
 http.interceptors.response.use(
   (response) => {
@@ -79,14 +109,28 @@ http.interceptors.response.use(
     }
     return response
   },
-  (error: AxiosError<ApiResult<unknown>>) => {
+  async (error: AxiosError<ApiResult<unknown>>) => {
     if (axios.isCancel(error) || error.code === 'ERR_CANCELED') {
       return Promise.reject(error)
+    }
+    const config = error.config
+    const transient = error.response
+      ? [502, 503, 504, 520, 521, 522, 523, 524].includes(error.response.status)
+      : ['ERR_NETWORK', 'ECONNABORTED', 'ETIMEDOUT', 'ERR_INCOMPLETE_RESPONSE'].includes(error.code ?? '')
+    if (config && isPortalRead(config) && transient && !config.retriedPublicRead) {
+      await new Promise(resolve => setTimeout(resolve, 450))
+      const token = localStorage.getItem(TOKEN_STORAGE_KEY)
+      if (config.signal?.aborted || config.headers.get('Authorization') !== (token ? `Bearer ${token}` : undefined)) {
+        throw new axios.CanceledError('页面或账号已切换')
+      }
+      return http.request({ ...config, retriedPublicRead: true })
     }
     const status = error.response?.status ?? 500
     const backendMessage = error.response?.data?.message
     const fallbackMessage =
-      status === 401
+      status === 429
+        ? '当前请求较多，请稍后再试'
+        : status === 401
         ? '登录凭证已失效，请重新登录'
         : status === 413
           ? '上传文件体积超过限制（最大 5MB）'
@@ -94,15 +138,22 @@ http.interceptors.response.use(
             ? '请求参数校验未通过'
             : '服务连接异常，请检查平台是否已启动，稍后重试'
 
-    const message = backendMessage || fallbackMessage
+    const authUnconfirmed = config && isAuthSubmission(config) && transient
+    const message = authUnconfirmed
+      ? config.url === '/auth/register'
+        ? '未收到注册结果。请先尝试登录，避免重复注册。'
+        : '未收到登录结果。请检查网络后重新登录。'
+      : backendMessage || fallbackMessage
     const relevant = status !== 401 || handleUnauthorized(error.config)
     if (relevant && !error.config?.silentError) {
       notify(
-        status === 401
-          ? '未登录或会话过期'
-          : status === 403
-            ? '权限受限 (403)'
-            : `接口异常 (${status})`,
+        authUnconfirmed
+          ? '暂时无法确认结果'
+          : status === 401
+            ? '未登录或会话过期'
+            : status === 403
+              ? '权限受限 (403)'
+              : `接口异常 (${status})`,
         {
           description: message,
           variant: status === 403 ? 'warning' : 'destructive',

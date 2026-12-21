@@ -61,7 +61,12 @@ public interface MlInspectionService extends IService<HazardInspectionLog> {
     com.campus.foodsurveillance.common.Result<List<java.util.Map<String, Object>>> listInspectionDetails(Long stallId, String status, String level, String keyword, String dataDomain);
 
     PageResultVO<Map<String, Object>> listInspectionDetailsPage(long page, long size, Long stallId, String status, String level, String keyword);
-    PageResultVO<Map<String, Object>> listInspectionDetailsPage(long page, long size, Long stallId, String status, String level, String keyword, String dataDomain);
+    default PageResultVO<Map<String, Object>> listInspectionDetailsPage(long page, long size, Long stallId,
+            String status, String level, String keyword, String dataDomain) {
+        return listInspectionDetailsPage(page, size, stallId, status, level, keyword, dataDomain, false, null);
+    }
+    PageResultVO<Map<String, Object>> listInspectionDetailsPage(long page, long size, Long stallId,
+            String status, String level, String keyword, String dataDomain, boolean demo, Long inspectionId);
 
     Map<String, Object> getOverviewStats();
     Map<String, Object> getOverviewStats(String dataDomain);

@@ -14,6 +14,7 @@ COPY src/main/resources/db/upgrade_authoritative_knowledge_base.sql ./02-knowled
 COPY src/main/resources/db/upgrade_practical_enhancements.sql ./03-practical.sql
 COPY src/main/resources/db/upgrade_v2_1_0.sql ./04-trace.sql
 COPY src/main/resources/db/upgrade_v2_3_0.sql ./04b-incidents.sql
+COPY src/main/resources/db/upgrade_public_accounts.sql ./04c-site-accounts.sql
 COPY --from=demo /05-menu.sql /06-trace-demo.sql ./
 # MySQL only runs initdb.d on a new data directory. A partial import must not pass on restart.
 RUN printf 'touch /var/lib/mysql/.fs-demo-ready\n' > 07-ready.sh

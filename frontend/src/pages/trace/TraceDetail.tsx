@@ -1,3 +1,4 @@
+import { useDemoReader } from '@/lib/publicSite'
 import { useState } from 'react'
 import { ArrowRight, ArrowRightLeft, CirclePause, History, PackageCheck, PencilLine, ShieldCheck, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -32,6 +33,7 @@ function Events({history}: {history: HistoryRow[]}) {
 
 const incidentStates={DRAFT:'待核实',ACTIVE:'处置中',CLOSED:'已结案',CANCELLED:'已撤销'}
 export function LotPanel({lot:batch, open, edit, admin, source}: Props & {lot: LotTrace; source: Ledger}) {
+  const demoReader = useDemoReader()
   const [site,pick]=useState(0)
   const inSite=(row:{stallId:number})=>row.stallId===site
   const lot=site?{...batch,receipts:batch.receipts.filter(inSite),hits:batch.hits.filter(inSite),pending:batch.pending.filter(inSite)}:batch
@@ -82,7 +84,7 @@ export function LotPanel({lot:batch, open, edit, admin, source}: Props & {lot: L
             <div className="flex flex-wrap items-center justify-between gap-2"><strong>{r.stallName}</strong><Tag warn={!r.accepted}>{r.accepted ? r.parentId?'已调入':'通过' : '拒收'}</Tag></div>
             <div className={muted+' break-all'}>验收单 #{r.receiptId} · {r.ticket} {r.parentId && ' · 原单 #'+r.parentId}<br/>{r.receivedAt}</div>
             <div>收货 {r.quantity} · {lot.paused || !lot.externalCode || !r.accepted ? '账面结余' : '可用'} {r.available} · 退回 {r.returned} {lot.unit}</div>
-            {r.available>0 && <div className="flex flex-wrap gap-2">
+            {!demoReader && r.available>0 && <div className="flex flex-wrap gap-2">
               {admin && !!lot.externalCode && !lot.paused && <Button size="sm" variant="outline" onClick={()=>edit({type:'transfer',receipt:r,lot})}><ArrowRightLeft size={14}/>调拨</Button>}
               <Button size="sm" variant="outline" onClick={()=>edit({type:'return',receipt:r,lot})}><Undo2 size={14}/>退货</Button>
             </div>}
@@ -106,6 +108,7 @@ export function LotPanel({lot:batch, open, edit, admin, source}: Props & {lot: L
 }
 
 export function RunPanel({run, edit, open, admin, field, candidate}: Props & {run: RunTrace; field: boolean; candidate?: number}) {
+  const demoReader = useDemoReader()
   const recipe = JSON.parse(run.recipe) as {id:number; name:string; proportion?:string}[]
   return <div className="grid min-w-0 gap-4">
     <section className={panel+' space-y-4'}>
@@ -114,7 +117,7 @@ export function RunPanel({run, edit, open, admin, field, candidate}: Props & {ru
         <Tag warn={!run.complete}>{run.complete?'投料已核实':'待核实'} · 第 {run.revision} 版</Tag>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" onClick={()=>edit({type:'revise',run})}><PencilLine size={14}/>补录 / 更正</Button>
+        {!demoReader && <Button size="sm" onClick={()=>edit({type:'revise',run})}><PencilLine size={14}/>补录 / 更正</Button>}
         {field && run.inspectionId != null && <InspectionLink id={run.inspectionId}/>}
         {field && admin && <Button size="sm" variant="outline" onClick={()=>edit({type:'review',run,candidate})}>
           {run.inspectionId?'调整巡检关联':candidate?'核对并关联巡检 #'+candidate:'关联现场巡检'}

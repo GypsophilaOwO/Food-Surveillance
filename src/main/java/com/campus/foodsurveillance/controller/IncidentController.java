@@ -39,7 +39,7 @@ public class IncidentController {
     }
 
     @GetMapping
-    @RequireRole({"ADMIN","STALL_STAFF"})
+    @RequireRole({"ADMIN","STALL_STAFF","DEMO_READER"})
     @Operation(summary="当前账号可见的事件及门店任务进度")
     public Result<List<Map<String,Object>>> list(@PathVariable Ledger source) {
         return Result.success(queries.list(source));
@@ -62,7 +62,7 @@ public class IncidentController {
     }
 
     @GetMapping("/{id}")
-    @RequireRole({"ADMIN","STALL_STAFF"})
+    @RequireRole({"ADMIN","STALL_STAFF","DEMO_READER"})
     @Operation(summary="查询事件、回执、历史范围与台账差异")
     public Result<Map<String,Object>> detail(@PathVariable Ledger source,@PathVariable long id,
                                             @RequestParam(required=false) Integer revision) {

@@ -112,6 +112,8 @@ def _model_version(checkpoint: str, stack: str, has_stack: bool) -> str:
 
 class ModelRegistry:
     def __init__(self):
+        if os.getenv("DL_REQUIRE_CUDA") == "1" and not torch.cuda.is_available():
+            raise RuntimeError("GPU inference requires CUDA. Check the NVIDIA driver and Docker GPU access.")
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.food_us_bundle = None
         self.food_cn_bundle = None
@@ -244,7 +246,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="FoodSurveillance · AI 推理服务",
     description="基于 8 篇科学/顶刊文献重构的双域多模态食安推理、微生物动力学、ConText 否定识别与保形校准服务",
-    version="2.4.1",
+    version="2.5.0-rc.1",
     lifespan=lifespan,
 )
 

@@ -75,10 +75,16 @@ public class JwtUtil {
      * 多租户增强版：生成携带用户ID、账号、角色及商户绑定档口ID 的 JWT 令牌
      */
     public String generateToken(Long userId, String username, String role, Long stallId) {
+        return generateToken(userId, username, role, stallId, 0L);
+    }
+
+    public String generateToken(Long userId, String username, String role, Long stallId, long accessVersion) {
         Date now = new Date();
         Date expirationDate = new Date(now.getTime() + expiration);
 
         var builder = Jwts.builder()
+                .id(java.util.UUID.randomUUID().toString())
+                .claim("accessVersion", accessVersion)
                 .subject(userId.toString())
                 .claim("username", username)
                 .claim("role", role)

@@ -1,5 +1,5 @@
-# Linux amd64, Python 3.11. CPU wheels avoid pulling CUDA libraries.
-torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.12.1%2Bcpu-cp311-cp311-manylinux_2_28_x86_64.whl#sha256=04cd8b002c03dd6a246fbb4ae5abf1edd42adf0a9929ad82162c973e5737b5ac
+# Linux amd64, Python 3.11. The public inference service requires CUDA.
+torch==2.12.1
 xgboost-cpu==3.2.0
 fastapi==0.162.5
 uvicorn==0.41.0

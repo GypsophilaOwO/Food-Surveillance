@@ -1,91 +1,73 @@
-# FoodSurveillance v2.4.1 独立演示手册
+# 网站部署与启停
 
-FoodSurveillance —— 食安智能溯源与 AI 预警平台
+[项目首页](../README.md) · [工程与验收](engineering-v2.5.md) · [访问检查](field-check-v2.3.md)
 
-## 在另一台电脑上演示
+## 使用平台
 
-准备一台 Windows x64 电脑，安装并完成 Docker Desktop 首次设置，使用 Linux 容器和带 `--wait` 的 Docker Compose。接收方无需安装 Java、Python、Node、MySQL 或 Redis。建议预留 12 GB 可用磁盘空间，给 Docker 分配至少 6 GB 内存。容量为建议值，尚未测定最低配置。
+浏览器打开 [食安平台](https://web.gypsophilaowo.cn/food/)，进入「注册食安档案」，设置用户名和密码，再登录。手机和电脑使用同一地址。请用虚构资料体验，避免填写真实身份、病史、联系方式和经营记录。
 
-1. 把完整离线 ZIP 解压到可写目录。保留 `deploy`、`offline-images.tar`、`offline-images.sha256` 和 `offline-images.json`。不要在压缩包预览中运行。源码目录也支持以下入口，首次需要联网构建。
-2. 双击 **Start.cmd**。若引擎未运行，脚本会尝试启动 Docker Desktop。等待检查完成，浏览器会打开 [本机平台](http://127.0.0.1:18080)。首次离线启动先检查镜像归档 SHA-256，载入五个镜像，再创建独立数据卷。
-3. 在初始演示数据上双击 **Check-Offline.cmd**，确认输出 PASS 并保留同目录生成的报告。自检无需 Python，无法判断电脑是否物理断网。再选择“食安监管员”登录。进入“原料批次与供餐追溯”→“模拟账本”→“查看鸡蛋混批示例”。查 A 批共 25 枚、B 批共 28 枚。选择第 2 锅看两批原料，第 4 锅缺少凭证，单列为待核实。
-4. 登录后可查看[巡检证据与复核](inspection-evidence-v2.4.md)和[事件处置与召回](incidents-v2.3.md)的功能说明。监管账号为 `admin`，门店账号为 `stall_wang`，个人账号为 `student_zhang`，演示密码均为 `123456`。供餐追溯的正式账本最初为空，消费者摘要只读取正式账本。
-5. 双击 **Stop.cmd** 停止此目录启动的服务。再运行 Start.cmd 可继续使用，关闭浏览器本身不会停服。
+| 身份 | 权限 |
+| --- | --- |
+| 个人 | 检测、点餐预警、维护本人档案、查看模拟追溯与事件 |
+| 店家 | 个人功能和绑定门店的业务操作，例如验收、供餐、整改与回执 |
+| 管理员 | 监管复核、事件处置、账号绑定、全局档案和策略管理 |
 
-**Start-Core.cmd** 启动四个服务，适合只演示登录、目录、规则检查和追溯。它与完整版共用该目录的数据，切换时可能需要重新登录。基础版不提供 AI 推理和 OCR。完整版在 AI 暂时不可用时仍可追溯，风险评估退回本地规则，结果需人工复核。顶部状态约每 30 秒刷新，单次判定以报告标注为准。
+新注册账号默认为个人。管理员在「基础档案与风控策略 → 档口档案 → 管理店家账号」输入完整用户名，核对后选择门店。更换或解除绑定后，用户重新登录。店家不能自行选择权限或处理其他门店的任务。
 
-这是供本机演练的网页应用。所有演示账号均有公开口令，勿录入真实个人信息、经营票据或健康档案，勿直接用于公网或生产环境。
+## 账号与审计
 
-## 网络、启动与停止
+管理员登录后进入「基础档案与风控策略 → [账号与审计](https://web.gypsophilaowo.cn/food/management?tab=site)」。公开注册的个人账号和已绑定的店家可停用、恢复或调整门店。停用保留业务记录。权限变更后，各设备从下一次认证请求起需重新登录。管理员账号受保护，内置示例账号不计入账号总数。
 
-- 本机浏览器访问 Nginx，网页和 `/api` 同源。只有 `127.0.0.1:18080` 映射到 Windows。Java、MySQL、Redis 和推理服务使用内部网络。网址中的 127.0.0.1 永远指访问者自己的电脑。
-- 把离线包交给其他人后，对方在自己电脑启动、保留自己的数据，无需开发者电脑开机。GitHub Pages 个人主页和此系统独立运行。脚本不修改系统代理、DNS 或防火墙，不打包开发机的代理设置。若接收方的浏览器代理拦截本地地址，请检查其回环地址例外。
-- 源码版初次构建需能下载镜像、Maven、npm、Python 依赖和模型。安装、首次初始化 Docker Desktop 可能需要联网。离线包已带运行镜像，启动时禁用构建和拉取。请只使用可信来源的包，可用 `certutil -hashfile FoodSurveillance-v2.4.1-Windows-x64.zip SHA256` 与提供方给出的摘要核对。
-- 每份目录首次启动会创建 `.foodsurveillance/runtime-v241.env`，包含项目标识、随机数据库口令、JWT 密钥和内部调用令牌。请保留并妥善保管，不要提交、公开或随演示包分发。数据库、Redis 和上传文件保存在对应 Docker 卷。移动工作目录时保留本机配置，跨电脑仅复制该文件无法迁移数据。
-- 需要重新演练时，先停止原目录的服务，再把原始 ZIP 解压到新目录。首次启动将分配不同的项目和空卷。保留旧目录可返回原记录。不要在已有业务库上重跑建库、演示导入或清卷命令。
-- 同一个目录一次只运行一个启动或停止操作。重复双击时，第二个窗口会提示等待。锁由系统在进程结束时释放，保留 `.foodsurveillance/manage.lock` 即可。
-- 离线包会核对所选服务的本地镜像 ID。若同名标签被其他构建替换，将校验归档后重新载入。Docker 镜像标签在同一引擎内共享，数据卷按目录分开。建议结束其他构建后再启动。
-- 从 v2.2.x、v2.3.x 或 v2.4.0 体验新版时，用原目录的 Stop.cmd 停止旧演示，再解压到新目录。旧配置和数据卷保留。v2.4.1 脚本只管理新配置对应的容器。详见[第二台电脑断网清单](field-check-v2.3.md)。
-- 如果使用 `Start.cmd -Port 18081` 临时换端口，双击 Check-Offline.cmd 会自动读取当前目录的前端绑定。自检会检查「批次追溯 → 场景与复核 → 查看新旧模型对照」。无需启动平台也可直接打开离线包内的 `frontend/public/inspection-compat-v2.3.1.html`。对照页仅使用汇总数，业务现场仍使用原推理服务。
+- 「查看记录」按被操作账号筛选。审计包含注册成功、应用验证的登录结果、主动退出和权限变更。未匹配的账号与触发登录锁定的请求不保存输入的用户名。网关拦截、表单校验失败、关闭浏览器和令牌自然过期不产生登录或退出事件。
+- 近 5 分钟活跃按启用账号去重。登录和认证请求都会计入，活跃时间最多每 30 秒更新一次，退出后仍可能短时计入。概况在页面可见时每 30 秒更新，列表和记录可用「刷新全部」重查。统计按北京时间展示，首次记录前无历史数据。
+- 就绪检查使用当前浏览器到网站的往返时间，有 Cloudflare 响应标记时才显示 Cloudflare。页面同时展示 MySQL 查询、Redis 连接、GPU 模型就绪情况和后端进程运行时长。整站失联时请在主机上检查隧道。
 
-从 PowerShell 运行的可选参数如下。
+新装公网库随镜像初始化。已有公网库须在更新后端前备份 MySQL 并在独立实例试恢复，核对原表结构、行数和内容，再对该库执行 [upgrade_public_accounts.sql](../src/main/resources/db/upgrade_public_accounts.sql)。脚本只新增 `site_account_state` 和 `site_auth_event`，支持重复执行。核对原表和就绪检查，保留备份。不要将已有数据卷当空库初始化，也不要让旧后端绕过已生效的停用限制。普通开发库无需本脚本。
 
-```powershell
-.\Start.cmd -Port 18081 -NoBrowser
-.\Check-Offline.cmd -Port 18081
-.\Stop.cmd
-.\Start-Core.cmd -NoBrowser
-```
+## 主机日常操作
 
-端口参数只对这次启动生效。固定端口可改本机配置中的 `FS_PORT`，取 1024 至 65535 之间的空闲 TCP 端口。源码改动后用 `.\Start.cmd -Rebuild` 重建。离线包的同一参数会重新校验与载入镜像。停止脚本保留容器和卷，不关闭 Docker Desktop。
+在已完成站点配置的 Windows 账户操作。主机需要联网、保持唤醒和登录，运行支持 NVIDIA GPU 的 Docker Desktop 与 Linux 容器。使用浏览器的其他人无需安装开发工具。
 
-## 从源码构建
+- 双击 [启动网站.cmd](../启动网站.cmd)。脚本启动 Docker，确认数据库、缓存、GPU 推理、后端与前端就绪，再连接 Cloudflare 并打开网页。首次构建需要下载镜像和依赖。平时启动复用镜像和数据卷。
+- 双击 [停止网站.cmd](../停止网站.cmd)。先停隧道，再停本项目的容器。已有账号、上传和业务数据保留。关机、断网、退出 Docker 或电脑休眠期间无法访问。关闭浏览器不会停服。
+- [打开食安平台.url](../打开食安平台.url)只在浏览器打开网址，不改变服务状态。
 
-推荐在 Windows 直接使用上面的启动脚本。手动运行 Compose 时使用独立的 `foodsurveillance-demo-v241` 项目和本地演示默认配置，**与启动脚本分属两个环境**，不要同时占用一个端口。若自定义配置，在首次启动前设置 `FS_ROOT_PASSWORD`、`FS_DB_PASSWORD`、`FS_JWT_SECRET` 和 `DL_INTERNAL_TOKEN` 为独立随机值，JWT 密钥至少 32 字节。已有卷需沿用原数据库口令。
+### 访客看到 1033
 
-```bash
-# 两份配置均可单独校验
-docker compose config --quiet
-docker compose -f docker-compose.yml -f compose.ai.yml config --quiet
+[Cloudflare 1033](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1033/) 表示 Cloudflare 找不到可用的隧道连接。主机上其余五项服务可以同时正常运行。请在主机检查 `fs-visitor` 下的 `tunnel-1`，访客无需安装 Docker。
 
-# 完整版
-docker compose -f docker-compose.yml -f compose.ai.yml up -d --build --wait --wait-timeout 240
-docker compose -f docker-compose.yml -f compose.ai.yml stop
+- 如果已经停服或刚重启 Docker Desktop，请双击 [启动网站.cmd](../启动网站.cmd)。等待提示网站与隧道已就绪，再从其他设备打开 [公网入口](https://web.gypsophilaowo.cn/)。
+- 启动时，应用和 GPU 检查通过后，脚本最多等待隧道就绪 60 秒。超时会给出提示，连接器继续在后台尝试。手动运行 [停止网站.cmd](../停止网站.cmd) 会取消连接。主机断网、休眠或关机时无法对外服务。
+- 若连接器日志出现 `Could not lookup srv records`，检查主机网络、DNS 和出站 TCP 7844。连接器单独使用 `223.5.5.5` 和 `119.29.29.29` 查询 Cloudflare 的 SRV 记录，Docker 内部仍按服务名访问前端。若所在网络限制外部 DNS，请换用该网络允许且能解析 `_v2-origintunneld._tcp.argotunnel.com` 的解析器。修改 Compose 后重新运行启动脚本。
 
-# 基础版
-docker compose up -d --build --wait --wait-timeout 240
-docker compose stop
-```
-
-初始化只在空的 MySQL 数据目录中执行。先建表并导入参考库和追溯结构，再按 CLI 相同的校验和事务生成菜单、模拟巡检与 DEMO 追溯数据。追溯样本以首次建库的上海日期前一天作为最后一天。只有最后一步成功才写入就绪标记。v2.4.1 同时建好事件、召回和复核回执表。原开发数据库和旧版容器卷不会自动迁移。
-
-从完整的 v2.4.0 开发库升级到 v2.4.1 无需执行 SQL。使用更早的开发库时，先备份并验证还原，再按照源码包 README 的「数据库升级与新装」补齐缺失的增量。已有 v2.1 或 v2.2 开发库需依次执行 upgrade_v2_3_0.sql 和 upgrade_v2_4_0.sql。已有完整 v2.3.x 的开发库只需执行 upgrade_v2_4_0.sql。核对新表就绪后再切换服务。源码包的 docs/inspection-evidence-v2.4.md 介绍回执和接口兼容要求。
-
-### CPU 推理资源
-
-使用项目的 [v2.0 模型包](https://github.com/GypsophilaOwO/Food-Surveillance/releases/download/v2.0.0/foodsurveillance-dl-models-v2.0.zip)，共 652,040,362 字节。原包 SHA-256 为 `aa247cf4d66b37f19fa6850c6b47c15f3ef9f9565fc16fe29dcf552a98cb8761`。
-
-构建时优先使用已解压到 `dl_service/artifacts/` 的 13 项 CPU 运行文件。缺少文件时读取该目录下的 `foodsurveillance-dl-models-v2.0.zip`，没有压缩包才从 GitHub 下载。压缩包先核对整体摘要，再按 `dl_service/runtime-models.sha256` 核对每个运行文件。仅导入所需权重、MiniLM 分词器和量化 ONNX 文件，训练数据、缓存和 GPU 专用权重不进入运行镜像。快速启动无需重训。基础版跳过整个推理镜像。
-
-## 自检和排查
-
-- **启动失败**　先确认 Docker Desktop 使用本机 Linux 引擎。若系统阻止脚本执行，请按设备的组织策略处理，或从可信源码使用 Compose。脚本出错会保留窗口，记录失败阶段。端口冲突可按上文改端口。
-- **查看启动日志**　在运行过启动脚本的目录中执行以下命令。只分享经过脱敏的错误摘要，勿发送本机配置文件。
+### 主机检查
 
 ```powershell
-docker compose --env-file .foodsurveillance/runtime-v241.env -f docker-compose.yml -f compose.ai.yml ps -a
-docker compose --env-file .foodsurveillance/runtime-v241.env -f docker-compose.yml -f compose.ai.yml logs --tail 50 mysql backend dl-service frontend
+# 在项目根目录核对引擎和隧道状态
+powershell.exe -NoProfile -File .\deploy\Manage.ps1 -Action Check
+
+# 仅在更新源码后重新构建
+.\启动网站.cmd -Rebuild -NoBrowser
 ```
 
-- **新装中途失败**　若数据库初始化没有通过，查看 mysql 日志，确认磁盘容量和演示资源。初始化失败的卷不会被自动覆盖。解决原因后，从原 ZIP 解压到新目录重新演练。
-- **状态检查**　[主服务](http://127.0.0.1:18080/api/ready) 检查 26 张表的关键字段、两条账本锁记录和 Redis 响应。正常时返回 HTTP 200 和 UP，异常时返回 HTTP 503 和 NOT_READY。另看 [推理状态](http://127.0.0.1:18080/api/ml-inspection/dl-health)。UP 表示两类食品模型、巡检模型、语义编码、外部探针、XGBoost 与 OCR 就绪。DISABLED 表示基础版，DOWN 表示推理服务不可达，DEGRADED 表示有组件未就绪。管理员选择规则演练时会显示 RULE_FALLBACK。
-- **可选回归**　在初始演示数据上用 Python 3.9+ 执行以下命令。此检查核对前端、API 版本和当前运行模式，使用内置演示账号，不新增业务记录。业务数据变化后行数断言可能不再适用。使用 `--label` 可附带清晰的模拟配料表 PNG 验证中文 OCR。
+## 主机迁移和恢复
 
-```bash
-python scripts/check_deployment.py --port 18080 --mode ai
-# 基础版改用 --mode core。单独停止推理服务后可用 --mode outage
-```
+站点使用独立的 Compose 项目 `fs-visitor`。此历史项目名用于保留卷，站点现已要求登录。项目不映射宿主端口。切勿指向个人开发库或把数据库、推理服务和容器管理接口暴露到公网。
 
-### 重新制作离线包
+本机配置位于 `%LOCALAPPDATA%\FoodSurveillance\tunnel`，不随源码分发。迁移前先停服，安全备份此目录、MySQL 数据库和上传卷并验证可恢复性。同一份站点数据只能使用匹配的配置。不要把凭据、数据库备份或完整日志提交到仓库。
 
-仅在源码目录中，先用 `.\Start.cmd -Rebuild` 完成并验收最新完整版，再执行 `python scripts/export_offline.py`。输出目录为 `release/`。构建脚本只导出所需的五个 linux/amd64 镜像、启动文件、文档和验收脚本，不导出卷。若同名目录已存在，给脚本传一个新的输出目录名。打包后分享 ZIP 和外部 SHA-256 摘要，另行保留源码。对外分发前请核对项目、模型、数据及第三方资源各自的许可。
+| 文件 | 用途 |
+| --- | --- |
+| `public.env` | 独立随机生成的 `FS_DB_PASSWORD`、`FS_ROOT_PASSWORD`、`DL_INTERNAL_TOKEN` 和 `FS_JWT_SECRET`，每项至少 32 个随机字节，使用十六进制编码 |
+| `site-admin.txt` | 首次启动生成的 admin 专用密码，只有维护者可使用。重启保留。公网库停用预置的其他示例账号 |
+| `food.json` | 当前站点的隧道凭据，只读挂载给连接器 |
+| `config.yml` | 对应的隧道 ID、凭据路径、健康检查和转发目标 |
+
+新主机先按 [Cloudflare 本地管理隧道说明](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/local-management/create-local-tunnel/)配置自己控制的主机名。入口仅匹配 `web.gypsophilaowo.cn`，目标 `http://frontend:80`，其余返回 404。容器内凭据路径为 `/etc/cloudflared/food.json`，就绪探针使用 `127.0.0.1:20241`。根路径临时跳转至 `/food/`，可为其他项目保留路径。个人主页和 www 单独托管。使用不同域名需同步修改代理、允许来源、启动链接和检查脚本。
+
+## 排查
+
+1. 启动失败先查看 Docker Desktop 中该项目各服务的状态。检查 [GPU 支持](https://docs.docker.com/desktop/features/gpu/)、[Compose 设备配置](https://docs.docker.com/compose/how-tos/gpu-support/)和[模型文件要求](development.md#环境与模型)。推理镜像使用 Linux x86-64 版 PyTorch，需要 CUDA。未检测到 GPU 时不会自动改用 CPU 模型。
+2. 站点已启动但外网打不开时，检查连接器、DNS 和访问端网络。可用安装了 requests 的 Python 运行 `python -m scripts.check_deployment`，再加 `--direct` 比较忽略系统代理的结果。该检查只读，不提交账号或密码。
+3. 登录后显示权限变化时请重新登录。若只能看到个人功能，先让管理员核对绑定信息。公网账号与开发环境的账号相互独立。禁止将管理密码放进前端或聊天记录。
+4. 恢复服务时保留原有配置和数据卷。不要用删除卷、重置数据库或重建默认账号的方式排错。

@@ -142,6 +142,50 @@ async function run() {
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
     assert.equal(await siteSelect.inputValue(),otherSite)
 
+    // A late assessment for an edited record must not announce or enable the stale result.
+    const assessmentPath='**/api/ml-inspection/evaluate-stall'
+    let finishAssessment
+    const stalled=new Promise(resolve=>{finishAssessment=resolve})
+    const oldRequest=page.waitForRequest(assessmentPath)
+    await page.route(assessmentPath,async route=>{
+      await stalled
+      await route.fulfill({json:{code:200,data:{modelArchitecture:'FT-Transformer',confidence:.9,
+        predictedLevel:'SAFE',riskScore:12,needsHumanReview:false}}})
+    },{times:1})
+    await page.getByPlaceholder(/建档需选择档口在售菜品/).fill('回执归属测试菜品')
+    await note.fill('隔离测试，修改前的描述')
+    await btn('运行智能巡检评估').click()
+    await oldRequest
+    await note.fill('隔离测试，冷藏设备记录缺失')
+    finishAssessment()
+    await page.getByRole('button',{name:'运行智能巡检评估',exact:true,disabled:false}).waitFor()
+    assert.equal(await page.getByText('档口现场巡检 AI 研判完成',{exact:true}).count(),0)
+    // The fixture launches with local rules or stops inference after seeding its model case.
+    await btn('运行智能巡检评估').click()
+    await visible('本地规则估分完成')
+    await visible('离线规则估分')
+    assert.equal(await page.getByText('档口现场巡检 AI 研判完成',{exact:true}).count(),0)
+
+    // Only delay a synthetic acknowledgement here, with no extra write to the test ledger.
+    let releaseReceipt
+    const receiptPending=new Promise(resolve=>{releaseReceipt=resolve})
+    const savePath='**/api/ml-inspection/create-from-evaluation'
+    await page.route(savePath,async route=>{
+      await receiptPending
+      await route.fulfill({json:{code:200,data:{inspectionId:812345,inspectionStatus:'REVIEW_REQUIRED',
+        mlPredictedLevel:'LOW_RISK',dishName:'回执归属测试菜品',compositeRiskScore:25}}})
+    },{times:1})
+    const saving=page.waitForRequest(savePath)
+    await btn('提交人工核验').click()
+    await saving
+    await note.fill('隔离测试，第二份独立记录')
+    await btn('运行智能巡检评估').click()
+    await visible('离线规则估分')
+    releaseReceipt()
+    await visible('巡检已建档 #812345')
+    assert.equal(await btn('已建档 #812345').count(),0)
+    assert.ok(await btn('提交人工核验').isEnabled())
+
     await page.route('**/api/health-profile/members*',r=>r.abort(),{times:1})
     await page.goto(base+'/personal-warning')
     await btn('重新读取档案').click()

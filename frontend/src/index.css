@@ -155,3 +155,6 @@ select option {
     page-break-inside: avoid;
   }
 }
+
+/* Checked before replacing the inline startup panel. */
+:root { --fs-styles-ready: 1; }

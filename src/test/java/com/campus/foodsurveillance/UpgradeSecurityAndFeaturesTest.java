@@ -1,5 +1,7 @@
 package com.campus.foodsurveillance;
 
+import com.campus.foodsurveillance.service.SiteAccounts;
+
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.campus.foodsurveillance.aspect.RolePermissionAspect;
 import com.campus.foodsurveillance.common.Result;
@@ -170,7 +172,7 @@ class UpgradeSecurityAndFeaturesTest {
     void testJwtLogoutBlacklistRejectsToken() throws Exception {
         JwtUtil jwtUtil = createJwtUtil();
         RedisUtil redisUtil = Mockito.mock(RedisUtil.class);
-        UserServiceImpl userService = new UserServiceImpl(new BCryptPasswordEncoder(), jwtUtil, redisUtil);
+        UserServiceImpl userService = new UserServiceImpl(new BCryptPasswordEncoder(), jwtUtil, redisUtil, org.mockito.Mockito.mock(SiteAccounts.class));
 
         String token = jwtUtil.generateToken(2L, "student_zhang", "STUDENT");
         String expectedKey = JwtInterceptor.BLACKLIST_KEY_PREFIX + JwtUtil.sha256Hex(token);
@@ -569,7 +571,7 @@ class UpgradeSecurityAndFeaturesTest {
         UserMapper userMapper = Mockito.mock(UserMapper.class);
         BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
 
-        UserServiceImpl service = new UserServiceImpl(encoder, jwtUtil, redisUtil);
+        UserServiceImpl service = new UserServiceImpl(encoder, jwtUtil, redisUtil, org.mockito.Mockito.mock(SiteAccounts.class));
         ReflectionTestUtils.setField(service, "baseMapper", userMapper);
 
         // 明文存储口令应被严格拒绝

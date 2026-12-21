@@ -38,14 +38,14 @@ public class TraceController {
     }
 
     @GetMapping("/{source}/options")
-    @RequireRole({"ADMIN","STALL_STAFF"})
+    @RequireRole({"ADMIN","STALL_STAFF","DEMO_READER"})
     @Operation(summary="门店、供应商与原料单位")
     public Result<Map<String,Object>> options(@PathVariable Ledger source) {
         return Result.success(queries.options(source));
     }
 
     @GetMapping("/{source}/stats")
-    @RequireRole({"ADMIN","STALL_STAFF"})
+    @RequireRole({"ADMIN","STALL_STAFF","DEMO_READER"})
     @Operation(summary="按供餐场景汇总记录与现场复核")
     public Result<Map<String,Object>> stats(@PathVariable Ledger source,
             @RequestParam(required=false) Long stallId) {
@@ -53,7 +53,7 @@ public class TraceController {
     }
 
     @GetMapping("/{source}/lots")
-    @RequireRole({"ADMIN","STALL_STAFF"})
+    @RequireRole({"ADMIN","STALL_STAFF","DEMO_READER"})
     @Operation(summary="按批号、供应商或原料翻查批次")
     public Result<Map<String,Object>> lots(@PathVariable Ledger source,
             @RequestParam(required=false) Long stallId,
@@ -71,7 +71,7 @@ public class TraceController {
     }
 
     @GetMapping("/{source}/runs")
-    @RequireRole({"ADMIN","STALL_STAFF"})
+    @RequireRole({"ADMIN","STALL_STAFF","DEMO_READER"})
     @Operation(summary="按日期、场景与门店查询供餐锅次")
     public Result<Map<String,Object>> runs(@PathVariable Ledger source,
             @RequestParam(required=false) Long stallId,
@@ -92,7 +92,7 @@ public class TraceController {
     }
 
     @GetMapping("/{source}/lots/{id}")
-    @RequireRole({"ADMIN","STALL_STAFF"})
+    @RequireRole({"ADMIN","STALL_STAFF","DEMO_READER"})
     @Operation(summary="从批次追溯投料、供餐及待核实范围")
     public Result<Map<String,Object>> lot(@PathVariable Ledger source,
             @PathVariable long id) {
@@ -100,7 +100,7 @@ public class TraceController {
     }
 
     @GetMapping("/{source}/runs/{id}")
-    @RequireRole({"ADMIN","STALL_STAFF"})
+    @RequireRole({"ADMIN","STALL_STAFF","DEMO_READER"})
     @Operation(summary="从锅次反查实际用量、验收单和批次")
     public Result<Map<String,Object>> run(@PathVariable Ledger source,
             @PathVariable long id) {

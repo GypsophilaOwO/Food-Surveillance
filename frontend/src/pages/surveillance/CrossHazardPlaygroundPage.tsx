@@ -18,6 +18,8 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { aiGovernanceApi, crossHazardApi, dishApi, mlInspectionApi } from '@/api'
+import { useLatestQuery } from '@/hooks/useLatestQuery'
+import { QueryFailure } from '@/components/ui/query-failure'
 import { AuthorityKnowledgeBasePanel } from './AuthorityKnowledgeBasePanel'
 import { EChartBox } from '@/components/charts/EChartBox'
 import { ProbabilityBars } from '@/components/charts/ProbabilityBars'
@@ -36,16 +38,14 @@ import { SmartSearchInput } from '@/components/ui/smart-search-input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { saveOcrDraft } from '@/lib/ocrDishDraft'
 import { useAuth } from '@/context/AuthContext'
+import { publicSite } from '@/lib/publicSite'
 import { notifyInspection, useInspectionWrite } from '@/lib/inspection'
 import { notify } from '@/lib/notify'
 import { cn } from '@/lib/utils'
 import type {
-  AiPolicyConfig,
   CrossHazardDetailVO,
-  CrossHazardRule,
   DishSafetyReportVO,
   FoodDish,
-  KnowledgeSummaryVO,
   OcrScanResultVO,
 } from '@/types'
 
@@ -99,10 +99,8 @@ export function CrossHazardPlaygroundPage() {
   const [multiDomain, setMultiDomain] = useState<DataDomainFilter>('CN')
   const [multiKeyword, setMultiKeyword] = useState('')
   const [multiPage, setMultiPage] = useState(1)
-  const [multiDishes, setMultiDishes] = useState<FoodDish[]>([])
-  const [multiTotal, setMultiTotal] = useState(0)
-  const [rules, setRules] = useState<CrossHazardRule[]>([])
-  const [knowledgeSummary, setKnowledgeSummary] = useState<KnowledgeSummaryVO | null>(null)
+  const summary = useLatestQuery(crossHazardApi.getKnowledgeSummary)
+  const knowledgeSummary = summary.data
   const [selectedDishId, setSelectedDishId] = useState<number>(initialDishId)
   const pinnedDishIdRef = useRef<number | null>(urlDishIdParam ? initialDishId : null)
   const [linkedDish, setLinkedDish] = useState(urlDishIdParam)
@@ -139,7 +137,8 @@ export function CrossHazardPlaygroundPage() {
   const [importingFromOcr, setImportingFromOcr] = useState(false)
   const saveInspection = useInspectionWrite(mlInspectionApi.run)
   const ocrSeq = useRef(0)
-  const [activePolicy, setActivePolicy] = useState<AiPolicyConfig | null>(null)
+  const policy = useLatestQuery(aiGovernanceApi.getPolicy)
+  const activePolicy = policy.data
 
   const matchSeq = useRef(0)
   useEffect(() => () => { matchSeq.current++ }, [activeTab])
@@ -184,13 +183,6 @@ export function CrossHazardPlaygroundPage() {
     }
   }
 
-  useEffect(() => {
-    aiGovernanceApi
-      .getPolicy()
-      .then(setActivePolicy)
-      .catch(() => {})
-  }, [])
-
   const saveCurrentInspection = async () => {
     if (!reportReady || !singleReport || singleReport.inspectionId) return
     setSavingSingle(true)
@@ -220,16 +212,6 @@ export function CrossHazardPlaygroundPage() {
     })
   }, [])
 
-  useEffect(() => {
-    crossHazardApi
-      .listRules()
-      .then((res) => setRules(res))
-      .catch(() => {})
-    crossHazardApi
-      .getKnowledgeSummary()
-      .then((res) => setKnowledgeSummary(res))
-      .catch(() => {})
-  }, [])
 
   const loadPinnedDish = useCallback((id: number, followDomain: boolean) => {
     detailRequest.current?.abort()
@@ -306,20 +288,13 @@ export function CrossHazardPlaygroundPage() {
     return () => controller.abort()
   }, [singleSearch, singleDomain, menuKey, mergeDishCache])
 
-  useEffect(() => {
-    const controller = new AbortController()
-    dishApi.page({
-      page: multiPage, size: 12, status: 1,
-      keyword: multiKeyword.trim() || undefined,
-      dataDomain: multiDomain || undefined,
-    }, controller.signal).then((res) => {
-      if (controller.signal.aborted) return
-      setMultiDishes(res.records)
-      setMultiTotal(res.total)
-      mergeDishCache(res.records)
-    }).catch(() => {})
-    return () => controller.abort()
-  }, [multiPage, multiKeyword, multiDomain, mergeDishCache])
+  const loadMulti = useCallback((signal: AbortSignal) => dishApi.page({
+    page: multiPage, size: 12, status: 1,
+    keyword: multiKeyword.trim() || undefined,
+    dataDomain: multiDomain || undefined,
+  }, signal), [multiPage, multiKeyword, multiDomain])
+  const multi = useLatestQuery(loadMulti, multiKeyword.trim() ? 220 : 0)
+  const multiDishes = multi.data?.records ?? []
 
   const handleMultiDetect = async () => {
     if (multiIds.length < 2) {
@@ -511,10 +486,10 @@ export function CrossHazardPlaygroundPage() {
             <ShieldCheck className="h-3.5 w-3.5" />
             权威食安知识库 (
             <span className="tabular-nums">
-              {(knowledgeSummary?.crossRuleCount ?? rules.length) +
-                (knowledgeSummary?.hazardGuideCount ?? 0) +
-                (knowledgeSummary?.additiveCount ?? 0) +
-                (knowledgeSummary?.drugConflictCount ?? 0)}
+              {knowledgeSummary?.hazardGuideCount != null
+                ? knowledgeSummary.crossRuleCount + knowledgeSummary.hazardGuideCount +
+                  knowledgeSummary.additiveCount + knowledgeSummary.drugConflictCount
+                : '—'}
             </span>
             )
           </TabsTrigger>
@@ -569,7 +544,7 @@ export function CrossHazardPlaygroundPage() {
                     )}
                   </CardTitle>
                   <CardDescription>
-                    窗口/专柜：{singleReport?.stallName || '--'} · 原料 {singleReport?.ingredientCount ?? 0} 种 · 添加剂 {singleReport?.additiveCount ?? 0} 种
+                    窗口/专柜：{singleReport?.stallName || '--'} · 原料 {singleReport?.ingredientCount ?? '—'} 种 · 添加剂 {singleReport?.additiveCount ?? '—'} 种
                     {singleReport?.containsRaw ? ' · 含生鲜冷食成分' : ''}
                   </CardDescription>
                   {displayed && (
@@ -588,6 +563,7 @@ export function CrossHazardPlaygroundPage() {
                   </div>
                 )}
 
+                {policy.error && <QueryFailure name="风险判定策略" retry={policy.reload} />}
                 {singleReport?.mlPrediction && activePolicy && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#C7D2FE] bg-[#EEF2FF]/55 px-3.5 py-2.5 text-xs dark:border-indigo-900 dark:bg-indigo-950/30">
                     <div className="flex flex-wrap items-center gap-2">
@@ -1130,7 +1106,8 @@ export function CrossHazardPlaygroundPage() {
               </div>
             </div>
 
-            {multiDishes.length === 0 ? (
+            {multi.error ? <QueryFailure name="多菜品列表" retry={multi.reload} /> :
+                multi.loading ? <p role="status">正在加载餐品…</p> : multiDishes.length === 0 ? (
               <div className="space-y-2.5 rounded-xl bg-muted/40 py-8 text-center text-xs text-muted-foreground">
                 <div>
                   {multiDomain
@@ -1159,11 +1136,12 @@ export function CrossHazardPlaygroundPage() {
                   <button
                     key={d.id}
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                          if (!active) mergeDishCache([d])
                       setMultiIds((prev) =>
                         prev.includes(d.id!) ? prev.filter((x) => x !== d.id) : [...prev, d.id!],
                       )
-                    }
+                    }}
                     className={cn(
                       'flex items-center justify-between rounded-xl border p-3 text-left text-xs transition',
                       active
@@ -1189,12 +1167,12 @@ export function CrossHazardPlaygroundPage() {
             </div>
             )}
 
-            <PaginationBar
+            {multi.data && <PaginationBar
               page={multiPage}
               pageSize={12}
-              total={multiTotal}
+              total={multi.data.total}
               onPageChange={setMultiPage}
-            />
+            />}
 
             <Button type="button" disabled={runningMulti} onClick={handleMultiDetect}>
               <Play className="h-4 w-4" />
@@ -1236,10 +1214,10 @@ export function CrossHazardPlaygroundPage() {
 
       {/* Mode 3: Multi-Dimensional Authoritative Knowledge Base */}
       <TabsContent value="rules">
+        {summary.error && <QueryFailure name="知识库统计" retry={summary.reload} />}
         <AuthorityKnowledgeBasePanel
           key={JSON.stringify([urlSubTab, urlKnowledgeKeyword])}
-          rules={rules}
-          summary={knowledgeSummary}
+          summary={knowledgeSummary ?? null}
           initialSubTab={urlSubTab}
           initialKeyword={urlKnowledgeKeyword}
         />
@@ -1256,7 +1234,8 @@ export function CrossHazardPlaygroundPage() {
                   上传包装配料表图片
                 </CardTitle>
                 <CardDescription>
-                  离线识别中英文包装文字，自动排查食品添加剂、致敏原与高加工风险
+                  {publicSite ? '图片会发往服务器即时识别，不保存到平台相册。请裁剪到配料表区域，避免包含人脸、地址等个人信息。' :
+                    '离线识别中英文包装文字，自动排查食品添加剂、致敏原与高加工风险'}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -1564,7 +1543,7 @@ export function CrossHazardPlaygroundPage() {
                           <span className="font-semibold text-foreground">
                             GB 2760 &amp; EFSA 权威添加剂毒理限量反查 ({ocrResult.matchedAdditiveStandards!.length})
                           </span>
-                          <Badge variant="ai">关联 309 种国标/EFSA 库</Badge>
+                          <Badge variant="ai">关联国标/EFSA 库{knowledgeSummary && `（${knowledgeSummary.additiveCount} 种）`}</Badge>
                         </div>
                         <div className="grid gap-2 sm:grid-cols-2">
                           {ocrResult.matchedAdditiveStandards!.map((std) => (

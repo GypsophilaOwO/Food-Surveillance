@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useReducer, useState, type FormEvent } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useCallback, useEffect, useReducer, useRef, useState, type FormEvent } from 'react'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { publicSite } from '@/lib/publicSite'
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -46,8 +47,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/context/AuthContext'
 import { useLatestQuery } from '@/hooks/useLatestQuery'
+import { QueryFailure } from '@/components/ui/query-failure'
 import { InspectionEvidenceDialog } from './InspectionEvidence'
 import { ReviewWorkbench } from './ReviewWorkbench'
+import { InspectionSourceSwitch } from './InspectionSourceSwitch'
 import { INSPECTION_STATUS_META, RISK_LEVEL_ZH } from './inspectionLabels'
 import { ReportActions } from './ReportActions'
 import { ledgerReport } from './redactedReport'
@@ -130,10 +133,19 @@ const BATCH_SCENARIOS = [
 ]
 
 const loadDirectory = (signal: AbortSignal) => stallApi.list(undefined, signal)
+const inspectionCounts = (signal: AbortSignal) => mlInspectionApi.getOverviewStats(undefined, signal)
 
 export function StallInspectionPage() {
   const { user } = useAuth()
+  const [params] = useSearchParams()
+  // Only an unfiltered public entry can switch to read-only samples automatically.
+  const landing = useLatestQuery(publicSite && user && !params.toString() ? inspectionCounts : null)
   if (!user) return null
+  if (landing.loading) return <p role="status">正在核对巡检数据来源…</p>
+  if (landing.error) return <QueryFailure name="巡检数据来源" retry={landing.reload} />
+  if (landing.data?.totalInspections === 0 && (landing.data.demoInspectionCount ?? 0) > 0) {
+    return <Navigate replace to="?source=DEMO&domain=ALL" />
+  }
   return <InspectionWorkspace key={JSON.stringify([user.id, user.role, user.stallId])} />
 }
 
@@ -144,12 +156,15 @@ function InspectionWorkspace() {
   const runBatch = useInspectionWrite(aiGovernanceApi.runBatchScan)
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
+  const demoLedger = searchParams.get('source') === 'DEMO' || searchParams.get('status') === 'DEMO'
+  const focusId = searchParams.get('inspectionId') || undefined
   const rawTab = searchParams.get('tab') || 'ledger'
   const activeTab =
     isStaffOrAdmin && (rawTab === 'batch-scan' || rawTab === 'review' || rawTab === 'evaluate')
       ? rawTab
       : 'ledger'
-  const [policyThreshold, setPolicyThreshold] = useState<number>(55)
+  const policy = useLatestQuery(isStaffOrAdmin ? aiGovernanceApi.getPolicy : null)
+  const policyThreshold = policy.data?.pendingOrderThreshold
 
   const directory = useLatestQuery(loadDirectory)
   const stalls = directory.data ?? []
@@ -174,7 +189,7 @@ function InspectionWorkspace() {
     return hasFilter ? '' : 'CN'
   })
   const [stallFilter, setStallFilter] = useState(() => searchParams.get('stallId') || '')
-  const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') || '')
+  const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') === 'DEMO' ? '' : searchParams.get('status') || '')
   const [levelFilter, setLevelFilter] = useState(() => searchParams.get('level') || '')
   const [keyword, setKeyword] = useState(() => searchParams.get('keyword') || '')
   const [page, setPage] = useState(1)
@@ -192,11 +207,11 @@ function InspectionWorkspace() {
     if (pTab !== 'review') {
       if (pDomain !== null) setDataDomain(parseDomain(pDomain, 'CN'))
       else if (pKw || pStall) setDataDomain('')
-      if (pStall !== null) setStallFilter(pStall)
-      if (pStatus !== null) setStatusFilter(pStatus)
-      if (pLevel !== null) setLevelFilter(pLevel)
-      if (pKw !== null) setKeyword(pKw)
-      if (pDomain || pStall || pStatus || pLevel || pKw) setPage(1)
+      setStallFilter(pStall ?? '')
+      setStatusFilter(pStatus === 'DEMO' ? '' : pStatus ?? '')
+      setLevelFilter(pLevel ?? '')
+      setKeyword(pKw ?? '')
+      setPage(1)
     }
   }
 
@@ -236,6 +251,9 @@ function InspectionWorkspace() {
   const loadingStallProfile = !evalStallProfile && !profileFailure
   const [profileSynced, setProfileSynced] = useState(false)
   const [evaluatingStall, setEvaluatingStall] = useState(false)
+  const evaluationRequest = useRef<AbortController | null>(null)
+  // Only cancel the read-only assessment. Saving an order has its own idempotency key.
+  useEffect(() => () => evaluationRequest.current?.abort(), [evalDto, evalDishId])
   const [assessment, setAssessment] = useState<{
     input: StallInspectionCheckDTO
     dishId?: number
@@ -245,7 +263,11 @@ function InspectionWorkspace() {
   const stallPrediction = assessment?.input === evalDto && assessment.dishId === evalDishId
     ? assessment.prediction : null
   const [creatingWorkOrder, setCreatingWorkOrder] = useState(false)
-  const [createdWorkOrder, setCreatedWorkOrder] = useState<StallWorkOrderCreateResultVO | null>(null)
+  const [savedAssessment, setSavedAssessment] = useState<{
+    assessment: typeof assessment
+    order: StallWorkOrderCreateResultVO
+  } | null>(null)
+  const createdWorkOrder = savedAssessment?.assessment === assessment ? savedAssessment.order : null
   const [printedAt, setPrintedAt] = useState('')
 
   // Scenario Batch Scan state
@@ -253,8 +275,10 @@ function InspectionWorkspace() {
   const [requestedScanStall, setScanStallId] = useState('')
   const scanDomain = boundDomain ?? requestedScanDomain
   const scanStallId = lockedId ? String(lockedId) : requestedScanStall
-  const [scanTemp, setScanTemp] = useState<number>(34)
-  const [scanHours, setScanHours] = useState<number>(4)
+  const [chosenTemp, setScanTemp] = useState<number>()
+  const [chosenHours, setScanHours] = useState<number>()
+  const scanTemp = chosenTemp ?? Number(policy.data?.defaultScanTemp ?? 34)
+  const scanHours = chosenHours ?? Number(policy.data?.defaultScanHours ?? 4)
   const [scanMaxDishes, setScanMaxDishes] = useState<number>(24)
   const [scanAutoOrder, setScanAutoOrder] = useState<boolean>(false)
   const [scanningBatch, setScanningBatch] = useState(false)
@@ -268,32 +292,30 @@ function InspectionWorkspace() {
     window.setTimeout(() => window.print(), 40)
   }
 
-  const queryList = useCallback((signal: AbortSignal) => mlInspectionApi.pageDetails({
-    page, size: PAGE_SIZE, stallId: stallFilter ? Number(stallFilter) : undefined,
-    status: statusFilter || undefined, level: levelFilter || undefined,
-    keyword: keyword.trim() || undefined, dataDomain: dataDomain || undefined,
-  }, signal), [page, stallFilter, statusFilter, levelFilter, keyword, dataDomain])
+  const openLedger = (sample: boolean) => setSearchParams({
+    tab: 'ledger', domain: dataDomain || 'ALL', source: sample ? 'DEMO' : 'FIELD',
+  })
+  const queryList = useCallback(async (signal: AbortSignal) => {
+    const result = await mlInspectionApi.pageDetails({
+      page, size: PAGE_SIZE, stallId: stallFilter ? Number(stallFilter) : undefined,
+      status: statusFilter || undefined, level: levelFilter || undefined,
+      keyword: keyword.trim() || undefined, dataDomain: dataDomain || undefined,
+      demo: demoLedger || undefined, inspectionId: focusId,
+    }, signal)
+    if (result.records.some(row => (row.inspectionSource === 'DEMO') !== demoLedger)) {
+      throw new Error('巡检数据来源不一致')
+    }
+    return result
+  }, [page, stallFilter, statusFilter, levelFilter, keyword, dataDomain, demoLedger, focusId])
   const list = useLatestQuery(queryList, keyword.trim() ? 200 : 0)
   const rows = list.data?.records ?? []
   const totalCount = list.data?.total ?? 0
 
+  const refreshPolicy = policy.reload
   useEffect(() => {
-    const loadPolicy = () => {
-      aiGovernanceApi
-        .getPolicy()
-        .then((p) => {
-          if (p?.pendingOrderThreshold != null) {
-            setPolicyThreshold(Number(p.pendingOrderThreshold))
-          }
-          if (p?.defaultScanTemp != null) setScanTemp(Number(p.defaultScanTemp))
-          if (p?.defaultScanHours != null) setScanHours(Number(p.defaultScanHours))
-        })
-        .catch(() => {})
-    }
-    loadPolicy()
-    window.addEventListener('foodsec:policy-updated', loadPolicy)
-    return () => window.removeEventListener('foodsec:policy-updated', loadPolicy)
-  }, [])
+    window.addEventListener('foodsec:policy-updated', refreshPolicy)
+    return () => window.removeEventListener('foodsec:policy-updated', refreshPolicy)
+  }, [refreshPolicy])
 
   const selectedStallId = lockedId ?? evalDto.stallId
   const targetStallId = stalls.find(s => s.id === selectedStallId)?.id ?? (lockedId ? undefined : stalls[0]?.id)
@@ -413,10 +435,21 @@ function InspectionWorkspace() {
     }
     setAssessment(null)
     setEvaluatingStall(true)
-    setCreatedWorkOrder(null)
+    setSavedAssessment(null)
+    evaluationRequest.current?.abort()
+    const controller = new AbortController()
+    evaluationRequest.current = controller
     try {
-      const res = await mlInspectionApi.evaluateStall(evalDto)
+      const res = await mlInspectionApi.evaluateStall(evalDto, controller.signal)
+      if (controller.signal.aborted) return
       setAssessment({ input: evalDto, dishId: evalDishId, prediction: res })
+      if (res.modelArchitecture?.includes('Fallback')) {
+        notify('本地规则估分完成', {
+          description: '本次使用规则估分，建档后需人工核验。',
+          variant: 'warning',
+        })
+        return
+      }
       notify('档口现场巡检 AI 研判完成', {
         description: res.needsHumanReview && res.predictedLevel === 'SAFE'
           ? '现有信息不足以确认安全，请核对原始记录并提交人工核验。'
@@ -426,12 +459,15 @@ function InspectionWorkspace() {
     } catch {
       // 错误提示由全局拦截器统一展示
     } finally {
-      setEvaluatingStall(false)
+      if (evaluationRequest.current === controller) {
+        evaluationRequest.current = null
+        setEvaluatingStall(false)
+      }
     }
   }
 
   const handleCreateWorkOrderFromEval = async () => {
-    if (!stallPrediction || !evalDto.stallId || createdWorkOrder || creatingWorkOrder) return
+    if (policyThreshold == null || !stallPrediction || !evalDto.stallId || createdWorkOrder || creatingWorkOrder) return
     if (!evalDishId && !evalDto.dishName?.trim()) {
       notify('建档前请选择该档口的在售菜品并重新研判', { variant: 'warning' })
       return
@@ -459,7 +495,7 @@ function InspectionWorkspace() {
         forcePending: isRisky,
       })
       if (!notifyInspection(created)) return
-      setCreatedWorkOrder(created)
+      setSavedAssessment({ assessment, order: created })
       refreshAfterCreate()
     } catch {
       // 错误提示由全局拦截器统一展示
@@ -470,6 +506,7 @@ function InspectionWorkspace() {
 
   const handleRunBatchScan = async (e: FormEvent) => {
     e.preventDefault()
+    if (!policy.data) return
     setScanningBatch(true)
     try {
       const res = await runBatch({
@@ -553,7 +590,7 @@ function InspectionWorkspace() {
           <TabsTrigger value="ledger" className="shrink-0 gap-1.5">
             <ClipboardCheck className="h-4 w-4" />
             <span>
-              隐患排查台账 (<span className="tabular-nums">{totalCount}</span>)
+              隐患排查台账 (<span className="tabular-nums">{list.data?.total ?? '—'}</span>)
             </span>
           </TabsTrigger>
           {isStaffOrAdmin && (
@@ -591,17 +628,31 @@ function InspectionWorkspace() {
         </div>
       </div>
 
+      {policy.error && (activeTab === 'evaluate' || activeTab === 'batch-scan') &&
+        <QueryFailure name="建档策略" retry={policy.reload} />}
+      {directoryFailed && activeTab !== 'review' && <QueryFailure name="档口目录" retry={refreshStalls} />}
       {/* Tab 1: Inspection Ledger */}
       <TabsContent value="ledger" className="space-y-4">
         <div className="hidden print-only-block mb-3 border-b border-gray-300 pb-2">
-          <h1 className="text-lg font-bold">FoodSurveillance 食品安全隐患巡检与整改台账报告</h1>
+          <h1 className="text-lg font-bold">FoodSurveillance 食品安全隐患巡检与整改台账报告 · {demoLedger ? '模拟巡检' : '正式巡检'}</h1>
           <p className="text-xs text-gray-600">
-            打印时间：{printedAt || '--'} · 当前页记录数：{rows.length} / 总计：{totalCount}
+            打印时间：{printedAt || '--'} · 当前页记录数：{list.data ? rows.length : '—'} / 总计：{list.data?.total ?? '—'}
           </p>
         </div>
 
         <Card className="no-print">
           <CardContent className="space-y-3 p-4">
+            <InspectionSourceSwitch demo={demoLedger} onChange={next => {
+              if (next !== demoLedger) openLedger(next)
+            }} />
+            {focusId ? (
+              <div className="flex flex-wrap items-center gap-3 text-sm">
+                <span className="break-all">已定位巡检单 #{focusId}</span>
+                <Button variant="outline" size="sm" onClick={() => openLedger(demoLedger)}>
+                  查看全部{demoLedger ? '模拟巡检' : '正式巡检'}
+                </Button>
+              </div>
+            ) : (<>
             <DomainFilterBar
               allowAll
               value={dataDomain}
@@ -671,7 +722,6 @@ function InspectionWorkspace() {
               <option value="">全部状态</option>
               <option value="OPEN">未闭环待办（待整改/复核/驳回）</option>
               <option value="REVIEW_REQUIRED">待人工核验（未扣分）</option>
-              <option value="DEMO">演示记录（仅查看）</option>
               <option value="PENDING">待整改</option>
               <option value="SUBMITTED">待监管复核</option>
               <option value="RECTIFIED">复核已整改</option>
@@ -703,18 +753,14 @@ function InspectionWorkspace() {
                 setStallFilter('')
                 setStatusFilter('')
                 setLevelFilter('')
-                setSearchParams((prev) => {
-                  const next = new URLSearchParams()
-                  const t = prev.get('tab')
-                  if (t) next.set('tab', t)
-                  return next
-                })
                 setPage(1)
+                openLedger(demoLedger)
               }}
             >
               清空筛选
             </Button>
             </div>
+            </>)}
           </CardContent>
         </Card>
 
@@ -722,7 +768,8 @@ function InspectionWorkspace() {
           <CardHeader>
             <CardTitle>巡检排查与隐患整改闭环队列</CardTitle>
             <CardDescription>
-              汇总每道餐品的风险检测结果、责任档口与整改进度，确保食安隐患全程追踪与闭环落实
+              {demoLedger ? '模拟巡检仅供查看，不计入正式统计、档口评分或人工复核。'
+                : '正式巡检按餐品汇总风险检测结果、责任档口与整改进度。'}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -739,6 +786,9 @@ function InspectionWorkspace() {
                     ? `当前仅在「${dataDomain === 'US' ? '进口包装专柜' : '现烹中餐窗口'}」分区中检索，暂无符合条件的巡检记录`
                     : '暂无符合条件的巡检记录'}
                 </div>
+                {!demoLedger && !focusId && !keyword && !stallFilter && !statusFilter && !levelFilter && (
+                  <Button size="sm" variant="outline" onClick={() => openLedger(true)}>查看模拟巡检</Button>
+                )}
                 {dataDomain && (keyword || stallFilter || statusFilter || levelFilter) && (
                   <Button
                     type="button"
@@ -894,12 +944,12 @@ function InspectionWorkspace() {
             )}
 
             <div className="no-print">
-              <PaginationBar
+              {list.data && <PaginationBar
                 page={page}
                 pageSize={PAGE_SIZE}
                 total={totalCount}
                 onPageChange={setPage}
-              />
+              />}
             </div>
           </CardContent>
         </Card>
@@ -1025,7 +1075,7 @@ function InspectionWorkspace() {
                     </span>
                   </label>
 
-                  <Button type="submit" variant="ai" disabled={scanningBatch}>
+                  <Button type="submit" variant="ai" disabled={scanningBatch || !policy.data}>
                     <Radar className="h-4 w-4" />
                     {scanningBatch ? '正在全库智算排雷中...' : '启动批量风险扫描'}
                   </Button>
@@ -1066,7 +1116,7 @@ function InspectionWorkspace() {
                     <thead className="border-b border-border text-muted-foreground">
                       <tr>
                         <th className="py-2 pr-3 font-medium">菜品 / 档口</th>
-                        <th className="py-2 pr-3 font-medium">AI 风险定级</th>
+                        <th className="py-2 pr-3 font-medium">风险定级</th>
                         <th className="py-2 pr-3 font-medium">风险分 &amp; 置信度</th>
                         <th className="py-2 pr-3 font-medium">预测菌落增殖</th>
                         <th className="py-2 pr-3 font-medium">配伍冲突数</th>
@@ -1120,7 +1170,7 @@ function InspectionWorkspace() {
                               <Badge variant={it.inspectionStatus === 'REVIEW_REQUIRED' ? 'warn' : 'outline'}>
                                 {it.deduplicated && '复用 '}#{it.inspectionId} · {INSPECTION_STATUS_META[it.inspectionStatus || '']?.label || '已建档'}
                               </Badge>
-                            ) : it.workOrderError || it.needsHumanReview || it.riskScore >= policyThreshold || it.predictedLevel === 'HIGH_HAZARD' || it.predictedLevel === 'MEDIUM_RISK' ? (
+                            ) : it.workOrderError || it.needsHumanReview || (policyThreshold != null && it.riskScore >= policyThreshold) || it.predictedLevel === 'HIGH_HAZARD' || it.predictedLevel === 'MEDIUM_RISK' ? (
                               <Button
                                 type="button"
                                 size="sm"
@@ -1236,7 +1286,7 @@ function InspectionWorkspace() {
                                 ? 'default'
                                 : 'outline'
                             }
-                            disabled={creatingWorkOrder || Boolean(createdWorkOrder)}
+                            disabled={policyThreshold == null || creatingWorkOrder || Boolean(createdWorkOrder)}
                             onClick={() => void handleCreateWorkOrderFromEval()}
                           >
                             <FilePlus2 className="h-3.5 w-3.5" />
@@ -1511,7 +1561,7 @@ function InspectionWorkspace() {
                         const nextId = Number(e.target.value)
                         setEvalDto(prev => ({ ...prev, stallId: nextId, dishName: '', storageTemp: '', violationText: '' }))
                         setEvalDishId(undefined)
-                        setCreatedWorkOrder(null)
+                        setSavedAssessment(null)
                         reloadProfile(true)
                       }}
                     >
@@ -1522,7 +1572,6 @@ function InspectionWorkspace() {
                       ))}
                     </Select>
 
-                    {directoryFailed && <Button variant="outline" size="sm" type="button" onClick={refreshStalls}>重新加载档口</Button>}
                     {profileFailure && <p className="text-xs text-destructive" role="alert">历史指标加载失败，请重新读取后再研判。</p>}
                     {evalStallProfile && (
                       <div className="rounded-xl border border-border bg-muted/40 px-3 py-2 text-[11px] text-muted-foreground">

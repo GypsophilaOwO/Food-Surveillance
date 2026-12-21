@@ -39,7 +39,7 @@ public class IncidentQueries {
             """;
 
     public List<Map<String,Object>> list(Ledger source) {
-        Long site=scope(null);
+        Long site=queryScope(source, null);
         return store.list("SELECT "+HEADER+"""
                 ,(SELECT COUNT(*) FROM recall_task t WHERE t.incident_id=i.id AND t.revision=i.scope_version
                   AND (? IS NULL OR t.stall_id=?)) tasks,
@@ -59,7 +59,7 @@ public class IncidentQueries {
 
     public Map<String,Object> detail(Ledger source,long id,Integer requested) {
         String src=source.name();
-        Long site=scope(null);
+        Long site=queryScope(source, null);
         if(requested!=null) admin();
         String extra=site==null?",i.origin,i.clue,i.owner_name owner,i.opened_by openedBy ":" ";
         var row=store.one("SELECT "+HEADER+extra+" FROM incident i WHERE i.source=? AND i.id=? "+SITE,src,id,site,site);
