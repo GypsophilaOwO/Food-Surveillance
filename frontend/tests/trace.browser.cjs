@@ -210,6 +210,19 @@ async function run() {
     await visible('暂无正式记录')
     await btn('模拟账本').click()
     await btn('场景与复核').click()
+    const [experiment] = await Promise.all([
+      page.waitForEvent('popup'),
+      page.getByRole('link', {name:'查看复核排序实验'}).click()
+    ])
+    await experiment.waitForURL(base + '/review-priority-v2.5.html')
+    await experiment.setViewportSize({width:390,height:844})
+    await experiment.getByText('82 / 115',{exact:true}).waitFor()
+    await experiment.getByRole('button',{name:'10%',exact:true}).click()
+    await experiment.getByText('58 / 115',{exact:true}).waitFor()
+    await experiment.getByRole('button',{name:'按业态'}).click()
+    await experiment.getByText('商超零售',{exact:true}).first().waitFor()
+    assert.ok(await experiment.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    await experiment.close()
     const [report] = await Promise.all([
       page.waitForEvent('popup'),
       page.getByRole('link', { name: '查看新旧模型对照' }).click()

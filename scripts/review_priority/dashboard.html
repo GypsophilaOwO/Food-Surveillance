@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>复核排序实验 · FoodSurveillance</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f7f5;--fg:#172e29;--sub:#516762;--line:#dce6e1;--card:white;--tint:#e4f4eb;--green:#006e51;--bar:#0b9269;--other:#7185ba;--hint:#975515;--gold:#bd781d}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1915;--fg:#ebf3ee;--sub:#a4b9b0;--line:#30433b;--card:#18251f;--tint:#163b31;--green:#75e6ba;--bar:#36c895;--other:#9aaeea;--hint:#ffce87;--gold:#e6ac52}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.65 "Segoe UI","Microsoft Yahei",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1120px,93%);margin:32px auto 60px}
+header,.line,.buttons,.headline,.split{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+header,.line,.headline{justify-content:space-between}
+header{font-weight:650;letter-spacing:.02em;color:var(--green);border-bottom:1px solid var(--line);padding-bottom:14px}
+h1{font-size:clamp(23px,3.3vw,36px);letter-spacing:-.04em;line-height:1.3;margin:25px 0 7px}
+h2{font-size:17px;margin:0}
+p{margin:6px 0;color:var(--sub)}
+.note,small,.metric span,.label,label{color:var(--sub);font-size:13px}
+.controls{display:flex;flex-wrap:wrap;align-items:end;gap:14px 24px;margin:22px 0}
+.buttons{gap:4px}
+select,button{background:var(--card);border:1px solid var(--line);border-radius:9px;color:var(--fg);font:inherit;font-size:14px;cursor:pointer;padding:8px 12px;min-height:40px;max-width:100%}
+select{display:block;margin-top:4px}
+button[aria-pressed=true]{background:var(--green);color:var(--card);border-color:var(--green)}
+button:hover,select:hover{border-color:var(--green)}
+.buttons button{min-width:52px}
+.controls label{min-width:0}
+.controls .label{margin-bottom:4px}
+.pill{color:var(--green);font-size:12px;border-radius:20px;background:var(--tint);padding:4px 10px}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+section,details,.metric{padding:22px;background:var(--card);border-radius:17px;border:1px solid var(--line);min-width:0}
+.metric{padding:18px}
+.metric strong{display:block;font-size:clamp(25px,3.1vw,35px);letter-spacing:-.04em;line-height:1.42}
+.metric:first-child{background:var(--tint)}
+.metric:first-child strong,.main{color:var(--green)}
+.grid{margin:16px 0;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px}
+.bar{height:10px;border-radius:6px;background:var(--line);margin:6px 0 16px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--other);border-radius:6px;transition:width .32s}
+.fifo i{background:#899591}
+.stack_risk i{background:var(--bar)}
+.row .line{font-size:14px}
+.row .line b{font-size:14px}
+.headline{margin-bottom:17px}
+.headline .label{color:var(--green)}
+.highlight{margin-top:18px;padding:16px;color:var(--fg);background:var(--tint);border-radius:12px;font-size:14px}
+.highlight b{color:var(--green)}
+.loss{color:var(--hint)}
+dl{margin:16px 0}
+dt,dd{margin:0}
+.split{justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 0;font-size:14px}
+dd{font-weight:bold}
+.faint{font-size:13px;color:var(--sub)}
+footer{margin-top:16px;color:var(--sub);font-size:13px}
+details{margin-top:14px}
+summary{font-weight:600;cursor:pointer}
+.panel{padding-top:12px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{text-align:right;border-bottom:1px solid var(--line);padding:10px 5px}
+th{font-size:12px;font-weight:500;color:var(--sub)}
+td:first-child,th:first-child{text-align:left}
+@media(max-width:740px){main{margin-top:16px}.metrics{grid-template-columns:1fr 1fr;gap:9px}.grid{grid-template-columns:1fr;gap:12px}.metric,section,details{padding:15px}.controls{gap:12px}.buttons button{padding:7px;min-width:42px}td,th{padding:8px 2px}td,.row .line,.row .line b{font-size:13px}.metric small,.metric span{font-size:12px}.metric{padding:12px}.metric strong{font-size:24px}header{font-size:13px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media print{body{background:white;color:black}main{margin:0 auto}section,.metrics,details{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+<header><span>FoodSurveillance　/　复核研究</span><span class="pill">v2.5.0 · 公开数据离线回放</span></header>
+<h1>同样的复核名额，能多看见多少高风险记录？</h1>
+<p>每城每月分别分配名额。在同一批检查中比较时间顺序、最高等级概率和模型不确定性。</p>
+<div class="controls">
+<label>历史样本<select id="sample">
+<option value="q1">2026 年一季度 · 本次新抽取</option>
+<option value="recent">两城近期 · 既有回放</option>
+<option value="historical">芝加哥 2017 · 既有回放</option>
+<option value="third">v2.3.1 第三阶段 · 回放</option>
+<option value="fourth">v2.3.1 第四阶段 · 回放</option>
+</select></label>
+<div><div class="label" id="capacity">复核预算</div><div id="budgets" class="buttons" role="group" aria-labelledby="capacity"></div></div>
+<label>模型输入<select id="variant"><option value="raw">原始清洗文本</option><option value="masked">遮蔽显性结论</option></select></label>
+</div>
+<div id="summary" class="metrics" aria-live="polite"></div>
+<div class="grid">
+<section>
+<div class="headline"><h2>最高等级覆盖率</h2><span class="label" id="denom"></span></div>
+<div id="chart"></div>
+<small>绿色为预设的融合模型概率排序。按不确定性排序时优先复核四级预测分布熵较大的记录。</small>
+</section>
+<section>
+<div class="headline"><h2>融合模型与时间顺序</h2><span class="pill" id="kind"></span></div>
+<p class="highlight" id="gain"></p>
+<dl id="compare"></dl>
+<p class="note" id="ci"></p>
+<p class="note" id="mask"></p>
+</section>
+</div>
+<section>
+<div class="headline"><h2>预设主比较的分组结果</h2><span class="pill">固定 20% · 原始清洗文本</span></div>
+<div class="buttons" id="groups" role="group" aria-label="分组">
+<button data-group="city">按城市</button><button data-group="month">按月份</button><button data-group="facility">按业态</button>
+</div>
+<table><thead><tr><th id="group"></th><th>记录数</th><th>最高级</th><th>时间命中</th><th>融合命中</th><th>融合漏看</th></tr></thead><tbody id="strata"></tbody></table>
+<p class="note">只拆分主比较已经选中的记录。各业态分到的名额可能不同，小样本仅供查看。</p>
+</section>
+<details open><summary>主比较中的漏看样例</summary><div class="panel" id="failures"></div></details>
+<details><summary>如何理解结果</summary>
+<p>参考等级 3 对应芝加哥检查未通过，或纽约同一主体同日最高检查分数至少 28 分。覆盖率用全部参考等级 3 记录作分母，命中率用已选入复核的记录作分母。</p>
+<p>缺少可用描述的记录保留原时间位置。各城市每月名额向上取整。同日顺序按固定种子生成，概率或熵同分时沿用时间顺序。</p>
+<p>主比较在每个城市内按主体整组重采样 2,000 次，每次重新计算名额和排名。区间反映该组材料的抽样波动。遮蔽只覆盖部分显性结论，不能排除事后信息的影响。</p>
+</details>
+<footer>来源为纽约市和芝加哥市公开巡检记录。仅研究检查完成后的复核顺序，不表示提前预警能力、国内门店表现或人工定案准确率。看板不会连接数据库或更改工单。</footer>
+</main>
+<script id="snapshot" type="application/json">__SNAPSHOT__</script>
+<script>
+'use strict'
+const el=id=>document.getElementById(id)
+const data=JSON.parse(el('snapshot').textContent)
+const methods={fifo:'按时间顺序',ft_risk:'FT · 最高等级概率',stack_risk:'融合模型 · 最高等级概率',compat_risk:'兼容方案 · 最高等级概率',ft_entropy:'FT · 不确定性',stack_entropy:'融合模型 · 不确定性',compat_entropy:'兼容方案 · 不确定性'}
+const labels={CHICAGO:'芝加哥',NYC:'纽约',cafe_bakery_drinks:'咖啡烘焙饮品',fast_food_deli:'快餐熟食',grocery_market:'商超零售',restaurant_general:'一般餐厅',restaurant_asian:'亚洲餐厅',restaurant_latin_italian:'拉美及意式餐厅',school_canteen_institution:'学校及机构',other:'其他'}
+const reasons={lost:'按时间能看到，重排后漏看',missing:'描述缺失，原时间位置未入选',below_budget:'两种排序都未选中'}
+const pct=x=>x==null?'—':(100*x).toFixed(2)+'%'
+const num=x=>x.toLocaleString('zh-CN')
+const label=k=>labels[k]||k
+let budget=20,group='city'
+const current=()=>data[el('sample').value]
+function groups(){
+  const d=current()
+  for(const b of el('groups').children)b.setAttribute('aria-pressed',String(b.dataset.group===group))
+  el('group').textContent={city:'城市',month:'月份',facility:'业态'}[group]
+  const rows=Object.entries(d.groups[group])
+  el('strata').innerHTML=rows.map(([key,v])=>{
+    const s=v.stack_risk
+    return '<tr><td>'+label(key)+'</td><td>'+num(s.rows)+'</td><td>'+s.highest+'</td><td>'+v.fifo.hits+'</td><td class="main">'+s.hits+'</td><td>'+s.missed+'</td></tr>'
+  }).join('')
+}
+
+function render(){
+  const d=current(),variant=el('variant').value
+  const results=d[variant][budget],base=results.fifo,main=results.stack_risk
+  const primary=budget===20 && variant==='raw'
+  for(const b of el('budgets').children)b.setAttribute('aria-pressed',String(+b.value===budget))
+  el('kind').textContent=primary?'预设主比较':'探索性对照'
+  el('summary').innerHTML=[
+    ['融合模型覆盖率',pct(main.coverage),'时间顺序 '+pct(base.coverage)],
+    ['实际复核名额',num(main.selected),'共 '+num(d.rows)+' 条记录'],
+    ['覆盖最高等级',main.hits+' / '+d.highest,'时间顺序命中 '+base.hits+' 条'],
+    ['仍未覆盖',main.missed+' 条','其中 '+main.missing_missed_high+' 条缺少描述']
+  ].map(([title,value,note])=>'<div class="metric"><span>'+title+'</span><strong>'+value+'</strong><small>'+note+'</small></div>').join('')
+  el('denom').textContent='分母为 '+d.highest+' 条最高等级记录'
+  el('chart').innerHTML=Object.entries(methods).map(([id,title])=>{
+    const v=results[id]
+    return '<div class="row '+id+'"><div class="line"><span>'+title+'</span><b>'+v.hits+' 条 · '+pct(v.coverage)+'</b></div><div class="bar"><i style="width:'+100*v.coverage+'%"></i></div></div>'
+  }).join('')
+  const net=main.gained-main.lost
+  el('gain').innerHTML='复核同样的 '+main.selected+' 条，新增命中 <b>'+main.gained+'</b> 条，同时失去原能命中的 <strong class="loss">'+main.lost+'</strong> 条，净'+(net<0?'减少':'增加')+' <b>'+Math.abs(net)+'</b> 条。'
+  el('compare').innerHTML=[
+    ['覆盖率差值',main.delta==null?'—':(main.delta>0?'+':'')+(main.delta*100).toFixed(2)+' 个百分点'],
+    ['时间排序命中率',pct(base.precision)],['融合排序命中率',pct(main.precision)],
+    ['缺描述记录入选 / 全部',main.missing_selected+' / '+d.missing]
+  ].map(([k,v])=>'<div class="split"><dt>'+k+'</dt><dd>'+v+'</dd></div>').join('')
+  const interval=d.bootstrap.intervals.delta
+  el('ci').textContent=primary&&interval?'覆盖率差值的 95% 区间为 '+interval.map(x=>(100*x).toFixed(2)).join(' 至 ')+' 个百分点。':'仅为原始清洗文本、20% 预算的主比较计算区间。'
+  el('mask').textContent='本批有 '+d.text_changed+' 条命中结论词规则。遮蔽后，当前预算下的融合排序命中数从 '+d.raw[budget].stack_risk.hits+' 变为 '+d.masked[budget].stack_risk.hits+'。'
+  el('failures').innerHTML=d.examples.map(r=>'<div class="split"><span>'+label(r.city)+' · '+label(r.facility)+'</span><span>'+reasons[r.reason]+'</span><span class="faint">'+(r.p3==null?'不评分':'最高等级概率 '+pct(r.p3))+'</span></div>').join('')
+  groups()
+}
+for(const n of [5,10,20,30,50]){
+  const b=document.createElement('button')
+  b.value=n;b.textContent=n+'%';b.onclick=()=>{budget=n;render()};el('budgets').append(b)
+}
+for(const b of el('groups').children)b.onclick=()=>{group=b.dataset.group;groups()}
+el('sample').onchange=el('variant').onchange=render
+render()
+</script>
+</body>
+</html>

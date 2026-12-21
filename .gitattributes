@@ -11,3 +11,6 @@ scripts/public_sources/evaluate_inspections.py text eol=lf
 dl_service/semantic_encoder.py text eol=lf
 dl_service/inspection_evidence.py text eol=lf
 docs/inspection-eval-v2.3.1/cohort.json text eol=crlf
+scripts/review_priority/* text eol=lf
+docs/review-priority-v2.5/* text eol=lf
+frontend/public/review-priority-v2.5.html text eol=lf

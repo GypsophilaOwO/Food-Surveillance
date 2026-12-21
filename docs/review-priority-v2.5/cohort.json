@@ -1,0 +1,58 @@
+{
+  "protocol": "a0db9db892992971729b7b262000673986ceb408de4f6410f19fd12b3e93d075",
+  "months": [
+    "2026-01",
+    "2026-02",
+    "2026-03"
+  ],
+  "flow": {
+    "nyc": {
+      "raw": 20486,
+      "invalid": 1220,
+      "retained": 1676,
+      "old": 16226,
+      "development": 0,
+      "recent": 459,
+      "historical": 0,
+      "third": 498,
+      "fourth": 407,
+      "events": 607,
+      "context_rows": 5233
+    },
+    "chi": {
+      "raw": 4096,
+      "invalid": 621,
+      "retained": 424,
+      "old": 734,
+      "development": 1741,
+      "recent": 25,
+      "historical": 0,
+      "third": 537,
+      "fourth": 14,
+      "events": 424,
+      "context_rows": 664
+    }
+  },
+  "subjects": 897,
+  "rows": 1031,
+  "subject_overlap": 0,
+  "event_overlap": 0,
+  "previous_window_overlap": 0,
+  "source_sha256": {
+    "chi_0000.json": "46d3a1c2bb5810c591589bb6baacd1b6a46721933517881d5e46023f72f2c4c4",
+    "chi_0170.json": "9054a2187429705d2688f4963a6b3d516505bb111c22a96463b7de28f448c7df",
+    "chi_2026-01.json": "b5966ca6463d5fd9615f29a339d71b738b6416c65a665213a650fefa19eb1b23",
+    "chi_2026-02.json": "9cb63081345aad2d8d83acfb9c0c3d9c5833ff59da2e12a29022e750edaef3a1",
+    "chi_2026-03.json": "520897e425e2dc16eef210caa9fb29d632ca953bff85aacd3b7bed586aaadd0c",
+    "nyc_0000.json": "898a01a6d404bb142eddee4b77aca54860aa0a088e34be1258cb7ad770693365",
+    "nyc_0170.json": "f432c74e09f794de41a852bed1c3075067d60889d95b46ac22654c71f5a16e75",
+    "nyc_0340.json": "66bc09931f440d1fa9bfc2f00310a9653ca44d85e6648e2ace507a5bff58bba8",
+    "nyc_0510.json": "598ebe87cdce4f0be4f4cb24cc779e3eb8bfde9a1002c5d2bfaa1bda04a3754e",
+    "nyc_2026-01.json": "c31712bb69d10f8c6b7bef382ff37e65a1b2f067f9b61930e0a0e916b82a442c",
+    "nyc_2026-02.json": "dab2947564c960debc128c2850231fcabd3ddd5e0d7d217b6a3bb6a630ef1c41",
+    "nyc_2026-03.json": "c3a70fef7608f034dd8de296e28c2f18832c5178e8ba5213bd0bdee2ad7ced85"
+  },
+  "table_sha256": "092af5f80448fa682f359d84c1854856d7a9d57994069880a0bb88e63c5b0a9e",
+  "legacy": "3180bf27fb1f992586205bd0b7091734b0b63334dc93a6b99a23643fece2019b",
+  "policy": "1e3e6ffc1acf5be40b0b5b9700597dc2da5a79e2b427c8e3542ab84643ab919a"
+}

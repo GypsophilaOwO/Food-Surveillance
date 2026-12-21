@@ -85,6 +85,25 @@ def research_files():
             if path.is_file():
                 require(path.suffix in {".csv", ".json", ".html", ".ubj"}, "Unexpected research file")
                 files.add(path)
+    # Only the locked Q1 source material and final private score tables, never scratch runs.
+    priority = data / "raw/review-priority-v2.5"
+    protocol = ROOT / "docs/review-priority-v2.5"
+    plan = json.loads((protocol / "cohort.json").read_bytes())
+    results = json.loads((protocol / "results.json").read_bytes())
+    require(plan == json.loads((priority / "cohort.json").read_bytes()), "Changed review cohort")
+    require(results["scoring"] == json.loads((priority / "probabilities/models.json").read_bytes()),
+            "Changed review model manifest")
+    files.update({priority / "cohort.json", priority / "q1/manifest.json", priority / "probabilities/models.json"})
+    for name, expected in plan["source_sha256"].items():
+        require(Path(name).name == name and name.endswith(".json"), "Unexpected review source")
+        path = priority / "q1/raw" / name
+        require(digest(path) == expected, "Changed review source " + name)
+        files.add(path)
+    for name, expected in results["scoring"]["tables"].items():
+        require(name in {"q1", "third", "fourth", "recent", "historical"}, "Unexpected review window")
+        path = priority / "probabilities" / (name + ".csv")
+        require(digest(path) == expected, "Changed review scores " + name)
+        files.add(path)
     return sorted(p.relative_to(ROOT).as_posix() for p in files)
 
 

@@ -45,6 +45,16 @@ function Coverage({stats, demo, inspect}: {stats: Stats; demo: boolean; inspect:
     </table></div>
     {!stats.scenes.length && <State empty="尚未登记供餐，暂无可评估的现场样本"/>}
     <p className={muted}>复核仅涵盖已关联样本，不能代表整类门店的准确率。巡检模型当前使用纽约、芝加哥数据训练，各地门店仍需独立验证。</p>
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary/5 p-4">
+      <div>
+        <h3 className="text-sm font-semibold">v2.5.0 复核排序实验</h3>
+        <p className={muted}>切换复核名额，比较按时间、风险概率和不确定性排序的覆盖率。只回放公开巡检记录，当前工单顺序不变。</p>
+      </div>
+      <a href="/review-priority-v2.5.html" target="_blank" rel="noopener noreferrer"
+        className="inline-flex items-center gap-2 text-sm font-medium text-primary underline underline-offset-4">
+        查看复核排序实验 <ArrowRight className="size-4" aria-hidden="true"/>
+      </a>
+    </div>
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
       <div>
         <h3 className="text-sm font-semibold">v2.3.1 巡检分级复评</h3>
