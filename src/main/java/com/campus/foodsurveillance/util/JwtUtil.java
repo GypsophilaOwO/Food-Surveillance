@@ -80,7 +80,8 @@ public class JwtUtil {
 
     public String generateToken(Long userId, String username, String role, Long stallId, long accessVersion) {
         Date now = new Date();
-        Date expirationDate = new Date(now.getTime() + expiration);
+        long ttl = "ADMIN".equals(role) ? Math.min(expiration, 2 * 60 * 60 * 1000L) : expiration;
+        Date expirationDate = new Date(now.getTime() + ttl);
 
         var builder = Jwts.builder()
                 .id(java.util.UUID.randomUUID().toString())
@@ -233,7 +234,7 @@ public class JwtUtil {
             }
             return sb.toString();
         } catch (Exception e) {
-            return Integer.toHexString(token.hashCode());
+            throw new IllegalStateException("SHA-256 unavailable", e);
         }
     }
 }

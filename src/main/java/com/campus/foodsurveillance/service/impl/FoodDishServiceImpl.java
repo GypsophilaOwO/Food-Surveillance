@@ -99,6 +99,9 @@ public class FoodDishServiceImpl extends ServiceImpl<FoodDishMapper, FoodDish> i
         return dishQualityValidator.validateAndEstimate(dto, editingDishId);
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.campus.foodsurveillance.service.ChangeJournal journal;
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public FoodDish createDishWithIngredients(DishCreateDTO dto) {
@@ -152,6 +155,7 @@ public class FoodDishServiceImpl extends ServiceImpl<FoodDishMapper, FoodDish> i
                 relationService.save(rel);
             }
         }
+        if (journal != null && UserContext.isAdmin()) journal.createdDish(dish.getId());
         evictDishCaches(dish.getId(), dto.getStallId());
         log.info("菜品创建及成分关联成功: dishId={}, dishName={}, dataDomain={}, status={}, ingredientCount={}",
                 dish.getId(), dish.getDishName(), domain, initialStatus,
@@ -471,7 +475,12 @@ public class FoodDishServiceImpl extends ServiceImpl<FoodDishMapper, FoodDish> i
         return ("CN".equals(up) || "US".equals(up)) ? up : null;
     }
 
-    private void evictDishCaches(Long dishId, Long stallId) {
+    @Override
+    public void evictDishCaches(Long dishId, Long stallId) {
+        InspectionWorkflow.afterCommit(() -> clearCaches(dishId, stallId));
+    }
+
+    private void clearCaches(Long dishId, Long stallId) {
         redisUtil.delete("dish:list:all");
         redisUtil.delete("dish:list:all:domain:CN");
         redisUtil.delete("dish:list:all:domain:US");

@@ -593,6 +593,7 @@ export interface DlHealthStatus {
 }
 
 export interface OverviewStatsVO {
+  demoExcluded?: boolean
   demoInspectionCount?: number
   reviewRequiredCount?: number
   dataDomain?: string

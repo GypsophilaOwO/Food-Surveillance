@@ -75,18 +75,12 @@ function parseDrugConflictsLog(raw?: string | null): DrugConflictMatchVO[] {
 }
 
 export function PersonalWarningPage() {
-  const { user, isAdmin } = useAuth()
-  const [selectedUser, setSelectedUser] = useState<number>()
+  const { user } = useAuth()
   if (!user?.id) return null
-  const targetUserId = isAdmin && selectedUser ? selectedUser : user.id
-  return <ProfileWorkspace key={JSON.stringify([user.id, user.role, targetUserId])}
-    targetUserId={targetUserId} setTargetUserId={setSelectedUser} />
+  return <ProfileWorkspace key={user.id} targetUserId={user.id} />
 }
 
-// An account switch must discard unsaved health details, reports and in-flight responses together.
-function ProfileWorkspace({ targetUserId, setTargetUserId }: {
-  targetUserId: number; setTargetUserId: (id: number) => void
-}) {
+function ProfileWorkspace({ targetUserId }: { targetUserId: number }) {
   const { user, isAdmin } = useAuth()
   const [members, setMembers] = useState<UserHealthMember[]>([])
   // null: 当前用户本人主档案; >0: 选中家庭成员档案 ID; -1: 正在新建家庭成员档案
@@ -138,8 +132,6 @@ function ProfileWorkspace({ targetUserId, setTargetUserId }: {
     window.setTimeout(() => window.print(), 40)
   }
 
-  const accounts = useLatestQuery(isAdmin ? healthProfileApi.listAdminUsers : null)
-  const adminUsers = accounts.data ?? []
   const stallQuery = useLatestQuery(useCallback((signal: AbortSignal) => stallApi.list(undefined, signal), []))
   const stalls = useMemo(() => stallQuery.data ?? [], [stallQuery.data])
   const medicines = useLatestQuery(crossHazardApi.getDrugCatalog)
@@ -482,7 +474,6 @@ function ProfileWorkspace({ targetUserId, setTargetUserId }: {
         })
         await loadHealthProfiles(targetUserId, savedMember.id ?? null)
       }
-      if (isAdmin) accounts.reload()
     } catch {
       // 错误提示由全局拦截器统一展示
     } finally {
@@ -511,7 +502,6 @@ function ProfileWorkspace({ targetUserId, setTargetUserId }: {
         notify('已删除该家庭成员档案', { variant: 'success' })
         await loadHealthProfiles(targetUserId, null)
       }
-      if (isAdmin) accounts.reload()
     } catch {
       // 错误提示由全局拦截器统一展示
     } finally {
@@ -541,8 +531,6 @@ function ProfileWorkspace({ targetUserId, setTargetUserId }: {
         setLoadingProfile(true)
         void loadHealthProfiles(targetUserId, activeMemberId)
       }}>重新读取档案</Button>
-      {isAdmin && user && user.id !== targetUserId &&
-        <Button variant="outline" size="sm" onClick={() => setTargetUserId(user.id)}>返回本人档案</Button>}
     </div>
   }
 
@@ -552,7 +540,6 @@ function ProfileWorkspace({ targetUserId, setTargetUserId }: {
 
   return (
     <div className="space-y-6">
-      {accounts.error && <QueryFailure name="健康档案用户列表" retry={accounts.reload} />}
       {stallQuery.error && <QueryFailure name="档口目录" retry={stallQuery.reload} />}
       {medicines.error && <QueryFailure name="药品目录" retry={medicines.reload} />}
       {allergens.error && <QueryFailure name="过敏原指南" retry={allergens.reload} />}
@@ -594,29 +581,7 @@ function ProfileWorkspace({ targetUserId, setTargetUserId }: {
             </div>
 
             <div className="flex items-center gap-2">
-              {isAdmin || !user ? (
-                <Select
-                  className="w-full sm:w-80"
-                  disabled={savingProfile || deletingProfile || !adminUsers.length}
-                  aria-label="选择健康档案用户"
-                  value={String(targetUserId)}
-                  onChange={(e) => setTargetUserId(Number(e.target.value))}
-                >
-                  {adminUsers.length > 0 ? (
-                    adminUsers.map((u) => (
-                      <option key={u.id} value={String(u.id)}>
-                        #{u.id} {u.realName || u.username}
-                        {u.hasProfile ? ' · 本人已建档' : ' · 本人未建档'}
-                        {u.memberCount > 0 ? ` (+${u.memberCount}成员)` : ''}
-                      </option>
-                    ))
-                  ) : (
-                  <option value={String(targetUserId)}>当前档案 · 用户 #{targetUserId}</option>
-                  )}
-                </Select>
-              ) : (
-                <Badge variant="safe">已绑定本人账号 ({user.realName || user.username})</Badge>
-              )}
+              <Badge variant="safe">仅本人可见 · {user?.realName || user?.username}</Badge>
             </div>
           </div>
 

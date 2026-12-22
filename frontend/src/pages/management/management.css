@@ -1,0 +1,49 @@
+/* Use the actual space left by the sidebar, including when it collapses. */
+.management-page {
+  container: management / inline-size;
+}
+
+.management-tabs > [role="tab"] {
+  flex: 1 0 46%;
+}
+
+@container management (width < 21rem) {
+  .management-tabs > [role="tab"] svg {
+    display: none;
+  }
+}
+
+@container management (width >= 30rem) {
+  .management-tabs:not([data-count="7"]) > [role="tab"] {
+    flex-basis: 30%;
+  }
+}
+
+/* Keep four plus three actions balanced instead of stranding the last tab. */
+@container management (width >= 38rem) {
+  .management-tabs[data-count="7"] > [role="tab"] {
+    flex-basis: 23%;
+  }
+}
+
+@container management (width >= 46rem) {
+  .management-tabs[data-count="5"] > [role="tab"] {
+    flex-basis: auto;
+  }
+}
+
+@container management (width >= 53rem) {
+  .management-tabs[data-count="6"] > [role="tab"] {
+    flex-basis: auto;
+  }
+}
+
+@container management (width >= 60rem) {
+  .management-tabs[data-count="7"] > [role="tab"] {
+    flex-basis: auto;
+  }
+}
+
+.management-stalls {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+}

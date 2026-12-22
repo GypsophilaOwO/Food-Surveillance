@@ -2,6 +2,10 @@ import { useCallback, useRef } from 'react'
 import type { DishSafetyReportVO } from '@/types'
 import { notify } from './notify'
 
+export function notifyInspectionChanged() {
+  window.dispatchEvent(new Event('foodsec:inspections-changed'))
+}
+
 // 同一次写入超时后，保留编号供原参数重试。改变参数或收到成功回执后使用新编号。
 export function useInspectionWrite<T extends { requestId?: string }, R>(send: (data: T) => Promise<R>) {
   const last = useRef<{ key: string; id: string } | null>(null)
@@ -14,6 +18,7 @@ export function useInspectionWrite<T extends { requestId?: string }, R>(send: (d
     const entry = last.current
     const response = await send({ ...data, requestId: entry.id })
     if (last.current === entry) last.current = null
+    notifyInspectionChanged()
     return response
   }, [send])
 }

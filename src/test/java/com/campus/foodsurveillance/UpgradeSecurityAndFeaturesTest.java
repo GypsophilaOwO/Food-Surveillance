@@ -216,7 +216,11 @@ class UpgradeSecurityAndFeaturesTest {
         UserContext.setCurrentUserId(1L);
         UserContext.setCurrentUserRole("ADMIN");
         Mockito.when(healthProfileService.getByUserId(3L)).thenReturn(UserHealthProfile.builder().userId(3L).build());
-        assertEquals(200, healthController.getProfile(3L).getCode());
+        assertEquals(403, healthController.getProfile(3L).getCode());
+        assertEquals(403, healthController.deleteProfile(3L).getCode());
+        assertEquals(403, healthController.saveOrUpdate(updateOtherDto).getCode());
+        assertEquals(403, warningController.getHistory(3L).getCode());
+        assertEquals(200, healthController.getProfile(1L).getCode());
     }
 
     @Test
@@ -1283,9 +1287,13 @@ class UpgradeSecurityAndFeaturesTest {
         UserContext.setCurrentUserRole("STUDENT");
         assertEquals(400, controller.saveMember(dto).getCode());
 
-        // 管理员不受 10 份上限约束，放行返回 200
+        // Only the owner's own household is exempt from the count limit.
         UserContext.setCurrentUserId(1L);
         UserContext.setCurrentUserRole("ADMIN");
+        assertEquals(403, controller.saveMember(dto).getCode());
+        Mockito.verify(memberMapper, Mockito.never()).insert(any(UserHealthMember.class));
+        dto.setOwnerUserId(1L);
+        Mockito.when(userMapper.lockAccount(1L)).thenReturn(1L);
         assertEquals(200, controller.saveMember(dto).getCode());
     }
 

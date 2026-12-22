@@ -23,6 +23,9 @@ public class JobPositionServiceImpl extends ServiceImpl<JobPositionMapper, JobPo
     private static final String CACHE_LIST_KEY = "job-position:list";
     private static final long CACHE_EXPIRE_SECONDS = 300;
     private final RedisUtil redisUtil;
+    private final org.springframework.jdbc.core.JdbcTemplate db;
+    @org.springframework.beans.factory.annotation.Value("${food.public-site:false}")
+    private boolean publicSite;
 
     @Override
     public JobPosition create(JobPositionCreateDTO dto) {
@@ -48,6 +51,9 @@ public class JobPositionServiceImpl extends ServiceImpl<JobPositionMapper, JobPo
     @Override
     @SuppressWarnings("unchecked")
     public List<JobPosition> listCached() {
+        if (publicSite) return lambdaQuery()
+                .notInSql(JobPosition::getId, "SELECT job_id FROM site_archived_job")
+                .orderByDesc(JobPosition::getCreateTime).list();
         Object cached = redisUtil.get(CACHE_LIST_KEY);
         if (cached instanceof List<?>) {
             log.debug("从缓存获取工作岗位列表: key={}", CACHE_LIST_KEY);
@@ -62,6 +68,11 @@ public class JobPositionServiceImpl extends ServiceImpl<JobPositionMapper, JobPo
     @Override
     public boolean deleteAndEvict(Long id) {
         log.info("删除工作岗位请求: id={}", id);
+        if (publicSite) return db.update("""
+                INSERT INTO site_archived_job(job_id)
+                SELECT id FROM job_position WHERE id=? AND NOT EXISTS (
+                    SELECT 1 FROM site_archived_job WHERE job_id=?)
+                """, id, id) == 1;
         boolean deleted = removeById(id);
         if (deleted) {
             redisUtil.delete(CACHE_LIST_KEY);

@@ -1,5 +1,7 @@
 package com.campus.foodsurveillance.controller;
 
+import com.campus.foodsurveillance.annotation.OwnerChange;
+
 import com.campus.foodsurveillance.annotation.RequireRole;
 import com.campus.foodsurveillance.common.Result;
 import com.campus.foodsurveillance.dto.JobPositionCreateDTO;
@@ -33,6 +35,7 @@ public class JobPositionController {
     @Operation(summary = "新增工作岗位", description = "需要先登录，且 JWT 中的角色必须为 ADMIN")
     @RequireRole("ADMIN")
     @PostMapping
+    @OwnerChange(OwnerChange.Kind.JOB_CREATE)
     public Result<JobPosition> create(@Valid @RequestBody JobPositionCreateDTO dto) {
         try {
             return Result.success("岗位新增成功", jobPositionService.create(dto));
@@ -44,10 +47,11 @@ public class JobPositionController {
     @Operation(summary = "删除工作岗位", description = "需要先登录，且 JWT 中的角色必须为 ADMIN")
     @RequireRole("ADMIN")
     @DeleteMapping("/{id}")
+    @OwnerChange(OwnerChange.Kind.JOB_ARCHIVE)
     public Result<Void> delete(@PathVariable @Positive(message = "岗位ID必须大于0") Long id) {
         if (id == null || !jobPositionService.deleteAndEvict(id)) {
             return Result.error(404, "岗位不存在");
         }
-        return Result.success("岗位删除成功", null);
+        return Result.success("岗位已移出列表", null);
     }
 }

@@ -87,16 +87,23 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         }
 
         String normalizedUsername = dto.getUsername().trim();
-        String name = normalizedUsername.toLowerCase(java.util.Locale.ROOT);
+        User user = getOne(new LambdaQueryWrapper<User>().eq(User::getUsername, normalizedUsername));
+        // Public owner authentication has no password, bootstrap or legacy OTP fallback.
+        if (publicSite && user != null && (Long.valueOf(1L).equals(user.getId()) || "ADMIN".equalsIgnoreCase(user.getRole()))) {
+            siteAccounts.record(Action.LOGIN_FAILED, user.getId());
+            throw new RuntimeException("请使用站主通行密钥");
+        }
+        // MySQL can match accent/case aliases. Count attempts against the canonical account.
+        String name = (publicSite && user != null ? user.getUsername() : normalizedUsername)
+                .toLowerCase(java.util.Locale.ROOT);
         String failKey = LOGIN_FAIL_KEY_PREFIX + (publicSite ? JwtUtil.sha256Hex(name) : name);
         Object failObj = publicSite ? redisUtil.loginFailures(failKey) : redisUtil.get(failKey);
         if (failObj instanceof Number failNum && failNum.longValue() >= MAX_LOGIN_FAIL_ATTEMPTS) {
-            if (publicSite) siteAccounts.record(Action.LOGIN_LOCKED, null);
+            if (publicSite) siteAccounts.record(Action.LOGIN_LOCKED, user == null ? null : user.getId());
             log.warn("登录拦截: 连续失败次数过多已临时锁定");
             throw new RuntimeException("密码连续错误次数过多，账号已临时锁定 5 分钟，请稍后再试");
         }
 
-        User user = getOne(new LambdaQueryWrapper<User>().eq(User::getUsername, normalizedUsername));
         if (user == null) {
             if (publicSite) redisUtil.recordLoginFailure(failKey, LOGIN_LOCK_SECONDS);
             else redisUtil.incrementWithTtl(failKey, LOGIN_LOCK_SECONDS);
@@ -120,7 +127,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
 
         String token = publicSite ? siteAccounts.signIn(user)
                 : jwtUtil.generateToken(user.getId(), user.getUsername(), user.getRole(), user.getStallId());
-        if (token == null) throw new RuntimeException("用户名或密码错误");
+        if (token == null) {
+            if (publicSite) redisUtil.recordLoginFailure(failKey, LOGIN_LOCK_SECONDS);
+            throw new RuntimeException("登录失败");
+        }
         redisUtil.delete(failKey);
         user.setPassword(null); // 脱敏，杜绝安全泄漏
         user.setToken(token);

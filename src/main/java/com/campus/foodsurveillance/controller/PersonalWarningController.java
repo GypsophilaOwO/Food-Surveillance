@@ -28,13 +28,13 @@ public class PersonalWarningController {
 
     private final PersonalWarningService personalWarningService;
 
-    @Operation(summary = "个性化预警综合评估", description = "输入消费者ID、可选家庭成员ID(memberId)与选购菜品，输出四级预警、NMPA 药食冲突及单餐热量/钠/糖定量汇总（仅本人或 ADMIN 可触发）")
+    @Operation(summary = "个性化预警综合评估", description = "输入消费者ID、可选家庭成员ID(memberId)与选购菜品，输出四级预警、NMPA 药食冲突及单餐热量/钠/糖定量汇总（仅本人 可触发）")
     @PostMapping("/evaluate")
     public Result<PersonalWarningResultVO> evaluate(@Valid @RequestBody PersonalCheckDTO dto) {
         if (dto.getUserId() == null || dto.getDishIds() == null || dto.getDishIds().isEmpty()) {
             return Result.error(400, "用户ID和选购菜品列表不能为空");
         }
-        if (!UserContext.isSelfOrAdmin(dto.getUserId())) {
+        if (!UserContext.isSelf(dto.getUserId())) {
             return Result.error(403, "仅允许对本人账号发起餐饮安全评估");
         }
         try {
@@ -49,10 +49,10 @@ public class PersonalWarningController {
         }
     }
 
-    @Operation(summary = "查询用户历史预警记录", description = "仅本人或 ADMIN 可查看个人预警历史")
+    @Operation(summary = "查询用户历史预警记录", description = "仅本人 可查看个人预警历史")
     @GetMapping("/history/{userId}")
     public Result<List<PersonalWarningLog>> getHistory(@Parameter(description = "消费者用户ID", required = true) @PathVariable Long userId) {
-        if (!UserContext.isSelfOrAdmin(userId)) {
+        if (!UserContext.isSelf(userId)) {
             return Result.error(403, "无权查看其他用户的历史预警流水");
         }
         return Result.success(personalWarningService.getUserWarningHistory(userId));

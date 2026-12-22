@@ -1,6 +1,5 @@
 import { request } from './client'
 import type {
-  AdminUserProfileSummary,
   DiseaseCatalogVO,
   HealthMemberDTO,
   HealthProfileDTO,
@@ -20,8 +19,6 @@ export const healthProfileApi = {
     request.post<UserHealthMember>('/health-profile/member/save', dto),
   deleteMember: (memberId: number) =>
     request.delete<void>(`/health-profile/member/${memberId}`),
-  listAdminUsers: () =>
-    request.get<AdminUserProfileSummary[]>('/health-profile/admin/users'),
   getDiseaseCatalog: () =>
     request.get<DiseaseCatalogVO>('/health-profile/disease-catalog'),
 }

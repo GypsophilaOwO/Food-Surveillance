@@ -1,5 +1,7 @@
 package com.campus.foodsurveillance.controller;
 
+import com.campus.foodsurveillance.annotation.OwnerChange;
+
 import com.campus.foodsurveillance.annotation.RequireRole;
 import com.campus.foodsurveillance.common.Result;
 import com.campus.foodsurveillance.dto.IngredientCreateDTO;
@@ -53,6 +55,7 @@ public class IngredientController {
     @Operation(summary = "新增食品原料或添加剂", description = "仅 ADMIN 或 STALL_STAFF 可录入新成分")
     @RequireRole({"ADMIN", "STALL_STAFF"})
     @PostMapping("/create")
+    @OwnerChange(OwnerChange.Kind.INGREDIENT_CREATE)
     public Result<FoodIngredient> create(@Valid @RequestBody IngredientCreateDTO dto) {
         String allergenCode = dto.getAllergenCode() != null && !dto.getAllergenCode().isBlank()
                 ? dto.getAllergenCode().trim().toUpperCase()

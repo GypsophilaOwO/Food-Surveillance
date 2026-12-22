@@ -81,7 +81,7 @@ class HealthProfileDatabaseTest {
         assertEquals("D", stored.getCurrentMedications());
     }
 
-    @Test void adminSummaryContainsOnlyDirectoryFieldsAndChecksOwnerOnEdit() {
+    @Test void adminCannotViewOrAlterAnotherHousehold() {
         var saved=api.saveMember(member("甲")).getData();
         UserContext.setCurrentUserRole("ADMIN");
         var changed=member("乙");
@@ -89,11 +89,12 @@ class HealthProfileDatabaseTest {
         changed.setOwnerUserId(1L);
         assertNotEquals(200, api.saveMember(changed).getCode());
         assertEquals("甲",api.listMembers(owner).getData().get(0).getMemberName());
-        var directory=api.listAllUsersWithProfileSummary().getData();
-        var summary = directory.stream().filter(r -> r.id() == owner).findFirst().orElseThrow();
-        var row = json.convertValue(summary, java.util.Map.class);
-        assertEquals(Set.of("id","username","realName","role","hasProfile","memberCount"),row.keySet());
-        assertEquals(1, ((Number)row.get("memberCount")).intValue());
+        UserContext.setCurrentUserId(1L);
+        assertEquals(403,api.listAllUsersWithProfileSummary().getCode());
+        assertEquals(403,api.listMembers(owner).getCode());
+        assertEquals(403,api.deleteMember(saved.getId()).getCode());
+        asOwner();
+        assertEquals(1,api.listMembers(owner).getData().size());
     }
 
     @Test void concurrentCreatesShareOneRemainingSlot() throws Exception {

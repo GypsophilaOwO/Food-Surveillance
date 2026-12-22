@@ -17,5 +17,7 @@ public class LoginDTO {
     @Schema(description = "登录密码", example = "123456", requiredMode = Schema.RequiredMode.REQUIRED)
     @NotBlank(message = "密码不能为空")
     @Size(min = 6, max = 100, message = "密码长度必须在6-100之间")
+    @lombok.ToString.Exclude
     private String password;
+
 }

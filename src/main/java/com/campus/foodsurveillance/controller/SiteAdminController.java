@@ -1,5 +1,7 @@
 package com.campus.foodsurveillance.controller;
 
+import com.campus.foodsurveillance.annotation.OwnerChange;
+
 import com.campus.foodsurveillance.annotation.RequireRole;
 import com.campus.foodsurveillance.common.Result;
 import com.campus.foodsurveillance.context.UserContext;
@@ -32,6 +34,7 @@ public class SiteAdminController {
     private final JdbcTemplate db;
     private final StringRedisTemplate redis;
     private final SiteAccounts accounts;
+    private final com.campus.foodsurveillance.service.ChangeJournal journal;
 
     private static final String ACCOUNTS = """
              FROM sys_user u LEFT JOIN site_account_state a ON u.id=a.user_id
@@ -50,7 +53,7 @@ public class SiteAdminController {
                 """.formatted(ACTIVE) + ACCOUNTS);
         data.putAll(db.queryForMap("""
                 SELECT COUNT(IF(action='LOGIN_SUCCESS',1,NULL)) AS successful,
-                       COUNT(IF(action IN ('LOGIN_FAILED','LOGIN_LOCKED','LOGIN_DISABLED'),1,NULL)) AS rejected
+                       COUNT(IF(action IN ('LOGIN_FAILED','LOGIN_LOCKED','LOGIN_DISABLED','MFA_FAILED'),1,NULL)) AS rejected
                   FROM site_auth_event WHERE occurred_at >= NOW(3)-INTERVAL 24 HOUR
                 """));
         data.put("firstEventAt", db.queryForObject("""
@@ -59,7 +62,7 @@ public class SiteAdminController {
         data.put("trend", db.queryForList("""
                 SELECT DATE_FORMAT(occurred_at,'%Y-%m-%d') AS dayLabel,
                        COUNT(IF(action='LOGIN_SUCCESS',1,NULL)) AS successful,
-                       COUNT(IF(action IN ('LOGIN_FAILED','LOGIN_LOCKED','LOGIN_DISABLED'),1,NULL)) AS rejected
+                       COUNT(IF(action IN ('LOGIN_FAILED','LOGIN_LOCKED','LOGIN_DISABLED','MFA_FAILED'),1,NULL)) AS rejected
                   FROM site_auth_event WHERE occurred_at >= CURRENT_DATE-INTERVAL 6 DAY
                  GROUP BY dayLabel ORDER BY dayLabel
                 """));
@@ -147,6 +150,7 @@ public class SiteAdminController {
     @RequireRole({"ADMIN"})
     @PostMapping("/status")
     @Transactional
+    @OwnerChange(OwnerChange.Kind.ACCOUNT_STATUS)
     public Result<Void> status(@Valid @RequestBody Status request) {
         if (!UserContext.isAdmin()) return Result.error(403, "仅管理员可管理账号");
         if (db.queryForList("""
@@ -158,5 +162,83 @@ public class SiteAdminController {
             accounts.change(request.id(), request.suspended() ? Action.SUSPEND : Action.RESTORE, null, null);
         }
         return Result.success();
+    }
+
+    public record Kick(@Positive long id, @NotNull @PositiveOrZero Long accessVersion) {}
+
+    @RequireRole("ADMIN")
+    @PostMapping("/force-logout")
+    @Transactional
+    @OwnerChange(OwnerChange.Kind.FORCE_LOGOUT)
+    public Result<Void> forceLogout(@Valid @RequestBody Kick request) {
+        if (!UserContext.isAdmin()) return Result.error(403, "仅站主可撤销会话");
+        if (db.queryForList("SELECT id FROM sys_user WHERE id=? AND (id=1 OR id>6) FOR UPDATE",
+                Long.class, request.id()).isEmpty()) return Result.error(404, "账号不存在");
+        if (accounts.lockedAccess(request.id()).version() != request.accessVersion())
+            return Result.error(409, "账号权限已变化，请刷新后重试");
+        accounts.forceOut(request.id());
+        return Result.success();
+    }
+
+    @RequireRole("ADMIN")
+    @PostMapping("/changes/{id}/undo")
+    @OwnerChange(OwnerChange.Kind.UNDO)
+    public Result<Void> undo(@PathVariable long id) throws java.io.IOException {
+        return journal.undo(id);
+    }
+
+    @RequireRole("ADMIN")
+    @GetMapping("/changes")
+    @Transactional(readOnly = true)
+    public Result<?> changes(@RequestParam(defaultValue="1") int page) {
+        return page(page, 8, """
+                SELECT id, DATE_FORMAT(occurred_at,'%Y-%m-%d %H:%i:%s') AS occurredAt,
+                operator_id AS operatorId, action, target_id AS targetId,
+                CAST(before_state AS CHAR) AS beforeState, CAST(after_state AS CHAR) AS afterState
+                """, " FROM site_admin_change ", "id DESC", new ArrayList<>());
+    }
+
+    private static final String ALERT = """
+            (action IN ('MFA_FAILED','CONFIRM_FAILED','LOGIN_LOCKED','LOGIN_DISABLED','KEY_FAILED','KEY_RECOVERY','KEY_BOUND')
+              OR (subject_id=1 AND action='LOGIN_FAILED'))
+            """;
+
+    @RequireRole("ADMIN")
+    @GetMapping("/alerts")
+    public Result<?> alerts() {
+        return Result.success(db.queryForMap("""
+                SELECT COUNT(*) AS unread, IFNULL(MAX(id),0) AS latest,
+                       DATE_FORMAT(MAX(occurred_at),'%Y-%m-%d %H:%i:%s') AS lastAt
+                  FROM site_auth_event WHERE id>(SELECT acknowledged_event FROM site_owner_factor WHERE user_id=1) AND
+                """ + ALERT));
+    }
+
+    @RequireRole("ADMIN")
+    @PostMapping("/alerts/{id}/ack")
+    @Transactional
+    public Result<Void> acknowledge(@PathVariable @Positive long id) {
+        if (db.update("""
+                UPDATE site_owner_factor SET acknowledged_event=? WHERE user_id=1 AND acknowledged_event<?
+                AND EXISTS(SELECT 1 FROM site_auth_event WHERE id=? AND
+                """ + ALERT + ")", id, id, id) != 1) return Result.error(409, "请刷新提醒");
+        accounts.record(Action.ALERT_ACK, 1L);
+        return Result.success();
+    }
+
+    @RequireRole("ADMIN")
+    @GetMapping("/archived-jobs")
+    public Result<?> archivedJobs() {
+        return Result.success(db.queryForList("""
+                SELECT j.id,j.title,DATE_FORMAT(a.archived_at,'%Y-%m-%d %H:%i:%s') AS archivedAt
+                FROM site_archived_job a JOIN job_position j ON j.id=a.job_id ORDER BY a.archived_at DESC
+                """));
+    }
+
+    @RequireRole("ADMIN")
+    @PostMapping("/archived-jobs/{id}/restore")
+    @OwnerChange(OwnerChange.Kind.JOB_RESTORE)
+    public Result<Void> restoreJob(@PathVariable long id) {
+        return db.update("DELETE FROM site_archived_job WHERE job_id=?", id) == 1
+                ? Result.success() : Result.error(409, "岗位已恢复或不存在");
     }
 }

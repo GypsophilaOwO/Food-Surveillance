@@ -5,19 +5,19 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { chromium } = require('playwright')
 
-const port = process.env.FS_QA_PORT
-assert(/^[1-9][0-9]{3,4}$/.test(port) && Number(port) <= 65535)
-const qa = fs.realpathSync(path.resolve(__dirname, '../../target/qa250/lab'))
-const secret = fs.readFileSync(path.join(qa, 'site-admin.txt'), 'utf8').trim()
-assert(/^[0-9a-f]{48}$/.test(secret))
-const origin = 'http://127.0.0.1:' + port
-const root = origin + '/food'
+const { device, enroll, header, origin, root } = require('./owner-device.cjs')
+const { checkNavigation } = require('./site-navigation.cjs')
+const qa = fs.realpathSync(path.resolve(__dirname, '../../target/qa252/lab'))
+let authenticator, ownerToken
 const username = 'test_' + crypto.randomBytes(6).toString('hex')
 const password = crypto.randomBytes(15).toString('hex')
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
 
-async function api(route, token, body, expected = 200) {
-  const headers = { 'Content-Type': 'application/json' }
+async function api(route, token, body, expected = 200, challengeOnly = false) {
+  const headers = { 'Content-Type': 'application/json', Origin:origin }
+  if (!challengeOnly && token && token === ownerToken && ['admin/site/status','auth/merchant/assign'].includes(route)) {
+    headers['X-Owner-Confirmation'] = await header(authenticator,await api(route, token, body, 428, true))
+  }
   if (token) headers.Authorization = 'Bearer ' + token
   if (body) await delay(550)
   const res = await fetch(root + '/api/' + route, {
@@ -29,20 +29,30 @@ async function api(route, token, body, expected = 200) {
 }
 const login = (expected, user = username, pass = password) => api('auth/login', null, { username: user, password: pass }, expected)
 
-async function render(browser, token, admin) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 940 } })
+async function render(browser, token, role) {
+  const admin = role === 'ADMIN'
+  const page = admin ? authenticator : await browser.newPage({ viewport: { width: 1440, height: 940 } })
+  await page.setViewportSize({width:1440,height:940})
   page.setDefaultTimeout(11000)
   await page.addInitScript(t => localStorage.setItem('foodsec_token', t), token)
-  await page.goto(root + '/management?tab=site', { waitUntil: 'domcontentloaded' })
+  const privateReads = []
+  if (!admin) page.on('request', r => {
+    if (r.url().includes('/api/admin/site/')) privateReads.push(r.method())
+  })
+  await page.goto(root + '/management?tab=site&view=events', { waitUntil: 'domcontentloaded' })
   await page.getByRole('tab', { name: /档口档案/ }).waitFor()
   const tab = page.getByRole('tab', { name: '账号与审计' })
   if (!admin) {
     await page.getByRole('heading', { name: '餐饮档口与进口专柜档案' }).waitFor()
     assert.equal(await tab.count(), 0)
     assert.equal(await page.getByText('网站运行概况').count(), 0)
+    await checkNavigation(page, role)
+    assert.deepEqual(privateReads, [])
     await page.close()
   } else {
     await tab.waitFor()
+    await checkNavigation(page, role)
+    await page.goto(root + '/management?tab=site')
     await page.getByText('查询正常', { exact: true }).waitFor()
     await page.getByText('模型就绪', { exact: true }).waitFor()
     await page.getByText('受保护账号', { exact: true }).waitFor()
@@ -51,7 +61,8 @@ async function render(browser, token, admin) {
 }
 
 async function main(browser) {
-  const admin = (await login(200, 'admin', secret)).token
+  authenticator = await device(browser)
+  const admin = ownerToken = await enroll(authenticator)
   await api('admin/site/accounts', null, null, 401)
   await api('admin/site/accounts?size=51', admin, null, 400)
   for (const id of [1, 2]) await api('admin/site/status', admin, { id, suspended: true, accessVersion: 0 }, 400)
@@ -70,10 +81,13 @@ async function main(browser) {
     await api('admin/site/' + endpoint, personal, null, 403)
   }
   await api('admin/site/status', personal, { id, suspended: true, accessVersion: 0 }, 403)
-  await render(browser, personal, false)
+  await render(browser, personal, 'STUDENT')
   console.log('Role isolation, protected accounts, active user and registration passed')
 
-  const page = await render(browser, admin, true)
+  const page = await render(browser, admin, 'ADMIN')
+  async function confirmOwner() {
+    await button('用通行密钥确认').click()
+  }
   const errors = []
   page.on('pageerror', err => errors.push(err.name))
   const button = name => page.getByRole('button', { name, exact: true })
@@ -90,6 +104,7 @@ async function main(browser) {
   await capture('accounts')
   await button('停用').click()
   await button('确认停用').click()
+  await confirmOwner()
   await button('恢复').waitFor()
   assert.equal((await read()).active, 0)
   const permission = { id, username, previousStallId: null, stallId: 1, accessVersion: fresh.accessVersion }
@@ -99,6 +114,7 @@ async function main(browser) {
   await api('admin/site/status', admin, { id, suspended: false, accessVersion: 0 }, 409)
   await button('恢复').click()
   await button('确认恢复').click()
+  await confirmOwner()
   await button('停用').waitFor()
   await api('auth/merchant/assign', admin, permission, 409)
   await api('auth/info', personal, null, 401)
@@ -107,13 +123,16 @@ async function main(browser) {
   page.once('dialog', dialog => dialog.accept())
   await page.getByLabel('绑定门店', { exact: true }).selectOption('1')
   await button('确认绑定').click()
+  await confirmOwner()
   await page.getByText(/店家 · #/).waitFor()
   await api('auth/info', restored, null, 401)
   const staff = await login()
   assert.equal(staff.user.stallId, 1)
   assert.equal(staff.user.role, 'STALL_STAFF')
-  await api('admin/site/events', staff.token, null, 403)
-  await render(browser, staff.token, false)
+  for (const endpoint of ['overview', 'accounts', 'events', 'changes', 'alerts']) {
+    await api('admin/site/' + endpoint, staff.token, null, 403)
+  }
+  await render(browser, staff.token, 'STALL_STAFF')
   const current = await api('auth/merchant/lookup', admin, { username })
   assert.equal(current.accessVersion, 3)
   const changed = await api('auth/merchant/assign', admin, {

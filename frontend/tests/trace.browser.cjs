@@ -190,11 +190,9 @@ async function run() {
     await page.route('**/api/health-profile/members*',r=>r.abort(),{times:1})
     await page.goto(base+'/personal-warning')
     await btn('重新读取档案').click()
-    const healthSelect=page.getByLabel('选择健康档案用户')
-    await healthSelect.locator('option').nth(1).waitFor({state:'attached'})
-    const otherUser=await healthSelect.evaluate(el=>[...el.options].find(o=>o.value!==el.value).value)
-    await healthSelect.selectOption(otherUser)
-    await visible('当前档案视角 · 用户 ID #'+otherUser+' (本人主档案)')
+    await page.getByText(/仅本人可见 · /).waitFor()
+    assert.equal(await page.getByLabel('选择健康档案用户').count(),0)
+    assert.equal(await page.locator('main').getByText(/当前档案视角/).count(),1)
 
     // An old photo's late ingredient match must not navigate away from the current photo.
     assert.equal(await page.evaluate(()=>localStorage.getItem('foodsec_user')),null)

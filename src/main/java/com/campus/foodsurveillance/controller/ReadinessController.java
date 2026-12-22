@@ -48,8 +48,11 @@ public class ReadinessController {
                     """);
             if (publicSite) database.queryForList("""
                     SELECT a.user_id, a.suspended, a.access_version, a.last_login_at, a.last_active_at,
-                           e.id, e.occurred_at, e.action, e.subject_id, e.operator_id, e.previous_stall_id, e.stall_id
-                      FROM site_account_state a, site_auth_event e LIMIT 0
+                           b.user_handle, b.generation, b.valid_until, b.permit_hash, b.replace_all, d.credential_id,
+                           d.sign_count, d.public_key, d.last_used_at, e.id, e.occurred_at, e.action, e.subject_id, e.operator_id, e.previous_stall_id, e.stall_id
+                      FROM site_account_state a, site_auth_event e, site_owner_factor owner,
+                           site_admin_change journal, site_archived_job archived, site_owner_binding b,
+                           site_owner_device d LIMIT 0
                     """);
             if (!Integer.valueOf(2).equals(database.queryForObject(
                     "SELECT COUNT(*) FROM incident_gate WHERE source IN ('FIELD','DEMO')",Integer.class))) {

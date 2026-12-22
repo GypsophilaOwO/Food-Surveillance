@@ -36,8 +36,10 @@ def source_files():
     keep = set()
     for name in files:
         p = Path(name)
-        require(not name.startswith(("docs/demo-v", "private-notes/")) and p.name.lower() not in
-                {"public.env", "site-admin.txt", "food.json", "cert.pem"}, "Private file " + name)
+        require(not name.startswith(("docs/demo-v", "private-notes/"))
+                and not p.name.lower().endswith((".fsbackup", ".fsbackup.pending")) and p.name.lower() not in
+                {"public.env", "site-admin.txt", "site-otp.txt", "food.json", "cert.pem",
+                 "owner.id", "ownerdevice.exe", "ownerdevice.dll", "站主设备.cmd", "owner-device.ps1"}, "Private file " + name)
         if name == "uploads/.gitkeep" or name in TOP:
             keep.add(name)
             continue

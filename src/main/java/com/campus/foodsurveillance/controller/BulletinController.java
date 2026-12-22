@@ -1,5 +1,7 @@
 package com.campus.foodsurveillance.controller;
 
+import com.campus.foodsurveillance.annotation.OwnerChange;
+
 import com.campus.foodsurveillance.annotation.RequireRole;
 import com.campus.foodsurveillance.common.Result;
 import com.campus.foodsurveillance.dto.BulletinPublishDTO;
@@ -34,6 +36,7 @@ public class BulletinController {
     @Operation(summary = "发布食品安全紧急通报", description = "仅 ADMIN 监管部门可发布")
     @RequireRole("ADMIN")
     @PostMapping("/publish")
+    @OwnerChange(OwnerChange.Kind.PUBLISH)
     public Result<EarlyWarningBulletin> publishBulletin(@Valid @RequestBody BulletinPublishDTO dto) {
         EarlyWarningBulletin bulletin = EarlyWarningBulletin.builder()
                 .title(dto.getTitle().trim())
@@ -53,6 +56,7 @@ public class BulletinController {
     @Operation(summary = "撤销/解除预警通报", description = "仅 ADMIN 监管部门可将通告置为已解除")
     @RequireRole("ADMIN")
     @PostMapping("/{id}/revoke")
+    @OwnerChange(OwnerChange.Kind.REVOKE)
     public Result<Boolean> revokeBulletin(@PathVariable Long id) {
         boolean ok = bulletinService.revokeAndEvict(id);
         if (!ok) {

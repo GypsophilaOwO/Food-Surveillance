@@ -56,6 +56,10 @@ public class UserContext {
     /**
      * 判断当前登录上下文是否为目标用户本人或管理员（用于防 IDOR 横向越权校验）
      */
+    public static boolean isSelf(Long targetUserId) {
+        return targetUserId != null && targetUserId.equals(getCurrentUserId());
+    }
+
     public static boolean isSelfOrAdmin(Long targetUserId) {
         Long currentUserId = getCurrentUserId();
         String currentRole = getCurrentUserRole();

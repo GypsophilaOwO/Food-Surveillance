@@ -1,3 +1,4 @@
+import './management.css'
 import { useLatestQuery } from '@/hooks/useLatestQuery'
 import { QueryFailure } from '@/components/ui/query-failure'
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
@@ -137,11 +138,7 @@ export function OperationsManagementPage() {
   const { isAdmin, isStaffOrAdmin } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
   const rawTab = searchParams.get('tab') || 'stalls'
-  const allowedTabs = isStaffOrAdmin
-    ? ['stalls', 'ingredients', 'bulletins', 'jobs', 'uploads', 'ai-policy']
-    : ['stalls', 'ingredients', 'bulletins', 'jobs', 'ai-policy']
   const canManageSite = publicSite && isAdmin
-  const activeTab = allowedTabs.includes(rawTab) || (canManageSite && rawTab === 'site') ? rawTab : 'stalls'
   const [submittingAction, setSubmittingAction] = useState(false)
 
   const stallQuery = useLatestQuery(useCallback((signal: AbortSignal) => stallApi.list(undefined, signal), []))
@@ -404,7 +401,7 @@ export function OperationsManagementPage() {
     setSubmittingAction(true)
     try {
       await jobPositionApi.remove(id)
-      notify('岗位已删除', { variant: 'success' })
+      notify(publicSite ? '岗位已归档，可在账号与审计的变更与恢复中找回' : '岗位已删除', { variant: 'success' })
       jobQuery.reload()
     } catch {
       // 错误提示由全局拦截器统一展示
@@ -482,46 +479,41 @@ export function OperationsManagementPage() {
     }
   }
 
+  // Route selection and the visible tabs must follow the same role checks.
+  const tabs = [
+    { value: 'stalls', label: '档口档案', icon: Store, count: stallQuery.data?.length },
+    { value: 'site', label: '账号与审计', icon: ShieldCheck, hidden: !canManageSite },
+    { value: 'ingredients', label: '成分特征库', icon: Wheat, count: ingredientQuery.data?.total },
+    { value: 'bulletins', label: '预警通告', icon: Megaphone, count: bulletinQuery.data?.length },
+    { value: 'jobs', label: '食安岗位', icon: Briefcase, count: jobQuery.data?.length },
+    { value: 'uploads', label: '证照上传', icon: ImagePlus, hidden: !isStaffOrAdmin },
+    { value: 'ai-policy', label: 'AI 风控策略', icon: SlidersHorizontal },
+  ].filter(tab => !tab.hidden)
+  const activeTab = tabs.some(tab => tab.value === rawTab) ? rawTab : 'stalls'
+
   return (
     <Tabs
       value={activeTab}
       onValueChange={(next) => setSearchParams({ tab: next })}
-      className="space-y-5"
+      className="management-page space-y-5"
     >
-      <TabsList className="flex-nowrap overflow-x-auto w-fit max-w-full">
-        <TabsTrigger value="stalls" className="shrink-0 gap-1.5 px-2.5 text-[13px]">
-          <Store className="h-3.5 w-3.5" />
-          档口档案 ({stallQuery.data?.length ?? '—'})
-        </TabsTrigger>
-        {canManageSite && <TabsTrigger value="site" className="shrink-0 gap-1.5 px-2.5 text-[13px]">
-          <ShieldCheck className="h-3.5 w-3.5" />账号与审计
-        </TabsTrigger>}
-        <TabsTrigger value="ingredients" className="shrink-0 gap-1.5 px-2.5 text-[13px]">
-          <Wheat className="h-3.5 w-3.5" />
-          成分特征库 ({ingredientQuery.data?.total ?? '—'})
-        </TabsTrigger>
-        <TabsTrigger value="bulletins" className="shrink-0 gap-1.5 px-2.5 text-[13px]">
-          <Megaphone className="h-3.5 w-3.5" />
-          预警通告 ({bulletinQuery.data?.length ?? '—'})
-        </TabsTrigger>
-        <TabsTrigger value="jobs" className="shrink-0 gap-1.5 px-2.5 text-[13px]">
-          <Briefcase className="h-3.5 w-3.5" />
-          食安岗位 ({jobQuery.data?.length ?? '—'})
-        </TabsTrigger>
-        {isStaffOrAdmin && (
-          <TabsTrigger value="uploads" className="shrink-0 gap-1.5 px-2.5 text-[13px]">
-            <ImagePlus className="h-3.5 w-3.5" />
-            证照上传
+      <TabsList aria-label="基础档案与风控策略" data-count={tabs.length} className="management-tabs flex w-full">
+        {tabs.map(({ icon: Icon, ...tab }) => (
+          <TabsTrigger key={tab.value} value={tab.value}
+            className="min-h-10 gap-1.5 whitespace-normal px-2 text-[13px]">
+            <Icon className="size-4 shrink-0" aria-hidden />
+            <span>{tab.label}</span>
+            {'count' in tab && (
+              <span className="rounded-md bg-foreground/[0.06] px-1.5 py-0.5 text-[11px] leading-4 tabular-nums">
+                {tab.count ?? '—'}
+              </span>
+            )}
           </TabsTrigger>
-        )}
-        <TabsTrigger value="ai-policy" className="shrink-0 gap-1.5 px-2.5 text-[13px]">
-          <SlidersHorizontal className="h-3.5 w-3.5" />
-          AI 风控策略
-        </TabsTrigger>
+        ))}
       </TabsList>
 
       {canManageSite && activeTab === 'site' && <TabsContent value="site">
-        <SiteAdminPanel health={dlHealth} stalls={stallQuery.data} retryStalls={stallQuery.reload} />
+        <SiteAdminPanel onRestore={() => { jobQuery.reload(); stallQuery.reload() }} health={dlHealth} stalls={stallQuery.data} retryStalls={stallQuery.reload} />
       </TabsContent>}
 
       {/* Stalls */}
@@ -556,20 +548,14 @@ export function OperationsManagementPage() {
           </div>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="management-stalls grid gap-4">
           {stalls
             .filter((s) => !stallDomain || (s.dataDomain || 'CN').toUpperCase() === stallDomain)
             .map((s) => (
             <Card key={s.id}>
               <CardHeader className="pb-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="mb-1">
-                      <DomainTag domain={s.dataDomain} />
-                    </div>
-                    <CardTitle className="text-base">{s.stallName}</CardTitle>
-                    <CardDescription>{s.canteenName}</CardDescription>
-                  </div>
+                <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                  <DomainTag domain={s.dataDomain} />
                   <div className="flex items-center gap-1.5">
                     <Badge variant={s.status === 0 ? 'danger' : 'safe'}>
                       {s.status === 0 ? '整顿中' : '营业中'}
@@ -577,6 +563,8 @@ export function OperationsManagementPage() {
                     <RiskBadge level={s.safetyGrade} />
                   </div>
                 </div>
+                <CardTitle className="break-words text-base leading-snug">{s.stallName}</CardTitle>
+                <CardDescription className="break-words">{s.canteenName}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-2 text-xs text-muted-foreground">
                 <div className="flex justify-between">
@@ -855,11 +843,11 @@ export function OperationsManagementPage() {
         {jobQuery.loading ? <p role="status">正在加载食安岗位…</p> :
           !jobQuery.data ? <QueryFailure name="食安岗位" retry={jobQuery.reload} /> : <>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base font-semibold">食品安全管理岗位中心</h2>
             <Badge variant={isAdmin ? 'safe' : 'outline'}>
               <ShieldCheck className="h-3 w-3" />
-              {isAdmin ? 'ADMIN 可增删' : '非管理员仅查看（后端 @RequireRole("ADMIN")）'}
+              {isAdmin ? '可管理岗位' : '仅可查看'}
             </Badge>
           </div>
           {isAdmin && (
@@ -894,6 +882,7 @@ export function OperationsManagementPage() {
                         variant="ghost"
                         size="icon"
                         className="text-destructive"
+                        aria-label={publicSite ? '归档岗位' : '删除岗位'}
                         onClick={() => void handleDeleteJob(job.id)}
                       >
                         <Trash2 className="h-4 w-4" />
@@ -1055,7 +1044,7 @@ export function OperationsManagementPage() {
                 </CardDescription>
               </div>
               {!isAdmin && (
-                <Badge variant="warn">当前角色仅可只读查看，修改需监管管理员 (ADMIN)</Badge>
+                <Badge variant="warn">仅管理员可修改</Badge>
               )}
             </div>
           </CardHeader>
@@ -1142,8 +1131,8 @@ export function OperationsManagementPage() {
               </div>
 
               <div className="grid gap-4 md:grid-cols-2">
-                <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-background p-4">
-                  <div className="space-y-0.5">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-background p-4">
+                  <div className="grow basis-44 space-y-0.5">
                     <div className="text-xs font-semibold text-foreground">
                       高危隐患自动签发全校紧急通告
                     </div>
@@ -1167,8 +1156,8 @@ export function OperationsManagementPage() {
                   </Button>
                 </div>
 
-                <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-background p-4">
-                  <div className="space-y-0.5">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-background p-4">
+                  <div className="grow basis-44 space-y-0.5">
                     <div className="text-xs font-semibold text-foreground">
                       引擎双模切换（AI 多模态优先 / 强制本地规则兜底）
                     </div>

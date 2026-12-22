@@ -103,7 +103,7 @@ export function SiteMonitor({ health, revision, refresh }: {
     ['账号总数', data.total, '含管理员 · 已停用 ' + data.suspended],
     ['近 5 分钟活跃', data.active, '按账号去重'],
     ['登录成功', data.successful, '近 24 小时 · 次'],
-    ['登录未通过', data.rejected, '含锁定和停用 · 24 小时'],
+    ['登录未通过', data.rejected, '近 24 小时 · 不含通行密钥验证'],
   ] as const
   return <section className="space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5" aria-label="网站运行概况">
     <div className="flex flex-wrap items-center justify-between gap-2">

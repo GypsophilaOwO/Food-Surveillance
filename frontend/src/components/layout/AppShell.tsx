@@ -1,8 +1,10 @@
+import { EngineStatus } from './EngineStatus'
+import { SidebarActions } from './SidebarActions'
+import { OwnerSecurity } from './OwnerSecurity'
 import { publicSite } from '@/lib/publicSite'
-import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Component, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
-  Activity,
   BellRing,
   ChevronDown,
   ClipboardCheck,
@@ -76,12 +78,22 @@ class PageBoundary extends Component<{ children: ReactNode }> {
   }
 }
 
+const desktopQuery = '(min-width: 1024px)'
+const isDesktop = () => window.matchMedia(desktopQuery).matches
+function subscribeWidth(update: () => void) {
+  const media = window.matchMedia(desktopQuery)
+  media.addEventListener('change', update)
+  return () => media.removeEventListener('change', update)
+}
+
 export function AppShell() {
   const { user, logout, isStaffOrAdmin } = useAuth()
   const { theme, toggleTheme } = useTheme()
   const location = useLocation()
   const navigate = useNavigate()
-  const [collapsed, setCollapsed] = useState(false)
+  const desktop = useSyncExternalStore(subscribeWidth, isDesktop)
+  const [desktopCollapsed, setCollapsed] = useState(false)
+  const collapsed = desktop && desktopCollapsed
   const [mobileOpen, setMobileOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [dlHealth, setDlHealth] = useState<DlHealthStatus | null>(null)
@@ -144,28 +156,11 @@ export function AppShell() {
     navigate('/login')
   }
 
-  const hasCuda = Boolean(dlHealth?.cudaAvailable && dlHealth.device?.startsWith('cuda'))
-  const dlOnline = (!publicSite || hasCuda) && dlHealth?.status === 'UP' && !dlHealth.forceRuleFallback
-    && Boolean(dlHealth.cnFoodModelLoaded && dlHealth.usFoodModelLoaded && dlHealth.inspectionModelLoaded)
-  const engineLabel = !dlHealth ? '正在检查引擎'
-    : dlHealth.status === 'UNKNOWN' ? '引擎状态未知'
-    : dlOnline ? 'AI 引擎在线'
-    : ['UP', 'DEGRADED'].includes(dlHealth.status) && !dlHealth.forceRuleFallback ? '部分模型未就绪'
-    : dlHealth.status === 'DISABLED' ? '本地规则模式' : '规则引擎备援中'
-  const hardwareLabel = hasCuda
-    ? publicSite ? '服务器 GPU · ' + (dlHealth?.gpuName?.replace(/^NVIDIA GeForce | Laptop GPU$/g, '') || 'CUDA') : dlHealth?.gpuName || 'CUDA GPU'
-    : '服务器 CPU'
-  const runtimeModeLabel = !dlOnline
-    ? dlHealth?.forceRuleFallback ? '管理员已启用规则模式' : engineLabel
-    : hasCuda
-      ? '服务端 GPU 加速实时推理'
-      : '服务端 CPU 实时推理'
-
   const SidebarInner = (
-    <div className="flex h-full flex-col justify-between bg-card px-3 py-4">
+    <div className="flex h-full flex-col justify-between overflow-y-auto overscroll-contain bg-card px-3 py-4">
       <div className="space-y-5">
         {/* Brand Header */}
-        <div className="flex items-center justify-between px-2">
+        <div className={cn('flex items-center justify-between px-2', collapsed && 'flex-col gap-2 px-0')}>
           <div className="flex items-center gap-2.5 overflow-hidden">
             <BrandSeal className="h-9 w-9 shrink-0 drop-shadow-sm" />
             {!collapsed && (
@@ -174,7 +169,7 @@ export function AppShell() {
                   FoodSurveillance
                 </div>
                 <div className="truncate text-[11px] text-muted-foreground">
-                  {'食安溯源 · v2.5.0'}
+                  {'食安溯源 · v2.5.2'}
                 </div>
               </div>
             )}
@@ -198,6 +193,7 @@ export function AppShell() {
             variant="ghost"
             size="icon"
             className="lg:hidden h-8 w-8"
+            aria-label="关闭导航"
             onClick={() => setMobileOpen(false)}
           >
             <X className="h-4 w-4" />
@@ -224,6 +220,7 @@ export function AppShell() {
                     collapsed && 'justify-center px-2',
                   )
                 }
+                aria-label={collapsed ? item.label : undefined}
                 title={collapsed ? item.label : undefined}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -243,153 +240,54 @@ export function AppShell() {
         </nav>
       </div>
 
-      {/* Bottom Engine Card */}
-      <div className="space-y-2 border-t border-border pt-3">
-        {!collapsed ? (
-          <div className="rounded-xl bg-[#F8F8F5] p-3 text-xs dark:bg-muted/50">
-            <div className="flex items-center justify-between font-medium">
-              <span className="flex items-center gap-1.5 text-foreground">
-                <Activity
-                  className={cn(
-                    'h-3.5 w-3.5',
-                    dlOnline ? 'text-[#10B981]' : 'text-[#F59E0B]',
-                  )}
-                />
-                智能风控引擎
-              </span>
-              <span
-                className={cn(
-                  'rounded-full px-1.5 py-0.5 text-[10px] font-semibold',
-                  dlOnline
-                    ? 'bg-[#DCFCE7] text-[#14532D]'
-                    : 'bg-[#FEF3C7] text-[#92400E]',
-                )}
-              >
-                {engineLabel}
-              </span>
-            </div>
-            <div
-              className="mt-1 truncate text-[11px] text-muted-foreground"
-              title={runtimeModeLabel}
-            >
-              {dlOnline
-                ? hardwareLabel
-                : '请以每次检测标注的引擎为准'}
-            </div>
-          </div>
-        ) : (
-          <div
-            className="flex justify-center"
-            title={runtimeModeLabel}
-          >
-            <span className="relative flex h-2.5 w-2.5">
-              {dlOnline && (
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-              )}
-              <span
-                className={cn(
-                  'relative inline-flex h-2.5 w-2.5 rounded-full',
-                  dlOnline ? 'bg-emerald-500' : 'bg-amber-500',
-                )}
-              />
-            </span>
-          </div>
-        )}
-      </div>
+      {user && <SidebarActions key={user.id} user={user} collapsed={collapsed} onNavigate={() => setMobileOpen(false)} />}
     </div>
   )
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      {/* Desktop Sidebar */}
-      <aside
+      {desktop ? <aside
         className={cn(
           'hidden lg:block shrink-0 border-r border-border bg-card transition-all duration-200',
           collapsed ? 'w-[72px]' : 'w-[264px]',
         )}
       >
         <div className="sticky top-0 h-screen">{SidebarInner}</div>
-      </aside>
-
-      {/* Mobile Drawer */}
-      {mobileOpen && (
+      </aside> : mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
             className="fixed inset-0 bg-black/40"
             onClick={() => setMobileOpen(false)}
           />
-          <div className="relative z-10 w-64 border-r border-border bg-card">
+          <aside className="relative z-10 w-64 max-w-full border-r border-border bg-card">
             {SidebarInner}
-          </div>
+          </aside>
         </div>
       )}
 
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-card/85 px-4 backdrop-blur-md lg:px-6">
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-card/85 px-2 backdrop-blur-md sm:px-4 lg:px-6">
+          <div className="flex min-w-0 items-center gap-1 sm:gap-3">
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              className="lg:hidden"
+              className="shrink-0 lg:hidden"
+              aria-label="打开导航"
               onClick={() => setMobileOpen(true)}
             >
               <Menu className="h-5 w-5" />
             </Button>
-            <div>
-              <h1 className="text-sm font-semibold text-foreground sm:text-base">
+            <div className="min-w-0">
+              <h1 className="text-[13px] font-semibold leading-tight text-foreground sm:text-base">
                 {currentNav?.label ?? '食安智能监控台'}
               </h1>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
-            <div className="group relative hidden sm:inline-flex">
-              <div
-                className={cn(
-                  'inline-flex cursor-default items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium transition',
-                  dlOnline
-                    ? 'border-emerald-200 bg-emerald-50/90 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200'
-                    : 'border-amber-200 bg-amber-50/90 text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200',
-                )}
-              >
-                <span className="relative flex h-2 w-2">
-                  {dlOnline && (
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                  )}
-                  <span
-                    className={cn(
-                      'relative inline-flex h-2 w-2 rounded-full',
-                      dlOnline ? 'bg-emerald-500' : 'bg-amber-500',
-                    )}
-                  />
-                </span>
-                <span>{engineLabel}</span>
-              </div>
-
-              <div className="pointer-events-none invisible absolute right-0 top-full z-40 mt-2 w-72 translate-y-1 rounded-xl border border-border bg-card p-3 text-[11px] opacity-0 shadow-lg transition-all group-hover:visible group-hover:translate-y-0 group-hover:opacity-100">
-                <div className="font-semibold text-foreground">实时计算引擎详情</div>
-                <div className="mt-1.5 space-y-1 text-muted-foreground">
-                  <div>
-                    运行状态：
-                    <span className={dlOnline ? 'font-medium text-emerald-600 dark:text-emerald-400' : 'font-medium text-amber-600 dark:text-amber-400'}>
-                      {runtimeModeLabel}
-                    </span>
-                  </div>
-                  {dlOnline && (
-                    <div>
-                      服务端算力：
-                      <span className="font-mono text-foreground">{hardwareLabel}</span>
-                    </div>
-                  )}
-                  <div>{dlOnline ? '中餐、进口食品及现场巡检模型已加载' : '模型不可用时，风险评估使用服务端规则。图片识别需要推理服务。'}</div>
-                  <div className="pt-0.5 text-[10px] opacity-80">
-                    每 30 秒刷新，实际使用的引擎以检测结果为准。
-                  </div>
-                </div>
-              </div>
-            </div>
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-3">
+            <EngineStatus dlHealth={dlHealth} />
 
             <Button
               type="button"
@@ -422,13 +320,13 @@ export function AppShell() {
                   onClick={() => setUserMenuOpen((prev) => !prev)}
                   aria-expanded={userMenuOpen}
                   aria-haspopup="menu"
-                  className="flex items-center gap-2 rounded-full border border-border bg-background px-2.5 py-1 text-left transition hover:border-primary/50 hover:bg-muted/50"
+                  className="flex items-center gap-2 rounded-full border border-border bg-background px-1.5 py-1 text-left sm:px-2.5 transition hover:border-primary/50 hover:bg-muted/50"
                 >
                   <div className="flex h-6 w-6 items-center justify-center rounded-full bg-secondary text-xs font-bold text-secondary-foreground">
                     {(user.realName || user.username || 'U').slice(0, 1).toUpperCase()}
                   </div>
-                  <div className="hidden md:block leading-tight">
-                    <div className="text-xs font-semibold">
+                  <div className="hidden max-w-[12rem] truncate text-xs leading-tight md:block">
+                    <div className="truncate text-xs font-semibold">
                       {user.realName || user.username}
                     </div>
                     <div className="text-[10px] text-muted-foreground">
@@ -437,7 +335,7 @@ export function AppShell() {
                   </div>
                   <ChevronDown
                     className={cn(
-                      'h-3.5 w-3.5 text-muted-foreground transition-transform duration-150',
+                      'hidden h-3.5 w-3.5 text-muted-foreground transition-transform duration-150 sm:block',
                       userMenuOpen && 'rotate-180',
                     )}
                   />
@@ -510,6 +408,7 @@ export function AppShell() {
             )}
           </div>
         </header>
+        {publicSite && user?.role === 'ADMIN' && <OwnerSecurity />}
 
         <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">
           <PageBoundary key={location.pathname}>

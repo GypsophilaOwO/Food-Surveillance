@@ -1,5 +1,7 @@
 package com.campus.foodsurveillance.controller;
 
+import com.campus.foodsurveillance.annotation.OwnerChange;
+
 import com.campus.foodsurveillance.annotation.RequireRole;
 import com.campus.foodsurveillance.common.Result;
 import com.campus.foodsurveillance.dto.StallCreateDTO;
@@ -43,6 +45,7 @@ public class StallController {
     @Operation(summary = "录入新增餐饮商户", description = "仅 ADMIN 管理员可创建商户档口")
     @RequireRole("ADMIN")
     @PostMapping("/create")
+    @OwnerChange(OwnerChange.Kind.STALL_CREATE)
     public Result<CanteenStall> createStall(@Valid @RequestBody StallCreateDTO dto) {
         CanteenStall stall = CanteenStall.builder()
                 .canteenName(dto.getCanteenName().trim())
@@ -64,6 +67,7 @@ public class StallController {
     @Operation(summary = "切换档口营业/停业整顿状态", description = "仅 ADMIN 可操作 (1:正常, 0:停业整顿)")
     @RequireRole("ADMIN")
     @PostMapping("/{id}/status")
+    @OwnerChange(OwnerChange.Kind.STALL_STATUS)
     public Result<Boolean> updateStatus(@PathVariable Long id, @RequestParam Integer status) {
         if (status == null || (status != 0 && status != 1)) {
             return Result.error(400, "营业状态只能为 0 或 1");

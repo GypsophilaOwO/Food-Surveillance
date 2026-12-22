@@ -1,5 +1,7 @@
 package com.campus.foodsurveillance.controller;
 
+import com.campus.foodsurveillance.annotation.OwnerChange;
+
 import com.campus.foodsurveillance.annotation.RequireRole;
 import com.campus.foodsurveillance.common.Result;
 import com.campus.foodsurveillance.trace.TraceCommand.*;
@@ -110,6 +112,7 @@ public class TraceController {
     @PostMapping("/{source}/suppliers")
     @RequireRole({"ADMIN"})
     @Operation(summary="登记供应商")
+    @OwnerChange(OwnerChange.Kind.SUPPLIER_CREATE)
     public Result<Long> supplier(@PathVariable Ledger source,
             @RequestHeader(value="Idempotency-Key",required=false) String key, @Valid @RequestBody Supplier body) {
         return Result.success(service.supplier(source,key,body));
@@ -118,6 +121,7 @@ public class TraceController {
     @PostMapping("/{source}/suppliers/{id}/state")
     @RequireRole({"ADMIN"})
     @Operation(summary="启停供应商")
+    @OwnerChange(OwnerChange.Kind.SUPPLIER_STATE)
     public Result<Long> supplierState(@PathVariable Ledger source, @PathVariable long id,
             @RequestHeader(value="Idempotency-Key",required=false) String key, @Valid @RequestBody Switch body) {
         return Result.success(service.supplierState(source,key,id,body));
@@ -126,6 +130,7 @@ public class TraceController {
     @PostMapping("/{source}/receipts")
     @RequireRole({"ADMIN","STALL_STAFF"})
     @Operation(summary="到货验收与登记批号")
+    @OwnerChange(OwnerChange.Kind.RECEIVE)
     public Result<Long> receive(@PathVariable Ledger source,
             @RequestHeader(value="Idempotency-Key",required=false) String key, @Valid @RequestBody Receipt body) {
         return Result.success(service.receive(source,key,body));
@@ -134,6 +139,7 @@ public class TraceController {
     @PostMapping("/{source}/receipts/import")
     @RequireRole({"ADMIN","STALL_STAFF"})
     @Operation(summary="按外部行号幂等导入验收单，整批成功或回滚")
+    @OwnerChange(OwnerChange.Kind.RECEIPTS_IMPORT)
     public Result<Long> importReceipts(@PathVariable Ledger source,
             @RequestHeader(value="Idempotency-Key",required=false) String key, @Valid @RequestBody ImportBatch body) {
         return Result.success(service.importReceipts(source,key,body));
@@ -142,6 +148,7 @@ public class TraceController {
     @PostMapping("/{source}/receipts/{id}/transfer")
     @RequireRole({"ADMIN"})
     @Operation(summary="将原料从一个门店调拨至另一个门店")
+    @OwnerChange(OwnerChange.Kind.TRANSFER)
     public Result<Long> transfer(@PathVariable Ledger source, @PathVariable long id,
             @RequestHeader(value="Idempotency-Key",required=false) String key, @Valid @RequestBody Movement body) {
         return Result.success(service.move(source,key,id,body,true));
@@ -150,6 +157,7 @@ public class TraceController {
     @PostMapping("/{source}/receipts/{id}/return")
     @RequireRole({"ADMIN","STALL_STAFF"})
     @Operation(summary="退回未消耗的原料")
+    @OwnerChange(OwnerChange.Kind.RETURN_STOCK)
     public Result<Long> returnStock(@PathVariable Ledger source, @PathVariable long id,
             @RequestHeader(value="Idempotency-Key",required=false) String key, @Valid @RequestBody Movement body) {
         return Result.success(service.move(source,key,id,body,false));
@@ -158,6 +166,7 @@ public class TraceController {
     @PostMapping("/{source}/lots/{id}/state")
     @RequireRole({"ADMIN"})
     @Operation(summary="暂停或恢复批次领用")
+    @OwnerChange(OwnerChange.Kind.LOT_STATE)
     public Result<Long> lotState(@PathVariable Ledger source, @PathVariable long id,
             @RequestHeader(value="Idempotency-Key",required=false) String key, @Valid @RequestBody Switch body) {
         return Result.success(service.lotState(source,key,id,body));
@@ -166,6 +175,7 @@ public class TraceController {
     @PostMapping("/{source}/lots/{id}/confirm")
     @RequireRole({"ADMIN"})
     @Operation(summary="补证外包装批号")
+    @OwnerChange(OwnerChange.Kind.LOT_CONFIRM)
     public Result<Long> confirm(@PathVariable Ledger source, @PathVariable long id,
             @RequestHeader(value="Idempotency-Key",required=false) String key, @Valid @RequestBody Confirm body) {
         return Result.success(service.confirm(source,key,id,body));
@@ -174,6 +184,7 @@ public class TraceController {
     @PostMapping("/{source}/runs")
     @RequireRole({"ADMIN","STALL_STAFF"})
     @Operation(summary="登记供餐与实际投料")
+    @OwnerChange(OwnerChange.Kind.SERVE)
     public Result<Long> serve(@PathVariable Ledger source,
             @RequestHeader(value="Idempotency-Key",required=false) String key, @Valid @RequestBody Serving body) {
         return Result.success(service.serve(source,key,body));
@@ -182,6 +193,7 @@ public class TraceController {
     @PostMapping("/{source}/runs/{id}/revise")
     @RequireRole({"ADMIN","STALL_STAFF"})
     @Operation(summary="按版本补录或更正投料")
+    @OwnerChange(OwnerChange.Kind.RUN_REVISE)
     public Result<Long> revise(@PathVariable Ledger source, @PathVariable long id,
             @RequestHeader(value="Idempotency-Key",required=false) String key, @Valid @RequestBody Correction body) {
         return Result.success(service.revise(source,key,id,body));
@@ -190,6 +202,7 @@ public class TraceController {
     @PostMapping("/{source}/runs/{id}/review")
     @RequireRole({"ADMIN"})
     @Operation(summary="关联正式现场巡检单")
+    @OwnerChange(OwnerChange.Kind.RUN_REVIEW)
     public Result<Long> linkReview(@PathVariable Ledger source, @PathVariable long id,
             @RequestHeader(value="Idempotency-Key",required=false) String key, @Valid @RequestBody Review body) {
         return Result.success(service.linkReview(source,key,id,body));

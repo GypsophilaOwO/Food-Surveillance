@@ -1,5 +1,7 @@
 package com.campus.foodsurveillance.controller;
 
+import com.campus.foodsurveillance.annotation.OwnerChange;
+
 import com.campus.foodsurveillance.annotation.RequireRole;
 import com.campus.foodsurveillance.common.Result;
 import com.campus.foodsurveillance.vo.PageResultVO;
@@ -36,6 +38,7 @@ public class MlInspectionController {
     @Operation(summary = "智能巡检并写入监管日志", description = "仅 ADMIN 或 STALL_STAFF 可发起抽检建档")
     @RequireRole({"ADMIN", "STALL_STAFF"})
     @PostMapping("/run")
+    @OwnerChange(OwnerChange.Kind.INSPECT)
     public Result<DishSafetyReportVO> runInspection(@Valid @RequestBody DishCheckDTO dto) {
         if (dto.getDishId() == null) {
             return Result.error(400, "菜品ID不能为空");
@@ -73,6 +76,7 @@ public class MlInspectionController {
     @Operation(summary = "按现场原始参数重新研判并建档", description = "仅 ADMIN 或本人档口 STALL_STAFF 可操作，离线或存疑结果先进入人工复核，暂不扣分或发布通告")
     @RequireRole({"ADMIN", "STALL_STAFF"})
     @PostMapping("/create-from-evaluation")
+    @OwnerChange(OwnerChange.Kind.WORK_ORDER)
     public Result<Map<String, Object>> createFromEvaluation(@Valid @RequestBody StallInspectionWorkOrderDTO dto) {
         Map<String, Object> receipt = mlInspectionService.createWorkOrderFromEvaluation(dto);
         return Result.success(Boolean.TRUE.equals(receipt.get("deduplicated")) ? "已复用原巡检记录" : "现场巡检已建档", receipt);
@@ -121,6 +125,7 @@ public class MlInspectionController {
     @Operation(summary = "商户提交隐患整改处理反馈", description = "仅 ADMIN 或 STALL_STAFF 可提交整改与复核")
     @RequireRole({"ADMIN", "STALL_STAFF"})
     @PostMapping("/rectify")
+    @OwnerChange(OwnerChange.Kind.RECTIFY)
     public Result<Boolean> rectify(@Valid @RequestBody RectificationDTO dto) {
         boolean ok = mlInspectionService.updateRectification(
                 dto.getInspectionId(), dto.getStatus(), dto.getRemark());

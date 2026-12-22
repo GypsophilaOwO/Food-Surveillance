@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react'
 import type { LoginDTO, RegisterDTO, User } from '@/types'
+import type { OwnerActivation } from '@/api/passkeys'
 
 interface AuthContextValue {
   user: User | null
@@ -8,6 +9,7 @@ interface AuthContextValue {
   isAuthenticated: boolean
   isAdmin: boolean
   isStaffOrAdmin: boolean
+  loginOwner: (pending?: OwnerActivation) => Promise<User>
   login: (dto: LoginDTO) => Promise<User>
   register: (dto: RegisterDTO) => Promise<User>
   logout: () => void

@@ -23,7 +23,7 @@ jobs:
           java-version: '17'
           cache: maven
       - name: Package and run tests independent of databases and private model files
-        run: mvn -B -ntp -Dtest=PublicAccountInterceptorTest,PredictionContractTest,PersonalWarningReliabilityTest,UpgradeSecurityAndFeaturesTest package
+        run: mvn -B -ntp -Dtest=DevicePasskeysTest,PublicAccountInterceptorTest,PredictionContractTest,PersonalWarningReliabilityTest,UpgradeSecurityAndFeaturesTest package
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

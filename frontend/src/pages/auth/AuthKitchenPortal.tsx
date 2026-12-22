@@ -5,13 +5,18 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
+  Fingerprint,
   Moon,
   RefreshCw,
   Sun,
   UserPlus,
 } from 'lucide-react'
 import sunlitKitchenHero from '@/assets/sunlit-kitchen-hero.jpg'
-import { request } from '@/api/client'
+import { ApiError, request } from '@/api/client'
+import {
+  activationExpired, beginOwnerEnrollment, DevicePromptInterrupted,
+  passkeyMessage, type OwnerActivation,
+} from '@/api/passkeys'
 import { BrandSeal } from '@/components/brand/BrandLogo'
 import { useAuth } from '@/context/AuthContext'
 import { useTheme } from '@/context/ThemeContext'
@@ -24,6 +29,18 @@ import {
 import type { DlHealthStatus, EarlyWarningBulletin, KnowledgeSummaryVO, OverviewStatsVO } from '@/types'
 
 type AuthMode = 'login' | 'register'
+
+function ConfirmationTime({ expiresAt }: { expiresAt: number }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  const seconds = Math.max(0, Math.ceil((expiresAt - now) / 1000))
+  return <span role="timer" className="shrink-0 font-mono text-xs tabular-nums">
+    {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+  </span>
+}
 
 interface DiningStory {
   tag: string
@@ -166,7 +183,7 @@ function createDustMotes(): DustMote[] {
 const brandLine = '用心看清每一味食材 · 温柔守护全家三餐'
 
 export function AuthKitchenPortal() {
-  const { isAuthenticated, loading, login, register } = useAuth()
+  const { isAuthenticated, loading, login, loginOwner, register } = useAuth()
   const { theme, toggleTheme } = useTheme()
   const location = useLocation()
   const navigate = useNavigate()
@@ -177,8 +194,30 @@ export function AuthKitchenPortal() {
   // 登录表单状态
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [pairing, setPairing] = useState(false)
+  const [permit, setPermit] = useState('')
+  const [activation, setActivation] = useState<OwnerActivation>()
+  const [ownerNotice, setOwnerNotice] = useState('')
+  const ownerLogin = publicSite && username.trim().toLowerCase() === 'admin'
   const [showLoginPwd, setShowLoginPwd] = useState(false)
   const [loginSubmitting, setLoginSubmitting] = useState(false)
+  const loginBusy = useRef(false)
+
+  const resetOwner = (begin = false) => {
+    setPairing(begin)
+    setPermit('')
+    setActivation(undefined)
+    setOwnerNotice('')
+  }
+
+  useEffect(() => {
+    if (!activation || loginSubmitting) return
+    const timer = window.setTimeout(() => {
+      setActivation(undefined)
+      setOwnerNotice(activationExpired)
+    }, Math.max(0, activation.expiresAt - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [activation, loginSubmitting])
 
   // 注册表单状态
   const [regForm, setRegForm] = useState({
@@ -565,27 +604,60 @@ export function AuthKitchenPortal() {
 
   const switchMode = (next: AuthMode) => {
     if (next === mode) return
+    resetOwner()
     navigate(next === 'login' ? '/login' : '/register', { replace: true })
   }
 
   const handleLoginSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    if (loginSubmitting || regSubmitting) return
-    if (!username.trim() || !password.trim()) {
+    if (loginBusy.current || loginSubmitting || regSubmitting) return
+    if (!username.trim() || (!ownerLogin && !password.trim())) {
       notify('请填写用户名和密码', { variant: 'warning' })
       return
     }
+    if (ownerLogin && pairing && !activation && !/^[a-f0-9]{32}$/.test(permit)) {
+      setOwnerNotice('请完整粘贴站主工具生成的 32 位一次性授权码。')
+      return
+    }
+    loginBusy.current = true
     setLoginSubmitting(true)
+    setOwnerNotice('')
+    setPermit('')
     try {
-      const user = await login({ username: username.trim(), password })
+      if (ownerLogin && pairing && !activation) {
+        setActivation(await beginOwnerEnrollment(permit))
+        return
+      }
+      const user = ownerLogin
+        ? await loginOwner(activation)
+        : await login({ username: username.trim(), password })
       notify('登录成功', {
         description: `欢迎回来，${user.realName || user.username}`,
         variant: 'success',
       })
       navigate('/', { replace: true })
-    } catch {
-      // 错误提示由 Axios 拦截器统一展示
+    } catch (error) {
+      if (!ownerLogin) return
+      const message = passkeyMessage(error)
+      if (error instanceof DevicePromptInterrupted) {
+        setOwnerNotice(message)
+      } else {
+        setActivation(undefined)
+        if (activation && (!(error instanceof ApiError) || error.code >= 500)) {
+          // The server may already have accepted the one-time proof. Do not submit it twice.
+          if (message === activationExpired) setOwnerNotice(message)
+          else {
+            setPairing(false)
+            setOwnerNotice('未能确认绑定结果。请先用刚保存的密钥登录，若仍失败再重新绑定。')
+          }
+        } else if (pairing) {
+          setOwnerNotice(message + '。请从站主工具获取新授权码后重试。')
+        } else {
+          setOwnerNotice(message + '。若只在 Windows 保存过密钥，请先完成网站绑定。')
+        }
+      }
     } finally {
+      loginBusy.current = false
       setLoginSubmitting(false)
     }
   }
@@ -1007,10 +1079,14 @@ export function AuthKitchenPortal() {
                     </label>
                     <input
                       id="auth-username"
+                      disabled={loginSubmitting || !!activation}
                       type="text"
                       value={username}
                       onChange={(e) => {
-                        setUsername(e.target.value)
+                          if (e.target.value === username) return
+                          setUsername(e.target.value)
+                          resetOwner()
+                        if (publicSite && e.target.value.trim().toLowerCase() === 'admin') setPassword('')
                       }}
                       placeholder="请输入用户名或账号"
                       autoComplete="username"
@@ -1018,33 +1094,78 @@ export function AuthKitchenPortal() {
                     />
                   </div>
 
-                  <div className="space-y-1">
-                    <label className="block text-xs font-medium opacity-85" htmlFor="auth-password">
-                      登录密码
-                    </label>
-                    <div className="relative">
-                      <input
-                        id="auth-password"
-                        type={showLoginPwd ? 'text' : 'password'}
-                        value={password}
-                        onChange={(e) => {
-                          setPassword(e.target.value)
-                        }}
-                        placeholder="请输入登录密码"
-                        autoComplete="current-password"
-                        className={cn(inputBaseClass, 'pr-10')}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowLoginPwd((v) => !v)}
-                        aria-label={showLoginPwd ? '隐藏密码' : '显示密码'}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 opacity-55 transition hover:opacity-100"
-                      >
-                        {showLoginPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                      </button>
+                  {ownerLogin ? <div className="space-y-3 rounded-xl border border-current/15 bg-emerald-600/5 p-4">
+                    <div className="flex items-center gap-2 text-sm font-semibold">
+                      <Fingerprint className="size-5" aria-hidden />
+                      <span className="flex-1" role="status">
+                        {activation ? '2 / 2　确认网站绑定' : pairing ? '1 / 2　保存通行密钥' : '站主通行密钥'}
+                      </span>
+                      {activation && <ConfirmationTime expiresAt={activation.expiresAt} />}
                     </div>
-                  </div>
-
+                    {activation ? <div className="space-y-1 text-xs leading-5">
+                      <p className="font-semibold">密钥已保存，还差一次验证。</p>
+                      <p>保持站主工具开启，点击下方「确认绑定并登录」，使用刚保存的密钥再次验证。进入工作台后再关闭工具。</p>
+                    </div> : pairing ? <>
+                      <p className="text-xs leading-5 opacity-80">
+                        从站点主机的开始菜单打开「FoodSurveillance 站主设备」，选择「添加设备」。通过 Windows Hello 后复制授权码，工具先别关。
+                      </p>
+                      <label className="block text-xs font-medium" htmlFor="owner-permit">本机一次性授权码</label>
+                      <input id="owner-permit" type="text" autoComplete="one-time-code" spellCheck={false}
+                        disabled={loginSubmitting} required autoCapitalize="none" autoCorrect="off"
+                        placeholder="粘贴 32 位授权码，5 分钟有效" className={inputBaseClass}
+                        value={'•'.repeat(permit.length)}
+                        onPaste={e => {
+                          e.preventDefault()
+                          const value = e.clipboardData.getData('text').trim()
+                          const valid = /^[a-f0-9]{32}$/.test(value)
+                          setPermit(valid ? value : '')
+                          setOwnerNotice(valid ? '' : '请从站主工具复制完整的 32 位授权码。')
+                        }}
+                        onChange={e => {
+                          // Preserve only the masked prefix/suffix for keyboard edits. Never put a
+                          // complete pasted permit into a password field or a browser form value.
+                          const match = /^(•*)([a-f0-9]*)(•*)$/.exec(e.target.value.trim())
+                          if (!match) return
+                          const [, left, chars, right] = match
+                          const next = permit.slice(0, left.length) + chars + permit.slice(permit.length - right.length)
+                          if (next.length <= 32) setPermit(next)
+                        }} />
+                    </> : <p className="text-xs leading-5 opacity-80">
+                      使用已绑定的 Windows Hello 或硬件安全密钥。登录后，其他站主会话将下线。
+                    </p>}
+                    {ownerNotice && <p role="alert" className="text-xs font-medium leading-5 text-amber-900 dark:text-amber-200">{ownerNotice}</p>}
+                    <button type="button" disabled={loginSubmitting} className="text-xs font-medium underline underline-offset-4"
+                      onClick={() => resetOwner(!pairing)}>
+                      {activation ? '取消本次绑定' : pairing ? '返回通行密钥登录' : '首次绑定或恢复设备'}
+                    </button>
+                  </div> : (
+                    <div className="space-y-1">
+                      <label className="block text-xs font-medium opacity-85" htmlFor="auth-password">
+                        登录密码
+                      </label>
+                      <div className="relative">
+                        <input
+                          id="auth-password"
+                          type={showLoginPwd ? 'text' : 'password'}
+                          value={password}
+                          onChange={(e) => {
+                            setPassword(e.target.value)
+                          }}
+                          placeholder="请输入登录密码"
+                          autoComplete="current-password"
+                          className={cn(inputBaseClass, 'pr-10')}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowLoginPwd((v) => !v)}
+                          aria-label={showLoginPwd ? '隐藏密码' : '显示密码'}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 opacity-55 transition hover:opacity-100"
+                        >
+                          {showLoginPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   <button
                     type="submit"
                     disabled={loginSubmitting}
@@ -1054,11 +1175,14 @@ export function AuthKitchenPortal() {
                       boxShadow: '0 10px 24px rgba(20, 61, 41, 0.24)',
                     }}
                   >
-                    <span>{loginSubmitting ? '正在验证身份...' : '进入食安厨房'}</span>
+                    <span>{loginSubmitting ? '正在验证身份…'
+                      : !ownerLogin ? '进入食安厨房'
+                      : activation ? '确认绑定并登录'
+                      : pairing ? '保存通行密钥' : '使用通行密钥登录'}</span>
                     <ArrowRight className="h-4 w-4 text-[#F3C89A]" />
                   </button>
 
-                  <p className="text-xs leading-5 opacity-75">注册后可使用个人检测与预警。店家账号由管理员绑定门店。</p>
+                  <p className="text-xs leading-5 opacity-75">{ownerLogin ? '仅支持设备绑定的密钥。请勿选择同步到云端的通行密钥。' : '注册后可使用个人检测与预警。店家账号由管理员绑定门店。'}</p>
                 </form>
               ) : (
                 /* ==================== 视图 2：原地融合注册表单 ==================== */

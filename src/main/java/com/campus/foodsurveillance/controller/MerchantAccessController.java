@@ -1,5 +1,7 @@
 package com.campus.foodsurveillance.controller;
 
+import com.campus.foodsurveillance.annotation.OwnerChange;
+
 import com.campus.foodsurveillance.annotation.RequireRole;
 import com.campus.foodsurveillance.common.Result;
 import com.campus.foodsurveillance.context.UserContext;
@@ -56,6 +58,7 @@ public class MerchantAccessController {
     @RequireRole({"ADMIN"})
     @Transactional
     @PostMapping("/assign")
+    @OwnerChange(OwnerChange.Kind.ASSIGN_STALL)
     public Result<Account> assign(@Valid @RequestBody Assignment request) {
         if (!UserContext.isAdmin()) return Result.error(403, "仅管理员可管理门店账号");
         var found = find(request.username(), true);

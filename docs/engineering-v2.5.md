@@ -1,4 +1,6 @@
-# v2.5.0 第四阶段工程交付
+# v2.5 工程交付
+
+v2.5.2 的[设备绑定验收](quality-v2.5.2.md)覆盖通行密钥、敏感操作确认及本机恢复。当前公网库共 44 张表，保留 [v2.5.1](quality-v2.5.1.md) 的操作留痕、回退和备份。下文保留 v2.5.0 的工程基线。
 
 [项目首页](../README.md) · [部署手册](deployment.md) · [模型说明](model-card-v2.5.md) · [访问检查](field-check-v2.3.md)
 
@@ -54,7 +56,7 @@ flowchart TB
 
 公网检查使用 [HTTPS 验证脚本](../scripts/check_deployment.py)和[浏览器测试](../frontend/tests/public.browser.cjs)。创建账号和修改权限的测试只使用临时隔离库。主机本地的直连测试出现过超时，不能据此承诺跨地区的时延、连续可用性或真实商家试点效果。
 
-账号专项仅针对一次性隔离站点，需设置 `FS_QA_PORT` 为该站点的回环端口。测试读取 `target/qa250/lab/site-admin.txt` 中隔离站点的临时 48 位十六进制口令。运行 `node frontend/tests/site-admin.browser.cjs` 会在测试库创建和修改账号。不要复制公网配置到测试目录。
+账号和安全专项仅在一次性隔离站点运行。Compose 项目名为 `fs-qa252`，使用独立数据库、缓存与卷，不启动隧道。将前端仅映射到 `127.0.0.1:19252`，后端 `FOOD_PASSKEY_ORIGIN` 和允许来源设为 `http://localhost:19252`。测试进程设置 `FS_QA_PORT=19252`。在全新演示库按顺序用 Node 运行 `frontend/tests/` 下的 `public.browser.cjs`、`site-admin.browser.cjs`、`security.browser.cjs`、`passkey.browser.cjs` 和 `owner-binding.browser.cjs`。后面四项会使用临时认证器及专用于隔离环境的 `qa-permit.ps1`，修改隔离账号和记录。严禁复制公网配置或挂接公网卷。
 
 ### 弱网回归
 

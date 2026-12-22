@@ -16,10 +16,40 @@ import java.util.Objects;
 public class SiteAccounts {
     private final JdbcTemplate db;
     private final JwtUtil jwt;
+    /** One-time transition: retire legacy password + OTP even if no device has been paired. */
+    @Transactional
+    public void configureOwner() {
+        String old = db.queryForObject("SELECT password FROM sys_user WHERE id=1 FOR UPDATE",String.class);
+        int existing = db.queryForObject("SELECT COUNT(*) FROM site_owner_binding WHERE user_id=1",Integer.class);
+        if (existing == 0) {
+            db.update("INSERT INTO site_owner_binding(user_id,user_handle) VALUES(1,RANDOM_BYTES(32))");
+        }
+        if (existing == 0 || !"!".equals(old)) {
+            db.update("UPDATE sys_user SET password='!' WHERE id=1");
+            db.update("""
+                    INSERT INTO site_owner_factor(user_id,credential_tag) VALUES(1,'retired')
+                    ON DUPLICATE KEY UPDATE credential_tag='retired',last_step=-1
+                    """);
+            invalidate(1);
+        }
+    }
+
+    private void invalidate(long id) {
+        db.update("""
+                INSERT INTO site_account_state(user_id,access_version) VALUES(?,1)
+                ON DUPLICATE KEY UPDATE access_version=access_version+1,last_active_at=NULL
+                """, id);
+    }
+
+    /** The caller locks the user, checks the version, and keeps suspension/merchant state intact. */
+    public void forceOut(long id) {
+        invalidate(id);
+        write(Action.FORCE_LOGOUT, id, Objects.requireNonNull(UserContext.getCurrentUserId()), null, null);
+    }
 
     public enum Action {
         REGISTER, LOGIN_SUCCESS, LOGIN_FAILED, LOGIN_LOCKED, LOGIN_DISABLED, LOGOUT,
-        SUSPEND, RESTORE, ASSIGN, UNASSIGN
+        SUSPEND, RESTORE, ASSIGN, UNASSIGN, MFA_FAILED, CONFIRM_FAILED, FORCE_LOGOUT, ALERT_ACK, KEY_BOUND, KEY_RECOVERY, KEY_FAILED
     }
 
     public void record(Action action, Long subject) {
@@ -45,9 +75,10 @@ public class SiteAccounts {
     @Transactional
     public String signIn(User user) {
         long id = user.getId();
-        var matches = db.query("SELECT role,stall_id FROM sys_user WHERE id=? FOR UPDATE",
+        var matches = db.query("SELECT role,stall_id,password FROM sys_user WHERE id=? FOR UPDATE",
                 (rs, n) -> Objects.equals(user.getRole(), rs.getString(1))
-                        && Objects.equals(user.getStallId(), rs.getObject(2, Long.class)), id);
+                        && Objects.equals(user.getStallId(), rs.getObject(2, Long.class))
+                        && Objects.equals(user.getPassword(), rs.getString(3)), id);
         if (matches.isEmpty() || !matches.get(0) || (id >= 2 && id <= 6)) {
             record(Action.LOGIN_FAILED, id);
             return null;
@@ -57,7 +88,24 @@ public class SiteAccounts {
             record(Action.LOGIN_DISABLED, id);
             return null;
         }
-        String token = jwt.generateToken(id, user.getUsername(), user.getRole(), user.getStallId(), access.version());
+        if ("ADMIN".equalsIgnoreCase(user.getRole()) || id == 1L) {
+            record(Action.LOGIN_FAILED, id);
+            return null;
+        }
+        return issue(user, access.version());
+    }
+
+    // Only called after a verified device assertion, with the owner and session rows locked.
+    String ownerSession(User owner, long version) {
+        if (!Long.valueOf(1).equals(owner.getId()) || !"ADMIN".equals(owner.getRole())
+                || !"admin".equals(owner.getUsername())) throw new IllegalStateException("站主配置不正确");
+        invalidate(1);
+        return issue(owner, version + 1);
+    }
+
+    private String issue(User user, long version) {
+        long id = user.getId();
+        String token = jwt.generateToken(id, user.getUsername(), user.getRole(), user.getStallId(), version);
         db.update("""
                 INSERT INTO site_account_state(user_id,last_login_at,last_active_at) VALUES(?,NOW(3),NOW(3))
                 ON DUPLICATE KEY UPDATE last_login_at=NOW(3),last_active_at=NOW(3)

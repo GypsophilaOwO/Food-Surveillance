@@ -1,5 +1,7 @@
 package com.campus.foodsurveillance.controller;
 
+import com.campus.foodsurveillance.annotation.OwnerChange;
+
 import com.campus.foodsurveillance.annotation.RequireRole;
 import com.campus.foodsurveillance.common.Result;
 import com.campus.foodsurveillance.dto.AiPolicyUpdateDTO;
@@ -41,6 +43,7 @@ public class AiGovernanceController {
     @Operation(summary = "更新全站AI风控策略配置", description = "仅 ADMIN 监管管理员可调整阈值、自动通告与规则容灾开关")
     @RequireRole("ADMIN")
     @PostMapping("/policy")
+    @OwnerChange(OwnerChange.Kind.POLICY)
     public Result<AiPolicyConfig> updatePolicy(@Valid @RequestBody AiPolicyUpdateDTO dto) {
         return Result.success("AI风控策略已更新并实时生效", aiGovernanceService.updatePolicy(dto));
     }
@@ -54,6 +57,7 @@ public class AiGovernanceController {
     @Operation(summary = "环境情景全库在售菜品批量风险排雷", description = "模拟高温断链/常温超时批量扫描在售菜品，支持一键派发待整改工单")
     @RequireRole({"ADMIN", "STALL_STAFF"})
     @PostMapping("/batch-scan")
+    @OwnerChange(OwnerChange.Kind.BATCH)
     public Result<Map<String, Object>> runBatchScan(@Valid @RequestBody BatchRiskScanDTO dto) {
         return Result.success("情景批量风险排雷完成", aiGovernanceService.runScenarioBatchScan(dto));
     }
@@ -87,6 +91,7 @@ public class AiGovernanceController {
     @Operation(summary = "提交巡检人工复核与纠偏定案", description = "仅 ADMIN。携带本次操作号 requestId 与证据页的 reviewVersion（填入 expectedVersion）。相同操作重试返回首次结果，版本或内容冲突返回 409。")
     @RequireRole("ADMIN")
     @PostMapping("/review-feedback")
+    @OwnerChange(OwnerChange.Kind.REVIEW)
     public Result<AiReviewFeedback> submitFeedback(@Valid @RequestBody AiReviewSubmitDTO dto, HttpServletResponse response) {
         response.setHeader("Cache-Control", "private, no-store");
         return Result.success("人工复核定案已归档", aiGovernanceService.submitReviewFeedback(dto));

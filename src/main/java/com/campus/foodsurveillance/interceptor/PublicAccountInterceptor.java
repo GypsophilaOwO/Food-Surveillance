@@ -22,7 +22,8 @@ public final class PublicAccountInterceptor implements HandlerInterceptor {
         if ("OPTIONS".equals(request.getMethod())) return true;
         Long id = UserContext.getCurrentUserId();
         var account = id == null ? null : users.siteAccess(id);
-        if (account == null || account.suspended() || (id >= 2 && id <= 6)
+        if (account == null || account.suspended()
+                || (UserContext.isAdmin() && !Long.valueOf(1).equals(id)) || (id >= 2 && id <= 6)
                 || !Objects.equals(request.getAttribute(JwtInterceptor.ACCESS_VERSION), account.version())
                 || !Objects.equals(account.role(), UserContext.getCurrentUserRole())
                 || !Objects.equals(account.stallId(), UserContext.getCurrentStallId())) {

@@ -50,7 +50,7 @@ public class AuthController {
         } catch (DataAccessException unavailable) {
             throw unavailable;
         } catch (Exception e) {
-            return Result.error(401, "用户名或密码错误，连续失败请稍后再试");
+            return Result.error(401, "账号或密码有误，连续失败请稍后再试");
         }
     }
 

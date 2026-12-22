@@ -1,4 +1,6 @@
 import { useCallback, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { ChangeHistory } from './ChangeHistory'
 import { History, Search, Users, X } from 'lucide-react'
 import { request } from '@/api/client'
 import { Button } from '@/components/ui/button'
@@ -16,7 +18,9 @@ const roles = { STUDENT: '个人', STALL_STAFF: '店家', ADMIN: '管理员', TE
 const actions = {
   REGISTER: '注册成功', LOGIN_SUCCESS: '登录成功', LOGIN_FAILED: '登录失败', LOGIN_LOCKED: '登录被锁定',
   LOGIN_DISABLED: '停用后尝试登录', LOGOUT: '主动退出', ASSIGN: '绑定门店', UNASSIGN: '解除绑定',
-  SUSPEND: '停用账号', RESTORE: '恢复账号',
+  SUSPEND: '停用账号', RESTORE: '恢复账号', FORCE_LOGOUT: '强制下线', ALERT_ACK: '提醒已读',
+  KEY_BOUND: '站主绑定设备', KEY_RECOVERY: '站主恢复设备', KEY_FAILED: '通行密钥验证失败',
+  MFA_FAILED: '动态码验证失败', CONFIRM_FAILED: '站主确认失败',
 }
 type Account = {
   id: number; username: string; role: keyof typeof roles; stallId: number | null; stallName?: string
@@ -45,6 +49,16 @@ function Accounts({ revision, refresh, inspect, stalls, retryStalls }: Stores & 
   const [saving, setSaving] = useState(false)
   const query = useLatestQuery(useCallback((signal: AbortSignal) =>
     readPage<Account>('accounts', filter, signal), [filter]), filter.keyword ? 220 : 0, revision)
+
+  async function revoke(user: Account) {
+    if (saving) return
+    setSaving(true)
+    try {
+      await request.post('/admin/site/force-logout', { id: user.id, accessVersion: user.accessVersion })
+      notify('已撤销此账号所有设备的登录状态')
+    } catch { /* Errors and cancellation are handled centrally. */ }
+    finally { refresh(); setSaving(false) }
+  }
 
   async function changeStatus(user: Account) {
     if (saving) return
@@ -101,6 +115,8 @@ function Accounts({ revision, refresh, inspect, stalls, retryStalls }: Stores & 
               </dl>
               <div className="flex flex-wrap items-center justify-start gap-1 lg:justify-end">
                 <Button variant="outline" size="sm" onClick={() => inspect(user)}>查看记录</Button>
+                {(editable || user.id === 1) && <Button variant="ghost" size="sm" disabled={saving}
+                  onClick={() => void revoke(user)}>{user.id === 1 ? '全部设备退出' : '强制下线'}</Button>}
                 {editable ? <>
                   <Button variant="ghost" size="sm" disabled={!!user.suspended}
                     onClick={() => setEdit({ user, store: true })}>门店权限</Button>
@@ -155,7 +171,7 @@ function Events({ revision, subject, clear }: { revision: number; subject?: Acco
         <ol className="divide-y divide-border">
           {!query.data.records.length && <li className="py-6 text-center text-muted-foreground">没有符合条件的审计记录</li>}
           {query.data.records.map(event => {
-            const issue = ['LOGIN_FAILED', 'LOGIN_LOCKED', 'LOGIN_DISABLED', 'SUSPEND'].includes(event.action)
+            const issue = ['LOGIN_FAILED', 'LOGIN_LOCKED', 'LOGIN_DISABLED', 'SUSPEND', 'MFA_FAILED', 'CONFIRM_FAILED', 'KEY_FAILED', 'KEY_RECOVERY'].includes(event.action)
             return <li key={event.id} className="grid items-center gap-x-5 gap-y-2 py-3 sm:grid-cols-[10rem_8rem_1fr] lg:grid-cols-[10rem_8rem_1fr_1.25fr]">
               <time className="text-xs tabular-nums text-muted-foreground">{event.occurredAt}</time>
               <span className={'flex items-center gap-2 font-medium ' + (issue ? 'text-amber-700 dark:text-amber-300' : '')}>
@@ -176,24 +192,36 @@ function Events({ revision, subject, clear }: { revision: number; subject?: Acco
   </>
 }
 
-export function SiteAdminPanel({ health, ...stores }: Stores & { health: DlHealthStatus | null }) {
+export function SiteAdminPanel({ health, onRestore, ...stores }: Stores & { onRestore: () => void; health: DlHealthStatus | null }) {
   const [revision, setRevision] = useState(0)
-  const [events, setEvents] = useState(false)
+  const [params, setParams] = useSearchParams()
+  const view = params.get('view')
+  const events = view === 'events'
+  const changes = view === 'changes'
+  function show(next: string) {
+    const copy = new URLSearchParams(params)
+    if (next) copy.set('view', next)
+    else copy.delete('view')
+    setParams(copy, { replace: true })
+  }
   const [subject, setSubject] = useState<Account>()
   const refresh = () => setRevision(n => n + 1)
   return <div className="min-w-0 space-y-4">
     <SiteMonitor health={health} revision={revision} refresh={refresh} />
     <section className="space-y-4 rounded-2xl border border-border bg-card p-4 text-sm sm:p-5">
       <div className="flex flex-wrap gap-2 border-b border-border pb-3">
-        <Button aria-pressed={!events} variant={events ? 'ghost' : 'secondary'} onClick={() => setEvents(false)}>
+        <Button aria-pressed={!events && !changes} variant={events || changes ? 'ghost' : 'secondary'} onClick={() => show('')}>
           <Users className="size-4" />账号管理
         </Button>
-        <Button aria-pressed={events} variant={events ? 'secondary' : 'ghost'} onClick={() => { setEvents(true); setSubject(undefined) }}>
+        <Button aria-pressed={events} variant={events ? 'secondary' : 'ghost'} onClick={() => { show('events'); setSubject(undefined) }}>
           <History className="size-4" />审计记录
         </Button>
+        <Button aria-pressed={changes} variant={changes ? 'secondary' : 'ghost'} onClick={() => show('changes')}>
+          变更与恢复
+        </Button>
       </div>
-      {events ? <Events revision={revision} subject={subject} clear={() => setSubject(undefined)} /> :
-        <Accounts revision={revision} refresh={refresh} inspect={user => { setSubject(user); setEvents(true) }} {...stores} />}
+      {changes ? <ChangeHistory revision={revision} refresh={() => { refresh(); onRestore() }} /> : events ? <Events revision={revision} subject={subject} clear={() => setSubject(undefined)} /> :
+        <Accounts revision={revision} refresh={refresh} inspect={user => { setSubject(user); show('events') }} {...stores} />}
     </section>
   </div>
 }

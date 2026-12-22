@@ -1,5 +1,7 @@
 package com.campus.foodsurveillance.controller;
 
+import com.campus.foodsurveillance.annotation.OwnerChange;
+
 import com.campus.foodsurveillance.annotation.RequireRole;
 import com.campus.foodsurveillance.common.Result;
 import com.campus.foodsurveillance.trace.IncidentCommand.*;
@@ -28,6 +30,7 @@ public class IncidentController {
     @PostMapping("/rehearsal")
     @RequireRole({"ADMIN"})
     @Operation(summary="仅在模拟账本初始化七组演练，保留已创建的进度")
+    @OwnerChange(OwnerChange.Kind.REHEARSAL)
     public Result<IncidentRehearsal.Result> install(@PathVariable Ledger source) {
         return Result.success(rehearsal.install(source));
     }
@@ -55,6 +58,7 @@ public class IncidentController {
     @PostMapping
     @RequireRole({"ADMIN"})
     @Operation(summary="人工立案并留存首次核对快照")
+    @OwnerChange(OwnerChange.Kind.INCIDENT_CREATE)
     public Result<Long> create(@PathVariable Ledger source,@RequestHeader(value="Idempotency-Key",required=false) String key,
                                @Valid @RequestBody Create body) {
         validateKey(key);
@@ -72,6 +76,7 @@ public class IncidentController {
     @PostMapping("/{id}/actions")
     @RequireRole({"ADMIN","STALL_STAFF"})
     @Operation(summary="按版本派发、签收、回执、复核、结案、调整限制和审批公告")
+    @OwnerChange(OwnerChange.Kind.INCIDENT_CHANGE)
     public Result<Long> change(@PathVariable Ledger source,@PathVariable long id,
                                @RequestHeader(value="Idempotency-Key",required=false) String key,@Valid @RequestBody Change body) {
         validateKey(key);

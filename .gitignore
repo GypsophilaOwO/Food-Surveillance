@@ -60,6 +60,13 @@ dl_service/artifacts/*.zip
 # Host-only website and Cloudflare credentials, even if copied into the checkout
 public.env
 site-admin.txt
+site-otp.txt
+owner.id
+OwnerDevice.*
+站主设备.cmd
+Owner-Device.ps1
+*.fsbackup
+*.fsbackup.pending
 food.json
 cert.pem
 .cloudflared/

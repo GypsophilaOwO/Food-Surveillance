@@ -29,11 +29,11 @@ Java 服务使用 `SPRING_DATASOURCE_URL`、`SPRING_DATASOURCE_USERNAME`、`SPRI
 
 **先暂停写入、备份并验证还原。** 核对目标实例和 `food_surveillance_db`，确认当前已执行的迁移。MySQL 会自动提交结构变更。已有业务库不要重跑初始化、知识库重建或演示导入脚本。
 
-下表针对开发库。公网实例另需第 7 步，已完成账号表迁移的候选版无需重复执行。以下顺序适用于结构完整的起始版本。部分升级过的库需要先比对实际表和字段，再补齐缺项。
+下表针对开发库。公网实例另需第 7 至 9 步，已有账号表的 v2.5.0 从第 8 步开始，v2.5.1 从第 9 步开始。以下顺序适用于结构完整的起始版本。部分升级过的库需要先比对实际表和字段，再补齐缺项。
 
-| 当前数据库版本 | 开发库升级至 v2.5.0 |
+| 当前数据库版本 | 开发库升级至 v2.5.2 |
 | --- | --- |
-| v2.4.0 或 v2.4.1 | 无新增 SQL |
+| v2.4.0、v2.4.1、v2.5.0 或 v2.5.1 | 无新增 SQL |
 | v2.3.0 或 v2.3.1 | 第 6 步 |
 | v2.1.x 或 v2.2.x | 第 5、6 步 |
 | v2.0.2 | 第 4 至 6 步 |
@@ -46,7 +46,9 @@ Java 服务使用 `SPRING_DATASOURCE_URL`、`SPRING_DATASOURCE_USERNAME`、`SPRI
 4. [upgrade_v2_1_0.sql](../src/main/resources/db/upgrade_v2_1_0.sql) 在当前选中的库增加 7 张追溯表。
 5. [upgrade_v2_3_0.sql](../src/main/resources/db/upgrade_v2_3_0.sql) 增加 9 张事件及召回表和两条账本锁记录。已有生效事件限制时，勿直接退回无法识别限制的旧版应用写入。
 6. [upgrade_v2_4_0.sql](../src/main/resources/db/upgrade_v2_4_0.sql) 增加 `inspection_review_receipt`，保留首次终审回执，不补写旧工单证据。
-7. 仅公网实例需要 [upgrade_public_accounts.sql](../src/main/resources/db/upgrade_public_accounts.sql)。先完成[公网库备份验证](deployment.md#账号与审计)。
+7. 仅公网实例需要 [upgrade_public_accounts.sql](../src/main/resources/db/upgrade_public_accounts.sql)。先完成[公网库备份验证](deployment.md#站主登录与升级)。
+8. 已有公网账号表后，备份并验证，执行 [upgrade_public_security.sql](../src/main/resources/db/upgrade_public_security.sql) 添加站主验证、变更历史和岗位归档表。
+9. 站点具备 v2.5.1 的五张公网表后，使用[升级脚本](../deploy/Upgrade-Security.ps1)验证备份、添加设备授权与公钥表。按[部署说明](deployment.md#站主登录与升级)切换服务、检查备份任务并由站主绑定设备。
 
 升级后核对原表行数与新结构，同步更新前端、Java 和推理服务，确认 `/api/ready` 返回 `UP`。如需恢复备份，先核对升级后新增的记录。旧客户端缺少操作号和版本时无法终审，见[复核接口和重试](inspection-evidence-v2.4.md#复核接口和重试)。
 
@@ -59,7 +61,7 @@ Java 服务使用 `SPRING_DATASOURCE_URL`、`SPRING_DATASOURCE_USERNAME`、`SPRI
 3. [upgrade_practical_enhancements.sql](../src/main/resources/db/upgrade_practical_enhancements.sql)
 4. [upgrade_v2_1_0.sql](../src/main/resources/db/upgrade_v2_1_0.sql)
 5. [upgrade_v2_3_0.sql](../src/main/resources/db/upgrade_v2_3_0.sql)
-6. 仅公网实例需要 [upgrade_public_accounts.sql](../src/main/resources/db/upgrade_public_accounts.sql)。
+6. 公网配置的全新实例按顺序执行 [upgrade_public_accounts.sql](../src/main/resources/db/upgrade_public_accounts.sql) 和 [upgrade_public_security.sql](../src/main/resources/db/upgrade_public_security.sql)。
 
 需要演示记录时，在项目根目录执行下列命令。按本机设置指定 `--host`、`--port`、`--user` 和 `--mysql-bin`，用 MySQL 客户端配置传入凭据。
 

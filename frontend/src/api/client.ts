@@ -1,3 +1,4 @@
+import type { Challenge } from './passkeys'
 import { publicSite } from '@/lib/publicSite'
 import axios, { AxiosError, type AxiosRequestConfig } from 'axios'
 import { notify } from '@/lib/notify'
@@ -12,6 +13,8 @@ declare module 'axios' {
 
 export const TOKEN_STORAGE_KEY = 'foodsec_token'
 export const USER_STORAGE_KEY = 'foodsec_user'
+
+export type OwnerPrompt = { path: string; operation: string; challenge: Challenge; resolve: (proof?: string) => void }
 
 export class ApiError extends Error {
   code: number
@@ -64,7 +67,8 @@ function handleUnauthorized(config?: AxiosRequestConfig) {
 // do not confirm registration or store a session without a valid API result.
 http.interceptors.response.use(response => {
   const { config, data } = response
-  const emptyResult = config.url === '/admin/site/status' || config.url === '/auth/logout'
+  const emptyResult = config.url === '/admin/site/status' || config.url === '/auth/logout' ||
+    config.url === '/admin/site/force-logout' || /^\/admin\/site\/(alerts|archived-jobs|changes)\/\d+\/(ack|restore|undo)$/.test(config.url ?? '')
   const siteAction = publicSite && config.method === 'post' &&
     (emptyResult || ['/auth/merchant/lookup', '/auth/merchant/assign'].includes(config.url ?? ''))
   if (!isPortalRead(config) && !isAuthSubmission(config) && !siteAction) return response
@@ -78,11 +82,30 @@ http.interceptors.response.use(response => {
 })
 
 http.interceptors.response.use(
-  (response) => {
+  async (response) => {
     const payload = response.data as ApiResult<unknown>
     if (payload && typeof payload === 'object' && 'code' in payload) {
       if (payload.code === 200) {
         return response
+      }
+      // Only a server-confirmed precondition can open this dialog. No retries on ambiguous writes.
+      const config = response.config
+      if (publicSite && payload.code === 428 && config.url?.startsWith('/') &&
+          !config.url.startsWith('//') && !config.headers.has('X-Owner-Confirmation') &&
+          config.method !== 'get' && config.headers.has('Authorization')) {
+        const path = config.url
+        const details = payload.data as { operation: string; challenge: Challenge }
+        if (!details?.challenge?.publicKey || !details.challenge.requestId) throw new ApiError(428, '站主确认请求不完整')
+        const proof = await new Promise<string | undefined>(resolve => {
+          const event = new CustomEvent<OwnerPrompt>('foodsec:confirm', { cancelable: true, detail: { path, ...details, resolve } })
+          if (window.dispatchEvent(event)) resolve(undefined)
+        })
+        if (!proof || config.signal?.aborted ||
+            config.headers.get('Authorization') !== 'Bearer ' + localStorage.getItem(TOKEN_STORAGE_KEY)) {
+          throw new ApiError(428, '已取消站主确认')
+        }
+        config.headers.set('X-Owner-Confirmation', proof)
+        return http.request(config)
       }
       const msg = payload.message || '请求处理失败'
       const isSilent = Boolean(response.config.silentError)

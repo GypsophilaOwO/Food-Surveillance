@@ -42,7 +42,8 @@ class ReleaseTests(unittest.TestCase):
         with patch.object(archiver, "git", return_value=" M frontend/package.json"):
             with self.assertRaisesRegex(ValueError, "Commit tracked changes"):
                 archiver.clean_commit()
-        for private in ("docs/demo-v2.5.md", "private-notes/review.md", "deploy/site-admin.txt"):
+        for private in ("docs/demo-v2.5.md", "private-notes/review.md", "deploy/site-admin.txt",
+                        "deploy/site-otp.txt", "deploy/example.fsbackup", "deploy/example.fsbackup.pending"):
             with patch.object(archiver, "git", return_value=private + "\0") as query:
                 with self.assertRaisesRegex(ValueError, "Private file"):
                     source_files()
@@ -90,7 +91,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertTrue(TOP.issubset(sources))
         for path in ("启动网站.cmd", "停止网站.cmd", "deploy/Manage.ps1"):
             self.assertIn(path, sources)
-        for path in ("Start.cmd", "Stop.cmd", "Start-Core.cmd", "Check-Offline.cmd", "scripts/export_offline.py"):
+        for path in ("站主设备.cmd", "deploy/Owner-Device.ps1", "Start.cmd", "Stop.cmd", "Start-Core.cmd", "Check-Offline.cmd", "scripts/export_offline.py"):
             self.assertNotIn(path, sources)
         self.assertTrue((ROOT / "deploy/Manage.ps1").read_bytes().startswith(b"\xef\xbb\xbf"))
         self.assertIn(VERSION, read("deploy/Manage.ps1"))
@@ -108,10 +109,33 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(docker.count("internal: true"), 2)
         self.assertIn("capabilities: [gpu]", docker)
         self.assertIn('DL_REQUIRE_CUDA: "1"', docker)
-        self.assertIn("secrets: [site_admin]", docker)
+        self.assertNotIn("site_admin", docker)
+        self.assertNotIn("site_otp", docker)
+        self.assertIn("upgrade_public_passkeys.sql", read("deploy/mysql/Dockerfile"))
+        self.assertNotIn("site-admin.txt", read("deploy/Manage.ps1"))
         self.assertIn("profiles: [publish]", docker)
         self.assertNotIn("123456", read("frontend/src/pages/auth/AuthKitchenPortal.tsx"))
         self.assertIn("proxy_set_header Authorization $http_authorization;", read("frontend/nginx.conf"))
+
+    def test_private_owner_tool_and_disposable_qa_are_separate(self):
+        for name in ("站主设备.cmd", "deploy/Owner-Device.ps1", "deploy/OwnerDevice.exe", "owner.id"):
+            with self.subTest(path=name):
+                self.assertNotIn(name, TOP)
+                self.assertFalse((ROOT / name).exists())
+                with patch.object(archiver, "git", return_value=name + "\0"):
+                    with self.assertRaisesRegex(ValueError, "Private file"):
+                        source_files()
+        qa = read("frontend/tests/qa-permit.ps1")
+        self.assertNotIn("fs-visitor", qa)
+        for guard in ("$env:FS_QA_PORT -ne '19252'", "fs-qa252_mysql_data", "http://localhost:19252"):
+            self.assertLess(qa.index(guard), qa.index("UPDATE site_owner_binding"))
+        schedule = read("deploy/Enable-Backup.ps1")
+        self.assertIn("$scriptPath = Join-Path $dest 'Backup.ps1'", schedule)
+        self.assertIn("-WorkingDirectory $dest", schedule)
+        self.assertLess(schedule.index("Assert-PrivatePath $dest"), schedule.index("Set-ScheduledTask -TaskName"))
+        self.assertIn("Get-AuthenticodeSignature", read("deploy/Docker-Local.ps1"))
+        for name in ("Backup", "Manage", "Upgrade-Security"):
+            self.assertIn("Get-FoodLocalDocker", read("deploy/" + name + ".ps1"))
 
     def test_tunnel_retries_without_republishing_after_manual_stop(self):
         compose = read("docker-compose.yml")

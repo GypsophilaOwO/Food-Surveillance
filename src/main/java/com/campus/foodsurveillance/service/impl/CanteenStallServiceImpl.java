@@ -65,7 +65,7 @@ public class CanteenStallServiceImpl extends ServiceImpl<CanteenStallMapper, Can
             stall.setDataDomain("CN");
         }
         save(stall);
-        evictAllStallCaches();
+        InspectionWorkflow.afterCommit(this::evictAllStallCaches);
         log.info("餐饮商户创建成功并清除缓存: id={}, stallName={}", stall.getId(), stall.getStallName());
     }
 
@@ -77,7 +77,7 @@ public class CanteenStallServiceImpl extends ServiceImpl<CanteenStallMapper, Can
         }
         stall.setStatus(status);
         boolean updated = updateById(stall);
-        evictAllStallCaches();
+        InspectionWorkflow.afterCommit(this::evictAllStallCaches);
         log.info("餐饮商户营业状态已更新并清除缓存: id={}, status={}, updated={}", id, status, updated);
         return updated;
     }

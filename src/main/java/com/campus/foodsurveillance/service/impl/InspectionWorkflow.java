@@ -56,6 +56,8 @@ public class InspectionWorkflow {
     private final RedisUtil redis;
     private final ApplicationEventPublisher events;
 
+    public record Recorded(Source source, Long id, Long stallId, String status, BigDecimal before, BigDecimal after) {}
+
     public enum Source { DISH, ON_SITE, BATCH }
 
     public record Receipt(HazardInspectionLog inspection, CanteenStall stall,
@@ -301,11 +303,13 @@ public class InspectionWorkflow {
         if (inspections.insert(row) != 1 || row.getId() == null) {
             throw new IllegalStateException("巡检记录未写入，未完成建档");
         }
+        BigDecimal scoreBefore = stall.getHygieneScore();
         BigDecimal debit = BigDecimal.ZERO;
         if ("PENDING".equals(status)) {
             debit = changeScore(stall, penalty(level));
             notifyIfRequired(row, dish.getDishName(), policy, false);
         }
+        events.publishEvent(new Recorded(source, row.getId(), row.getStallId(), status, scoreBefore, stall.getHygieneScore()));
         inspections.storeAccounting(row.getId(), debit, BigDecimal.ZERO, snapshot == null ? null : encode(snapshot));
         if (key != null) inspections.rememberReceipt(key, payloadHash, row.getId());
         invalidateCaches();

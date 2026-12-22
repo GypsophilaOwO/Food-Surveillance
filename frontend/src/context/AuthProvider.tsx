@@ -5,6 +5,7 @@ import { clearOcrDraft } from '@/lib/ocrDishDraft'
 import { useLatestQuery } from '@/hooks/useLatestQuery'
 import type { LoginDTO, LoginVO } from '@/types'
 import { AuthContext } from './AuthContext'
+import { ownerSession, type OwnerActivation } from '@/api/passkeys'
 
 const sessionChanged = 'foodsec:session-changed'
 const readToken = () => localStorage.getItem(TOKEN_STORAGE_KEY)
@@ -45,13 +46,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })
   }, [token])
 
-  const login = useCallback(async (dto: LoginDTO) => {
-    const response = await authApi.login(dto)
+  const accept = useCallback((response: LoginVO) => {
     localStorage.setItem(TOKEN_STORAGE_KEY, response.token)
     setSession(response)
     window.dispatchEvent(new Event(sessionChanged))
     return response.user
   }, [])
+
+  const login = useCallback(async (dto: LoginDTO) => accept(await authApi.login(dto)), [accept])
+  const loginOwner = useCallback(async (pending?: OwnerActivation) => accept(await ownerSession(pending)), [accept])
 
   const refreshProfile = useCallback(async () => {
     if (!token || token !== readToken()) return
@@ -68,9 +71,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: Boolean(token && user),
       isAdmin: role === 'ADMIN',
       isStaffOrAdmin: role === 'ADMIN' || role === 'STALL_STAFF',
-      login, register: authApi.register, logout, refreshProfile,
+      login, loginOwner, register: authApi.register, logout, refreshProfile,
     }
-  }, [user, token, profile.loading, login, logout, refreshProfile])
+  }, [user, token, profile.loading, login, loginOwner, logout, refreshProfile])
 
   if (profile.error) {
     return <main className="flex min-h-screen flex-col items-center justify-center gap-4 text-sm">

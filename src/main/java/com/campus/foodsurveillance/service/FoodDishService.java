@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 public interface FoodDishService extends IService<FoodDish> {
+    void evictDishCaches(Long dishId, Long stallId);
     FoodDish createDishWithIngredients(DishCreateDTO dto);
     FoodDish updateDishWithIngredients(Long dishId, DishCreateDTO dto);
     DishValidationResultVO validateDishDraft(DishCreateDTO dto, Long editingDishId);

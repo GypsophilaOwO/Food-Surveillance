@@ -54,7 +54,7 @@ import { InspectionSourceSwitch } from './InspectionSourceSwitch'
 import { INSPECTION_STATUS_META, RISK_LEVEL_ZH } from './inspectionLabels'
 import { ReportActions } from './ReportActions'
 import { ledgerReport } from './redactedReport'
-import { notifyInspection, useInspectionWrite } from '@/lib/inspection'
+import { notifyInspection, notifyInspectionChanged, useInspectionWrite } from '@/lib/inspection'
 import { notify } from '@/lib/notify'
 import { formatDateTime } from '@/lib/utils'
 import type {
@@ -393,6 +393,7 @@ function InspectionWorkspace() {
         remark: rectifyRemark.trim() || '已完成整改与复核',
       })
       notify('巡检整改状态已更新', { variant: 'success' })
+      notifyInspectionChanged()
       setRectifyItem(null)
       refreshQueues()
     } catch {

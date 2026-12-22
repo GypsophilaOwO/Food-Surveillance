@@ -60,23 +60,23 @@ public class HealthProfileController {
         this.userMapper = userMapper;
     }
 
-    @Operation(summary = "查询消费者健康档案", description = "仅本人或 ADMIN 可查看，防止跨用户隐私越权")
+    @Operation(summary = "查询消费者健康档案", description = "仅本人 可查看，防止跨用户隐私越权")
     @GetMapping("/{userId}")
     public Result<UserHealthProfile> getProfile(@Parameter(description = "关联用户主键ID", required = true) @PathVariable Long userId) {
-        if (!UserContext.isSelfOrAdmin(userId)) {
+        if (!UserContext.isSelf(userId)) {
             return Result.error(403, "无权访问其他用户的个人健康档案");
         }
         UserHealthProfile profile = healthProfileService.getByUserId(userId);
         return Result.success(profile);
     }
 
-    @Operation(summary = "保存或更新健康档案", description = "仅本人或 ADMIN 可更新致敏原、慢病、常用药与紧急联系人（防止保存全空白无效档案）")
+    @Operation(summary = "保存或更新健康档案", description = "仅本人 可更新致敏原、慢病、常用药与紧急联系人（防止保存全空白无效档案）")
     @PostMapping("/save")
     public Result<UserHealthProfile> saveOrUpdate(@Valid @RequestBody HealthProfileDTO dto) {
         if (dto.getUserId() == null) {
             return Result.error(400, "用户ID不能为空");
         }
-        if (!UserContext.isSelfOrAdmin(dto.getUserId())) {
+        if (!UserContext.isSelf(dto.getUserId())) {
             return Result.error(403, "无权修改其他用户的个人健康档案");
         }
         if (isAllBlank(dto.getAllergens(), dto.getChronicConditions(), dto.getMetabolicTraits(),
@@ -88,24 +88,24 @@ public class HealthProfileController {
         return Result.success("健康档案更新成功", profile);
     }
 
-    @Operation(summary = "清空/删除个人主健康档案", description = "仅本人或 ADMIN 可清空对应用户的主健康档案")
+    @Operation(summary = "清空/删除个人主健康档案", description = "仅本人 可清空对应用户的主健康档案")
     @DeleteMapping("/{userId}")
     public Result<Void> deleteProfile(@PathVariable Long userId) {
-        if (!UserContext.isSelfOrAdmin(userId)) {
+        if (!UserContext.isSelf(userId)) {
             return Result.error(403, "无权清空其他用户的个人健康档案");
         }
         healthProfileService.deleteByUserId(userId);
         return Result.success("健康档案已清空", null);
     }
 
-    @Operation(summary = "查询同账号多成员/家庭关怀健康档案列表", description = "支持本人或 ADMIN 查看名下全部家庭成员健康档案")
+    @Operation(summary = "查询同账号多成员/家庭关怀健康档案列表", description = "支持本人 查看名下全部家庭成员健康档案")
     @GetMapping("/members")
     public Result<List<UserHealthMember>> listMembers(@RequestParam(required = false) Long userId) {
         Long targetUserId = userId != null ? userId : UserContext.getCurrentUserId();
         if (targetUserId == null) {
             return Result.error(401, "请先登录后查看家庭成员档案");
         }
-        if (!UserContext.isSelfOrAdmin(targetUserId)) {
+        if (!UserContext.isSelf(targetUserId)) {
             return Result.error(403, "无权查看其他用户的家庭成员档案");
         }
         if (memberMapper == null) {
@@ -129,7 +129,7 @@ public class HealthProfileController {
         if (ownerId == null) {
             return Result.error(401, "请先登录后再创建成员档案");
         }
-        if (!UserContext.isSelfOrAdmin(ownerId)) {
+        if (!UserContext.isSelf(ownerId)) {
             return Result.error(403, "无权操作其他账号下的家庭成员档案");
         }
         if (isAllBlank(dto.getAllergens(), dto.getChronicConditions(), dto.getMetabolicTraits(),
@@ -145,7 +145,7 @@ public class HealthProfileController {
             if (existing == null) {
                 return Result.error(404, "成员档案不存在: " + dto.getId());
             }
-            if (!UserContext.isSelfOrAdmin(existing.getOwnerUserId())) {
+            if (!UserContext.isSelf(existing.getOwnerUserId())) {
                 return Result.error(403, "无权修改该成员档案");
             }
             if (!ownerId.equals(existing.getOwnerUserId())) {
@@ -193,7 +193,7 @@ public class HealthProfileController {
         }
     }
 
-    @Operation(summary = "删除家庭成员健康档案", description = "仅档案归属用户本人或 ADMIN 可删除")
+    @Operation(summary = "删除家庭成员健康档案", description = "仅档案归属用户本人 可删除")
     @DeleteMapping("/member/{memberId}")
     public Result<Void> deleteMember(@PathVariable Long memberId) {
         if (memberMapper == null) {
@@ -203,18 +203,18 @@ public class HealthProfileController {
         if (existing == null) {
             return Result.error(404, "成员档案不存在");
         }
-        if (!UserContext.isSelfOrAdmin(existing.getOwnerUserId())) {
+        if (!UserContext.isSelf(existing.getOwnerUserId())) {
             return Result.error(403, "无权删除其他账号下的成员档案");
         }
         if (memberMapper.deleteById(memberId) != 1) return Result.error(404, "成员档案已不存在");
         return Result.success("成员健康档案已删除", null);
     }
 
-    @Operation(summary = "管理员动态获取全站注册用户与健康档案摘要", description = "仅 ADMIN 可调用，取代硬编码测试用户列表，实时联动新注册用户")
+    @Operation(summary = "已停用健康档案目录", description = "仅可查看自己的档案")
     @RequireRole({"ADMIN"})
     @GetMapping("/admin/users")
     public Result<List<HealthProfileSummaryVO>> listAllUsersWithProfileSummary() {
-        return Result.success(userMapper == null ? Collections.emptyList() : userMapper.profileDirectory());
+        return Result.error(403, "健康档案仅限本人访问");
     }
 
     @Operation(summary = "获取标准慢性病与特殊人群标签目录 (ICD-10)", description = "基于国家慢病防治指南与 ICD-10 目录提供前端一键勾选慢病标签")
