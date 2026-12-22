@@ -24,6 +24,7 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -117,6 +118,27 @@ public class DlServiceClient {
                 && (result.getUncertaintyEntropy() == null || inRange(result.getUncertaintyEntropy(), 1));
     }
 
+    private static void checkAdvice(MlPredictionResultVO prediction, boolean food) {
+        var advice = prediction.getReviewAdvice();
+        var reasons = new LinkedHashSet<String>();
+        if (prediction.getReviewReasons() != null) reasons.addAll(prediction.getReviewReasons());
+        reasons.remove(null);
+        if (advice == null || !advice.valid()
+                || (!food && advice.ensembleLevel() != null && advice.highRisk() == null)
+                || (advice.ensembleLevel() != null && food != "food-ensemble-v1".equals(advice.calibrationId()))
+                || (Boolean.FALSE.equals(advice.adjusted())
+                    && (!prediction.getPredictedLevel().equals(advice.ensembleLevel())
+                    || !prediction.getConfidence().equals(advice.ensembleConfidence())))) {
+            prediction.setReviewAdvice(null);
+            reasons.add("ADVICE_UNAVAILABLE");
+        } else {
+            // The site-specific confidence floor is applied later by InspectionWorkflow.
+            advice.collectReasons(reasons, 0);
+        }
+        prediction.setReviewReasons(List.copyOf(reasons));
+        if (!reasons.isEmpty()) prediction.setNeedsHumanReview(true);
+    }
+
     public boolean isEnabled() {
         return enabled;
     }
@@ -194,7 +216,7 @@ public class DlServiceClient {
                 payload.put("dataDomain", dataDomain.trim().toUpperCase(java.util.Locale.ROOT));
             }
 
-            ResponseEntity<MlPredictionResultVO> resp = restClient.post().uri(baseUrl + "/predict/dish")
+            ResponseEntity<MlPredictionResultVO> resp = restClient.post().uri(baseUrl + "/predict/dish/review")
                     .body(payload).retrieve().toEntity(MlPredictionResultVO.class);
             if (resp.getStatusCode().is2xxSuccessful() && resp.getBody() != null) {
                 MlPredictionResultVO vo = resp.getBody();
@@ -202,6 +224,7 @@ public class DlServiceClient {
                 if (validPrediction(vo) && ("CN".equals(domain) || "US".equals(domain))
                         && (dataDomain == null || dataDomain.isBlank() || domain.equalsIgnoreCase(dataDomain.trim()))) {
                     vo.setFeatureVector(vector.toMap());
+                    checkAdvice(vo, true);
                     return vo;
                 }
                 log.warn("PyTorch /predict/dish 返回不完整或不一致的预测结果，自动降级本地引擎");
@@ -219,17 +242,18 @@ public class DlServiceClient {
             return null;
         }
         try {
-            ResponseEntity<MlPredictionResultVO> resp = restClient.post().uri(baseUrl + "/predict/inspection")
+            ResponseEntity<MlPredictionResultVO> resp = restClient.post().uri(baseUrl + "/predict/inspection/review")
                     .body(dto).retrieve().toEntity(MlPredictionResultVO.class);
             if (resp.getStatusCode().is2xxSuccessful() && resp.getBody() != null) {
                 MlPredictionResultVO vo = resp.getBody();
                 if (validPrediction(vo)) {
+                    checkAdvice(vo, false);
                     return vo;
                 }
-                log.warn("PyTorch /predict/inspection 返回不完整或不一致的预测结果，自动降级本地规则评估");
+                log.warn("PyTorch /predict/inspection/review 返回不完整或不一致的预测结果，自动降级本地规则评估");
             }
         } catch (Exception e) {
-            log.warn("PyTorch /predict/inspection 调用不可用，自动降级为本地规则评估: {}", e.getClass().getSimpleName());
+            log.warn("PyTorch /predict/inspection/review 调用不可用，自动降级为本地规则评估: {}", e.getClass().getSimpleName());
         } finally {
             bulkhead.release();
         }
@@ -252,10 +276,16 @@ public class DlServiceClient {
             MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
             body.add("file", resource);
 
-            ResponseEntity<OcrScanResultVO> resp = ocrRestClient.post().uri(baseUrl + "/predict/ocr-label")
+            ResponseEntity<OcrScanResultVO> resp = ocrRestClient.post().uri(baseUrl + "/predict/ocr-label/review")
                     .contentType(MediaType.MULTIPART_FORM_DATA).body(body).retrieve().toEntity(OcrScanResultVO.class);
             if (resp.getStatusCode().is2xxSuccessful()) {
-                return resp.getBody();
+                var scan = resp.getBody();
+                if (scan == null || scan.getMlPrediction() == null || !validPrediction(scan.getMlPrediction())) {
+                    log.warn("OCR 返回的模型结果不完整，未采纳该次评估");
+                    return null;
+                }
+                checkAdvice(scan.getMlPrediction(), true);
+                return scan;
             }
         } catch (HttpStatusCodeException e) {
             int code = e.getStatusCode().value();

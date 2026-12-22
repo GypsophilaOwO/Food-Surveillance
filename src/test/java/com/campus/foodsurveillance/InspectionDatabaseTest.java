@@ -25,6 +25,7 @@ import com.campus.foodsurveillance.trace.IncidentScope;
 import com.campus.foodsurveillance.trace.IncidentService;
 import com.campus.foodsurveillance.vo.DishSafetyReportVO;
 import com.campus.foodsurveillance.vo.MlPredictionResultVO;
+import com.campus.foodsurveillance.vo.InspectionAdvice;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -947,6 +948,140 @@ class InspectionDatabaseTest {
                 "{\"decision\":{\"schemaVersion\":987,\"policy\":{\"mode\":\"future\"}}}", first);
         assertNull(evidence.read(first).decision());
         assertTrue(evidence.read(first).warnings().stream().anyMatch(w -> w.contains("版本")));
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void disagreementOverridesHighConfidenceAndIsReplayedWithoutRunningModels() {
+        var request = new StallInspectionWorkOrderDTO();
+        request.setStallId(1L);
+        request.setDishId(1L);
+        request.setViolationText("现场复核，设备状态待确认");
+        request.setNeedsHumanReview(false);
+        var prediction = prediction("HIGH_HAZARD", 93, .81);
+        var facts = new InspectionAdvice("UNCERTAIN", false, "SAFE", .93, "HIGH_HAZARD", .98,
+                "HIGH_HAZARD", .81, .64, .15, false, "stack-nyc-v1", .844388, .86, null);
+        prediction.setReviewAdvice(facts);
+        when(engine.predictStallInspection(any())).thenReturn(prediction);
+        db.update("UPDATE sys_ai_policy_config SET review_confidence_floor=.78, auto_bulletin_enabled=1 WHERE id=1");
+        double before = score();
+        int notices = bulletins();
+        long id = (Long) inspections.createWorkOrderFromEvaluation(request).get("inspectionId");
+        assertEquals(before, score());
+        assertEquals(notices, bulletins());
+        db.update("UPDATE sys_ai_policy_config SET review_confidence_floor=.95 WHERE id=1");
+        var detail = evidence.read(id);
+        assertEquals("REVIEW_REQUIRED", detail.status());
+        assertEquals(.78, detail.decision().policy().reviewConfidenceFloor().doubleValue());
+        assertEquals(List.of("UNCERTAIN_TEXT", "MODEL_DISAGREEMENT"), detail.decision().reviewReasons());
+        assertEquals(facts, detail.decision().reviewAdvice());
+        org.mockito.Mockito.verify(engine, org.mockito.Mockito.times(1)).predictStallInspection(any());
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void adminCanSampleAnUnflaggedCaseAndOnlyVerifiedLatestDecisionsCanTeach() throws Exception {
+        String version = "sha256:" + "a".repeat(64);
+        var request = new StallInspectionWorkOrderDTO();
+        request.setStallId(1L);
+        request.setDishId(1L);
+        request.setViolationText("测试现场抽查样本甲");
+        var p = prediction("LOW_RISK", 34, .90);
+        p.setModelVersion(version);
+        p.setClassProbabilities(Map.of("SAFE", .02, "LOW_RISK", .90, "MEDIUM_RISK", .02, "HIGH_HAZARD", .06));
+        p.setReviewAdvice(new InspectionAdvice("PRESENT", false, "LOW_RISK", .71, "LOW_RISK", .94,
+                "LOW_RISK", .90, .84, .15, false, "stack-nyc-v1", .844388, .93,
+                new InspectionAdvice.HighRisk("inspection-guard-v1", .18, .03, .22, List.of())));
+        when(engine.predictStallInspection(any())).thenReturn(p);
+        db.update("UPDATE sys_ai_policy_config SET review_confidence_floor=.78, force_rule_fallback=0 WHERE id=1");
+        long id = (Long) inspections.createWorkOrderFromEvaluation(request).get("inspectionId");
+        db.update("UPDATE hazard_inspection_log SET create_time=NOW()-INTERVAL 1 DAY WHERE id=?", id);
+        var sample = governance.getReviewQueuePage(8, 5, null, 1L, "SPOT_CHECK", null);
+        assertNull(sample.getSummary());
+        assertEquals(1, sample.getTotal());
+        assertEquals(id, ((Number) sample.getRecords().get(0).get("inspectionId")).longValue());
+        assertEquals(0, governance.getReviewQueuePage(1, 5, null, 2L, "SPOT_CHECK", null).getTotal());
+        assertEquals(0, governance.getReviewQueuePage(1, 5, "US", 1L, "SPOT_CHECK", null).getTotal());
+        assertTrue(governance.reviewLearning().groups().isEmpty());
+        revise(id, "FALSE_NEGATIVE", "HIGH_HAZARD");
+        assertEquals(0, governance.getReviewQueuePage(1, 5, null, 1L, "SPOT_CHECK", null).getTotal());
+        var report = governance.reviewLearning();
+        assertEquals(1, report.groups().size());
+        assertEquals(1, report.groups().get(0).missed());
+        assertNull(report.groups().get(0).candidate());
+        assertEquals("COLLECTING", report.groups().get(0).status());
+        var body = api.perform(get("/ai-governance/review-learning")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.groups[0].raisedToHigh").value(1)).andReturn().getResponse();
+        assertEquals("private, no-store", body.getHeader("Cache-Control"));
+        for (String secret : List.of("reviewer", "stallId", "inspectionId", "descriptionHash", "抽查样本甲", "复核记录"))
+            assertFalse(body.getContentAsString(java.nio.charset.StandardCharsets.UTF_8).contains(secret));
+        // A newer opinion must not leave the earlier label in the training set.
+        var opinion = openReview(id);
+        opinion.setSyncWorkOrder(false);
+        opinion.setHumanVerdict("FALSE_NEGATIVE");
+        opinion.setCorrectedLevel("MEDIUM_RISK");
+        opinion.setReviewNote("仅保留意见");
+        governance.submitReviewFeedback(opinion);
+        assertTrue(governance.reviewLearning().groups().isEmpty());
+        assertEquals(1, governance.reviewLearning().exclusions().get("OPINION_ONLY"));
+        revise(id, "ACCURATE", "LOW_RISK");
+        var corrected = governance.reviewLearning().groups().get(0);
+        assertEquals(1, corrected.usable());
+        assertEquals(0, corrected.missed());
+        request.setViolationText("测试 现场抽查样本甲");
+        long repeat = (Long) inspections.createWorkOrderFromEvaluation(request).get("inspectionId");
+        assertNotEquals(id, repeat);
+        db.update("UPDATE hazard_inspection_log SET create_time=NOW()-INTERVAL 1 HOUR WHERE id=?", repeat);
+        var noNote = openReview(repeat);
+        noNote.setSyncWorkOrder(true);
+        noNote.setHumanVerdict("ACCURATE");
+        noNote.setCorrectedLevel("LOW_RISK");
+        governance.submitReviewFeedback(noNote);
+        assertEquals(1, governance.reviewLearning().exclusions().get("NO_NOTE"));
+        revise(repeat, "FALSE_NEGATIVE", "HIGH_HAZARD");
+        assertEquals(1, governance.reviewLearning().exclusions().get("CONFLICT"));
+        assertEquals(0, governance.reviewLearning().groups().get(0).missed());
+        revise(repeat, "ACCURATE", "LOW_RISK");
+        assertEquals(1, governance.reviewLearning().duplicates());
+        assertEquals(1, governance.reviewLearning().groups().get(0).usable());
+        db.update("UPDATE hazard_inspection_log SET inspection_source='DEMO' WHERE id=?", repeat);
+        sqlSession.clearCache(); // JDBC 写入不经过 MyBatis，清除本事务内读到的旧快照。
+        assertEquals(0, governance.reviewLearning().duplicates());
+        db.update("UPDATE hazard_inspection_log SET inspection_evidence='{}' WHERE id=?", id);
+        sqlSession.clearCache();
+        assertTrue(governance.reviewLearning().groups().isEmpty());
+        assertEquals(1, governance.reviewLearning().exclusions().get("INELIGIBLE_EVIDENCE"));
+        for (String role : List.of("STALL_STAFF", "USER")) {
+            UserContext.setCurrentUserRole(role);
+            UserContext.setCurrentStallId(1L);
+            assertThrows(com.campus.foodsurveillance.exception.AccessDeniedException.class, governance::reviewLearning);
+            assertThrows(com.campus.foodsurveillance.exception.AccessDeniedException.class,
+                    () -> governance.getReviewQueuePage(1, 10, null, 1L, "SPOT_CHECK", null));
+        }
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void agreementDoesNotSuppressBranchTailOrMultipleObservations() {
+        var request = new StallInspectionWorkOrderDTO();
+        request.setStallId(1L);
+        request.setDishId(1L);
+        request.setViolationText("生熟混放，发现鼠迹");
+        var p = prediction("LOW_RISK", 32, .91);
+        var signal = new InspectionAdvice.HighRisk("inspection-guard-v1", .22, .04, .22,
+                List.of("CONTAMINATION", "PESTS"));
+        p.setReviewAdvice(new InspectionAdvice("PRESENT", false, "LOW_RISK", .70, "LOW_RISK", .95,
+                "LOW_RISK", .91, .83, .15, false, "stack-nyc-v1", .844388, .94, signal));
+        when(engine.predictStallInspection(any())).thenReturn(p);
+        var before = score();
+        var notices = bulletins();
+        long id = (Long) inspections.createWorkOrderFromEvaluation(request).get("inspectionId");
+        var detail = evidence.read(id);
+        assertEquals("REVIEW_REQUIRED", detail.status());
+        assertEquals(List.of("BRANCH_HIGH_TAIL", "COMPOUND_EVIDENCE"), detail.decision().reviewReasons());
+        assertEquals(signal, detail.decision().reviewAdvice().highRisk());
+        assertEquals(before, score());
+        assertEquals(notices, bulletins());
     }
 
     @Test

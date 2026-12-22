@@ -151,7 +151,11 @@ public class InspectionWorkflow {
 
     private static final Set<String> MODEL_REASONS = Set.of("MULTIPLE_GRADES", "HIGH_ENTROPY",
             "HIGH_RISK_TAIL", "TEXT_REVIEW", "NUT_DECLARATION", "ENGINE_REVIEW", "INCOMPLETE_RECIPE",
-            "PREVIEW_REVIEW", "PREVIEW_FALLBACK", "LEVEL_CHANGED", "SCORE_CHANGED");
+            "PREVIEW_REVIEW", "PREVIEW_FALLBACK", "LEVEL_CHANGED", "SCORE_CHANGED",
+            "LIMITED_EVIDENCE", "UNCERTAIN_TEXT", "TRUNCATED_TEXT", "MODEL_DISAGREEMENT",
+            "CLOSE_GRADES", "SAFETY_ADJUSTMENT", "BRANCH_UNAVAILABLE", "ADVICE_UNAVAILABLE",
+            "BRANCH_HIGH_TAIL", "COMPOUND_EVIDENCE", "RESTRICTED_EVIDENCE",
+            "CALIBRATION_UNAVAILABLE", "LOW_CALIBRATED_CONFIDENCE");
 
     private static LinkedHashSet<String> engineReasons(MlPredictionResultVO pred) {
         var reasons = new LinkedHashSet<String>();
@@ -172,7 +176,7 @@ public class InspectionWorkflow {
         pred.setNeedsHumanReview(true);
     }
 
-    private static BigDecimal floor(AiPolicyConfig p) {
+    static BigDecimal floor(AiPolicyConfig p) {
         return p.getReviewConfidenceFloor() == null ? new BigDecimal("0.78") : p.getReviewConfidenceFloor();
     }
 
@@ -196,6 +200,15 @@ public class InspectionWorkflow {
         if (confidence == null) reasons.add("NO_CONFIDENCE");
         else if (!Double.isFinite(confidence) || confidence < 0 || confidence > 1) reasons.add("INVALID_CONFIDENCE");
         else if (confidence < floor(policy).doubleValue()) reasons.add("LOW_CONFIDENCE");
+        var advice = pred.getReviewAdvice();
+        if (advice != null) {
+            if (advice.valid() && !fallback(pred.getModelArchitecture())) {
+                advice.collectReasons(reasons, floor(policy).doubleValue());
+            } else {
+                pred.setReviewAdvice(null);
+                reasons.add("ADVICE_UNAVAILABLE");
+            }
+        }
         if (reasons.isEmpty() && Boolean.TRUE.equals(pred.getNeedsHumanReview())) reasons.add("ENGINE_REVIEW");
         pred.setReviewReasons(List.copyOf(reasons));
         return !reasons.isEmpty();
@@ -220,7 +233,8 @@ public class InspectionWorkflow {
                         Integer.valueOf(1).equals(policy.getForceRuleFallback())),
                 pred.getReviewReasons(), status, why, pred.getPredictionSet(), pred.getClassProbabilities(),
                 pred.getReviewThresholds(), pred.getUncertaintyEntropy(), pred.getCriticalProbability(),
-                Map.of("envTemp", "℃", "storageHours", "h", "riskScore", "0–100", "confidence", "0–1"));
+                Map.of("envTemp", "℃", "storageHours", "h", "riskScore", "0–100", "confidence", "0–1"),
+                pred.getReviewAdvice());
     }
 
     private static String textSnapshot(Object value) {

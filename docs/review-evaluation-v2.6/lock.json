@@ -1,0 +1,98 @@
+{
+  "version": "2.6.0-phase1",
+  "protocol": "f810549961d9ff5ba2b7504c7677ca3bc2e7f8c3ecaea31015e85486a6480ade",
+  "months": [
+    "2027-01",
+    "2027-02",
+    "2027-03"
+  ],
+  "not_before": "2027-05-01",
+  "previous": "44e1180ab0189ee60e78895d0a1fd1e705ce6bc5d3a599a7609296574108ac36",
+  "compat": "c510e67f1efedd597fd5401a59172234f13db6b497fd345024f0b0acb4666076",
+  "features": [
+    "city",
+    "facility_category",
+    "inspection_category",
+    "baseline_risk_tier",
+    "prev_inspections",
+    "prev_high_risk_count",
+    "prev_avg_risk_score",
+    "prev_critical_rate",
+    "days_since_last",
+    "violation_text",
+    "raw",
+    "route"
+  ],
+  "excluded": {
+    "undated_archive_rows": 139998,
+    "dated_development_rows": 23097,
+    "latest_development_day": "2025-12-31",
+    "history": {
+      "q1": {
+        "rows": 1031,
+        "subjects": 897,
+        "first": "2026-01-02",
+        "last": "2026-03-31"
+      },
+      "recent": {
+        "rows": 1682,
+        "subjects": 1491,
+        "first": "2026-05-01",
+        "last": "2026-11-30"
+      },
+      "historical": {
+        "rows": 1407,
+        "subjects": 1111,
+        "first": "2017-03-01",
+        "last": "2017-11-30"
+      },
+      "third": {
+        "rows": 4415,
+        "subjects": 3511,
+        "first": "2025-04-01",
+        "last": "2026-04-30"
+      },
+      "fourth": {
+        "rows": 1562,
+        "subjects": 1385,
+        "first": "2026-06-01",
+        "last": "2026-10-30"
+      }
+    },
+    "excluded_subjects": 53102,
+    "excluded_events": 33194,
+    "subjects_sha256": "63efda36b34039ba0d6481e98de64608b1818c35d14fcfe6fa71b0c1b20b9289",
+    "events_sha256": "71e6c3559f0fd94a76dc5c95ec13fd19e9873a1aedfd8a35ec2912c6ecfab126"
+  },
+  "scoring": {
+    "inspection_multimodal_ft.pt": "818e4216127758ee216db47ec556dc3ebb1e8a561ab776cbd7a7a48c2e57d238",
+    "pretrained_minilm/onnx/model_quint8_avx2.onnx": "98a01d88b7de996cdea58c32ca71208c09968d143798814b2ea09d3439dc334f",
+    "pretrained_minilm/tokenizer.json": "2c3387be76557bd40970cec13153b3bbf80407865484b209e655e5e4729076b8",
+    "xgb_inspection.ubj": "677e412d7d97bcad7b119f8476c384e7f600d98a36cc1f64146a73cdbd5c536a",
+    "xgb_inspection_meta.joblib": "2abc97f5a16d8710850ede45a2669153b689a85e5ae1f8a95cf7e9c9c23e2925",
+    "pretrained_minilm/pytorch_model.bin": "16cc9e54df6e083272378abec2d75dc34d7a48b5276db3ccc050d18de672ac59"
+  },
+  "source": {
+    "scripts/review_eval/diagnosis.py": "6d86c11908e7ebd982a6f78bf21ae53981938cab7e54b91b59efdd18eb91460a",
+    "scripts/review_eval/sources.py": "19c04eea0959e0f77acedd7f21c4d407990c50e94739a65e66f3c5083b87dfc1",
+    "scripts/review_eval/independent.py": "4e7260273219f2585c131f2e9b15945f9fd566718a46ce1ca7f909cdddb20cf4",
+    "scripts/review_eval/blind.py": "30f6f45db78642c450c33571c3964e1cd90ea5f083e6507803ce25a243157b40",
+    "scripts/review_priority/models.py": "4b95d809986a1484397a6fb7549b38405611a7aff33e62bcd7f6c43221b7f6b6",
+    "scripts/review_priority/cohort.py": "f1db8277a7a4c736283c0bf61e6c57438ff3f7d1e9bc16ed421c534a5e211c50",
+    "scripts/review_priority/ranking.py": "a79907612023b780ef01598d669f74311161b22db621884c1c39e3f1bc5bfeab",
+    "scripts/review_priority/verify.py": "0a5cfe806980dd4a62b319e585024141110dd0775512f36ee1ec86d11e5761f9",
+    "scripts/public_sources/inspection_cohort.py": "f2fdc880e6084421c178808bbc24e0a93149b7760da8648e9074d82effbcc2fb",
+    "scripts/public_sources/repair_cohort.py": "65530525862aac599e8b9c7d92be2f8bb0c3ef2eea8911a3a5549889fe38113b",
+    "scripts/public_sources/compat_cohort.py": "9c936df96ea014d25ce4c1365973cf76c938d13077d9fb57e3f51cc83f0776c6",
+    "scripts/public_sources/compat_model.py": "5189e00491d3b66bc2ebb8530c3eea45d39f9995de83b42703d411f2d25c013f",
+    "scripts/public_sources/repair_model.py": "8e6dc339f06e9d6886a8c916d879520df6de6630562f01058ef5c9146ca02b4e",
+    "scripts/public_sources/fetch.py": "9e30c431f09d0d452045ef61994574e56992a3959605b81d7ee18adc17409bb1",
+    "scripts/public_sources/evaluate_inspections.py": "1bc97dd2f768294e577e6e14e71630dd45b0ad74821352e6d68f96e7d6a1357f",
+    "dl_service/inspection_evidence.py": "3d06d60e99fc86a7486a692c43275136896150082f1089d8df4b14b751354490",
+    "dl_service/semantic_encoder.py": "779d40434fcf5577ab466a88e7a90fb45f521d8604ea589fd42e568e38f07996",
+    "dl_service/prepare_datasets.py": "30829652f11c2caf08f309063517b0fe751eb38c0045a2a9e3b68aa25322dbac",
+    "dl_service/calibration.py": "e49e5f18021f8f80841380f2b4c4f982d4ab421c50b2cd30ef83d9685c971137",
+    "dl_service/dl_models.py": "c2b2af8e2c63c71f6c9941afd069c6b1d7a691df0fce3e585170975eb167cb3f",
+    "dl_service/app.py": "86299cfa9cba5e2271419553c81feb9d74a2e4c02abf0b286be0f4f1c71d5ab1"
+  }
+}

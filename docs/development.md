@@ -8,7 +8,7 @@
 
 准备 JDK 17、Maven 3.8+、Node.js 20.19+ 或 22.12+、Python 3.11（归档脚本要求 3.11 或更高版本）、MySQL 8.x 或 9.x 和 Redis。建议在独立的 Python 环境中安装依赖。
 
-v2.5.3 使用 Spring Boot 4.2.1。开发、持续集成及部署统一使用 Java 17。将 IDE 的项目 SDK 和 Maven 运行器设为 JDK 17，核对项目终端的 `java -version` 和 `mvn -v` 输出。升级验证范围见[兼容性记录](quality-v2.5.3.md)。
+v2.6.0 沿用 Spring Boot 4.2.1。开发、持续集成及部署统一使用 Java 17。将 IDE 的项目 SDK 和 Maven 运行器设为 JDK 17，核对项目终端的 `java -version` 和 `mvn -v` 输出。验证范围见[验收记录](quality-v2.6.0.md)。
 
 | 服务 | 默认地址 | 配置入口 |
 | --- | --- | --- |
@@ -33,7 +33,7 @@ Java 服务使用 `SPRING_DATASOURCE_URL`、`SPRING_DATASOURCE_USERNAME`、`SPRI
 
 下表针对开发库。公网实例另需第 7 至 9 步，已有账号表的 v2.5.0 从第 8 步开始，v2.5.1 从第 9 步开始。以下顺序适用于结构完整的起始版本。部分升级过的库需要先比对实际表和字段，再补齐缺项。
 
-| 当前数据库版本 | 开发库升级至 v2.5.2，v2.5.3 沿用该结构 |
+| 当前数据库版本 | 开发库升级至 v2.5.2，v2.6.0 沿用该结构 |
 | --- | --- |
 | v2.4.0、v2.4.1、v2.5.0 或 v2.5.1 | 无新增 SQL |
 | v2.3.0 或 v2.3.1 | 第 6 步 |
@@ -89,7 +89,7 @@ python -m scripts.trace_demo --apply-demo
 ```bash
 cd dl_service
 python -m pip install -r requirements.txt
-python -m uvicorn app:app --host 127.0.0.1 --port 8000
+python -m uvicorn inspection_api:app --host 127.0.0.1 --port 8000
 ```
 
 **Java 业务服务**

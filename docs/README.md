@@ -7,8 +7,12 @@
 | 访问网站 | [在线平台](https://web.gypsophilaowo.cn/food/) · [主机与隧道管理](deployment.md) |
 | 演示追溯与召回 | [七组模拟事件、真实公开案例与正式账本](trace-rehearsal-v2.5.md) |
 | 对比不同复核顺序 | [固定名额下的排序实验](review-priority-v2.5/README.md) · [离线看板](../frontend/public/review-priority-v2.5.html) |
+| 定位漏判和证据不足 | [v2.6.0 第一阶段诊断与盲审](review-evaluation-v2.6/README.md) · [独立评测预案](review-evaluation-v2.6/protocol.md) |
+| 比较减少判低的方法 | [v2.6.0 第二阶段分歧融合、补读和复核排序](review-fusion-v2.6/README.md) |
+| 解释模型分歧和复核原因 | [v2.6.0 第三阶段置信度校准、复核依据与回放](review-calibration-v2.6/README.md) |
+| 核对高风险判低与人工改判 | [v2.6.0 第四阶段漏判回放、抽查与反馈学习](review-feedback-v2.6/README.md) |
 | 从源码开发 | [环境配置](development.md#环境与模型) · [数据库升级与新装](development.md#数据库升级与新装) · [启动服务](development.md#启动服务) · [自动化验证](development.md#自动化验证) |
-| 升级到稳定版 v2.5.3 | [Spring Boot 4 升级说明](release-v2.5.3.md) · [兼容性与回归验收](quality-v2.5.3.md) |
+| 升级到稳定版 v2.6.0 | [版本说明](release-v2.6.0.md) · [验收记录](quality-v2.6.0.md) · [v2.5.3 依赖升级](release-v2.5.3.md) |
 | 核查数据与模型 | [v2.4 基础库的 37 张表](data-provenance-v2.4.md) · [公网账号、审计与站主安全表](deployment.md#账号与审计) · [离线数据审计](data-audit-v2.3.1.md) · [模型与性能评测](evaluation.md) |
 | 检查版本质量 | [v2.5.2 验收](quality-v2.5.2.md) · [通行密钥](release-v2.5.2.md) · [v2.5.1 验收](quality-v2.5.1.md) · [安全升级](release-v2.5.1.md) · [第四阶段架构及验收](engineering-v2.5.md) · [模型说明](model-card-v2.5.md) · [v2.5.0 验收](quality-v2.5.0.md) · [v2.5.0 说明](release-v2.5.0.md) · [复核工作台验收](review-workbench-v2.5.md) · [公网验收清单](field-check-v2.3.md) |
 

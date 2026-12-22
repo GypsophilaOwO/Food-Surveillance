@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>复核漏判诊断 · FoodSurveillance</title>
+<style>
+{{STYLE}}
+.metrics {display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:22px 0 18px}
+.metric {padding:17px 20px;background:white;border-radius:14px;border:1px solid var(--line)}
+.metric b {display:block;font-size:30px;line-height:1.5;letter-spacing:-1px}
+.metric:nth-child(3) {background:#104c40;color:white;border-color:transparent}
+.metric:nth-child(3) small {color:#d9f2e8}
+.line {height:13px;border-radius:8px;overflow:hidden;display:flex;margin:20px 0}
+.key {width:11px;height:11px;border-radius:3px;display:inline-block;margin-right:9px}
+.item {display:flex;gap:12px;justify-content:space-between;align-items:center;margin:9px 0;font-size:15px}
+.item b {white-space:nowrap}
+aside {padding:16px 20px;margin-top:18px;border-left:4px solid var(--green);background:#e6efe9}
+@media(max-width:800px){.metrics {grid-template-columns:1fr 1fr;gap:10px}.metric {padding:14px}.metric b {font-size:24px}}
+@media(max-width:390px){.metric b {font-size:21px}.metric small {font-size:12px}}
+</style>
+<header><div><span class="brand">FoodSurveillance</span><small>v2.6.0　/　第一阶段　·　历史回放</small></div></header>
+<main>
+ <div class="row">
+  <div><h1>复核漏判诊断</h1><p id="dates"></p></div>
+  <select id="window" aria-label="历史窗口">
+   <option value="q1">2026 年一季度</option><option value="recent">两城近期</option>
+   <option value="historical">芝加哥 2017 年</option><option value="third">v2.3.1 第三阶段</option>
+   <option value="fourth">v2.3.1 第四阶段</option>
+  </select>
+ </div>
+ <div class="metrics" id="metrics" aria-live="polite"></div>
+ <div class="cols">
+  <section class="panel">
+   <h2>名额外的记录，模型怎么判？</h2>
+   <div id="grade"></div>
+   <p id="classifier"></p>
+  </section>
+  <section class="panel">
+   <h2>换一种排序能找到吗？</h2>
+   <div id="reason"></div>
+   <p>两图拆分的是同一批漏看记录，各图内互斥。缺描述时保留时间位置，仍占用名额。</p>
+  </section>
+ </div>
+ <section class="panel">
+  <div class="row"><h2>同一名额下的排序对照</h2><span class="tag">原融合为基准</span></div>
+  <div id="queues" class="wrap"></div>
+  <div class="note" id="interval"></div>
+  <p>按城市、月份分别取 20% 名额，向上取整。去重重排按各路名次求和，兼容方案直接复用 FT 时只计一次。区间按城市分层、主体配对重采样。</p>
+ </section>
+ <section class="panel">
+   <h2>证据质量</h2>
+   <p>同一条记录可能命中多个信号。描述重复和结论线索只提示需要核实。</p>
+   <div class="wrap" id="flags"></div><p id="mask"></p>
+ </section>
+ <section class="panel">
+  <div class="row">
+   <h2>哪些分组少看了重要记录？</h2>
+   <select id="group" aria-label="拆分维度"><option value="city">按城市</option><option value="month">按月份</option><option value="facility">按业态</option><option value="route">按模型路径</option></select>
+  </div>
+  <div id="groups" class="wrap"></div>
+  <p>按原有名额拆分入选结果。各组仍使用当地的参考标准。分母为零时显示“—”。</p>
+ </section>
+ <section class="panel">
+  <h2>改为每天按到件复核</h2>
+  <p>用检查日代替到件日，仅从当日及之前尚未入选的当月记录选取。等待仅统计入选记录，未入选的重要记录计入漏看。</p>
+  <div id="daily" class="wrap"></div>
+ </section>
+ <div class="cols">
+  <section class="panel"><h2>人工证据核查</h2>
+   <p id="manual"></p>
+   <a href="blind.html" class="button primary" style="margin-top:16px">打开一季度盲审 →</a>
+  </section>
+  <section class="panel"><h2>独立评测计划</h2>
+   <p id="lock"></p>
+   <p>旧训练表缺检查日期，已排除所有已知历史主体。独立成绩另行保存。</p>
+  </section>
+ </div>
+ <aside><b>如何解读最高参考等级</b>
+ <p>纽约按同主体同日最高检查分至少 28，芝加哥按 Fail。两地标准不同。这些记录来自已完成的公开检查，不能推断实际危害或上线收益。无人为补录，未读写网站业务数据。</p></aside>
+</main>
+<script type="application/json" id="packet">{{DATA}}</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const {report, ratings}=JSON.parse($('packet').textContent);
+const names={stack:'原融合',ft:'单 FT',compat:'兼容方案',candidate:'去重重排',fifo:'时间顺序',NYC:'纽约',CHICAGO:'芝加哥',
+ missing:'缺描述或不可评分',missing_with_history:'其中有历史记录',truncated:'清洗后超 900 字符',repeated:'同城描述重复',
+ outcome_cue:'出现结论线索',no_history:'未查到更早记录',school_canteen_institution:'学校与机构食堂',cafe_bakery_drinks:'咖啡、烘焙与饮品',
+ grocery_market:'食品商店与市场',fast_food_deli:'快餐与熟食',restaurant_general:'一般餐馆',restaurant_asian:'亚洲餐馆',
+ restaurant_latin_italian:'拉美与意大利餐馆',other:'其他'};
+const pct=x=>x==null?'—':(x*100).toFixed(2)+'%';
+const pp=x=>(x>0?'+':'')+(x*100).toFixed(2);
+function element(parent,tag,text='',cls=''){
+ const node=document.createElement(tag); node.textContent=text; node.className=cls; parent.append(node);return node;
+}
+function table(id,titles,rows){
+ const root=$(id);root.replaceChildren();
+ const t=element(root,'table'),tr=element(element(t,'thead'),'tr');
+ for(const h of titles) element(tr,'th',h);
+ const body=element(t,'tbody');
+ for(const row of rows){
+  const r=element(body,'tr');
+  for(const cell of row) element(r,'td',cell);
+ }
+}
+function breakdown(id,parts){
+ const root=$(id);root.replaceChildren();
+ const bar=element(root,'div','','line'),total=parts.reduce((n,v)=>n+v[1],0);
+ parts.forEach(([label,n],i)=>{
+  const color=['#c08332','#466fa5','#20836c'][i];
+  const block=element(bar,'span');
+  block.style.background=color;block.style.width=(total?n/total*100:0)+'%';
+  const row=element(root,'div','','item'),cell=element(row,'span');
+  element(cell,'i','','key').style.background=color;cell.append(label);
+  element(row,'b',n+' 条');
+ });
+}
+function draw(){
+ const id=$('window').value,w=report.windows[id],a=w.summary,h=report.history[id],c=w.classification;
+ $('dates').textContent=h.first+' 至 '+h.last+'　·　'+h.subjects.toLocaleString()+' 个主体　·　公开检查记录';
+ $('metrics').replaceChildren();
+ for(const [tag,val,hint] of [['巡检记录',a.rows.toLocaleString(),'最高参考等级 '+a.highest+' 条'],['复核名额',a.selected,'命中 '+a.hits+' 条'],
+  ['最高等级覆盖率',pct(a.coverage),'入选命中率 '+pct(w.queues.stack.precision)],['名额外漏看',a.missed,'包括未评分记录']]){
+  const node=element($('metrics'),'div','','metric');element(node,'small',tag);element(node,'b',val);element(node,'small',hint);
+ }
+ breakdown('grade',[['没有可用描述',a.reasons.no_evidence],['模型判低',a.missed_and_low],['模型判到最高级，仍未入选',a.missed_at_top]]);
+ breakdown('reason',[['没有可用描述',a.reasons.no_evidence],['单 FT 或兼容方案可选中',a.reasons.other_queue],['三种原排序均未选中',a.reasons.all_queues]]);
+ $('classifier').textContent='全部可评分的最高参考等级记录共 '+c.high_scored+' 条，其中判低 '+a.graded_low+' 条。模型对该等级的召回率为 '+pct(c.high_recall)+'。';
+ table('queues',['方法','名额','命中','漏看','覆盖率','入选命中率','新增','挤出'],Object.entries(w.queues).map(([k,r])=>[names[k],r.selected,r.hits,r.missed,pct(r.coverage),pct(r.precision),r.gained,r.lost]));
+ const ci=w.bootstrap.interval;
+ $('interval').textContent=ci?'去重重排的覆盖率变化为 '+pp(w.queues.candidate.delta)+' 个百分点，95% 区间为 '+pp(ci[0])+' 至 '+pp(ci[1])+' 个百分点。'+(ci[0]<=0?'区间下界未超过零。':'仍需独立评测。'):'缺少有效分母，无法估计区间。';
+ table('flags',['信号','记录','最高级','判低','原融合命中','漏看','覆盖率'],Object.entries(w.evidence).map(([k,r])=>[names[k],r.rows,r.highest,r.graded_low,r.hits,r.missed,pct(r.coverage)]));
+ $('mask').textContent='遮蔽显性结论后，原融合改级 '+w.masking.grade_changes+' 条，入选替换 '+w.masking.stack.swaps+' 条，命中 '+w.masking.stack.hits+' 条。';
+ table('groups',['分组','记录','最高级','名额','原融合命中','重排命中','新增','挤出','净变化'],Object.entries(w.groups[$('group').value]).map(([k,r])=>[names[k]||k,r.rows,r.highest,r.selected,r.hits,r.candidate_hits,r.gained,r.lost,r.gained-r.lost]));
+ const rows=[];
+ for(const g of ['overall',...Object.keys(w.groups.city)]) for(const [k,r] of Object.entries(w.daily)){
+   const v=g==='overall'?r:r.cities[g], high=g==='overall'?a.highest:w.groups.city[g].highest;
+   rows.push([names[g]||'合计',names[k],v.selected,v.hits,high-v.hits,v.p95_wait+' 天',v.max_wait+' 天']);
+ }
+ table('daily',['分组','方法','名额','命中','漏看','等待 P95','最长等待'],rows);
+}
+$('manual').textContent=ratings?'已完成 '+ratings.overall.rows+' 条。其中缺少可用证据 '+(ratings.overall.evidence.unusable||0)+' 条，疑似透露结论 '+(ratings.overall.leak.suspect||0)+' 条。':'待人工核查。盲审页混排漏看、被挤出和正常入选的记录。结果只用于分析这一批样本。';
+$('lock').textContent='预留 '+report.months[0]+' 至 '+report.months.at(-1)+'，最早可于 '+report.not_before+' UTC 采集。本页只展示历史回放。';
+$('group').onchange=draw;$('window').onchange=draw;draw();
+</script>
+</html>

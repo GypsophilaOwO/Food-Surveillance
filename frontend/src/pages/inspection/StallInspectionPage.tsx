@@ -51,7 +51,8 @@ import { QueryFailure } from '@/components/ui/query-failure'
 import { InspectionEvidenceDialog } from './InspectionEvidence'
 import { ReviewWorkbench } from './ReviewWorkbench'
 import { InspectionSourceSwitch } from './InspectionSourceSwitch'
-import { INSPECTION_STATUS_META, RISK_LEVEL_ZH } from './inspectionLabels'
+import { INSPECTION_STATUS_META, MODEL_GRADES, RISK_LEVEL_ZH } from './inspectionLabels'
+import { PredictionReasoning } from './InspectionReasoning'
 import { ReportActions } from './ReportActions'
 import { ledgerReport } from './redactedReport'
 import { notifyInspection, notifyInspectionChanged, useInspectionWrite } from '@/lib/inspection'
@@ -452,8 +453,8 @@ function InspectionWorkspace() {
         return
       }
       notify('档口现场巡检 AI 研判完成', {
-        description: res.needsHumanReview && res.predictedLevel === 'SAFE'
-          ? '现有信息不足以确认安全，请核对原始记录并提交人工核验。'
+        description: res.needsHumanReview
+          ? '请查看复核原因，核对原始记录后提交人工核验。'
           : `预测定级：${RISK_LEVEL_ZH[res.predictedLevel] || res.predictedLevel}（风险分 ${res.riskScore}）`,
         variant: res.needsHumanReview || res.predictedLevel === 'HIGH_HAZARD' ? 'warning' : 'success',
       })
@@ -1260,7 +1261,7 @@ function InspectionWorkspace() {
                           )}
                           {!stallPrediction.needsHumanReview &&
                             (stallPrediction.predictionSet?.length ?? 0) > 0 && (
-                              <Badge variant="safe">AI 结论明确</Badge>
+                            <Badge variant="outline">未触发复核条件</Badge>
                             )}
                           {stallPrediction.criticalProbability != null && <span className="text-sm font-semibold">
                             关键高危违规概率：
@@ -1269,7 +1270,7 @@ function InspectionWorkspace() {
                             </span>
                           </span>}
                         </div>
-                        {stallPrediction.levelDescription && (
+                        {!stallPrediction.needsHumanReview && stallPrediction.levelDescription && (
                           <p className="text-xs text-muted-foreground">
                             {stallPrediction.levelDescription}
                           </p>
@@ -1304,6 +1305,8 @@ function InspectionWorkspace() {
                         </div>
                       )}
                     </div>
+
+                    <PredictionReasoning prediction={stallPrediction} mode="inspection" />
 
                     {createdWorkOrder && (
                       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-3.5 text-xs">
@@ -1398,7 +1401,7 @@ function InspectionWorkspace() {
                           <div className="rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-3.5 text-xs">
                             <div className="flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-300">
                               <ShieldCheck className="h-4 w-4" />
-                              ConText 语义否定豁免声明
+                              原文中的否定表述
                             </div>
                             <div className="mt-1.5 flex flex-wrap gap-1.5">
                               {stallPrediction.negatedClaims.map((claim, idx) => (
@@ -1425,6 +1428,7 @@ function InspectionWorkspace() {
                         <div className="mb-2 text-xs font-semibold">四级风险分布概率</div>
                         <ProbabilityBars
                           items={stallPrediction.classProbabilities}
+                          labels={MODEL_GRADES}
                           accent="indigo"
                           maxItems={4}
                         />
@@ -1501,12 +1505,13 @@ function InspectionWorkspace() {
 
                     <TokenAttentionHighlighter
                       tokens={stallPrediction.tokenAttentions}
-                      title="现场描述高危词元归因权重（中英双语对照）"
+                      title="模型关注的现场描述用词（中英对照）"
                     />
 
-                    <Card className="shadow-none">
+                    {Object.keys(stallPrediction.featureAttentions ?? {}).length > 0 && <Card className="shadow-none">
                       <CardHeader className="pb-2">
-                        <CardTitle className="text-sm">档口多维特征自注意力贡献</CardTitle>
+                        <CardTitle className="text-sm">模型关注的档口特征</CardTitle>
+                        <CardDescription>权重仅反映模型的关注程度，不能证明某项特征导致了风险。</CardDescription>
                       </CardHeader>
                       <CardContent>
                         <ProbabilityBars
@@ -1515,7 +1520,7 @@ function InspectionWorkspace() {
                           maxItems={8}
                         />
                       </CardContent>
-                    </Card>
+                    </Card>}
                   </>
                 )}
               </CardContent>
@@ -1665,8 +1670,10 @@ function InspectionWorkspace() {
                   )}
 
                   <div className="space-y-1.5">
-                    <label className="text-xs font-semibold">现场检查与违规描述（支持中英文）</label>
+                    <label htmlFor="inspection-description" className="text-xs font-semibold">现场检查与违规描述（支持中英文）</label>
                     <Textarea
+                      id="inspection-description"
+                      aria-describedby="inspection-description-help"
                       rows={3}
                       value={evalDto.violationText || ''}
                       onChange={(e) =>
@@ -1674,6 +1681,9 @@ function InspectionWorkspace() {
                       }
                       placeholder="描述后厨温控、生熟分离、留样规范、虫害隐患或合规复查情况..."
                     />
+                    <p id="inspection-description-help" className="text-xs leading-relaxed text-muted-foreground">
+                      请写明检查对象、观察结果和实测值。描述缺失时需人工核实并补充，无法自动定级。
+                    </p>
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       {VIOLATION_PRESETS.map((p) => (
                         <button

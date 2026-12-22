@@ -38,7 +38,7 @@ class PredictionContractTest {
     }
 
     @Test void ocrDistinguishesRejectedImagesFromInferenceOutages() {
-        var url = "http://unit.test/predict/ocr-label";
+        var url = "http://unit.test/predict/ocr-label/review";
         server.expect(requestTo(url)).andExpect(method(HttpMethod.POST))
                 .andExpect(content().contentTypeCompatibleWith(MediaType.MULTIPART_FORM_DATA))
                 .andRespond(withBadRequest().contentType(MediaType.APPLICATION_JSON)
@@ -52,9 +52,12 @@ class PredictionContractTest {
     }
 
     @Test void fourDecimalRoundingAndMatchingFoodDomainAreAccepted() {
-        respond("inspection", PREDICTION);
-        respond("dish", PREDICTION.replaceFirst("\\{", "{\"routedDomain\":\"CN\","));
-        assertEquals("LOW_RISK", client.predictInspection(new StallInspectionCheckDTO()).getPredictedLevel());
+        respond("inspection/review", PREDICTION);
+        respond("dish/review", PREDICTION.replaceFirst("\\{", "{\"routedDomain\":\"CN\","));
+        var incomplete = client.predictInspection(new StallInspectionCheckDTO());
+        assertEquals("LOW_RISK", incomplete.getPredictedLevel());
+        assertTrue(incomplete.getNeedsHumanReview());
+        assertEquals(List.of("ADVICE_UNAVAILABLE"), incomplete.getReviewReasons());
         assertEquals("CN",client.predictDish("","",List.of(),new MlFeatureVector(),false,0d,-5d,"","CN").getRoutedDomain());
         server.verify();
     }
@@ -75,7 +78,7 @@ class PredictionContractTest {
         var dto = new StallInspectionCheckDTO();
         dto.setViolationText("样例检查记录");
         var engine = new MlInferenceEngine(client);
-        for (String reply : cases) respond("inspection",reply);
+        for (String reply : cases) respond("inspection/review",reply);
         for (int i=0; i<cases.size();i++) {
             var fallback = engine.predictStallInspection(dto);
             assertEquals("inspection-rules/1",fallback.getModelVersion(), "case " + i);
@@ -86,9 +89,39 @@ class PredictionContractTest {
         server.verify();
     }
 
+    @Test void disagreementCannotBeSuppressedByMissingReasonAndMalformedAdviceCannotBeDisplayed() {
+        String advice = """
+                "reviewAdvice":{"ftLevel":"SAFE","ftConfidence":0.89,"treeLevel":"LOW_RISK","treeConfidence":0.92,
+                "evidenceQuality":"PRESENT","truncated":false,"ensembleLevel":"LOW_RISK","ensembleConfidence":0.7001,
+                "calibrationId":"stack-nyc-v1","temperature":0.844388,"calibratedConfidence":0.78,
+                "highRisk":{"policy":"inspection-guard-v1","ftHigh":0.05,"treeHigh":0.04,"floor":0.22,"topics":[]},
+                "margin":0.6001,"marginFloor":0.15,"adjusted":false},
+                """;
+        var response = "{" + advice + PREDICTION.substring(1);
+        respond("inspection/review", response);
+        respond("inspection/review", response.replace("0.89", "1.9"));
+        respond("inspection/review", response.replace("0.05,", "0.45,"));
+        respond("inspection/review", response.replace("0.22,", "0.32,"));
+        respond("inspection/review", response.replace("\"topics\":[]", "\"topics\":[\"SECRET\"]"));
+        respond("inspection/review", response.replace("stack-nyc-v1", "unknown"));
+        respond("inspection/review", response.replace("\"ensembleLevel\":\"LOW_RISK\"", "\"ensembleLevel\":\"SAFE\""));
+        var dto = new StallInspectionCheckDTO();
+        var first = client.predictInspection(dto);
+        assertTrue(first.getNeedsHumanReview());
+        assertEquals(List.of("MODEL_DISAGREEMENT"), first.getReviewReasons());
+        assertEquals(.78, first.getReviewAdvice().calibratedConfidence());
+        for (int i = 0; i < 6; i++) {
+            var invalid = client.predictInspection(dto);
+            assertTrue(invalid.getNeedsHumanReview());
+            assertNull(invalid.getReviewAdvice());
+            assertEquals(List.of("ADVICE_UNAVAILABLE"), invalid.getReviewReasons());
+        }
+        server.verify();
+    }
+
     @Test void dishRouteIsNeverInferredFromTheRequestWhenReplyIsInvalid() {
-        respond("dish", PREDICTION);
-        respond("dish", PREDICTION.replaceFirst("\\{", "{\"routedDomain\":\"US\","));
+        respond("dish/review", PREDICTION);
+        respond("dish/review", PREDICTION.replaceFirst("\\{", "{\"routedDomain\":\"US\","));
         for (int i=0; i<2; i++) {
             assertNull(client.predictDish("","",List.of(),new MlFeatureVector(),false,0d,-5d,"","CN"));
         }

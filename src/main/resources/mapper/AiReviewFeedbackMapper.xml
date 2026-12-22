@@ -164,16 +164,13 @@
     </select>
 
     <!-- 先限定账号、分区和检索范围，再统计所有复核状态。分页额外应用选中的状态。 -->
-    <sql id="reviewQueueScope">
+    <sql id="reviewQueueJoin">
         FROM hazard_inspection_log h
         INNER JOIN food_dish d ON h.dish_id = d.id
         INNER JOIN canteen_stall s ON h.stall_id = s.id
         LEFT JOIN ai_review_feedback f ON h.id = f.inspection_id
         WHERE
-            NOT <include refid="com.campus.foodsurveillance.mapper.HazardInspectionLogMapper.demoRow"/> AND
-            (h.inspection_status = 'REVIEW_REQUIRED' OR h.ml_confidence &lt; #{scope.confidenceFloor}
-             OR h.ml_predicted_level IN ('HIGH_HAZARD', 'MEDIUM_RISK')
-             OR f.id IS NOT NULL)
+            NOT <include refid="com.campus.foodsurveillance.mapper.HazardInspectionLogMapper.demoRow"/>
             <if test="scope.dataDomain != null and scope.dataDomain != ''">
                 AND d.data_domain = #{scope.dataDomain}
             </if>
@@ -203,6 +200,72 @@
                 )
             </if>
     </sql>
+
+    <sql id="reviewQueueScope">
+        <include refid="reviewQueueJoin"/>
+        AND (h.inspection_status = 'REVIEW_REQUIRED' OR h.ml_confidence &lt; #{scope.confidenceFloor}
+             OR h.ml_predicted_level IN ('HIGH_HAZARD', 'MEDIUM_RISK') OR f.id IS NOT NULL)
+    </sql>
+
+    <!-- 人工抽查独立于正常队列，避免只从已有提醒中学习。顺序与置信度、风险分无关。 -->
+    <sql id="spotScope">
+        <include refid="reviewQueueJoin"/>
+        AND f.id IS NULL AND h.inspection_source = 'ON_SITE'
+        AND NOT EXISTS (SELECT 1 FROM inspection_review_history r WHERE r.inspection_id = h.id)
+        AND h.inspection_status != 'REVIEW_REQUIRED'
+        AND h.ml_predicted_level IN ('SAFE','LOW_RISK','MEDIUM_RISK')
+        AND IF(JSON_VALID(h.inspection_evidence),
+               JSON_UNQUOTE(JSON_EXTRACT(h.inspection_evidence, '$.decision.reviewAdvice.highRisk.policy')), NULL)
+               = 'inspection-guard-v1'
+        AND IF(JSON_VALID(h.inspection_evidence),
+               JSON_UNQUOTE(JSON_EXTRACT(h.inspection_evidence, '$.needsHumanReview')), NULL) = 'false'
+    </sql>
+
+    <select id="countSpotChecks" resultType="long">
+        SELECT COUNT(*) <include refid="spotScope"/>
+    </select>
+    <select id="selectSpotChecks" resultType="map">
+        SELECT <include refid="reviewQueueFields"/>, s.hygiene_score AS hygieneScore, s.safety_grade AS safetyGrade
+        <include refid="spotScope"/>
+        ORDER BY CRC32(CONCAT('spot-v1/', h.id)), h.id
+    </select>
+
+    <!-- 仅取每张正式现场单最后一次反馈。最新为仅记录意见时，不回退到较早的定案。 -->
+    <select id="selectLearningRows" resultType="com.campus.foodsurveillance.mapper.AiReviewFeedbackMapper$LearningRow">
+        WITH recent AS (
+            SELECT r.id AS history_id, h.stall_id, h.create_time, r.reviewed_at, f.ai_predicted_level, f.corrected_level,
+                   f.human_verdict, h.ml_confidence, r.sync_work_order,
+                   IF(r.review_note REGEXP '[^[:space:]]', 1, 0) AS documented,
+                   CAST(IF(JSON_VALID(h.inspection_evidence) AND r.sync_work_order = 1
+                       AND f.stall_id = h.stall_id AND f.dish_id = h.dish_id
+                       AND h.inspection_status != 'REVIEW_REQUIRED' AND h.ml_predicted_level = f.corrected_level
+                       AND r.reviewer_id = #{owner} AND r.reviewer_id = f.reviewer_id
+                       AND r.corrected_level = f.corrected_level AND r.human_verdict = f.human_verdict
+                       AND r.review_note = f.review_note AND TRIM(r.review_note) != '',
+                       h.inspection_evidence, NULL) AS JSON) AS ev
+            FROM ai_review_feedback f
+            JOIN hazard_inspection_log h ON h.id = f.inspection_id AND h.inspection_source = 'ON_SITE'
+            JOIN inspection_review_history r ON r.id = (
+                SELECT MAX(r2.id) FROM inspection_review_history r2 WHERE r2.inspection_id = h.id
+            )
+            ORDER BY r.id DESC LIMIT #{limit}
+        )
+        SELECT stall_id AS stall, create_time AS inspected, reviewed_at AS reviewed,
+               SHA2(LOWER(REGEXP_REPLACE(ev->>'$.input.violationText', '[[:space:]]+', '')), 256) AS descriptionHash,
+               ai_predicted_level AS original, corrected_level AS corrected, human_verdict AS verdict,
+               IF(ev->>'$.predictedLevel' = ai_predicted_level
+                  AND LOWER(TRIM(ev->>'$.model')) NOT IN ('','unknown','null')
+                  AND LOWER(ev->>'$.model') NOT LIKE '%fallback%'
+                  AND JSON_TYPE(ev->'$.input.violationText') = 'STRING'
+                  AND TRIM(ev->>'$.input.violationText') != ''
+                  AND JSON_TYPE(ev->'$.needsHumanReview') = 'BOOLEAN'
+                  AND (ev->>'$.needsHumanReview' = 'true') = (ev->>'$.decision.initialStatus' = 'REVIEW_REQUIRED')
+                  AND JSON_TYPE(ev->'$.confidence') IN ('DOUBLE','INTEGER')
+                  AND ABS(ev->'$.confidence' - ml_confidence) &lt;= 0.00051
+                  AND ev->'$.confidence' = ev->'$.decision.reviewAdvice.ensembleConfidence',
+                  ev->>'$.decision', NULL) AS decision, sync_work_order AS synced, documented
+        FROM recent ORDER BY history_id DESC
+    </select>
 
     <select id="selectReviewQueueSummary" resultType="map">
         WITH evidence AS (

@@ -168,7 +168,7 @@ class MySQLTest(unittest.TestCase):
     def live_models(self, dl_port):
         endpoint = f"http://127.0.0.1:{dl_port}"
         proc = subprocess.Popen(
-            [sys.executable, "-B", "-m", "uvicorn", "app:app", "--host", "127.0.0.1", "--port", str(dl_port)],
+            [sys.executable, "-B", "-m", "uvicorn", "inspection_api:app", "--host", "127.0.0.1", "--port", str(dl_port)],
             cwd=ROOT / "dl_service", creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
         )
         try:

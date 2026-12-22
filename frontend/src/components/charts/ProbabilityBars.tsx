@@ -5,6 +5,7 @@ interface ProbabilityBarsProps {
   accent?: 'emerald' | 'indigo' | 'amber'
   maxItems?: number
   emptyText?: string
+  labels?: Record<string, string>
 }
 
 export function ProbabilityBars({
@@ -12,6 +13,7 @@ export function ProbabilityBars({
   accent = 'emerald',
   maxItems = 8,
   emptyText = '暂无概率输出',
+  labels,
 }: ProbabilityBarsProps) {
   const entries = Object.entries(items ?? {})
     .sort((a, b) => b[1] - a[1])
@@ -37,7 +39,7 @@ export function ProbabilityBars({
         return (
           <div key={name} className="space-y-1">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-foreground">{name}</span>
+              <span className="font-medium text-foreground">{labels && Object.hasOwn(labels, name) ? labels[name] : name}</span>
               <span className="tabular-nums font-semibold text-muted-foreground">
                 {pct.toFixed(1)}%
               </span>
@@ -45,7 +47,7 @@ export function ProbabilityBars({
             <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
               <div
                 className={cn('h-full rounded-full transition-all duration-500', barColor)}
-                style={{ width: `${Math.max(pct, 2)}%` }}
+                style={{ width: `${pct}%` }}
               />
             </div>
           </div>

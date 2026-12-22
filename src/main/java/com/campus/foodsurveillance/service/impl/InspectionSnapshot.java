@@ -1,6 +1,7 @@
 package com.campus.foodsurveillance.service.impl;
 
 import com.campus.foodsurveillance.vo.InspectionEvidenceVO.Judgment;
+import com.campus.foodsurveillance.vo.InspectionAdvice;
 import com.campus.foodsurveillance.vo.InspectionEvidenceVO.Decision;
 import com.campus.foodsurveillance.vo.InspectionEvidenceVO.Policy;
 import com.campus.foodsurveillance.vo.InspectionEvidenceVO.Observation;
@@ -144,6 +145,18 @@ final class InspectionSnapshot {
         return result;
     }
 
+    private InspectionAdvice advice(JsonNode node) {
+        if (node.isMissingNode() || node.isNull()) return null;
+        try {
+            InspectionAdvice facts = JSON.treeToValue(node, InspectionAdvice.class);
+            if (facts != null && facts.valid()) return facts;
+        } catch (JsonProcessingException ignored) {
+            // Never replay a damaged record as a fresh prediction.
+        }
+        warnings.add("模型复核依据格式异常，请核对原始现场记录");
+        return null;
+    }
+
     Decision decision() {
         JsonNode d = evidence.path("decision");
         if (d.isMissingNode()) return null;
@@ -172,7 +185,8 @@ final class InspectionSnapshot {
         return new Decision(1, text(d, "modelVersion"), text(d, "routedDomain"), policy,
                 reasons, text(d, "initialStatus"), text(d, "orderReason"), candidates,
                 distribution(d.path("classProbabilities"), false), distribution(d.path("reviewThresholds"), true),
-                probability(d, "uncertaintyEntropy"), probability(d, "criticalProbability"), units);
+                probability(d, "uncertaintyEntropy"), probability(d, "criticalProbability"), units,
+                advice(d.path("reviewAdvice")));
     }
 
     List<Rule> rules() {

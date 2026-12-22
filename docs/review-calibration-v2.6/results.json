@@ -1,0 +1,124 @@
+{
+  "kind": "retrospective",
+  "calibration": "3dde7f2ef821c0bfe557f6f08101f49709788aea327ceaadc69917322e55a877",
+  "windows": [
+    "q1",
+    "recent",
+    "historical",
+    "fourth"
+  ],
+  "training": {
+    "FT_NYC": {
+      "n": 962,
+      "temperature": 0.844388,
+      "before": {
+        "meanConfidence": 0.916278,
+        "accuracy": 0.926195,
+        "ece10": 0.017055,
+        "nll": 0.177002,
+        "brier": 0.104813
+      },
+      "after": {
+        "meanConfidence": 0.929557,
+        "accuracy": 0.926195,
+        "ece10": 0.011635,
+        "nll": 0.174248,
+        "brier": 0.10499
+      }
+    },
+    "XGB_RAW": {
+      "n": 2672,
+      "temperature": 0.645803,
+      "before": {
+        "meanConfidence": 0.901786,
+        "accuracy": 0.947231,
+        "ece10": 0.045445,
+        "nll": 0.16984,
+        "brier": 0.089723
+      },
+      "after": {
+        "meanConfidence": 0.945298,
+        "accuracy": 0.947231,
+        "ece10": 0.004512,
+        "nll": 0.149194,
+        "brier": 0.0833
+      }
+    }
+  },
+  "ungraded": 982,
+  "comparison": {
+    "FT_HISTORICAL": {
+      "n": 1163,
+      "temperature": 1.0,
+      "before": {
+        "meanConfidence": 0.941685,
+        "accuracy": 0.94497,
+        "ece10": 0.020216,
+        "nll": 0.120729,
+        "brier": 0.069373
+      },
+      "after": {
+        "meanConfidence": 0.941685,
+        "accuracy": 0.94497,
+        "ece10": 0.020216,
+        "nll": 0.120729,
+        "brier": 0.069373
+      }
+    },
+    "FT_NYC": {
+      "n": 2482,
+      "temperature": 0.844388,
+      "before": {
+        "meanConfidence": 0.9182,
+        "accuracy": 0.938759,
+        "ece10": 0.021765,
+        "nll": 0.158341,
+        "brier": 0.090131
+      },
+      "after": {
+        "meanConfidence": 0.930529,
+        "accuracy": 0.938759,
+        "ece10": 0.012752,
+        "nll": 0.153194,
+        "brier": 0.088466
+      }
+    },
+    "XGB_RAW": {
+      "n": 1055,
+      "temperature": 0.645803,
+      "before": {
+        "meanConfidence": 0.891839,
+        "accuracy": 0.952607,
+        "ece10": 0.060768,
+        "nll": 0.183293,
+        "brier": 0.09498
+      },
+      "after": {
+        "meanConfidence": 0.9385,
+        "accuracy": 0.952607,
+        "ece10": 0.01906,
+        "nll": 0.15951,
+        "brier": 0.0858
+      }
+    }
+  },
+  "nycDeferral": {
+    "floor": 0.78,
+    "minimumMargin": 0.15,
+    "disagreement": 187,
+    "errors": 152,
+    "underestimates": 74,
+    "before": {
+      "reviews": 432,
+      "interceptedErrors": 129,
+      "interceptedUnderestimates": 58,
+      "additionalCorrect": 0
+    },
+    "after": {
+      "reviews": 453,
+      "interceptedErrors": 131,
+      "interceptedUnderestimates": 59,
+      "additionalCorrect": 19
+    }
+  }
+}

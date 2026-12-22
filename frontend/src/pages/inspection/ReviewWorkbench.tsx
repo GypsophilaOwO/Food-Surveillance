@@ -11,6 +11,7 @@ import type { AiReviewQueueItemVO, CanteenStall } from '@/types'
 import { ReportActions } from './ReportActions'
 import { queueReport } from './redactedReport'
 import { ReviewSummary } from './ReviewSummary'
+import { ReviewLearningPanel } from './ReviewLearningPanel'
 import { ReviewQueue } from './ReviewQueue'
 import { reviewLabels, isReviewStatus } from './reviewModel'
 import { useReviewQueue, REVIEW_PAGE_SIZE } from './useReviewQueue'
@@ -42,7 +43,6 @@ export function ReviewWorkbench({ stalls, directoryFailed, directoryLoading, rel
         <div>
           <div className="flex items-center gap-2">
             <CardTitle className="text-base">复核工作台</CardTitle>
-            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">v2.5.0 预览</span>
           </div>
           <p className="mt-1 hidden text-xs text-muted-foreground sm:block">{isAdmin
             ? '核对建档证据与原判后定案。对外演示请使用脱敏报告。'
@@ -93,13 +93,18 @@ export function ReviewWorkbench({ stalls, directoryFailed, directoryLoading, rel
               if (isReviewStatus(value)) dispatch({ type: 'status', value })
             }}>
             <option value="">全部复核状态</option>
-            {Object.entries(reviewLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            {Object.entries(reviewLabels).map(([key, label]) => key === 'SPOT_CHECK' && !isAdmin
+              ? null : <option key={key} value={key}>{label}</option>)}
           </Select>
           <Button type="button" variant="outline" className="lg:col-span-2" onClick={reset}>
             <ListFilter size={14} />清空筛选
           </Button>
         </div>
-        {!error && <ReviewSummary selected={status} summary={data?.summary} loading={loading}
+        {isAdmin && <ReviewLearningPanel revision={revision} sampling={status === 'SPOT_CHECK'}
+          onSample={() => dispatch({ type: 'status', value: status === 'SPOT_CHECK' ? '' : 'SPOT_CHECK' })} />}
+        {status === 'SPOT_CHECK' ? <p className="rounded-xl bg-muted/40 p-3 text-xs leading-relaxed">
+          仅列出本阶段建档时未触发复核、尚未定案的非高危现场单。抽查顺序与模型分数无关。核对证据并同步定案后，符合条件的记录才会用于学习。
+        </p> : !error && <ReviewSummary selected={status} summary={data?.summary} loading={loading}
           onSelect={value => dispatch({ type: 'status', value })} />}
       </>}
     </CardHeader>

@@ -3,6 +3,7 @@
 !requirements-docker.txt
 !*.py
 !runtime-models.sha256
+!review-calibration.json
 !data/cn_en_auto_dict.json
 !artifacts/*.json
 !artifacts/*.pt

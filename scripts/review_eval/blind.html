@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>证据盲审 · FoodSurveillance</title>
+<style>
+{{STYLE}}
+main {max-width:1000px}
+progress {width:100%;height:10px;accent-color:var(--green);margin:16px 0 0}
+#body {white-space:pre-wrap;word-break:break-word;line-height:1.8;margin-top:12px;padding:18px;
+ max-height:40vh;overflow-y:auto;background:#f5f8f6;border-radius:10px;font-family:Georgia,"Microsoft YaHei",serif;font-size:17px}
+fieldset {border:none;padding:0;margin:15px 0;display:flex;gap:8px;flex-wrap:wrap}
+legend {font-weight:600;padding:0 0 7px}
+input[type=radio] {margin:0 6px 0 0;accent-color:var(--green)}
+label:has(:checked) {border-color:#319172;background:var(--leaf);color:var(--green)}
+label:has(:focus-visible) {outline:3px solid #6596cf}
+#message {margin:8px 0;color:var(--amber);min-height:1.6em}
+#foot {justify-content:flex-start}
+@media(max-width:550px){.button,button {font-size:14px;padding:8px 10px} #body {font-size:16px;padding:12px}}
+</style>
+<header><div><span class="brand">FoodSurveillance</span><small>v2.6.0　/　人工核查　·　仅本机</small></div></header>
+<main>
+ <div class="row"><h1>这段描述能支持复核吗？</h1><span class="tag" id="done"></span></div>
+ <p>只根据文字判断证据质量。具体观察应能说明哪里出现了什么情况。看见明显结果、处罚或等级暗示时，请单独标记。无需推断风险等级。</p>
+ <progress id="bar" value="0" aria-label="已审进度"></progress>
+ <section class="panel">
+  <div class="row"><h2 id="title"></h2><button id="skip">跳至未完成</button></div>
+  <p>公开巡检文字已遮蔽部分结论和标识，仍可能含可识别细节。请勿外传。</p>
+  <div id="body" tabindex="0" aria-label="巡检描述"></div>
+  <div id="fields"></div>
+  <div class="row"><button id="prev">← 上一条</button><small id="complete" aria-live="polite"></small><button class="primary" id="next">下一条 →</button></div>
+ </section>
+ <div id="foot" class="row">
+  <button id="save">保存进度</button><button id="load">继续上次核查</button>
+  <input hidden type="file" accept=".json" id="upload">
+  <button class="primary" id="export" disabled>导出完整评审</button>
+ </div>
+ <p>关闭页面前请保存进度。重新打开后选择进度文件即可继续。导出文件仅含随机编号和选项，完成后交由本机脚本汇总。</p>
+ <p id="message" role="status"></p>
+</main>
+<script type="application/json" id="packet">{{DATA}}</script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const {cards, rubric, batch} = JSON.parse($('packet').textContent);
+const titles = {evidence:'证据充分程度', leak:'是否透露当次结论', issue:'最影响判断的问题'};
+const fields = Object.keys(rubric);
+const valid = (k, value) => typeof value === 'string' && Object.hasOwn(rubric[k], value);
+const full = row => fields.every(k => valid(k,row[k]));
+let answers = cards.map(({id})=>({id})), index = 0, dirty = false;
+for (const k of fields) {
+  const field = document.createElement('fieldset');
+  const legend = document.createElement('legend');
+  legend.textContent = titles[k];
+  field.append(legend);
+  for (const [key, text] of Object.entries(rubric[k])) {
+    const label = document.createElement('label');
+    label.className = 'button';
+    const radio = document.createElement('input');
+    radio.type = 'radio'; radio.name = k; radio.value = key;
+    radio.onchange = () => {answers[index][k] = key; dirty = true; $('message').textContent = ''; update()};
+    label.append(radio, text); field.append(label);
+  }
+  $('fields').append(field);
+}
+function update(){
+  const n = answers.filter(full).length;
+  $('done').textContent = '已完成 ' + n + ' / ' + cards.length;
+  $('bar').max = cards.length; $('bar').value = n;
+  $('complete').textContent = full(answers[index]) ? '本条已完成' : '请填写三项判断';
+  $('prev').disabled = index === 0;
+  $('next').disabled = index === cards.length - 1;
+  $('skip').disabled = n === cards.length;
+  $('export').disabled = n !== cards.length;
+}
+function show(i) {
+  index = i;
+  $('title').textContent = '记录 ' + (i+1) + ' / ' + cards.length;
+  $('body').textContent = cards[i].text || '没有可供核查的描述';
+  $('body').scrollTop = 0;
+  document.querySelectorAll('input[type=radio]').forEach(r=>{r.checked = answers[i][r.name] === r.value});
+  update();
+  if ($('title').getBoundingClientRect().top < 0) $('title').scrollIntoView();
+}
+$('prev').onclick = ()=>show(index-1);
+$('next').onclick = ()=>show(index+1);
+$('skip').onclick = ()=>show(answers.findIndex(row=>!full(row)));
+function save(final) {
+  if (final && !answers.every(full)) return;
+  const link = document.createElement('a');
+  link.download = (final ? 'review-' : 'progress-') + batch.slice(0,8) + '.json';
+  link.href = URL.createObjectURL(new Blob([JSON.stringify({batch,reviews:answers})],{type:'application/json'}));
+  link.click(); setTimeout(()=>URL.revokeObjectURL(link.href),5000);
+  dirty = false;
+  $('message').textContent = '已请求下载，请检查浏览器下载记录。';
+}
+$('save').onclick = ()=>save(false);
+$('export').onclick = ()=>save(true);
+$('load').onclick = ()=>{if(!dirty || confirm('载入进度将覆盖未保存的判断，继续吗？')) $('upload').click()};
+$('upload').onchange = async event=>{
+  const file = event.target.files[0]; if(!file) return;
+  event.target.value = '';
+  try{
+    if(file.size > 200000) throw Error();
+    const data = JSON.parse(await file.text());
+    if(data.batch !== batch || !Array.isArray(data.reviews) || data.reviews.length !== cards.length ||
+       !data.reviews.every((r,i)=>r.id === cards[i].id && Object.keys(r).every(k=>k==='id'||(fields.includes(k)&&valid(k,r[k]))))) throw Error();
+    answers = data.reviews; dirty = false;
+    show(Math.max(0, answers.findIndex(row=>!full(row))));
+    $('message').textContent = '已载入本批进度。';
+  } catch { $('message').textContent = '文件与本批不匹配或格式有误。当前进度已保留。'; }
+};
+window.addEventListener('beforeunload', e=>{if(dirty){e.preventDefault();e.returnValue=''}});
+show(0);
+</script>
+</html>

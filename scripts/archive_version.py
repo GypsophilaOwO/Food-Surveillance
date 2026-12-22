@@ -2,10 +2,12 @@
 import argparse
 import hashlib
 import json
+import re
 import shutil
 from pathlib import Path
 import subprocess
 import tempfile
+from urllib.parse import urljoin
 import zipfile
 
 from .check_deployment import EVALUATION_VERSION, VERSION
@@ -111,6 +113,18 @@ def research_files():
         path = priority / "probabilities" / (name + ".csv")
         require(digest(path) == expected, "Changed review scores " + name)
         files.add(path)
+    # Frozen window features are needed for phases 2–4. Exclude holdout data and reviewer notes.
+    fusion = data / "raw/review-fusion-v2.6"
+    manifest = fusion / "manifest.json"
+    evidence = json.loads((ROOT / "docs/review-fusion-v2.6/rules.json").read_bytes())["evidence"]
+    require(json.loads(manifest.read_bytes()) == evidence and evidence["scores"] == results["scoring"]["tables"],
+            "Changed review feature manifest")
+    files.add(manifest)
+    require(set(evidence["arrays"]) == set(evidence["scores"]), "Unexpected feature windows")
+    for name, expected in evidence["arrays"].items():
+        path = fusion / (name + ".npy")
+        require(digest(path) == expected, "Changed review features " + name)
+        files.add(path)
     return sorted(p.relative_to(ROOT).as_posix() for p in files)
 
 
@@ -153,6 +167,9 @@ def release_files(stage, commit, source):
         shutil.copyfile(item, publish / item.name)
     require(digest(publish / package.name) == source["sha256"], "Release copy differs")
     notes = (ROOT / "docs" / f"release-v{VERSION}.md").read_text(encoding="utf-8").rstrip()
+    # Release notes render outside the docs directory. Pin their links to this build.
+    base = f"https://github.com/GypsophilaOwO/Food-Surveillance/blob/{commit}/docs/"
+    notes = re.sub(r"\]\((?!#)([^()\s]+)\)", lambda m: "](" + urljoin(base, m[1]) + ")", notes)
     body = (f"{notes}\n\n## 源码校验\n\n源码提交 `{commit}`。以下校验值仅适用于附带的源码包。\n\n"
             f"```text\n{source['sha256']}  {package.name}\n```\n")
     (publish / f"{BASENAME}-release.md").write_text(body, encoding="utf-8", newline="\n")

@@ -30,6 +30,7 @@ import com.campus.foodsurveillance.util.RedisUtil;
 import com.campus.foodsurveillance.vo.DishSafetyReportVO;
 import com.campus.foodsurveillance.vo.MlPredictionResultVO;
 import com.campus.foodsurveillance.vo.ReviewQueuePageVO;
+import com.campus.foodsurveillance.vo.ReviewLearningVO;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -537,7 +538,18 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
             String keyword) {
         long safePage = Math.max(1L, page);
         long safeSize = Math.min(50L, Math.max(1L, size));
+        boolean spot = "SPOT_CHECK".equalsIgnoreCase(reviewStatus == null ? null : reviewStatus.trim());
+        if (spot && (!UserContext.isAdmin() || UserContext.getCurrentUserId() == null)) {
+            throw new AccessDeniedException("仅监管管理员可抽查未提醒的现场巡检");
+        }
         var resolved = reviewScope(dataDomain, stallId, keyword);
+        if (spot) {
+            long total = resolved.map(feedbackMapper::countSpotChecks).orElse(0L);
+            long current = Math.min(safePage, Math.max(1, (total + safeSize - 1) / safeSize));
+            List<Map<String, Object>> rows = total == 0 ? List.of() : feedbackMapper.selectSpotChecks(
+                    new Page<>(current, safeSize, false), resolved.orElseThrow()).getRecords();
+            return new ReviewQueuePageVO(rows, total, current, safeSize, null);
+        }
         if (resolved.isEmpty()) return emptyQueue(safeSize);
         var scope = resolved.get();
         String normStatus = null;
@@ -566,6 +578,16 @@ public class AiGovernanceServiceImpl implements AiGovernanceService {
         List<Map<String, Object>> rows = total == 0 ? List.of()
                 : feedbackMapper.selectReviewQueuePage(new Page<>(current, safeSize, false), scope, normStatus).getRecords();
         return new ReviewQueuePageVO(rows, total, current, safeSize, summary);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ReviewLearningVO reviewLearning() {
+        Long owner = UserContext.getCurrentUserId();
+        if (!UserContext.isAdmin() || owner == null) {
+            throw new AccessDeniedException("仅监管管理员可查看反馈学习");
+        }
+        return ReviewLearning.report(feedbackMapper.selectLearningRows(owner, ReviewLearning.LIMIT + 1));
     }
 
     @Override

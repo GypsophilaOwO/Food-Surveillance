@@ -30,6 +30,20 @@ import type { DlHealthStatus, EarlyWarningBulletin, KnowledgeSummaryVO, Overview
 
 type AuthMode = 'login' | 'register'
 
+const minimumLength = publicSite ? 10 : 6
+
+function registrationIssues({ username, password, phone }: { username: string; password: string; phone: string }) {
+  const name = username.trim()
+  const number = phone.trim()
+  return {
+    username: name.length < 3 || name.length > 50 ? '用户名需为 3 到 50 个字符' : '',
+    password: !password.trim() ? '密码不能全为空格'
+      : password.length < minimumLength ? `密码至少 ${minimumLength} 个字符，还差 ${minimumLength - password.length} 个`
+      : publicSite && new TextEncoder().encode(password).length > 72 ? '密码超过 72 个 UTF-8 字节，请缩短' : '',
+    phone: number && !/^1[3-9]\d{9}$/.test(number) ? '请填写有效的 11 位手机号，或留空' : '',
+  }
+}
+
 function ConfirmationTime({ expiresAt }: { expiresAt: number }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -230,6 +244,10 @@ export function AuthKitchenPortal() {
   })
   const [showRegPwd, setShowRegPwd] = useState(false)
   const [regSubmitting, setRegSubmitting] = useState(false)
+  const [regChecked, setRegChecked] = useState(false)
+  const [created, setCreated] = useState(false)
+  const issues = regChecked ? registrationIssues(regForm) : null
+  const fieldHint = 'text-xs leading-5 text-red-800 dark:text-red-300'
 
   // 接口未就绪时保留缺省状态，避免把演示数据量当作当前库的统计。
   const [stats, setStats] = useState<PublicStats>({
@@ -605,6 +623,9 @@ export function AuthKitchenPortal() {
   const switchMode = (next: AuthMode) => {
     if (next === mode) return
     resetOwner()
+    setCreated(false)
+    setShowRegPwd(false)
+    setShowLoginPwd(false)
     navigate(next === 'login' ? '/login' : '/register', { replace: true })
   }
 
@@ -665,12 +686,10 @@ export function AuthKitchenPortal() {
   const handleRegisterSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (loginSubmitting || regSubmitting) return
-    if (regForm.username.trim().length < 3 || regForm.password.length < (publicSite ? 10 : 6) ||
-        (publicSite && new TextEncoder().encode(regForm.password).length > 72)) {
-      notify('格式提示', {
-        description: publicSite ? '用户名至少 3 个字符，密码至少 10 个字符且最多 72 个 UTF-8 字节' : '用户名需至少 3 个字符，密码需至少 6 个字符',
-        variant: 'warning',
-      })
+    const invalid = Object.entries(registrationIssues(regForm)).find(([, message]) => message)
+    setRegChecked(true)
+    if (invalid) {
+      e.currentTarget.querySelector<HTMLInputElement>('#reg-' + invalid[0])?.focus()
       return
     }
     setRegSubmitting(true)
@@ -684,10 +703,10 @@ export function AuthKitchenPortal() {
         department: regForm.department.trim() || undefined,
       })
       const createdUsername = regForm.username.trim()
-      notify('注册成功', {
-        description: '个人食安档案账号已创建，请使用新账号登录并完善饮食偏好',
-        variant: 'success',
-      })
+      setCreated(true)
+      setRegChecked(false)
+      setShowRegPwd(false)
+      setShowLoginPwd(false)
       setUsername(createdUsername)
       setPassword('')
       setRegForm({
@@ -1073,6 +1092,9 @@ export function AuthKitchenPortal() {
                   onSubmit={handleLoginSubmit}
                   className="kitchen-form-enter space-y-3"
                 >
+                  {created && <p role="status" className="rounded-lg bg-emerald-500/10 px-3 py-2 text-sm">
+                    注册成功，账号已填好。请输入刚设置的密码登录。
+                  </p>}
                   <div className="space-y-1">
                     <label className="block text-xs font-medium opacity-85" htmlFor="auth-username">
                       登录账号
@@ -1083,9 +1105,10 @@ export function AuthKitchenPortal() {
                       type="text"
                       value={username}
                       onChange={(e) => {
-                          if (e.target.value === username) return
-                          setUsername(e.target.value)
-                          resetOwner()
+                        if (e.target.value === username) return
+                        setCreated(false)
+                        setUsername(e.target.value)
+                        resetOwner()
                         if (publicSite && e.target.value.trim().toLowerCase() === 'admin') setPassword('')
                       }}
                       placeholder="请输入用户名或账号"
@@ -1191,6 +1214,9 @@ export function AuthKitchenPortal() {
                   onSubmit={handleRegisterSubmit}
                   className="kitchen-form-enter space-y-2.5"
                 >
+                  {issues && Object.values(issues).some(Boolean) && <p role="alert" className={fieldHint}>
+                    还没有创建账号。请修改下方标出的内容后再提交。
+                  </p>}
                   <div className="grid gap-2.5 min-[380px]:grid-cols-2">
                     <div className="space-y-1">
                       <label className="block text-xs font-medium opacity-85" htmlFor="reg-username">
@@ -1198,6 +1224,8 @@ export function AuthKitchenPortal() {
                       </label>
                       <input
                         id="reg-username"
+                        aria-invalid={!!issues?.username}
+                        aria-describedby={issues?.username ? 'reg-username-error' : undefined}
                         autoComplete="username"
                         type="text"
                         value={regForm.username}
@@ -1206,6 +1234,7 @@ export function AuthKitchenPortal() {
                         required
                         className={cn(inputBaseClass, 'px-3 py-1.5')}
                       />
+                      {issues?.username && <p id="reg-username-error" className={fieldHint}>{issues.username}</p>}
                     </div>
                     <div className="space-y-1">
                       <label className="block text-xs font-medium opacity-85" htmlFor="reg-password">
@@ -1214,6 +1243,8 @@ export function AuthKitchenPortal() {
                       <div className="relative">
                         <input
                           id="reg-password"
+                          aria-invalid={!!issues?.password}
+                          aria-describedby="reg-password-hint"
                           autoComplete="new-password"
                           type={showRegPwd ? 'text' : 'password'}
                           value={regForm.password}
@@ -1231,6 +1262,9 @@ export function AuthKitchenPortal() {
                           {showRegPwd ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                         </button>
                       </div>
+                      <p id="reg-password-hint" className={issues?.password ? fieldHint : 'text-xs leading-5 opacity-75'}>
+                        {issues?.password || `至少 ${minimumLength} 个字符${publicSite ? '，最多 72 个 UTF-8 字节' : ''}`}
+                      </p>
                     </div>
                   </div>
 
@@ -1250,16 +1284,19 @@ export function AuthKitchenPortal() {
                     </div>
                     <div className="space-y-1">
                       <label className="block text-xs font-medium opacity-85" htmlFor="reg-phone">
-                        手机号码
+                        手机号码（选填）
                       </label>
                       <input
                         id="reg-phone"
+                        aria-invalid={!!issues?.phone}
+                        aria-describedby={issues?.phone ? 'reg-phone-error' : undefined}
                         type="tel"
                         value={regForm.phone}
                         onChange={(e) => setRegForm({ ...regForm, phone: e.target.value })}
-                        placeholder="选填"
+                        placeholder="11 位手机号"
                         className={cn(inputBaseClass, 'px-3 py-1.5')}
                       />
+                      {issues?.phone && <p id="reg-phone-error" className={fieldHint}>{issues.phone}</p>}
                     </div>
                   </div>
 

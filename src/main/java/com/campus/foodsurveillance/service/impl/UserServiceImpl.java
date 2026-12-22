@@ -57,7 +57,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         long count = count(new LambdaQueryWrapper<User>().eq(User::getUsername, dto.getUsername()));
         if (count > 0) {
             log.warn("注册失败: 用户名已存在");
-            throw new RuntimeException("用户名已存在: " + dto.getUsername());
+            throw new IllegalArgumentException("注册未完成，请检查信息或更换用户名");
         }
 
         User user = User.builder()

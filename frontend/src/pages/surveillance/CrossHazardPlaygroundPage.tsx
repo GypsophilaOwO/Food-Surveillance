@@ -20,6 +20,8 @@ import {
 import { aiGovernanceApi, crossHazardApi, dishApi, mlInspectionApi } from '@/api'
 import { useLatestQuery } from '@/hooks/useLatestQuery'
 import { QueryFailure } from '@/components/ui/query-failure'
+import { PredictionReasoning } from '@/pages/inspection/InspectionReasoning'
+import { MODEL_GRADES } from '@/pages/inspection/inspectionLabels'
 import { AuthorityKnowledgeBasePanel } from './AuthorityKnowledgeBasePanel'
 import { EChartBox } from '@/components/charts/EChartBox'
 import { ProbabilityBars } from '@/components/charts/ProbabilityBars'
@@ -342,8 +344,9 @@ export function CrossHazardPlaygroundPage() {
       }
       setOcrResult(res)
       notify('配料表 OCR 识图评估完成', {
-        description: `识别成分 ${res.detectedIngredients.length} 项 -> ${res.mlPrediction?.predictedLevel || '已研判'}`,
-        variant: 'success',
+        description: `识别成分 ${res.detectedIngredients.length} 项` +
+          (res.mlPrediction?.needsHumanReview ? '，请人工核对原始包装' : ''),
+        variant: res.mlPrediction?.needsHumanReview ? 'warning' : 'success',
       })
     } catch {
       // client interceptor already notifies the user on API errors
@@ -605,35 +608,17 @@ export function CrossHazardPlaygroundPage() {
                         </div>
                         <ProbabilityBars
                           items={singleReport.mlPrediction.classProbabilities}
+                          labels={MODEL_GRADES}
                           accent="indigo"
                           maxItems={4}
                         />
                       </div>
-                      {(singleReport.mlPrediction.predictionSet?.length ?? 0) > 0 && (
-                        <div className="space-y-1.5 border-t border-border pt-2.5 text-xs">
-                          <div className="flex flex-wrap items-center justify-between gap-1.5">
-                            <span className="font-semibold text-foreground">AI 结论可信程度</span>
-                            {singleReport.mlPrediction.needsHumanReview ? (
-                              <Badge variant="warn">处于边界区间 · 建议人工二次复核</Badge>
-                            ) : (
-                              <Badge variant="safe">
-                                <ShieldCheck className="h-3 w-3" />
-                                AI 结论明确（高置信）
-                              </Badge>
-                            )}
-                          </div>
-                          <div className="text-[11px] text-muted-foreground">
-                            {singleReport.mlPrediction.needsHumanReview
-                              ? `系统认为该样本可能介于 ${singleReport.mlPrediction.predictionSet
-                                  ?.map((lvl) => RISK_LEVEL_ZH[lvl] || lvl)
-                                  .join(' / ')} 之间，建议管理员复检核实。`
-                              : '当前仅有一个候选等级，请结合配方和现场信息核对。'}
-                          </div>
-                        </div>
-                      )}
                     </div>
                   </div>
                 )}
+
+                {singleReport?.mlPrediction && <PredictionReasoning prediction={singleReport.mlPrediction}
+                  mode="food" floor={activePolicy?.reviewConfidenceFloor} />}
 
                 {/* Microbial Spoilage Trend Card */}
                 {singleReport?.mlPrediction?.microbialKinetics && (
@@ -712,7 +697,8 @@ export function CrossHazardPlaygroundPage() {
                   <div className="grid gap-4 md:grid-cols-2">
                     <Card className="shadow-none">
                       <CardHeader className="pb-2">
-                        <CardTitle className="text-sm">特征自注意力归因权重</CardTitle>
+                        <CardTitle className="text-sm">模型关注的配方特征</CardTitle>
+                        <CardDescription>关注权重不能证明某项配料导致了风险。</CardDescription>
                       </CardHeader>
                       <CardContent>
                         <ProbabilityBars
@@ -1312,7 +1298,8 @@ export function CrossHazardPlaygroundPage() {
                   </div>
                   {ocrResult?.mlPrediction?.predictedLevel && (
                     <div className="flex flex-wrap items-center gap-2">
-                      <RiskBadge level={ocrResult.mlPrediction.predictedLevel} />
+                      <RiskBadge level={ocrResult.mlPrediction.needsHumanReview && ocrResult.mlPrediction.predictedLevel === 'SAFE'
+                        ? 'REVIEW_REQUIRED' : ocrResult.mlPrediction.predictedLevel} />
                       {ocrResult.mlPrediction.novaProcessingLevel && (
                         <Badge variant="outline">
                           加工度 Lv.{ocrResult.mlPrediction.novaProcessingLevel}
@@ -1324,25 +1311,11 @@ export function CrossHazardPlaygroundPage() {
                           {(ocrResult.mlPrediction.externalHazardProb * 100).toFixed(0)}%)
                         </Badge>
                       )}
-                      {ocrResult.mlPrediction.needsHumanReview ? (
-                        <Badge variant="warn">
-                          边界存疑 · 建议人工复核 (
-                          {ocrResult.mlPrediction.predictionSet
-                            ?.map((lvl) => RISK_LEVEL_ZH[lvl] || lvl)
-                            .join(' / ')}
-                          )
-                        </Badge>
-                      ) : (
-                        (ocrResult.mlPrediction.predictionSet?.length ?? 0) > 0 && (
-                          <Badge variant="safe">
-                            <ShieldCheck className="h-3 w-3" />
-                            AI 结论明确
-                          </Badge>
-                        )
-                      )}
+                      {ocrResult.mlPrediction.needsHumanReview && <Badge variant="warn">建议人工复核</Badge>}
                     </div>
                   )}
                 </div>
+                {ocrResult?.mlPrediction && <PredictionReasoning prediction={ocrResult.mlPrediction} mode="ocr" />}
                 {ocrResult?.hasIngredientList && isStaffOrAdmin && (
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
                     <span className="text-muted-foreground">
@@ -1685,6 +1658,7 @@ export function CrossHazardPlaygroundPage() {
                             <div className="mb-2 text-xs font-semibold">四分类概率</div>
                             <ProbabilityBars
                               items={ocrResult.mlPrediction.classProbabilities}
+                              labels={MODEL_GRADES}
                               accent="indigo"
                               maxItems={4}
                             />

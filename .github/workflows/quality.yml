@@ -18,7 +18,7 @@ jobs:
           java-version: '17'
           cache: maven
       - name: Package and run tests independent of databases and private model files
-        run: mvn -B -ntp -Dtest=CacheCompatibilityTest,DevicePasskeysTest,PublicAccountInterceptorTest,PredictionContractTest,PersonalWarningReliabilityTest,UpgradeSecurityAndFeaturesTest package
+        run: mvn -B -ntp -Dtest=CacheCompatibilityTest,DevicePasskeysTest,PublicAccountInterceptorTest,PredictionContractTest,PersonalWarningReliabilityTest,UpgradeSecurityAndFeaturesTest,ReviewLearningTest package
 
   source:
     runs-on: ubuntu-24.04

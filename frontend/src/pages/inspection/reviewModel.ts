@@ -9,6 +9,7 @@ export const reviewLabels = {
   ACCURATE: '与原判一致',
   FALSE_POSITIVE: '原判偏高',
   FALSE_NEGATIVE: '原判偏低',
+  SPOT_CHECK: '抽查未提醒的现场单',
 } as const
 
 export type ReviewStatus = keyof typeof reviewLabels | ''

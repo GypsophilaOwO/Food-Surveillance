@@ -6,6 +6,7 @@ import com.campus.foodsurveillance.dto.BatchRiskScanDTO;
 import com.campus.foodsurveillance.model.AiPolicyConfig;
 import com.campus.foodsurveillance.model.AiReviewFeedback;
 import com.campus.foodsurveillance.vo.ReviewQueuePageVO;
+import com.campus.foodsurveillance.vo.ReviewLearningVO;
 
 import java.util.List;
 import java.util.Map;
@@ -32,4 +33,6 @@ public interface AiGovernanceService {
     );
 
     AiReviewFeedback submitReviewFeedback(AiReviewSubmitDTO dto);
+
+    ReviewLearningVO reviewLearning();
 }

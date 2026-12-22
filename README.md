@@ -17,11 +17,11 @@
 
 适用于社会餐厅、外卖快餐、社区助餐、企业团餐、中央厨房、商超及校园食堂。网站由项目维护者的电脑提供服务，开放时间取决于主机和网络。
 
-[稳定版 v2.5.3](docs/quality-v2.5.3.md)　·　[升级说明](docs/release-v2.5.3.md)　·　[系统架构](docs/engineering-v2.5.md)　·　[v2.5 开发记录](docs/roadmap-v2.5.md)
+[稳定版 v2.6.0](docs/quality-v2.6.0.md)　·　[升级说明](docs/release-v2.6.0.md)　·　[系统架构](docs/engineering-v2.5.md)　·　[高风险复核评测](docs/review-feedback-v2.6/README.md)
 
 ## 在线使用
 
-打开 [食安平台](https://web.gypsophilaowo.cn/food/)，选择「注册食安档案」并登录。电脑和手机使用同一网址。AI 推理在服务器的 GPU 上运行。
+打开 [食安平台](https://web.gypsophilaowo.cn/food/)，选择「注册食安档案」。只需填写用户名和密码，看到「注册成功」后用刚设置的密码登录。电脑和手机使用同一网址。AI 推理在服务器的 GPU 上运行。
 
 个人账号可以使用菜品检测、个人预警和模拟追溯。店家须由管理员绑定门店，公网管理权限仅限站主，登录需[已绑定的通行密钥](docs/deployment.md#站主登录与升级)。请使用虚构的体验资料，避免上传真实健康信息、证照和商业数据。已有演练记录不代表真实门店情况。
 

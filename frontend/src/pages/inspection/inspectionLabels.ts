@@ -22,3 +22,5 @@ export const VERDICT_LABELS: Record<string, string> = {
   FALSE_POSITIVE: '原判偏高',
   FALSE_NEGATIVE: '原判偏低',
 }
+
+export const MODEL_GRADES: Record<string, string> = { ...RISK_LEVEL_ZH, SAFE: '最低风险档' }

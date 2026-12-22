@@ -1,0 +1,7353 @@
+{
+  "kind": "historical_only",
+  "development": "third",
+  "rules": "d817681d45a442adfe12c0ba990de8926736d649ec209fde3955ffb02ed98926",
+  "evaluator": "1d940e32e3c468d3e3d8078507e7b69ad9c5556e0ede2360f9169510d6e2cce4",
+  "windows": {
+    "q1": {
+      "comparison": {
+        "original": {
+          "classification": {
+            "scored": 869,
+            "scored_high": 96,
+            "under": 13,
+            "false_high": 33,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.86458333,
+            "precision": 0.71551724,
+            "accuracy": 0.93095512,
+            "confusion": [
+              [
+                94,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                551,
+                8,
+                20
+              ],
+              [
+                0,
+                6,
+                81,
+                13
+              ],
+              [
+                0,
+                0,
+                13,
+                83
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1031,
+            "highest": 115,
+            "selected": 209,
+            "hits": 82,
+            "missed": 33,
+            "coverage": 0.71304348,
+            "precision": 0.3923445,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 162,
+            "missing_selected": 39,
+            "missing_missed_high": 12,
+            "low_outside": 10
+          },
+          "daily": {
+            "rows": 1031,
+            "highest": 115,
+            "selected": 209,
+            "hits": 85,
+            "missed": 30,
+            "coverage": 0.73913043,
+            "precision": 0.40669856,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 162,
+            "missing_selected": 13,
+            "missing_missed_high": 17,
+            "p95": 10.0,
+            "maximum": 23
+          }
+        },
+        "masked": {
+          "classification": {
+            "scored": 869,
+            "scored_high": 96,
+            "under": 13,
+            "false_high": 33,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.86458333,
+            "precision": 0.71551724,
+            "accuracy": 0.93095512,
+            "confusion": [
+              [
+                94,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                551,
+                8,
+                20
+              ],
+              [
+                0,
+                6,
+                81,
+                13
+              ],
+              [
+                0,
+                0,
+                13,
+                83
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1031,
+            "highest": 115,
+            "selected": 209,
+            "hits": 82,
+            "missed": 33,
+            "coverage": 0.71304348,
+            "precision": 0.3923445,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 162,
+            "missing_selected": 39,
+            "missing_missed_high": 12,
+            "low_outside": 10
+          },
+          "daily": {
+            "rows": 1031,
+            "highest": 115,
+            "selected": 209,
+            "hits": 85,
+            "missed": 30,
+            "coverage": 0.73913043,
+            "precision": 0.40669856,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 162,
+            "missing_selected": 13,
+            "missing_missed_high": 17,
+            "p95": 10.0,
+            "maximum": 23
+          }
+        },
+        "expert_only": {
+          "classification": {
+            "scored": 869,
+            "scored_high": 96,
+            "under": 7,
+            "false_high": 14,
+            "rescued": 9,
+            "newly_low": 3,
+            "false_added": 4,
+            "false_removed": 23,
+            "recall": 0.92708333,
+            "precision": 0.86407767,
+            "accuracy": 0.95972382,
+            "confusion": [
+              [
+                94,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                568,
+                8,
+                3
+              ],
+              [
+                0,
+                6,
+                83,
+                11
+              ],
+              [
+                0,
+                1,
+                6,
+                89
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1031,
+            "highest": 115,
+            "selected": 209,
+            "hits": 85,
+            "missed": 30,
+            "coverage": 0.73913043,
+            "precision": 0.40669856,
+            "gained": 12,
+            "lost": 9,
+            "delta": 0.02608696,
+            "missing": 162,
+            "missing_selected": 39,
+            "missing_missed_high": 12,
+            "low_outside": 3
+          },
+          "daily": {
+            "rows": 1031,
+            "highest": 115,
+            "selected": 209,
+            "hits": 92,
+            "missed": 23,
+            "coverage": 0.8,
+            "precision": 0.44019139,
+            "gained": 12,
+            "lost": 5,
+            "delta": 0.06086957,
+            "missing": 162,
+            "missing_selected": 14,
+            "missing_missed_high": 17,
+            "p95": 12.6,
+            "maximum": 23
+          }
+        },
+        "prefix": {
+          "classification": {
+            "scored": 869,
+            "scored_high": 96,
+            "under": 14,
+            "false_high": 12,
+            "rescued": 5,
+            "newly_low": 6,
+            "false_added": 2,
+            "false_removed": 23,
+            "recall": 0.85416667,
+            "precision": 0.87234043,
+            "accuracy": 0.95397008,
+            "confusion": [
+              [
+                94,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                568,
+                8,
+                3
+              ],
+              [
+                0,
+                6,
+                85,
+                9
+              ],
+              [
+                0,
+                2,
+                12,
+                82
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1031,
+            "highest": 115,
+            "selected": 209,
+            "hits": 83,
+            "missed": 32,
+            "coverage": 0.72173913,
+            "precision": 0.39712919,
+            "gained": 6,
+            "lost": 5,
+            "delta": 0.00869565,
+            "missing": 162,
+            "missing_selected": 39,
+            "missing_missed_high": 12,
+            "low_outside": 10
+          },
+          "daily": {
+            "rows": 1031,
+            "highest": 115,
+            "selected": 209,
+            "hits": 92,
+            "missed": 23,
+            "coverage": 0.8,
+            "precision": 0.44019139,
+            "gained": 7,
+            "lost": 0,
+            "delta": 0.06086957,
+            "missing": 162,
+            "missing_selected": 12,
+            "missing_missed_high": 17,
+            "p95": 11.2,
+            "maximum": 23
+          }
+        },
+        "full": {
+          "classification": {
+            "scored": 869,
+            "scored_high": 96,
+            "under": 5,
+            "false_high": 14,
+            "rescued": 9,
+            "newly_low": 1,
+            "false_added": 4,
+            "false_removed": 23,
+            "recall": 0.94791667,
+            "precision": 0.86666667,
+            "accuracy": 0.96202532,
+            "confusion": [
+              [
+                94,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                568,
+                8,
+                3
+              ],
+              [
+                0,
+                6,
+                83,
+                11
+              ],
+              [
+                0,
+                1,
+                4,
+                91
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1031,
+            "highest": 115,
+            "selected": 209,
+            "hits": 84,
+            "missed": 31,
+            "coverage": 0.73043478,
+            "precision": 0.40191388,
+            "gained": 8,
+            "lost": 6,
+            "delta": 0.0173913,
+            "missing": 162,
+            "missing_selected": 39,
+            "missing_missed_high": 12,
+            "low_outside": 1
+          },
+          "daily": {
+            "rows": 1031,
+            "highest": 115,
+            "selected": 209,
+            "hits": 94,
+            "missed": 21,
+            "coverage": 0.8173913,
+            "precision": 0.44976077,
+            "gained": 12,
+            "lost": 3,
+            "delta": 0.07826087,
+            "missing": 162,
+            "missing_selected": 13,
+            "missing_missed_high": 17,
+            "p95": 13.6,
+            "maximum": 23
+          }
+        },
+        "no_dispute": {
+          "classification": {
+            "scored": 869,
+            "scored_high": 96,
+            "under": 6,
+            "false_high": 14,
+            "rescued": 8,
+            "newly_low": 1,
+            "false_added": 4,
+            "false_removed": 23,
+            "recall": 0.9375,
+            "precision": 0.86538462,
+            "accuracy": 0.96087457,
+            "confusion": [
+              [
+                94,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                568,
+                8,
+                3
+              ],
+              [
+                0,
+                6,
+                83,
+                11
+              ],
+              [
+                0,
+                1,
+                5,
+                90
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1031,
+            "highest": 115,
+            "selected": 209,
+            "hits": 85,
+            "missed": 30,
+            "coverage": 0.73913043,
+            "precision": 0.40669856,
+            "gained": 9,
+            "lost": 6,
+            "delta": 0.02608696,
+            "missing": 162,
+            "missing_selected": 39,
+            "missing_missed_high": 12,
+            "low_outside": 1
+          },
+          "daily": {
+            "rows": 1031,
+            "highest": 115,
+            "selected": 209,
+            "hits": 94,
+            "missed": 21,
+            "coverage": 0.8173913,
+            "precision": 0.44976077,
+            "gained": 12,
+            "lost": 3,
+            "delta": 0.07826087,
+            "missing": 162,
+            "missing_selected": 14,
+            "missing_missed_high": 17,
+            "p95": 11.6,
+            "maximum": 23
+          }
+        },
+        "fusion": {
+          "classification": {
+            "scored": 869,
+            "scored_high": 96,
+            "under": 5,
+            "false_high": 14,
+            "rescued": 9,
+            "newly_low": 1,
+            "false_added": 4,
+            "false_removed": 23,
+            "recall": 0.94791667,
+            "precision": 0.86666667,
+            "accuracy": 0.96202532,
+            "confusion": [
+              [
+                94,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                568,
+                8,
+                3
+              ],
+              [
+                0,
+                6,
+                83,
+                11
+              ],
+              [
+                0,
+                1,
+                4,
+                91
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1031,
+            "highest": 115,
+            "selected": 209,
+            "hits": 84,
+            "missed": 31,
+            "coverage": 0.73043478,
+            "precision": 0.40191388,
+            "gained": 8,
+            "lost": 6,
+            "delta": 0.0173913,
+            "missing": 162,
+            "missing_selected": 39,
+            "missing_missed_high": 12,
+            "low_outside": 1
+          },
+          "daily": {
+            "rows": 1031,
+            "highest": 115,
+            "selected": 209,
+            "hits": 94,
+            "missed": 21,
+            "coverage": 0.8173913,
+            "precision": 0.44976077,
+            "gained": 12,
+            "lost": 3,
+            "delta": 0.07826087,
+            "missing": 162,
+            "missing_selected": 13,
+            "missing_missed_high": 17,
+            "p95": 13.6,
+            "maximum": 23
+          }
+        },
+        "same_day": {
+          "classification": {
+            "scored": 869,
+            "scored_high": 96,
+            "under": 5,
+            "false_high": 14,
+            "rescued": 9,
+            "newly_low": 1,
+            "false_added": 4,
+            "false_removed": 23,
+            "recall": 0.94791667,
+            "precision": 0.86666667,
+            "accuracy": 0.96202532,
+            "confusion": [
+              [
+                94,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                568,
+                8,
+                3
+              ],
+              [
+                0,
+                6,
+                83,
+                11
+              ],
+              [
+                0,
+                1,
+                4,
+                91
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1031,
+            "highest": 115,
+            "selected": 209,
+            "hits": 83,
+            "missed": 32,
+            "coverage": 0.72173913,
+            "precision": 0.39712919,
+            "gained": 4,
+            "lost": 3,
+            "delta": 0.00869565,
+            "missing": 162,
+            "missing_selected": 39,
+            "missing_missed_high": 12,
+            "low_outside": 1
+          },
+          "daily": {
+            "rows": 1031,
+            "highest": 115,
+            "selected": 209,
+            "hits": 89,
+            "missed": 26,
+            "coverage": 0.77391304,
+            "precision": 0.42583732,
+            "gained": 9,
+            "lost": 5,
+            "delta": 0.03478261,
+            "missing": 162,
+            "missing_selected": 13,
+            "missing_missed_high": 17,
+            "p95": 10.0,
+            "maximum": 23
+          }
+        }
+      },
+      "cities": {
+        "CHICAGO": {
+          "original": {
+            "classification": {
+              "scored": 264,
+              "scored_high": 60,
+              "under": 10,
+              "false_high": 27,
+              "rescued": 0,
+              "newly_low": 0,
+              "false_added": 0,
+              "false_removed": 0,
+              "recall": 0.83333333,
+              "precision": 0.64935065,
+              "accuracy": 0.85227273,
+              "confusion": [
+                [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  138,
+                  2,
+                  17
+                ],
+                [
+                  0,
+                  0,
+                  37,
+                  10
+                ],
+                [
+                  0,
+                  0,
+                  10,
+                  50
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 424,
+              "highest": 79,
+              "selected": 87,
+              "hits": 46,
+              "missed": 33,
+              "coverage": 0.58227848,
+              "precision": 0.52873563,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 160,
+              "missing_selected": 39,
+              "missing_missed_high": 12,
+              "low_outside": 10
+            },
+            "daily": {
+              "rows": 424,
+              "highest": 79,
+              "selected": 87,
+              "hits": 49,
+              "missed": 30,
+              "coverage": 0.62025316,
+              "precision": 0.56321839,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 160,
+              "missing_selected": 13,
+              "missing_missed_high": 17,
+              "p95": 14.0,
+              "maximum": 21
+            }
+          },
+          "fusion": {
+            "classification": {
+              "scored": 264,
+              "scored_high": 60,
+              "under": 2,
+              "false_high": 8,
+              "rescued": 9,
+              "newly_low": 1,
+              "false_added": 4,
+              "false_removed": 23,
+              "recall": 0.96666667,
+              "precision": 0.87878788,
+              "accuracy": 0.95454545,
+              "confusion": [
+                [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  155,
+                  2,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  39,
+                  8
+                ],
+                [
+                  0,
+                  1,
+                  1,
+                  58
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 424,
+              "highest": 79,
+              "selected": 87,
+              "hits": 48,
+              "missed": 31,
+              "coverage": 0.60759494,
+              "precision": 0.55172414,
+              "gained": 8,
+              "lost": 6,
+              "delta": 0.02531646,
+              "missing": 160,
+              "missing_selected": 39,
+              "missing_missed_high": 12,
+              "low_outside": 1
+            },
+            "daily": {
+              "rows": 424,
+              "highest": 79,
+              "selected": 87,
+              "hits": 58,
+              "missed": 21,
+              "coverage": 0.73417722,
+              "precision": 0.66666667,
+              "gained": 12,
+              "lost": 3,
+              "delta": 0.11392405,
+              "missing": 160,
+              "missing_selected": 13,
+              "missing_missed_high": 17,
+              "p95": 14.0,
+              "maximum": 20
+            }
+          },
+          "same_day": {
+            "classification": {
+              "scored": 264,
+              "scored_high": 60,
+              "under": 2,
+              "false_high": 8,
+              "rescued": 9,
+              "newly_low": 1,
+              "false_added": 4,
+              "false_removed": 23,
+              "recall": 0.96666667,
+              "precision": 0.87878788,
+              "accuracy": 0.95454545,
+              "confusion": [
+                [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  155,
+                  2,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  39,
+                  8
+                ],
+                [
+                  0,
+                  1,
+                  1,
+                  58
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 424,
+              "highest": 79,
+              "selected": 87,
+              "hits": 47,
+              "missed": 32,
+              "coverage": 0.59493671,
+              "precision": 0.54022989,
+              "gained": 4,
+              "lost": 3,
+              "delta": 0.01265823,
+              "missing": 160,
+              "missing_selected": 39,
+              "missing_missed_high": 12,
+              "low_outside": 1
+            },
+            "daily": {
+              "rows": 424,
+              "highest": 79,
+              "selected": 87,
+              "hits": 53,
+              "missed": 26,
+              "coverage": 0.67088608,
+              "precision": 0.6091954,
+              "gained": 9,
+              "lost": 5,
+              "delta": 0.05063291,
+              "missing": 160,
+              "missing_selected": 13,
+              "missing_missed_high": 17,
+              "p95": 14.0,
+              "maximum": 21
+            }
+          }
+        },
+        "NYC": {
+          "original": {
+            "classification": {
+              "scored": 605,
+              "scored_high": 36,
+              "under": 3,
+              "false_high": 6,
+              "rescued": 0,
+              "newly_low": 0,
+              "false_added": 0,
+              "false_removed": 0,
+              "recall": 0.91666667,
+              "precision": 0.84615385,
+              "accuracy": 0.96528926,
+              "confusion": [
+                [
+                  94,
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  413,
+                  6,
+                  3
+                ],
+                [
+                  0,
+                  6,
+                  44,
+                  3
+                ],
+                [
+                  0,
+                  0,
+                  3,
+                  33
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 607,
+              "highest": 36,
+              "selected": 122,
+              "hits": 36,
+              "missed": 0,
+              "coverage": 1.0,
+              "precision": 0.29508197,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 2,
+              "missing_selected": 0,
+              "missing_missed_high": 0,
+              "low_outside": 0
+            },
+            "daily": {
+              "rows": 607,
+              "highest": 36,
+              "selected": 122,
+              "hits": 36,
+              "missed": 0,
+              "coverage": 1.0,
+              "precision": 0.29508197,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 2,
+              "missing_selected": 0,
+              "missing_missed_high": 0,
+              "p95": 9.0,
+              "maximum": 23
+            }
+          },
+          "fusion": {
+            "classification": {
+              "scored": 605,
+              "scored_high": 36,
+              "under": 3,
+              "false_high": 6,
+              "rescued": 0,
+              "newly_low": 0,
+              "false_added": 0,
+              "false_removed": 0,
+              "recall": 0.91666667,
+              "precision": 0.84615385,
+              "accuracy": 0.96528926,
+              "confusion": [
+                [
+                  94,
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  413,
+                  6,
+                  3
+                ],
+                [
+                  0,
+                  6,
+                  44,
+                  3
+                ],
+                [
+                  0,
+                  0,
+                  3,
+                  33
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 607,
+              "highest": 36,
+              "selected": 122,
+              "hits": 36,
+              "missed": 0,
+              "coverage": 1.0,
+              "precision": 0.29508197,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 2,
+              "missing_selected": 0,
+              "missing_missed_high": 0,
+              "low_outside": 0
+            },
+            "daily": {
+              "rows": 607,
+              "highest": 36,
+              "selected": 122,
+              "hits": 36,
+              "missed": 0,
+              "coverage": 1.0,
+              "precision": 0.29508197,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 2,
+              "missing_selected": 0,
+              "missing_missed_high": 0,
+              "p95": 9.0,
+              "maximum": 23
+            }
+          },
+          "same_day": {
+            "classification": {
+              "scored": 605,
+              "scored_high": 36,
+              "under": 3,
+              "false_high": 6,
+              "rescued": 0,
+              "newly_low": 0,
+              "false_added": 0,
+              "false_removed": 0,
+              "recall": 0.91666667,
+              "precision": 0.84615385,
+              "accuracy": 0.96528926,
+              "confusion": [
+                [
+                  94,
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  413,
+                  6,
+                  3
+                ],
+                [
+                  0,
+                  6,
+                  44,
+                  3
+                ],
+                [
+                  0,
+                  0,
+                  3,
+                  33
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 607,
+              "highest": 36,
+              "selected": 122,
+              "hits": 36,
+              "missed": 0,
+              "coverage": 1.0,
+              "precision": 0.29508197,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 2,
+              "missing_selected": 0,
+              "missing_missed_high": 0,
+              "low_outside": 0
+            },
+            "daily": {
+              "rows": 607,
+              "highest": 36,
+              "selected": 122,
+              "hits": 36,
+              "missed": 0,
+              "coverage": 1.0,
+              "precision": 0.29508197,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 2,
+              "missing_selected": 0,
+              "missing_missed_high": 0,
+              "p95": 9.0,
+              "maximum": 23
+            }
+          }
+        }
+      },
+      "signals": {
+        "disputed": {
+          "rows": 58,
+          "original": {
+            "scored": 58,
+            "scored_high": 17,
+            "under": 9,
+            "false_high": 26,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.47058824,
+            "precision": 0.23529412,
+            "accuracy": 0.39655172,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                3,
+                0,
+                17
+              ],
+              [
+                0,
+                0,
+                12,
+                9
+              ],
+              [
+                0,
+                0,
+                9,
+                8
+              ]
+            ]
+          },
+          "fusion": {
+            "scored": 58,
+            "scored_high": 17,
+            "under": 1,
+            "false_high": 7,
+            "rescued": 9,
+            "newly_low": 1,
+            "false_added": 4,
+            "false_removed": 23,
+            "recall": 0.94117647,
+            "precision": 0.69565217,
+            "accuracy": 0.86206897,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                20,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                14,
+                7
+              ],
+              [
+                0,
+                1,
+                0,
+                16
+              ]
+            ]
+          }
+        },
+        "prefix_cut": {
+          "rows": 108,
+          "original": {
+            "scored": 108,
+            "scored_high": 48,
+            "under": 8,
+            "false_high": 20,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.83333333,
+            "precision": 0.66666667,
+            "accuracy": 0.74074074,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                20,
+                0,
+                11
+              ],
+              [
+                0,
+                0,
+                20,
+                9
+              ],
+              [
+                0,
+                0,
+                8,
+                40
+              ]
+            ]
+          },
+          "fusion": {
+            "scored": 108,
+            "scored_high": 48,
+            "under": 0,
+            "false_high": 6,
+            "rescued": 8,
+            "newly_low": 0,
+            "false_added": 3,
+            "false_removed": 17,
+            "recall": 1.0,
+            "precision": 0.88888889,
+            "accuracy": 0.94444444,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                31,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                23,
+                6
+              ],
+              [
+                0,
+                0,
+                0,
+                48
+              ]
+            ]
+          }
+        },
+        "reread": {
+          "rows": 575,
+          "original": {
+            "scored": 575,
+            "scored_high": 94,
+            "under": 13,
+            "false_high": 31,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.86170213,
+            "precision": 0.72321429,
+            "accuracy": 0.90086957,
+            "confusion": [
+              [
+                38,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                320,
+                8,
+                18
+              ],
+              [
+                0,
+                5,
+                79,
+                13
+              ],
+              [
+                0,
+                0,
+                13,
+                81
+              ]
+            ]
+          },
+          "fusion": {
+            "scored": 575,
+            "scored_high": 94,
+            "under": 4,
+            "false_high": 13,
+            "rescued": 9,
+            "newly_low": 0,
+            "false_added": 4,
+            "false_removed": 22,
+            "recall": 0.95744681,
+            "precision": 0.87378641,
+            "accuracy": 0.94782609,
+            "confusion": [
+              [
+                38,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                336,
+                8,
+                2
+              ],
+              [
+                0,
+                5,
+                81,
+                11
+              ],
+              [
+                0,
+                0,
+                4,
+                90
+              ]
+            ]
+          }
+        },
+        "top_passage_past_900": {
+          "rows": 37,
+          "original": {
+            "scored": 37,
+            "scored_high": 20,
+            "under": 4,
+            "false_high": 6,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.8,
+            "precision": 0.72727273,
+            "accuracy": 0.72972973,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                4,
+                0,
+                2
+              ],
+              [
+                0,
+                0,
+                7,
+                4
+              ],
+              [
+                0,
+                0,
+                4,
+                16
+              ]
+            ]
+          },
+          "fusion": {
+            "scored": 37,
+            "scored_high": 20,
+            "under": 0,
+            "false_high": 1,
+            "rescued": 4,
+            "newly_low": 0,
+            "false_added": 1,
+            "false_removed": 6,
+            "recall": 1.0,
+            "precision": 0.95238095,
+            "accuracy": 0.97297297,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                6,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                10,
+                1
+              ],
+              [
+                0,
+                0,
+                0,
+                20
+              ]
+            ]
+          }
+        }
+      },
+      "passages": 1529,
+      "subjects": 897,
+      "paired": {
+        "draws": 2000,
+        "seed": 250,
+        "valid": 2000,
+        "recall": [
+          0.02563291,
+          0.14679574
+        ],
+        "false_rate": [
+          -0.03831909,
+          -0.01293661
+        ],
+        "coverage": [
+          -0.01600323,
+          0.07407407
+        ]
+      }
+    },
+    "recent": {
+      "comparison": {
+        "original": {
+          "classification": {
+            "scored": 1398,
+            "scored_high": 322,
+            "under": 62,
+            "false_high": 36,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.80745342,
+            "precision": 0.87837838,
+            "accuracy": 0.91630901,
+            "confusion": [
+              [
+                116,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                747,
+                8,
+                11
+              ],
+              [
+                0,
+                11,
+                158,
+                25
+              ],
+              [
+                0,
+                5,
+                57,
+                260
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1682,
+            "highest": 339,
+            "selected": 339,
+            "hits": 251,
+            "missed": 88,
+            "coverage": 0.74041298,
+            "precision": 0.74041298,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 284,
+            "missing_selected": 62,
+            "missing_missed_high": 12,
+            "low_outside": 50
+          },
+          "daily": {
+            "rows": 1682,
+            "highest": 339,
+            "selected": 339,
+            "hits": 265,
+            "missed": 74,
+            "coverage": 0.78171091,
+            "precision": 0.78171091,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 284,
+            "missing_selected": 14,
+            "missing_missed_high": 17,
+            "p95": 9.2,
+            "maximum": 28
+          }
+        },
+        "masked": {
+          "classification": {
+            "scored": 1398,
+            "scored_high": 322,
+            "under": 62,
+            "false_high": 36,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.80745342,
+            "precision": 0.87837838,
+            "accuracy": 0.91630901,
+            "confusion": [
+              [
+                116,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                747,
+                8,
+                11
+              ],
+              [
+                0,
+                11,
+                158,
+                25
+              ],
+              [
+                0,
+                5,
+                57,
+                260
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1682,
+            "highest": 339,
+            "selected": 339,
+            "hits": 251,
+            "missed": 88,
+            "coverage": 0.74041298,
+            "precision": 0.74041298,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 284,
+            "missing_selected": 62,
+            "missing_missed_high": 12,
+            "low_outside": 50
+          },
+          "daily": {
+            "rows": 1682,
+            "highest": 339,
+            "selected": 339,
+            "hits": 265,
+            "missed": 74,
+            "coverage": 0.78171091,
+            "precision": 0.78171091,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 284,
+            "missing_selected": 14,
+            "missing_missed_high": 17,
+            "p95": 9.2,
+            "maximum": 28
+          }
+        },
+        "expert_only": {
+          "classification": {
+            "scored": 1398,
+            "scored_high": 322,
+            "under": 56,
+            "false_high": 19,
+            "rescued": 15,
+            "newly_low": 9,
+            "false_added": 1,
+            "false_removed": 18,
+            "recall": 0.82608696,
+            "precision": 0.93333333,
+            "accuracy": 0.93276109,
+            "confusion": [
+              [
+                116,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                758,
+                8,
+                0
+              ],
+              [
+                0,
+                11,
+                164,
+                19
+              ],
+              [
+                0,
+                7,
+                49,
+                266
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1682,
+            "highest": 339,
+            "selected": 339,
+            "hits": 258,
+            "missed": 81,
+            "coverage": 0.76106195,
+            "precision": 0.76106195,
+            "gained": 19,
+            "lost": 12,
+            "delta": 0.02064897,
+            "missing": 284,
+            "missing_selected": 62,
+            "missing_missed_high": 12,
+            "low_outside": 41
+          },
+          "daily": {
+            "rows": 1682,
+            "highest": 339,
+            "selected": 339,
+            "hits": 270,
+            "missed": 69,
+            "coverage": 0.79646018,
+            "precision": 0.79646018,
+            "gained": 12,
+            "lost": 7,
+            "delta": 0.01474926,
+            "missing": 284,
+            "missing_selected": 15,
+            "missing_missed_high": 17,
+            "p95": 8.0,
+            "maximum": 26
+          }
+        },
+        "prefix": {
+          "classification": {
+            "scored": 1398,
+            "scored_high": 322,
+            "under": 60,
+            "false_high": 20,
+            "rescued": 7,
+            "newly_low": 5,
+            "false_added": 1,
+            "false_removed": 17,
+            "recall": 0.8136646,
+            "precision": 0.92907801,
+            "accuracy": 0.92918455,
+            "confusion": [
+              [
+                116,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                758,
+                8,
+                0
+              ],
+              [
+                0,
+                11,
+                163,
+                20
+              ],
+              [
+                0,
+                7,
+                53,
+                262
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1682,
+            "highest": 339,
+            "selected": 339,
+            "hits": 257,
+            "missed": 82,
+            "coverage": 0.75811209,
+            "precision": 0.75811209,
+            "gained": 14,
+            "lost": 8,
+            "delta": 0.01769912,
+            "missing": 284,
+            "missing_selected": 62,
+            "missing_missed_high": 12,
+            "low_outside": 48
+          },
+          "daily": {
+            "rows": 1682,
+            "highest": 339,
+            "selected": 339,
+            "hits": 271,
+            "missed": 68,
+            "coverage": 0.79941003,
+            "precision": 0.79941003,
+            "gained": 9,
+            "lost": 3,
+            "delta": 0.01769912,
+            "missing": 284,
+            "missing_selected": 14,
+            "missing_missed_high": 17,
+            "p95": 8.0,
+            "maximum": 26
+          }
+        },
+        "full": {
+          "classification": {
+            "scored": 1398,
+            "scored_high": 322,
+            "under": 47,
+            "false_high": 24,
+            "rescued": 16,
+            "newly_low": 1,
+            "false_added": 2,
+            "false_removed": 14,
+            "recall": 0.85403727,
+            "precision": 0.91973244,
+            "accuracy": 0.93562232,
+            "confusion": [
+              [
+                116,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                758,
+                8,
+                0
+              ],
+              [
+                0,
+                11,
+                159,
+                24
+              ],
+              [
+                0,
+                6,
+                41,
+                275
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1682,
+            "highest": 339,
+            "selected": 339,
+            "hits": 257,
+            "missed": 82,
+            "coverage": 0.75811209,
+            "precision": 0.75811209,
+            "gained": 14,
+            "lost": 8,
+            "delta": 0.01769912,
+            "missing": 284,
+            "missing_selected": 62,
+            "missing_missed_high": 12,
+            "low_outside": 35
+          },
+          "daily": {
+            "rows": 1682,
+            "highest": 339,
+            "selected": 339,
+            "hits": 272,
+            "missed": 67,
+            "coverage": 0.80235988,
+            "precision": 0.80235988,
+            "gained": 10,
+            "lost": 3,
+            "delta": 0.02064897,
+            "missing": 284,
+            "missing_selected": 14,
+            "missing_missed_high": 17,
+            "p95": 8.0,
+            "maximum": 26
+          }
+        },
+        "no_dispute": {
+          "classification": {
+            "scored": 1398,
+            "scored_high": 322,
+            "under": 53,
+            "false_high": 20,
+            "rescued": 15,
+            "newly_low": 6,
+            "false_added": 1,
+            "false_removed": 17,
+            "recall": 0.83540373,
+            "precision": 0.93079585,
+            "accuracy": 0.9341917,
+            "confusion": [
+              [
+                116,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                758,
+                8,
+                0
+              ],
+              [
+                0,
+                11,
+                163,
+                20
+              ],
+              [
+                0,
+                6,
+                47,
+                269
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1682,
+            "highest": 339,
+            "selected": 339,
+            "hits": 256,
+            "missed": 83,
+            "coverage": 0.75516224,
+            "precision": 0.75516224,
+            "gained": 12,
+            "lost": 7,
+            "delta": 0.01474926,
+            "missing": 284,
+            "missing_selected": 62,
+            "missing_missed_high": 12,
+            "low_outside": 40
+          },
+          "daily": {
+            "rows": 1682,
+            "highest": 339,
+            "selected": 339,
+            "hits": 271,
+            "missed": 68,
+            "coverage": 0.79941003,
+            "precision": 0.79941003,
+            "gained": 8,
+            "lost": 2,
+            "delta": 0.01769912,
+            "missing": 284,
+            "missing_selected": 14,
+            "missing_missed_high": 17,
+            "p95": 8.1,
+            "maximum": 26
+          }
+        },
+        "fusion": {
+          "classification": {
+            "scored": 1398,
+            "scored_high": 322,
+            "under": 46,
+            "false_high": 25,
+            "rescued": 16,
+            "newly_low": 0,
+            "false_added": 2,
+            "false_removed": 13,
+            "recall": 0.85714286,
+            "precision": 0.91694352,
+            "accuracy": 0.93562232,
+            "confusion": [
+              [
+                116,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                758,
+                8,
+                0
+              ],
+              [
+                0,
+                11,
+                158,
+                25
+              ],
+              [
+                0,
+                5,
+                41,
+                276
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1682,
+            "highest": 339,
+            "selected": 339,
+            "hits": 257,
+            "missed": 82,
+            "coverage": 0.75811209,
+            "precision": 0.75811209,
+            "gained": 13,
+            "lost": 7,
+            "delta": 0.01769912,
+            "missing": 284,
+            "missing_selected": 62,
+            "missing_missed_high": 12,
+            "low_outside": 34
+          },
+          "daily": {
+            "rows": 1682,
+            "highest": 339,
+            "selected": 339,
+            "hits": 272,
+            "missed": 67,
+            "coverage": 0.80235988,
+            "precision": 0.80235988,
+            "gained": 11,
+            "lost": 4,
+            "delta": 0.02064897,
+            "missing": 284,
+            "missing_selected": 14,
+            "missing_missed_high": 17,
+            "p95": 8.0,
+            "maximum": 26
+          }
+        },
+        "same_day": {
+          "classification": {
+            "scored": 1398,
+            "scored_high": 322,
+            "under": 46,
+            "false_high": 25,
+            "rescued": 16,
+            "newly_low": 0,
+            "false_added": 2,
+            "false_removed": 13,
+            "recall": 0.85714286,
+            "precision": 0.91694352,
+            "accuracy": 0.93562232,
+            "confusion": [
+              [
+                116,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                758,
+                8,
+                0
+              ],
+              [
+                0,
+                11,
+                158,
+                25
+              ],
+              [
+                0,
+                5,
+                41,
+                276
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1682,
+            "highest": 339,
+            "selected": 339,
+            "hits": 251,
+            "missed": 88,
+            "coverage": 0.74041298,
+            "precision": 0.74041298,
+            "gained": 6,
+            "lost": 6,
+            "delta": 0.0,
+            "missing": 284,
+            "missing_selected": 62,
+            "missing_missed_high": 12,
+            "low_outside": 34
+          },
+          "daily": {
+            "rows": 1682,
+            "highest": 339,
+            "selected": 339,
+            "hits": 268,
+            "missed": 71,
+            "coverage": 0.79056047,
+            "precision": 0.79056047,
+            "gained": 5,
+            "lost": 2,
+            "delta": 0.00884956,
+            "missing": 284,
+            "missing_selected": 14,
+            "missing_missed_high": 17,
+            "p95": 9.2,
+            "maximum": 28
+          }
+        }
+      },
+      "cities": {
+        "CHICAGO": {
+          "original": {
+            "classification": {
+              "scored": 384,
+              "scored_high": 101,
+              "under": 18,
+              "false_high": 25,
+              "rescued": 0,
+              "newly_low": 0,
+              "false_added": 0,
+              "false_removed": 0,
+              "recall": 0.82178218,
+              "precision": 0.76851852,
+              "accuracy": 0.88541667,
+              "confusion": [
+                [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  204,
+                  1,
+                  11
+                ],
+                [
+                  0,
+                  0,
+                  53,
+                  14
+                ],
+                [
+                  0,
+                  1,
+                  17,
+                  83
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 648,
+              "highest": 118,
+              "selected": 131,
+              "hits": 63,
+              "missed": 55,
+              "coverage": 0.53389831,
+              "precision": 0.48091603,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 264,
+              "missing_selected": 61,
+              "missing_missed_high": 12,
+              "low_outside": 18
+            },
+            "daily": {
+              "rows": 648,
+              "highest": 118,
+              "selected": 131,
+              "hits": 84,
+              "missed": 34,
+              "coverage": 0.71186441,
+              "precision": 0.64122137,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 264,
+              "missing_selected": 14,
+              "missing_missed_high": 17,
+              "p95": 14.5,
+              "maximum": 28
+            }
+          },
+          "fusion": {
+            "classification": {
+              "scored": 384,
+              "scored_high": 101,
+              "under": 2,
+              "false_high": 14,
+              "rescued": 16,
+              "newly_low": 0,
+              "false_added": 2,
+              "false_removed": 13,
+              "recall": 0.98019802,
+              "precision": 0.87610619,
+              "accuracy": 0.95572917,
+              "confusion": [
+                [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  215,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  53,
+                  14
+                ],
+                [
+                  0,
+                  1,
+                  1,
+                  99
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 648,
+              "highest": 118,
+              "selected": 131,
+              "hits": 69,
+              "missed": 49,
+              "coverage": 0.58474576,
+              "precision": 0.52671756,
+              "gained": 13,
+              "lost": 7,
+              "delta": 0.05084746,
+              "missing": 264,
+              "missing_selected": 61,
+              "missing_missed_high": 12,
+              "low_outside": 2
+            },
+            "daily": {
+              "rows": 648,
+              "highest": 118,
+              "selected": 131,
+              "hits": 91,
+              "missed": 27,
+              "coverage": 0.77118644,
+              "precision": 0.69465649,
+              "gained": 11,
+              "lost": 4,
+              "delta": 0.05932203,
+              "missing": 264,
+              "missing_selected": 14,
+              "missing_missed_high": 17,
+              "p95": 13.5,
+              "maximum": 26
+            }
+          },
+          "same_day": {
+            "classification": {
+              "scored": 384,
+              "scored_high": 101,
+              "under": 2,
+              "false_high": 14,
+              "rescued": 16,
+              "newly_low": 0,
+              "false_added": 2,
+              "false_removed": 13,
+              "recall": 0.98019802,
+              "precision": 0.87610619,
+              "accuracy": 0.95572917,
+              "confusion": [
+                [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  215,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  53,
+                  14
+                ],
+                [
+                  0,
+                  1,
+                  1,
+                  99
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 648,
+              "highest": 118,
+              "selected": 131,
+              "hits": 63,
+              "missed": 55,
+              "coverage": 0.53389831,
+              "precision": 0.48091603,
+              "gained": 6,
+              "lost": 6,
+              "delta": 0.0,
+              "missing": 264,
+              "missing_selected": 61,
+              "missing_missed_high": 12,
+              "low_outside": 2
+            },
+            "daily": {
+              "rows": 648,
+              "highest": 118,
+              "selected": 131,
+              "hits": 87,
+              "missed": 31,
+              "coverage": 0.73728814,
+              "precision": 0.66412214,
+              "gained": 5,
+              "lost": 2,
+              "delta": 0.02542373,
+              "missing": 264,
+              "missing_selected": 14,
+              "missing_missed_high": 17,
+              "p95": 14.5,
+              "maximum": 28
+            }
+          }
+        },
+        "NYC": {
+          "original": {
+            "classification": {
+              "scored": 1014,
+              "scored_high": 221,
+              "under": 44,
+              "false_high": 11,
+              "rescued": 0,
+              "newly_low": 0,
+              "false_added": 0,
+              "false_removed": 0,
+              "recall": 0.80090498,
+              "precision": 0.94148936,
+              "accuracy": 0.92800789,
+              "confusion": [
+                [
+                  116,
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  543,
+                  7,
+                  0
+                ],
+                [
+                  0,
+                  11,
+                  105,
+                  11
+                ],
+                [
+                  0,
+                  4,
+                  40,
+                  177
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 1034,
+              "highest": 221,
+              "selected": 208,
+              "hits": 188,
+              "missed": 33,
+              "coverage": 0.85067873,
+              "precision": 0.90384615,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 20,
+              "missing_selected": 1,
+              "missing_missed_high": 0,
+              "low_outside": 32
+            },
+            "daily": {
+              "rows": 1034,
+              "highest": 221,
+              "selected": 208,
+              "hits": 181,
+              "missed": 40,
+              "coverage": 0.81900452,
+              "precision": 0.87019231,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 20,
+              "missing_selected": 0,
+              "missing_missed_high": 0,
+              "p95": 6.65,
+              "maximum": 11
+            }
+          },
+          "fusion": {
+            "classification": {
+              "scored": 1014,
+              "scored_high": 221,
+              "under": 44,
+              "false_high": 11,
+              "rescued": 0,
+              "newly_low": 0,
+              "false_added": 0,
+              "false_removed": 0,
+              "recall": 0.80090498,
+              "precision": 0.94148936,
+              "accuracy": 0.92800789,
+              "confusion": [
+                [
+                  116,
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  543,
+                  7,
+                  0
+                ],
+                [
+                  0,
+                  11,
+                  105,
+                  11
+                ],
+                [
+                  0,
+                  4,
+                  40,
+                  177
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 1034,
+              "highest": 221,
+              "selected": 208,
+              "hits": 188,
+              "missed": 33,
+              "coverage": 0.85067873,
+              "precision": 0.90384615,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 20,
+              "missing_selected": 1,
+              "missing_missed_high": 0,
+              "low_outside": 32
+            },
+            "daily": {
+              "rows": 1034,
+              "highest": 221,
+              "selected": 208,
+              "hits": 181,
+              "missed": 40,
+              "coverage": 0.81900452,
+              "precision": 0.87019231,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 20,
+              "missing_selected": 0,
+              "missing_missed_high": 0,
+              "p95": 6.65,
+              "maximum": 11
+            }
+          },
+          "same_day": {
+            "classification": {
+              "scored": 1014,
+              "scored_high": 221,
+              "under": 44,
+              "false_high": 11,
+              "rescued": 0,
+              "newly_low": 0,
+              "false_added": 0,
+              "false_removed": 0,
+              "recall": 0.80090498,
+              "precision": 0.94148936,
+              "accuracy": 0.92800789,
+              "confusion": [
+                [
+                  116,
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  543,
+                  7,
+                  0
+                ],
+                [
+                  0,
+                  11,
+                  105,
+                  11
+                ],
+                [
+                  0,
+                  4,
+                  40,
+                  177
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 1034,
+              "highest": 221,
+              "selected": 208,
+              "hits": 188,
+              "missed": 33,
+              "coverage": 0.85067873,
+              "precision": 0.90384615,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 20,
+              "missing_selected": 1,
+              "missing_missed_high": 0,
+              "low_outside": 32
+            },
+            "daily": {
+              "rows": 1034,
+              "highest": 221,
+              "selected": 208,
+              "hits": 181,
+              "missed": 40,
+              "coverage": 0.81900452,
+              "precision": 0.87019231,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 20,
+              "missing_selected": 0,
+              "missing_missed_high": 0,
+              "p95": 6.65,
+              "maximum": 11
+            }
+          }
+        }
+      },
+      "signals": {
+        "disputed": {
+          "rows": 126,
+          "original": {
+            "scored": 126,
+            "scored_high": 66,
+            "under": 40,
+            "false_high": 25,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.39393939,
+            "precision": 0.50980392,
+            "accuracy": 0.48412698,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                10,
+                0,
+                11
+              ],
+              [
+                0,
+                0,
+                25,
+                14
+              ],
+              [
+                0,
+                3,
+                37,
+                26
+              ]
+            ]
+          },
+          "fusion": {
+            "scored": 126,
+            "scored_high": 66,
+            "under": 24,
+            "false_high": 14,
+            "rescued": 16,
+            "newly_low": 0,
+            "false_added": 2,
+            "false_removed": 13,
+            "recall": 0.63636364,
+            "precision": 0.75,
+            "accuracy": 0.6984127,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                21,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                25,
+                14
+              ],
+              [
+                0,
+                3,
+                21,
+                42
+              ]
+            ]
+          }
+        },
+        "prefix_cut": {
+          "rows": 132,
+          "original": {
+            "scored": 132,
+            "scored_high": 71,
+            "under": 13,
+            "false_high": 17,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.81690141,
+            "precision": 0.77333333,
+            "accuracy": 0.76515152,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                22,
+                1,
+                7
+              ],
+              [
+                0,
+                0,
+                21,
+                10
+              ],
+              [
+                0,
+                1,
+                12,
+                58
+              ]
+            ]
+          },
+          "fusion": {
+            "scored": 132,
+            "scored_high": 71,
+            "under": 1,
+            "false_high": 11,
+            "rescued": 12,
+            "newly_low": 0,
+            "false_added": 2,
+            "false_removed": 8,
+            "recall": 0.98591549,
+            "precision": 0.86419753,
+            "accuracy": 0.90151515,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                29,
+                1,
+                0
+              ],
+              [
+                0,
+                0,
+                20,
+                11
+              ],
+              [
+                0,
+                1,
+                0,
+                70
+              ]
+            ]
+          }
+        },
+        "reread": {
+          "rows": 1001,
+          "original": {
+            "scored": 1001,
+            "scored_high": 313,
+            "under": 57,
+            "false_high": 36,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.81789137,
+            "precision": 0.87671233,
+            "accuracy": 0.88911089,
+            "confusion": [
+              [
+                32,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                448,
+                8,
+                11
+              ],
+              [
+                0,
+                10,
+                154,
+                25
+              ],
+              [
+                0,
+                3,
+                54,
+                256
+              ]
+            ]
+          },
+          "fusion": {
+            "scored": 1001,
+            "scored_high": 313,
+            "under": 42,
+            "false_high": 25,
+            "rescued": 15,
+            "newly_low": 0,
+            "false_added": 2,
+            "false_removed": 13,
+            "recall": 0.8658147,
+            "precision": 0.91554054,
+            "accuracy": 0.91508492,
+            "confusion": [
+              [
+                32,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                459,
+                8,
+                0
+              ],
+              [
+                0,
+                10,
+                154,
+                25
+              ],
+              [
+                0,
+                3,
+                39,
+                271
+              ]
+            ]
+          }
+        },
+        "top_passage_past_900": {
+          "rows": 54,
+          "original": {
+            "scored": 54,
+            "scored_high": 33,
+            "under": 7,
+            "false_high": 5,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.78787879,
+            "precision": 0.83870968,
+            "accuracy": 0.77777778,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                7,
+                0,
+                3
+              ],
+              [
+                0,
+                0,
+                9,
+                2
+              ],
+              [
+                0,
+                0,
+                7,
+                26
+              ]
+            ]
+          },
+          "fusion": {
+            "scored": 54,
+            "scored_high": 33,
+            "under": 1,
+            "false_high": 2,
+            "rescued": 6,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 3,
+            "recall": 0.96969697,
+            "precision": 0.94117647,
+            "accuracy": 0.94444444,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                10,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                9,
+                2
+              ],
+              [
+                0,
+                0,
+                1,
+                32
+              ]
+            ]
+          }
+        }
+      },
+      "passages": 2477,
+      "subjects": 1491,
+      "paired": {
+        "draws": 2000,
+        "seed": 250,
+        "valid": 2000,
+        "recall": [
+          0.02718625,
+          0.07500408
+        ],
+        "false_rate": [
+          -0.01710171,
+          -0.0037104
+        ],
+        "coverage": [
+          -0.00288184,
+          0.03206121
+        ]
+      }
+    },
+    "historical": {
+      "comparison": {
+        "original": {
+          "classification": {
+            "scored": 1163,
+            "scored_high": 319,
+            "under": 39,
+            "false_high": 19,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.87774295,
+            "precision": 0.93645485,
+            "accuracy": 0.94496991,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                679,
+                3,
+                0
+              ],
+              [
+                0,
+                3,
+                140,
+                19
+              ],
+              [
+                0,
+                2,
+                37,
+                280
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1407,
+            "highest": 332,
+            "selected": 283,
+            "hits": 223,
+            "missed": 109,
+            "coverage": 0.67168675,
+            "precision": 0.78798587,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 244,
+            "missing_selected": 58,
+            "missing_missed_high": 12,
+            "low_outside": 39
+          },
+          "daily": {
+            "rows": 1407,
+            "highest": 332,
+            "selected": 283,
+            "hits": 260,
+            "missed": 72,
+            "coverage": 0.78313253,
+            "precision": 0.91872792,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 244,
+            "missing_selected": 8,
+            "missing_missed_high": 13,
+            "p95": 6.9,
+            "maximum": 24
+          }
+        },
+        "masked": {
+          "classification": {
+            "scored": 1163,
+            "scored_high": 319,
+            "under": 39,
+            "false_high": 19,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.87774295,
+            "precision": 0.93645485,
+            "accuracy": 0.94496991,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                679,
+                3,
+                0
+              ],
+              [
+                0,
+                3,
+                140,
+                19
+              ],
+              [
+                0,
+                2,
+                37,
+                280
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1407,
+            "highest": 332,
+            "selected": 283,
+            "hits": 223,
+            "missed": 109,
+            "coverage": 0.67168675,
+            "precision": 0.78798587,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 244,
+            "missing_selected": 58,
+            "missing_missed_high": 12,
+            "low_outside": 39
+          },
+          "daily": {
+            "rows": 1407,
+            "highest": 332,
+            "selected": 283,
+            "hits": 260,
+            "missed": 72,
+            "coverage": 0.78313253,
+            "precision": 0.91872792,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 244,
+            "missing_selected": 8,
+            "missing_missed_high": 13,
+            "p95": 6.9,
+            "maximum": 24
+          }
+        },
+        "expert_only": {
+          "classification": {
+            "scored": 1163,
+            "scored_high": 319,
+            "under": 39,
+            "false_high": 19,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.87774295,
+            "precision": 0.93645485,
+            "accuracy": 0.94496991,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                679,
+                3,
+                0
+              ],
+              [
+                0,
+                3,
+                140,
+                19
+              ],
+              [
+                0,
+                2,
+                37,
+                280
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1407,
+            "highest": 332,
+            "selected": 283,
+            "hits": 223,
+            "missed": 109,
+            "coverage": 0.67168675,
+            "precision": 0.78798587,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 244,
+            "missing_selected": 58,
+            "missing_missed_high": 12,
+            "low_outside": 39
+          },
+          "daily": {
+            "rows": 1407,
+            "highest": 332,
+            "selected": 283,
+            "hits": 260,
+            "missed": 72,
+            "coverage": 0.78313253,
+            "precision": 0.91872792,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 244,
+            "missing_selected": 8,
+            "missing_missed_high": 13,
+            "p95": 6.9,
+            "maximum": 24
+          }
+        },
+        "prefix": {
+          "classification": {
+            "scored": 1163,
+            "scored_high": 319,
+            "under": 39,
+            "false_high": 19,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.87774295,
+            "precision": 0.93645485,
+            "accuracy": 0.94496991,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                679,
+                3,
+                0
+              ],
+              [
+                0,
+                3,
+                140,
+                19
+              ],
+              [
+                0,
+                2,
+                37,
+                280
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1407,
+            "highest": 332,
+            "selected": 283,
+            "hits": 223,
+            "missed": 109,
+            "coverage": 0.67168675,
+            "precision": 0.78798587,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 244,
+            "missing_selected": 58,
+            "missing_missed_high": 12,
+            "low_outside": 39
+          },
+          "daily": {
+            "rows": 1407,
+            "highest": 332,
+            "selected": 283,
+            "hits": 260,
+            "missed": 72,
+            "coverage": 0.78313253,
+            "precision": 0.91872792,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 244,
+            "missing_selected": 8,
+            "missing_missed_high": 13,
+            "p95": 6.9,
+            "maximum": 24
+          }
+        },
+        "full": {
+          "classification": {
+            "scored": 1163,
+            "scored_high": 319,
+            "under": 39,
+            "false_high": 19,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.87774295,
+            "precision": 0.93645485,
+            "accuracy": 0.94496991,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                679,
+                3,
+                0
+              ],
+              [
+                0,
+                3,
+                140,
+                19
+              ],
+              [
+                0,
+                2,
+                37,
+                280
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1407,
+            "highest": 332,
+            "selected": 283,
+            "hits": 223,
+            "missed": 109,
+            "coverage": 0.67168675,
+            "precision": 0.78798587,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 244,
+            "missing_selected": 58,
+            "missing_missed_high": 12,
+            "low_outside": 39
+          },
+          "daily": {
+            "rows": 1407,
+            "highest": 332,
+            "selected": 283,
+            "hits": 260,
+            "missed": 72,
+            "coverage": 0.78313253,
+            "precision": 0.91872792,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 244,
+            "missing_selected": 8,
+            "missing_missed_high": 13,
+            "p95": 6.9,
+            "maximum": 24
+          }
+        },
+        "no_dispute": {
+          "classification": {
+            "scored": 1163,
+            "scored_high": 319,
+            "under": 39,
+            "false_high": 19,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.87774295,
+            "precision": 0.93645485,
+            "accuracy": 0.94496991,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                679,
+                3,
+                0
+              ],
+              [
+                0,
+                3,
+                140,
+                19
+              ],
+              [
+                0,
+                2,
+                37,
+                280
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1407,
+            "highest": 332,
+            "selected": 283,
+            "hits": 223,
+            "missed": 109,
+            "coverage": 0.67168675,
+            "precision": 0.78798587,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 244,
+            "missing_selected": 58,
+            "missing_missed_high": 12,
+            "low_outside": 39
+          },
+          "daily": {
+            "rows": 1407,
+            "highest": 332,
+            "selected": 283,
+            "hits": 260,
+            "missed": 72,
+            "coverage": 0.78313253,
+            "precision": 0.91872792,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 244,
+            "missing_selected": 8,
+            "missing_missed_high": 13,
+            "p95": 6.9,
+            "maximum": 24
+          }
+        },
+        "fusion": {
+          "classification": {
+            "scored": 1163,
+            "scored_high": 319,
+            "under": 39,
+            "false_high": 19,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.87774295,
+            "precision": 0.93645485,
+            "accuracy": 0.94496991,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                679,
+                3,
+                0
+              ],
+              [
+                0,
+                3,
+                140,
+                19
+              ],
+              [
+                0,
+                2,
+                37,
+                280
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1407,
+            "highest": 332,
+            "selected": 283,
+            "hits": 223,
+            "missed": 109,
+            "coverage": 0.67168675,
+            "precision": 0.78798587,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 244,
+            "missing_selected": 58,
+            "missing_missed_high": 12,
+            "low_outside": 39
+          },
+          "daily": {
+            "rows": 1407,
+            "highest": 332,
+            "selected": 283,
+            "hits": 260,
+            "missed": 72,
+            "coverage": 0.78313253,
+            "precision": 0.91872792,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 244,
+            "missing_selected": 8,
+            "missing_missed_high": 13,
+            "p95": 6.9,
+            "maximum": 24
+          }
+        },
+        "same_day": {
+          "classification": {
+            "scored": 1163,
+            "scored_high": 319,
+            "under": 39,
+            "false_high": 19,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.87774295,
+            "precision": 0.93645485,
+            "accuracy": 0.94496991,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                679,
+                3,
+                0
+              ],
+              [
+                0,
+                3,
+                140,
+                19
+              ],
+              [
+                0,
+                2,
+                37,
+                280
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1407,
+            "highest": 332,
+            "selected": 283,
+            "hits": 223,
+            "missed": 109,
+            "coverage": 0.67168675,
+            "precision": 0.78798587,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 244,
+            "missing_selected": 58,
+            "missing_missed_high": 12,
+            "low_outside": 39
+          },
+          "daily": {
+            "rows": 1407,
+            "highest": 332,
+            "selected": 283,
+            "hits": 260,
+            "missed": 72,
+            "coverage": 0.78313253,
+            "precision": 0.91872792,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 244,
+            "missing_selected": 8,
+            "missing_missed_high": 13,
+            "p95": 6.9,
+            "maximum": 24
+          }
+        }
+      },
+      "cities": {
+        "CHICAGO": {
+          "original": {
+            "classification": {
+              "scored": 1163,
+              "scored_high": 319,
+              "under": 39,
+              "false_high": 19,
+              "rescued": 0,
+              "newly_low": 0,
+              "false_added": 0,
+              "false_removed": 0,
+              "recall": 0.87774295,
+              "precision": 0.93645485,
+              "accuracy": 0.94496991,
+              "confusion": [
+                [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  679,
+                  3,
+                  0
+                ],
+                [
+                  0,
+                  3,
+                  140,
+                  19
+                ],
+                [
+                  0,
+                  2,
+                  37,
+                  280
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 1407,
+              "highest": 332,
+              "selected": 283,
+              "hits": 223,
+              "missed": 109,
+              "coverage": 0.67168675,
+              "precision": 0.78798587,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 244,
+              "missing_selected": 58,
+              "missing_missed_high": 12,
+              "low_outside": 39
+            },
+            "daily": {
+              "rows": 1407,
+              "highest": 332,
+              "selected": 283,
+              "hits": 260,
+              "missed": 72,
+              "coverage": 0.78313253,
+              "precision": 0.91872792,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 244,
+              "missing_selected": 8,
+              "missing_missed_high": 13,
+              "p95": 6.9,
+              "maximum": 24
+            }
+          },
+          "fusion": {
+            "classification": {
+              "scored": 1163,
+              "scored_high": 319,
+              "under": 39,
+              "false_high": 19,
+              "rescued": 0,
+              "newly_low": 0,
+              "false_added": 0,
+              "false_removed": 0,
+              "recall": 0.87774295,
+              "precision": 0.93645485,
+              "accuracy": 0.94496991,
+              "confusion": [
+                [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  679,
+                  3,
+                  0
+                ],
+                [
+                  0,
+                  3,
+                  140,
+                  19
+                ],
+                [
+                  0,
+                  2,
+                  37,
+                  280
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 1407,
+              "highest": 332,
+              "selected": 283,
+              "hits": 223,
+              "missed": 109,
+              "coverage": 0.67168675,
+              "precision": 0.78798587,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 244,
+              "missing_selected": 58,
+              "missing_missed_high": 12,
+              "low_outside": 39
+            },
+            "daily": {
+              "rows": 1407,
+              "highest": 332,
+              "selected": 283,
+              "hits": 260,
+              "missed": 72,
+              "coverage": 0.78313253,
+              "precision": 0.91872792,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 244,
+              "missing_selected": 8,
+              "missing_missed_high": 13,
+              "p95": 6.9,
+              "maximum": 24
+            }
+          },
+          "same_day": {
+            "classification": {
+              "scored": 1163,
+              "scored_high": 319,
+              "under": 39,
+              "false_high": 19,
+              "rescued": 0,
+              "newly_low": 0,
+              "false_added": 0,
+              "false_removed": 0,
+              "recall": 0.87774295,
+              "precision": 0.93645485,
+              "accuracy": 0.94496991,
+              "confusion": [
+                [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  679,
+                  3,
+                  0
+                ],
+                [
+                  0,
+                  3,
+                  140,
+                  19
+                ],
+                [
+                  0,
+                  2,
+                  37,
+                  280
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 1407,
+              "highest": 332,
+              "selected": 283,
+              "hits": 223,
+              "missed": 109,
+              "coverage": 0.67168675,
+              "precision": 0.78798587,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 244,
+              "missing_selected": 58,
+              "missing_missed_high": 12,
+              "low_outside": 39
+            },
+            "daily": {
+              "rows": 1407,
+              "highest": 332,
+              "selected": 283,
+              "hits": 260,
+              "missed": 72,
+              "coverage": 0.78313253,
+              "precision": 0.91872792,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 244,
+              "missing_selected": 8,
+              "missing_missed_high": 13,
+              "p95": 6.9,
+              "maximum": 24
+            }
+          }
+        }
+      },
+      "signals": {
+        "disputed": {
+          "rows": 51,
+          "original": {
+            "scored": 51,
+            "scored_high": 34,
+            "under": 14,
+            "false_high": 9,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.58823529,
+            "precision": 0.68965517,
+            "accuracy": 0.54901961,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                8,
+                9
+              ],
+              [
+                0,
+                2,
+                12,
+                20
+              ]
+            ]
+          },
+          "fusion": {
+            "scored": 51,
+            "scored_high": 34,
+            "under": 14,
+            "false_high": 9,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.58823529,
+            "precision": 0.68965517,
+            "accuracy": 0.54901961,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                8,
+                9
+              ],
+              [
+                0,
+                2,
+                12,
+                20
+              ]
+            ]
+          }
+        },
+        "prefix_cut": {
+          "rows": 0,
+          "original": {
+            "scored": 0,
+            "scored_high": 0,
+            "under": 0,
+            "false_high": 0,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": null,
+            "precision": null,
+            "accuracy": null,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                0
+              ]
+            ]
+          },
+          "fusion": {
+            "scored": 0,
+            "scored_high": 0,
+            "under": 0,
+            "false_high": 0,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": null,
+            "precision": null,
+            "accuracy": null,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                0
+              ]
+            ]
+          }
+        },
+        "reread": {
+          "rows": 1040,
+          "original": {
+            "scored": 1040,
+            "scored_high": 317,
+            "under": 39,
+            "false_high": 18,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.87697161,
+            "precision": 0.93918919,
+            "accuracy": 0.93942308,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                560,
+                3,
+                0
+              ],
+              [
+                0,
+                3,
+                139,
+                18
+              ],
+              [
+                0,
+                2,
+                37,
+                278
+              ]
+            ]
+          },
+          "fusion": {
+            "scored": 1040,
+            "scored_high": 317,
+            "under": 39,
+            "false_high": 18,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.87697161,
+            "precision": 0.93918919,
+            "accuracy": 0.93942308,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                560,
+                3,
+                0
+              ],
+              [
+                0,
+                3,
+                139,
+                18
+              ],
+              [
+                0,
+                2,
+                37,
+                278
+              ]
+            ]
+          }
+        },
+        "top_passage_past_900": {
+          "rows": 138,
+          "original": {
+            "scored": 138,
+            "scored_high": 49,
+            "under": 14,
+            "false_high": 3,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.71428571,
+            "precision": 0.92105263,
+            "accuracy": 0.85507246,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                58,
+                1,
+                0
+              ],
+              [
+                0,
+                2,
+                25,
+                3
+              ],
+              [
+                0,
+                0,
+                14,
+                35
+              ]
+            ]
+          },
+          "fusion": {
+            "scored": 138,
+            "scored_high": 49,
+            "under": 14,
+            "false_high": 3,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.71428571,
+            "precision": 0.92105263,
+            "accuracy": 0.85507246,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                58,
+                1,
+                0
+              ],
+              [
+                0,
+                2,
+                25,
+                3
+              ],
+              [
+                0,
+                0,
+                14,
+                35
+              ]
+            ]
+          }
+        }
+      },
+      "passages": 5001,
+      "subjects": 1111,
+      "paired": {
+        "draws": 2000,
+        "seed": 250,
+        "valid": 2000,
+        "recall": [
+          0.0,
+          0.0
+        ],
+        "false_rate": [
+          0.0,
+          0.0
+        ],
+        "coverage": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "third": {
+      "comparison": {
+        "original": {
+          "classification": {
+            "scored": 3634,
+            "scored_high": 866,
+            "under": 301,
+            "false_high": 132,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.65242494,
+            "precision": 0.81061693,
+            "accuracy": 0.86075949,
+            "confusion": [
+              [
+                115,
+                1,
+                0,
+                0
+              ],
+              [
+                1,
+                1990,
+                43,
+                34
+              ],
+              [
+                0,
+                28,
+                458,
+                98
+              ],
+              [
+                0,
+                53,
+                248,
+                565
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 4415,
+            "highest": 887,
+            "selected": 885,
+            "hits": 586,
+            "missed": 301,
+            "coverage": 0.66065389,
+            "precision": 0.66214689,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 781,
+            "missing_selected": 158,
+            "missing_missed_high": 17,
+            "low_outside": 275
+          },
+          "daily": {
+            "rows": 4415,
+            "highest": 887,
+            "selected": 885,
+            "hits": 637,
+            "missed": 250,
+            "coverage": 0.71815107,
+            "precision": 0.71977401,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 781,
+            "missing_selected": 19,
+            "missing_missed_high": 21,
+            "p95": 6.8,
+            "maximum": 28
+          }
+        },
+        "masked": {
+          "classification": {
+            "scored": 3634,
+            "scored_high": 866,
+            "under": 301,
+            "false_high": 132,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.65242494,
+            "precision": 0.81061693,
+            "accuracy": 0.86075949,
+            "confusion": [
+              [
+                115,
+                1,
+                0,
+                0
+              ],
+              [
+                1,
+                1990,
+                43,
+                34
+              ],
+              [
+                0,
+                28,
+                458,
+                98
+              ],
+              [
+                0,
+                53,
+                248,
+                565
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 4415,
+            "highest": 887,
+            "selected": 885,
+            "hits": 586,
+            "missed": 301,
+            "coverage": 0.66065389,
+            "precision": 0.66214689,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 781,
+            "missing_selected": 158,
+            "missing_missed_high": 17,
+            "low_outside": 275
+          },
+          "daily": {
+            "rows": 4415,
+            "highest": 887,
+            "selected": 885,
+            "hits": 637,
+            "missed": 250,
+            "coverage": 0.71815107,
+            "precision": 0.71977401,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 781,
+            "missing_selected": 19,
+            "missing_missed_high": 21,
+            "p95": 6.8,
+            "maximum": 28
+          }
+        },
+        "expert_only": {
+          "classification": {
+            "scored": 3634,
+            "scored_high": 866,
+            "under": 76,
+            "false_high": 88,
+            "rescued": 250,
+            "newly_low": 25,
+            "false_added": 39,
+            "false_removed": 83,
+            "recall": 0.91224018,
+            "precision": 0.89977221,
+            "accuracy": 0.94303797,
+            "confusion": [
+              [
+                115,
+                1,
+                0,
+                0
+              ],
+              [
+                1,
+                2042,
+                24,
+                1
+              ],
+              [
+                0,
+                17,
+                480,
+                87
+              ],
+              [
+                0,
+                6,
+                70,
+                790
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 4415,
+            "highest": 887,
+            "selected": 885,
+            "hits": 678,
+            "missed": 209,
+            "coverage": 0.7643743,
+            "precision": 0.76610169,
+            "gained": 178,
+            "lost": 86,
+            "delta": 0.10372041,
+            "missing": 781,
+            "missing_selected": 158,
+            "missing_missed_high": 17,
+            "low_outside": 71
+          },
+          "daily": {
+            "rows": 4415,
+            "highest": 887,
+            "selected": 885,
+            "hits": 766,
+            "missed": 121,
+            "coverage": 0.86358512,
+            "precision": 0.86553672,
+            "gained": 177,
+            "lost": 48,
+            "delta": 0.14543405,
+            "missing": 781,
+            "missing_selected": 20,
+            "missing_missed_high": 21,
+            "p95": 6.0,
+            "maximum": 22
+          }
+        },
+        "prefix": {
+          "classification": {
+            "scored": 3634,
+            "scored_high": 866,
+            "under": 248,
+            "false_high": 87,
+            "rescued": 108,
+            "newly_low": 55,
+            "false_added": 27,
+            "false_removed": 72,
+            "recall": 0.71362587,
+            "precision": 0.87659574,
+            "accuracy": 0.89185471,
+            "confusion": [
+              [
+                115,
+                1,
+                0,
+                0
+              ],
+              [
+                1,
+                2042,
+                24,
+                1
+              ],
+              [
+                0,
+                32,
+                466,
+                86
+              ],
+              [
+                0,
+                63,
+                185,
+                618
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 4415,
+            "highest": 887,
+            "selected": 885,
+            "hits": 625,
+            "missed": 262,
+            "coverage": 0.70462232,
+            "precision": 0.70621469,
+            "gained": 97,
+            "lost": 58,
+            "delta": 0.04396843,
+            "missing": 781,
+            "missing_selected": 158,
+            "missing_missed_high": 17,
+            "low_outside": 228
+          },
+          "daily": {
+            "rows": 4415,
+            "highest": 887,
+            "selected": 885,
+            "hits": 685,
+            "missed": 202,
+            "coverage": 0.77226607,
+            "precision": 0.7740113,
+            "gained": 84,
+            "lost": 36,
+            "delta": 0.05411499,
+            "missing": 781,
+            "missing_selected": 20,
+            "missing_missed_high": 21,
+            "p95": 6.0,
+            "maximum": 25
+          }
+        },
+        "full": {
+          "classification": {
+            "scored": 3634,
+            "scored_high": 866,
+            "under": 45,
+            "false_high": 123,
+            "rescued": 260,
+            "newly_low": 4,
+            "false_added": 54,
+            "false_removed": 63,
+            "recall": 0.94803695,
+            "precision": 0.86970339,
+            "accuracy": 0.94193726,
+            "confusion": [
+              [
+                115,
+                1,
+                0,
+                0
+              ],
+              [
+                1,
+                2042,
+                24,
+                1
+              ],
+              [
+                0,
+                17,
+                445,
+                122
+              ],
+              [
+                0,
+                5,
+                40,
+                821
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 4415,
+            "highest": 887,
+            "selected": 885,
+            "hits": 676,
+            "missed": 211,
+            "coverage": 0.7621195,
+            "precision": 0.76384181,
+            "gained": 172,
+            "lost": 82,
+            "delta": 0.10146561,
+            "missing": 781,
+            "missing_selected": 158,
+            "missing_missed_high": 17,
+            "low_outside": 40
+          },
+          "daily": {
+            "rows": 4415,
+            "highest": 887,
+            "selected": 885,
+            "hits": 765,
+            "missed": 122,
+            "coverage": 0.86245772,
+            "precision": 0.86440678,
+            "gained": 169,
+            "lost": 41,
+            "delta": 0.14430665,
+            "missing": 781,
+            "missing_selected": 20,
+            "missing_missed_high": 21,
+            "p95": 6.0,
+            "maximum": 23
+          }
+        },
+        "no_dispute": {
+          "classification": {
+            "scored": 3634,
+            "scored_high": 866,
+            "under": 76,
+            "false_high": 84,
+            "rescued": 242,
+            "newly_low": 17,
+            "false_added": 31,
+            "false_removed": 79,
+            "recall": 0.91224018,
+            "precision": 0.90389016,
+            "accuracy": 0.94413869,
+            "confusion": [
+              [
+                115,
+                1,
+                0,
+                0
+              ],
+              [
+                1,
+                2042,
+                24,
+                1
+              ],
+              [
+                0,
+                17,
+                484,
+                83
+              ],
+              [
+                0,
+                5,
+                71,
+                790
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 4415,
+            "highest": 887,
+            "selected": 885,
+            "hits": 678,
+            "missed": 209,
+            "coverage": 0.7643743,
+            "precision": 0.76610169,
+            "gained": 148,
+            "lost": 56,
+            "delta": 0.10372041,
+            "missing": 781,
+            "missing_selected": 158,
+            "missing_missed_high": 17,
+            "low_outside": 71
+          },
+          "daily": {
+            "rows": 4415,
+            "highest": 887,
+            "selected": 885,
+            "hits": 768,
+            "missed": 119,
+            "coverage": 0.86583991,
+            "precision": 0.86779661,
+            "gained": 162,
+            "lost": 31,
+            "delta": 0.14768884,
+            "missing": 781,
+            "missing_selected": 20,
+            "missing_missed_high": 21,
+            "p95": 6.0,
+            "maximum": 24
+          }
+        },
+        "fusion": {
+          "classification": {
+            "scored": 3634,
+            "scored_high": 866,
+            "under": 44,
+            "false_high": 125,
+            "rescued": 261,
+            "newly_low": 4,
+            "false_added": 55,
+            "false_removed": 62,
+            "recall": 0.94919169,
+            "precision": 0.86800422,
+            "accuracy": 0.94166208,
+            "confusion": [
+              [
+                115,
+                1,
+                0,
+                0
+              ],
+              [
+                1,
+                2042,
+                24,
+                1
+              ],
+              [
+                0,
+                17,
+                443,
+                124
+              ],
+              [
+                0,
+                5,
+                39,
+                822
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 4415,
+            "highest": 887,
+            "selected": 885,
+            "hits": 677,
+            "missed": 210,
+            "coverage": 0.7632469,
+            "precision": 0.76497175,
+            "gained": 174,
+            "lost": 83,
+            "delta": 0.10259301,
+            "missing": 781,
+            "missing_selected": 158,
+            "missing_missed_high": 17,
+            "low_outside": 39
+          },
+          "daily": {
+            "rows": 4415,
+            "highest": 887,
+            "selected": 885,
+            "hits": 765,
+            "missed": 122,
+            "coverage": 0.86245772,
+            "precision": 0.86440678,
+            "gained": 169,
+            "lost": 41,
+            "delta": 0.14430665,
+            "missing": 781,
+            "missing_selected": 20,
+            "missing_missed_high": 21,
+            "p95": 5.8,
+            "maximum": 26
+          }
+        },
+        "same_day": {
+          "classification": {
+            "scored": 3634,
+            "scored_high": 866,
+            "under": 44,
+            "false_high": 125,
+            "rescued": 261,
+            "newly_low": 4,
+            "false_added": 55,
+            "false_removed": 62,
+            "recall": 0.94919169,
+            "precision": 0.86800422,
+            "accuracy": 0.94166208,
+            "confusion": [
+              [
+                115,
+                1,
+                0,
+                0
+              ],
+              [
+                1,
+                2042,
+                24,
+                1
+              ],
+              [
+                0,
+                17,
+                443,
+                124
+              ],
+              [
+                0,
+                5,
+                39,
+                822
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 4415,
+            "highest": 887,
+            "selected": 885,
+            "hits": 663,
+            "missed": 224,
+            "coverage": 0.74746336,
+            "precision": 0.74915254,
+            "gained": 153,
+            "lost": 76,
+            "delta": 0.08680947,
+            "missing": 781,
+            "missing_selected": 158,
+            "missing_missed_high": 17,
+            "low_outside": 39
+          },
+          "daily": {
+            "rows": 4415,
+            "highest": 887,
+            "selected": 885,
+            "hits": 742,
+            "missed": 145,
+            "coverage": 0.83652762,
+            "precision": 0.83841808,
+            "gained": 146,
+            "lost": 41,
+            "delta": 0.11837655,
+            "missing": 781,
+            "missing_selected": 19,
+            "missing_missed_high": 21,
+            "p95": 6.8,
+            "maximum": 28
+          }
+        }
+      },
+      "cities": {
+        "CHICAGO": {
+          "original": {
+            "classification": {
+              "scored": 2672,
+              "scored_high": 676,
+              "under": 280,
+              "false_high": 120,
+              "rescued": 0,
+              "newly_low": 0,
+              "false_added": 0,
+              "false_removed": 0,
+              "recall": 0.58579882,
+              "precision": 0.76744186,
+              "accuracy": 0.8372006,
+              "confusion": [
+                [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  1488,
+                  20,
+                  33
+                ],
+                [
+                  0,
+                  15,
+                  353,
+                  87
+                ],
+                [
+                  0,
+                  51,
+                  229,
+                  396
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 3417,
+              "highest": 697,
+              "selected": 684,
+              "hits": 414,
+              "missed": 283,
+              "coverage": 0.59397418,
+              "precision": 0.60526316,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 745,
+              "missing_selected": 151,
+              "missing_missed_high": 17,
+              "low_outside": 259
+            },
+            "daily": {
+              "rows": 3417,
+              "highest": 697,
+              "selected": 684,
+              "hits": 466,
+              "missed": 231,
+              "coverage": 0.66857963,
+              "precision": 0.68128655,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 745,
+              "missing_selected": 18,
+              "missing_missed_high": 21,
+              "p95": 7.0,
+              "maximum": 28
+            }
+          },
+          "fusion": {
+            "classification": {
+              "scored": 2672,
+              "scored_high": 676,
+              "under": 23,
+              "false_high": 113,
+              "rescued": 261,
+              "newly_low": 4,
+              "false_added": 55,
+              "false_removed": 62,
+              "recall": 0.96597633,
+              "precision": 0.85248042,
+              "accuracy": 0.94723054,
+              "confusion": [
+                [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  1540,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  4,
+                  338,
+                  113
+                ],
+                [
+                  0,
+                  3,
+                  20,
+                  653
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 3417,
+              "highest": 697,
+              "selected": 684,
+              "hits": 505,
+              "missed": 192,
+              "coverage": 0.72453372,
+              "precision": 0.73830409,
+              "gained": 174,
+              "lost": 83,
+              "delta": 0.13055954,
+              "missing": 745,
+              "missing_selected": 151,
+              "missing_missed_high": 17,
+              "low_outside": 23
+            },
+            "daily": {
+              "rows": 3417,
+              "highest": 697,
+              "selected": 684,
+              "hits": 594,
+              "missed": 103,
+              "coverage": 0.85222382,
+              "precision": 0.86842105,
+              "gained": 169,
+              "lost": 41,
+              "delta": 0.18364419,
+              "missing": 745,
+              "missing_selected": 19,
+              "missing_missed_high": 21,
+              "p95": 6.0,
+              "maximum": 26
+            }
+          },
+          "same_day": {
+            "classification": {
+              "scored": 2672,
+              "scored_high": 676,
+              "under": 23,
+              "false_high": 113,
+              "rescued": 261,
+              "newly_low": 4,
+              "false_added": 55,
+              "false_removed": 62,
+              "recall": 0.96597633,
+              "precision": 0.85248042,
+              "accuracy": 0.94723054,
+              "confusion": [
+                [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  1540,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  4,
+                  338,
+                  113
+                ],
+                [
+                  0,
+                  3,
+                  20,
+                  653
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 3417,
+              "highest": 697,
+              "selected": 684,
+              "hits": 491,
+              "missed": 206,
+              "coverage": 0.70444763,
+              "precision": 0.71783626,
+              "gained": 153,
+              "lost": 76,
+              "delta": 0.11047346,
+              "missing": 745,
+              "missing_selected": 151,
+              "missing_missed_high": 17,
+              "low_outside": 23
+            },
+            "daily": {
+              "rows": 3417,
+              "highest": 697,
+              "selected": 684,
+              "hits": 571,
+              "missed": 126,
+              "coverage": 0.81922525,
+              "precision": 0.83479532,
+              "gained": 146,
+              "lost": 41,
+              "delta": 0.15064562,
+              "missing": 745,
+              "missing_selected": 18,
+              "missing_missed_high": 21,
+              "p95": 7.0,
+              "maximum": 28
+            }
+          }
+        },
+        "NYC": {
+          "original": {
+            "classification": {
+              "scored": 962,
+              "scored_high": 190,
+              "under": 21,
+              "false_high": 12,
+              "rescued": 0,
+              "newly_low": 0,
+              "false_added": 0,
+              "false_removed": 0,
+              "recall": 0.88947368,
+              "precision": 0.93370166,
+              "accuracy": 0.92619543,
+              "confusion": [
+                [
+                  115,
+                  1,
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  502,
+                  23,
+                  1
+                ],
+                [
+                  0,
+                  13,
+                  105,
+                  11
+                ],
+                [
+                  0,
+                  2,
+                  19,
+                  169
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 998,
+              "highest": 190,
+              "selected": 201,
+              "hits": 172,
+              "missed": 18,
+              "coverage": 0.90526316,
+              "precision": 0.85572139,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 36,
+              "missing_selected": 7,
+              "missing_missed_high": 0,
+              "low_outside": 16
+            },
+            "daily": {
+              "rows": 998,
+              "highest": 190,
+              "selected": 201,
+              "hits": 171,
+              "missed": 19,
+              "coverage": 0.9,
+              "precision": 0.85074627,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 36,
+              "missing_selected": 1,
+              "missing_missed_high": 0,
+              "p95": 4.0,
+              "maximum": 20
+            }
+          },
+          "fusion": {
+            "classification": {
+              "scored": 962,
+              "scored_high": 190,
+              "under": 21,
+              "false_high": 12,
+              "rescued": 0,
+              "newly_low": 0,
+              "false_added": 0,
+              "false_removed": 0,
+              "recall": 0.88947368,
+              "precision": 0.93370166,
+              "accuracy": 0.92619543,
+              "confusion": [
+                [
+                  115,
+                  1,
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  502,
+                  23,
+                  1
+                ],
+                [
+                  0,
+                  13,
+                  105,
+                  11
+                ],
+                [
+                  0,
+                  2,
+                  19,
+                  169
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 998,
+              "highest": 190,
+              "selected": 201,
+              "hits": 172,
+              "missed": 18,
+              "coverage": 0.90526316,
+              "precision": 0.85572139,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 36,
+              "missing_selected": 7,
+              "missing_missed_high": 0,
+              "low_outside": 16
+            },
+            "daily": {
+              "rows": 998,
+              "highest": 190,
+              "selected": 201,
+              "hits": 171,
+              "missed": 19,
+              "coverage": 0.9,
+              "precision": 0.85074627,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 36,
+              "missing_selected": 1,
+              "missing_missed_high": 0,
+              "p95": 4.0,
+              "maximum": 20
+            }
+          },
+          "same_day": {
+            "classification": {
+              "scored": 962,
+              "scored_high": 190,
+              "under": 21,
+              "false_high": 12,
+              "rescued": 0,
+              "newly_low": 0,
+              "false_added": 0,
+              "false_removed": 0,
+              "recall": 0.88947368,
+              "precision": 0.93370166,
+              "accuracy": 0.92619543,
+              "confusion": [
+                [
+                  115,
+                  1,
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  502,
+                  23,
+                  1
+                ],
+                [
+                  0,
+                  13,
+                  105,
+                  11
+                ],
+                [
+                  0,
+                  2,
+                  19,
+                  169
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 998,
+              "highest": 190,
+              "selected": 201,
+              "hits": 172,
+              "missed": 18,
+              "coverage": 0.90526316,
+              "precision": 0.85572139,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 36,
+              "missing_selected": 7,
+              "missing_missed_high": 0,
+              "low_outside": 16
+            },
+            "daily": {
+              "rows": 998,
+              "highest": 190,
+              "selected": 201,
+              "hits": 171,
+              "missed": 19,
+              "coverage": 0.9,
+              "precision": 0.85074627,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 36,
+              "missing_selected": 1,
+              "missing_missed_high": 0,
+              "p95": 4.0,
+              "maximum": 20
+            }
+          }
+        }
+      },
+      "signals": {
+        "disputed": {
+          "rows": 625,
+          "original": {
+            "scored": 625,
+            "scored_high": 369,
+            "under": 274,
+            "false_high": 102,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.25745257,
+            "precision": 0.4822335,
+            "accuracy": 0.384,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                25,
+                3,
+                33
+              ],
+              [
+                0,
+                6,
+                120,
+                69
+              ],
+              [
+                0,
+                52,
+                222,
+                95
+              ]
+            ]
+          },
+          "fusion": {
+            "scored": 625,
+            "scored_high": 369,
+            "under": 17,
+            "false_high": 95,
+            "rescued": 261,
+            "newly_low": 4,
+            "false_added": 55,
+            "false_removed": 62,
+            "recall": 0.95392954,
+            "precision": 0.78747204,
+            "accuracy": 0.816,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                58,
+                3,
+                0
+              ],
+              [
+                0,
+                0,
+                100,
+                95
+              ],
+              [
+                0,
+                3,
+                14,
+                352
+              ]
+            ]
+          }
+        },
+        "prefix_cut": {
+          "rows": 1198,
+          "original": {
+            "scored": 1198,
+            "scored_high": 527,
+            "under": 231,
+            "false_high": 94,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.56166983,
+            "precision": 0.75897436,
+            "accuracy": 0.70617696,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                332,
+                14,
+                24
+              ],
+              [
+                0,
+                13,
+                218,
+                70
+              ],
+              [
+                0,
+                46,
+                185,
+                296
+              ]
+            ]
+          },
+          "fusion": {
+            "scored": 1198,
+            "scored_high": 527,
+            "under": 11,
+            "false_high": 90,
+            "rescued": 221,
+            "newly_low": 1,
+            "false_added": 45,
+            "false_removed": 49,
+            "recall": 0.97912713,
+            "precision": 0.85148515,
+            "accuracy": 0.91318865,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                369,
+                1,
+                0
+              ],
+              [
+                0,
+                2,
+                209,
+                90
+              ],
+              [
+                0,
+                1,
+                10,
+                516
+              ]
+            ]
+          }
+        },
+        "reread": {
+          "rows": 2930,
+          "original": {
+            "scored": 2930,
+            "scored_high": 856,
+            "under": 298,
+            "false_high": 131,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.65186916,
+            "precision": 0.80986938,
+            "accuracy": 0.83037543,
+            "confusion": [
+              [
+                37,
+                1,
+                0,
+                0
+              ],
+              [
+                0,
+                1389,
+                42,
+                34
+              ],
+              [
+                0,
+                25,
+                449,
+                97
+              ],
+              [
+                0,
+                53,
+                245,
+                558
+              ]
+            ]
+          },
+          "fusion": {
+            "scored": 2930,
+            "scored_high": 856,
+            "under": 43,
+            "false_high": 124,
+            "rescued": 258,
+            "newly_low": 3,
+            "false_added": 55,
+            "false_removed": 62,
+            "recall": 0.94976636,
+            "precision": 0.86766275,
+            "accuracy": 0.93003413,
+            "confusion": [
+              [
+                37,
+                1,
+                0,
+                0
+              ],
+              [
+                0,
+                1441,
+                23,
+                1
+              ],
+              [
+                0,
+                14,
+                434,
+                123
+              ],
+              [
+                0,
+                4,
+                39,
+                813
+              ]
+            ]
+          }
+        },
+        "top_passage_past_900": {
+          "rows": 412,
+          "original": {
+            "scored": 412,
+            "scored_high": 248,
+            "under": 149,
+            "false_high": 14,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.39919355,
+            "precision": 0.87610619,
+            "accuracy": 0.57281553,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                87,
+                4,
+                4
+              ],
+              [
+                0,
+                9,
+                50,
+                10
+              ],
+              [
+                0,
+                31,
+                118,
+                99
+              ]
+            ]
+          },
+          "fusion": {
+            "scored": 412,
+            "scored_high": 248,
+            "under": 4,
+            "false_high": 26,
+            "rescued": 146,
+            "newly_low": 1,
+            "false_added": 16,
+            "false_removed": 4,
+            "recall": 0.98387097,
+            "precision": 0.9037037,
+            "accuracy": 0.92718447,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                95,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                43,
+                26
+              ],
+              [
+                0,
+                1,
+                3,
+                244
+              ]
+            ]
+          }
+        }
+      },
+      "passages": 12346,
+      "subjects": 3511,
+      "paired": {
+        "draws": 2000,
+        "seed": 250,
+        "valid": 2000,
+        "recall": [
+          0.26473778,
+          0.32945285
+        ],
+        "false_rate": [
+          -0.01016731,
+          0.00472294
+        ],
+        "coverage": [
+          0.08247281,
+          0.12876732
+        ]
+      }
+    },
+    "fourth": {
+      "comparison": {
+        "original": {
+          "classification": {
+            "scored": 1270,
+            "scored_high": 304,
+            "under": 50,
+            "false_high": 44,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.83552632,
+            "precision": 0.85234899,
+            "accuracy": 0.90787402,
+            "confusion": [
+              [
+                90,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                647,
+                9,
+                18
+              ],
+              [
+                0,
+                14,
+                162,
+                26
+              ],
+              [
+                0,
+                11,
+                39,
+                254
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1562,
+            "highest": 327,
+            "selected": 315,
+            "hits": 237,
+            "missed": 90,
+            "coverage": 0.72477064,
+            "precision": 0.75238095,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 292,
+            "missing_selected": 59,
+            "missing_missed_high": 18,
+            "low_outside": 42
+          },
+          "daily": {
+            "rows": 1562,
+            "highest": 327,
+            "selected": 315,
+            "hits": 257,
+            "missed": 70,
+            "coverage": 0.78593272,
+            "precision": 0.81587302,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 292,
+            "missing_selected": 13,
+            "missing_missed_high": 19,
+            "p95": 8.0,
+            "maximum": 23
+          }
+        },
+        "masked": {
+          "classification": {
+            "scored": 1270,
+            "scored_high": 304,
+            "under": 50,
+            "false_high": 44,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.83552632,
+            "precision": 0.85234899,
+            "accuracy": 0.90787402,
+            "confusion": [
+              [
+                90,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                647,
+                9,
+                18
+              ],
+              [
+                0,
+                14,
+                162,
+                26
+              ],
+              [
+                0,
+                11,
+                39,
+                254
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1562,
+            "highest": 327,
+            "selected": 315,
+            "hits": 237,
+            "missed": 90,
+            "coverage": 0.72477064,
+            "precision": 0.75238095,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 292,
+            "missing_selected": 59,
+            "missing_missed_high": 18,
+            "low_outside": 42
+          },
+          "daily": {
+            "rows": 1562,
+            "highest": 327,
+            "selected": 315,
+            "hits": 257,
+            "missed": 70,
+            "coverage": 0.78593272,
+            "precision": 0.81587302,
+            "gained": 0,
+            "lost": 0,
+            "delta": 0.0,
+            "missing": 292,
+            "missing_selected": 13,
+            "missing_missed_high": 19,
+            "p95": 8.0,
+            "maximum": 23
+          }
+        },
+        "expert_only": {
+          "classification": {
+            "scored": 1270,
+            "scored_high": 304,
+            "under": 36,
+            "false_high": 17,
+            "rescued": 19,
+            "newly_low": 5,
+            "false_added": 3,
+            "false_removed": 30,
+            "recall": 0.88157895,
+            "precision": 0.94035088,
+            "accuracy": 0.94015748,
+            "confusion": [
+              [
+                90,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                665,
+                8,
+                1
+              ],
+              [
+                0,
+                15,
+                171,
+                16
+              ],
+              [
+                0,
+                11,
+                25,
+                268
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1562,
+            "highest": 327,
+            "selected": 315,
+            "hits": 243,
+            "missed": 84,
+            "coverage": 0.74311927,
+            "precision": 0.77142857,
+            "gained": 24,
+            "lost": 18,
+            "delta": 0.01834862,
+            "missing": 292,
+            "missing_selected": 59,
+            "missing_missed_high": 18,
+            "low_outside": 28
+          },
+          "daily": {
+            "rows": 1562,
+            "highest": 327,
+            "selected": 315,
+            "hits": 276,
+            "missed": 51,
+            "coverage": 0.8440367,
+            "precision": 0.87619048,
+            "gained": 25,
+            "lost": 6,
+            "delta": 0.05810398,
+            "missing": 292,
+            "missing_selected": 13,
+            "missing_missed_high": 19,
+            "p95": 9.0,
+            "maximum": 20
+          }
+        },
+        "prefix": {
+          "classification": {
+            "scored": 1270,
+            "scored_high": 304,
+            "under": 49,
+            "false_high": 22,
+            "rescued": 9,
+            "newly_low": 8,
+            "false_added": 2,
+            "false_removed": 24,
+            "recall": 0.83881579,
+            "precision": 0.92057762,
+            "accuracy": 0.92677165,
+            "confusion": [
+              [
+                90,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                665,
+                8,
+                1
+              ],
+              [
+                0,
+                14,
+                167,
+                21
+              ],
+              [
+                0,
+                15,
+                34,
+                255
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1562,
+            "highest": 327,
+            "selected": 315,
+            "hits": 241,
+            "missed": 86,
+            "coverage": 0.73700306,
+            "precision": 0.76507937,
+            "gained": 22,
+            "lost": 18,
+            "delta": 0.01223242,
+            "missing": 292,
+            "missing_selected": 59,
+            "missing_missed_high": 18,
+            "low_outside": 41
+          },
+          "daily": {
+            "rows": 1562,
+            "highest": 327,
+            "selected": 315,
+            "hits": 269,
+            "missed": 58,
+            "coverage": 0.82262997,
+            "precision": 0.85396825,
+            "gained": 16,
+            "lost": 4,
+            "delta": 0.03669725,
+            "missing": 292,
+            "missing_selected": 13,
+            "missing_missed_high": 19,
+            "p95": 8.3,
+            "maximum": 21
+          }
+        },
+        "full": {
+          "classification": {
+            "scored": 1270,
+            "scored_high": 304,
+            "under": 32,
+            "false_high": 25,
+            "rescued": 20,
+            "newly_low": 2,
+            "false_added": 3,
+            "false_removed": 22,
+            "recall": 0.89473684,
+            "precision": 0.91582492,
+            "accuracy": 0.93779528,
+            "confusion": [
+              [
+                90,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                664,
+                8,
+                2
+              ],
+              [
+                0,
+                14,
+                165,
+                23
+              ],
+              [
+                0,
+                10,
+                22,
+                272
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1562,
+            "highest": 327,
+            "selected": 315,
+            "hits": 244,
+            "missed": 83,
+            "coverage": 0.74617737,
+            "precision": 0.77460317,
+            "gained": 22,
+            "lost": 15,
+            "delta": 0.02140673,
+            "missing": 292,
+            "missing_selected": 59,
+            "missing_missed_high": 18,
+            "low_outside": 24
+          },
+          "daily": {
+            "rows": 1562,
+            "highest": 327,
+            "selected": 315,
+            "hits": 272,
+            "missed": 55,
+            "coverage": 0.83180428,
+            "precision": 0.86349206,
+            "gained": 23,
+            "lost": 8,
+            "delta": 0.04587156,
+            "missing": 292,
+            "missing_selected": 13,
+            "missing_missed_high": 19,
+            "p95": 9.0,
+            "maximum": 21
+          }
+        },
+        "no_dispute": {
+          "classification": {
+            "scored": 1270,
+            "scored_high": 304,
+            "under": 36,
+            "false_high": 19,
+            "rescued": 19,
+            "newly_low": 5,
+            "false_added": 3,
+            "false_removed": 28,
+            "recall": 0.88157895,
+            "precision": 0.93379791,
+            "accuracy": 0.93937008,
+            "confusion": [
+              [
+                90,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                665,
+                8,
+                1
+              ],
+              [
+                0,
+                14,
+                170,
+                18
+              ],
+              [
+                0,
+                11,
+                25,
+                268
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1562,
+            "highest": 327,
+            "selected": 315,
+            "hits": 245,
+            "missed": 82,
+            "coverage": 0.74923547,
+            "precision": 0.77777778,
+            "gained": 19,
+            "lost": 11,
+            "delta": 0.02446483,
+            "missing": 292,
+            "missing_selected": 59,
+            "missing_missed_high": 18,
+            "low_outside": 28
+          },
+          "daily": {
+            "rows": 1562,
+            "highest": 327,
+            "selected": 315,
+            "hits": 274,
+            "missed": 53,
+            "coverage": 0.83792049,
+            "precision": 0.86984127,
+            "gained": 24,
+            "lost": 7,
+            "delta": 0.05198777,
+            "missing": 292,
+            "missing_selected": 13,
+            "missing_missed_high": 19,
+            "p95": 8.3,
+            "maximum": 27
+          }
+        },
+        "fusion": {
+          "classification": {
+            "scored": 1270,
+            "scored_high": 304,
+            "under": 32,
+            "false_high": 25,
+            "rescued": 20,
+            "newly_low": 2,
+            "false_added": 3,
+            "false_removed": 22,
+            "recall": 0.89473684,
+            "precision": 0.91582492,
+            "accuracy": 0.93779528,
+            "confusion": [
+              [
+                90,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                664,
+                8,
+                2
+              ],
+              [
+                0,
+                14,
+                165,
+                23
+              ],
+              [
+                0,
+                10,
+                22,
+                272
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1562,
+            "highest": 327,
+            "selected": 315,
+            "hits": 244,
+            "missed": 83,
+            "coverage": 0.74617737,
+            "precision": 0.77460317,
+            "gained": 21,
+            "lost": 14,
+            "delta": 0.02140673,
+            "missing": 292,
+            "missing_selected": 59,
+            "missing_missed_high": 18,
+            "low_outside": 24
+          },
+          "daily": {
+            "rows": 1562,
+            "highest": 327,
+            "selected": 315,
+            "hits": 272,
+            "missed": 55,
+            "coverage": 0.83180428,
+            "precision": 0.86349206,
+            "gained": 24,
+            "lost": 9,
+            "delta": 0.04587156,
+            "missing": 292,
+            "missing_selected": 13,
+            "missing_missed_high": 19,
+            "p95": 9.9,
+            "maximum": 28
+          }
+        },
+        "same_day": {
+          "classification": {
+            "scored": 1270,
+            "scored_high": 304,
+            "under": 32,
+            "false_high": 25,
+            "rescued": 20,
+            "newly_low": 2,
+            "false_added": 3,
+            "false_removed": 22,
+            "recall": 0.89473684,
+            "precision": 0.91582492,
+            "accuracy": 0.93779528,
+            "confusion": [
+              [
+                90,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                664,
+                8,
+                2
+              ],
+              [
+                0,
+                14,
+                165,
+                23
+              ],
+              [
+                0,
+                10,
+                22,
+                272
+              ]
+            ]
+          },
+          "monthly": {
+            "rows": 1562,
+            "highest": 327,
+            "selected": 315,
+            "hits": 241,
+            "missed": 86,
+            "coverage": 0.73700306,
+            "precision": 0.76507937,
+            "gained": 8,
+            "lost": 4,
+            "delta": 0.01223242,
+            "missing": 292,
+            "missing_selected": 59,
+            "missing_missed_high": 18,
+            "low_outside": 23
+          },
+          "daily": {
+            "rows": 1562,
+            "highest": 327,
+            "selected": 315,
+            "hits": 264,
+            "missed": 63,
+            "coverage": 0.80733945,
+            "precision": 0.83809524,
+            "gained": 14,
+            "lost": 7,
+            "delta": 0.02140673,
+            "missing": 292,
+            "missing_selected": 13,
+            "missing_missed_high": 19,
+            "p95": 8.0,
+            "maximum": 23
+          }
+        }
+      },
+      "cities": {
+        "CHICAGO": {
+          "original": {
+            "classification": {
+              "scored": 407,
+              "scored_high": 127,
+              "under": 23,
+              "false_high": 35,
+              "rescued": 0,
+              "newly_low": 0,
+              "false_added": 0,
+              "false_removed": 0,
+              "recall": 0.81889764,
+              "precision": 0.74820144,
+              "accuracy": 0.85503686,
+              "confusion": [
+                [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  187,
+                  1,
+                  17
+                ],
+                [
+                  0,
+                  0,
+                  57,
+                  18
+                ],
+                [
+                  0,
+                  3,
+                  20,
+                  104
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 663,
+              "highest": 150,
+              "selected": 134,
+              "hits": 79,
+              "missed": 71,
+              "coverage": 0.52666667,
+              "precision": 0.58955224,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 256,
+              "missing_selected": 52,
+              "missing_missed_high": 18,
+              "low_outside": 23
+            },
+            "daily": {
+              "rows": 663,
+              "highest": 150,
+              "selected": 134,
+              "hits": 98,
+              "missed": 52,
+              "coverage": 0.65333333,
+              "precision": 0.73134328,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 256,
+              "missing_selected": 13,
+              "missing_missed_high": 19,
+              "p95": 9.35,
+              "maximum": 23
+            }
+          },
+          "fusion": {
+            "classification": {
+              "scored": 407,
+              "scored_high": 127,
+              "under": 5,
+              "false_high": 16,
+              "rescued": 20,
+              "newly_low": 2,
+              "false_added": 3,
+              "false_removed": 22,
+              "recall": 0.96062992,
+              "precision": 0.88405797,
+              "accuracy": 0.94840295,
+              "confusion": [
+                [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  204,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  0,
+                  60,
+                  15
+                ],
+                [
+                  0,
+                  2,
+                  3,
+                  122
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 663,
+              "highest": 150,
+              "selected": 134,
+              "hits": 86,
+              "missed": 64,
+              "coverage": 0.57333333,
+              "precision": 0.64179104,
+              "gained": 21,
+              "lost": 14,
+              "delta": 0.04666667,
+              "missing": 256,
+              "missing_selected": 52,
+              "missing_missed_high": 18,
+              "low_outside": 5
+            },
+            "daily": {
+              "rows": 663,
+              "highest": 150,
+              "selected": 134,
+              "hits": 113,
+              "missed": 37,
+              "coverage": 0.75333333,
+              "precision": 0.84328358,
+              "gained": 24,
+              "lost": 9,
+              "delta": 0.1,
+              "missing": 256,
+              "missing_selected": 13,
+              "missing_missed_high": 19,
+              "p95": 14.0,
+              "maximum": 28
+            }
+          },
+          "same_day": {
+            "classification": {
+              "scored": 407,
+              "scored_high": 127,
+              "under": 5,
+              "false_high": 16,
+              "rescued": 20,
+              "newly_low": 2,
+              "false_added": 3,
+              "false_removed": 22,
+              "recall": 0.96062992,
+              "precision": 0.88405797,
+              "accuracy": 0.94840295,
+              "confusion": [
+                [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  204,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  0,
+                  60,
+                  15
+                ],
+                [
+                  0,
+                  2,
+                  3,
+                  122
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 663,
+              "highest": 150,
+              "selected": 134,
+              "hits": 83,
+              "missed": 67,
+              "coverage": 0.55333333,
+              "precision": 0.61940299,
+              "gained": 8,
+              "lost": 4,
+              "delta": 0.02666667,
+              "missing": 256,
+              "missing_selected": 52,
+              "missing_missed_high": 18,
+              "low_outside": 4
+            },
+            "daily": {
+              "rows": 663,
+              "highest": 150,
+              "selected": 134,
+              "hits": 105,
+              "missed": 45,
+              "coverage": 0.7,
+              "precision": 0.78358209,
+              "gained": 14,
+              "lost": 7,
+              "delta": 0.04666667,
+              "missing": 256,
+              "missing_selected": 13,
+              "missing_missed_high": 19,
+              "p95": 9.35,
+              "maximum": 23
+            }
+          }
+        },
+        "NYC": {
+          "original": {
+            "classification": {
+              "scored": 863,
+              "scored_high": 177,
+              "under": 27,
+              "false_high": 9,
+              "rescued": 0,
+              "newly_low": 0,
+              "false_added": 0,
+              "false_removed": 0,
+              "recall": 0.84745763,
+              "precision": 0.94339623,
+              "accuracy": 0.93279258,
+              "confusion": [
+                [
+                  90,
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  460,
+                  8,
+                  1
+                ],
+                [
+                  0,
+                  14,
+                  105,
+                  8
+                ],
+                [
+                  0,
+                  8,
+                  19,
+                  150
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 899,
+              "highest": 177,
+              "selected": 181,
+              "hits": 158,
+              "missed": 19,
+              "coverage": 0.89265537,
+              "precision": 0.87292818,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 36,
+              "missing_selected": 7,
+              "missing_missed_high": 0,
+              "low_outside": 19
+            },
+            "daily": {
+              "rows": 899,
+              "highest": 177,
+              "selected": 181,
+              "hits": 159,
+              "missed": 18,
+              "coverage": 0.89830508,
+              "precision": 0.87845304,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 36,
+              "missing_selected": 0,
+              "missing_missed_high": 0,
+              "p95": 8.0,
+              "maximum": 20
+            }
+          },
+          "fusion": {
+            "classification": {
+              "scored": 863,
+              "scored_high": 177,
+              "under": 27,
+              "false_high": 9,
+              "rescued": 0,
+              "newly_low": 0,
+              "false_added": 0,
+              "false_removed": 0,
+              "recall": 0.84745763,
+              "precision": 0.94339623,
+              "accuracy": 0.93279258,
+              "confusion": [
+                [
+                  90,
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  460,
+                  8,
+                  1
+                ],
+                [
+                  0,
+                  14,
+                  105,
+                  8
+                ],
+                [
+                  0,
+                  8,
+                  19,
+                  150
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 899,
+              "highest": 177,
+              "selected": 181,
+              "hits": 158,
+              "missed": 19,
+              "coverage": 0.89265537,
+              "precision": 0.87292818,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 36,
+              "missing_selected": 7,
+              "missing_missed_high": 0,
+              "low_outside": 19
+            },
+            "daily": {
+              "rows": 899,
+              "highest": 177,
+              "selected": 181,
+              "hits": 159,
+              "missed": 18,
+              "coverage": 0.89830508,
+              "precision": 0.87845304,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 36,
+              "missing_selected": 0,
+              "missing_missed_high": 0,
+              "p95": 8.0,
+              "maximum": 20
+            }
+          },
+          "same_day": {
+            "classification": {
+              "scored": 863,
+              "scored_high": 177,
+              "under": 27,
+              "false_high": 9,
+              "rescued": 0,
+              "newly_low": 0,
+              "false_added": 0,
+              "false_removed": 0,
+              "recall": 0.84745763,
+              "precision": 0.94339623,
+              "accuracy": 0.93279258,
+              "confusion": [
+                [
+                  90,
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  460,
+                  8,
+                  1
+                ],
+                [
+                  0,
+                  14,
+                  105,
+                  8
+                ],
+                [
+                  0,
+                  8,
+                  19,
+                  150
+                ]
+              ]
+            },
+            "monthly": {
+              "rows": 899,
+              "highest": 177,
+              "selected": 181,
+              "hits": 158,
+              "missed": 19,
+              "coverage": 0.89265537,
+              "precision": 0.87292818,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 36,
+              "missing_selected": 7,
+              "missing_missed_high": 0,
+              "low_outside": 19
+            },
+            "daily": {
+              "rows": 899,
+              "highest": 177,
+              "selected": 181,
+              "hits": 159,
+              "missed": 18,
+              "coverage": 0.89830508,
+              "precision": 0.87845304,
+              "gained": 0,
+              "lost": 0,
+              "delta": 0.0,
+              "missing": 36,
+              "missing_selected": 0,
+              "missing_missed_high": 0,
+              "p95": 8.0,
+              "maximum": 20
+            }
+          }
+        }
+      },
+      "signals": {
+        "disputed": {
+          "rows": 121,
+          "original": {
+            "scored": 121,
+            "scored_high": 57,
+            "under": 30,
+            "false_high": 32,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.47368421,
+            "precision": 0.45762712,
+            "accuracy": 0.47933884,
+            "confusion": [
+              [
+                1,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                7,
+                0,
+                17
+              ],
+              [
+                0,
+                1,
+                23,
+                15
+              ],
+              [
+                0,
+                3,
+                27,
+                27
+              ]
+            ]
+          },
+          "fusion": {
+            "scored": 121,
+            "scored_high": 57,
+            "under": 12,
+            "false_high": 13,
+            "rescued": 20,
+            "newly_low": 2,
+            "false_added": 3,
+            "false_removed": 22,
+            "recall": 0.78947368,
+            "precision": 0.77586207,
+            "accuracy": 0.78512397,
+            "confusion": [
+              [
+                1,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                23,
+                0,
+                1
+              ],
+              [
+                0,
+                1,
+                26,
+                12
+              ],
+              [
+                0,
+                2,
+                10,
+                45
+              ]
+            ]
+          }
+        },
+        "prefix_cut": {
+          "rows": 171,
+          "original": {
+            "scored": 171,
+            "scored_high": 95,
+            "under": 17,
+            "false_high": 23,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.82105263,
+            "precision": 0.77227723,
+            "accuracy": 0.76023392,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                25,
+                1,
+                10
+              ],
+              [
+                0,
+                0,
+                27,
+                13
+              ],
+              [
+                0,
+                2,
+                15,
+                78
+              ]
+            ]
+          },
+          "fusion": {
+            "scored": 171,
+            "scored_high": 95,
+            "under": 1,
+            "false_high": 11,
+            "rescued": 16,
+            "newly_low": 0,
+            "false_added": 2,
+            "false_removed": 14,
+            "recall": 0.98947368,
+            "precision": 0.8952381,
+            "accuracy": 0.92982456,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                35,
+                0,
+                1
+              ],
+              [
+                0,
+                0,
+                30,
+                10
+              ],
+              [
+                0,
+                0,
+                1,
+                94
+              ]
+            ]
+          }
+        },
+        "reread": {
+          "rows": 974,
+          "original": {
+            "scored": 974,
+            "scored_high": 302,
+            "under": 49,
+            "false_high": 43,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.83774834,
+            "precision": 0.85472973,
+            "accuracy": 0.88193018,
+            "confusion": [
+              [
+                33,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                412,
+                9,
+                18
+              ],
+              [
+                0,
+                14,
+                161,
+                25
+              ],
+              [
+                0,
+                10,
+                39,
+                253
+              ]
+            ]
+          },
+          "fusion": {
+            "scored": 974,
+            "scored_high": 302,
+            "under": 31,
+            "false_high": 24,
+            "rescued": 20,
+            "newly_low": 2,
+            "false_added": 3,
+            "false_removed": 22,
+            "recall": 0.89735099,
+            "precision": 0.91864407,
+            "accuracy": 0.92094456,
+            "confusion": [
+              [
+                33,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                429,
+                8,
+                2
+              ],
+              [
+                0,
+                14,
+                164,
+                22
+              ],
+              [
+                0,
+                9,
+                22,
+                271
+              ]
+            ]
+          }
+        },
+        "top_passage_past_900": {
+          "rows": 83,
+          "original": {
+            "scored": 83,
+            "scored_high": 60,
+            "under": 12,
+            "false_high": 7,
+            "rescued": 0,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 0,
+            "recall": 0.8,
+            "precision": 0.87272727,
+            "accuracy": 0.77108434,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                9,
+                0,
+                5
+              ],
+              [
+                0,
+                0,
+                7,
+                2
+              ],
+              [
+                0,
+                2,
+                10,
+                48
+              ]
+            ]
+          },
+          "fusion": {
+            "scored": 83,
+            "scored_high": 60,
+            "under": 1,
+            "false_high": 3,
+            "rescued": 11,
+            "newly_low": 0,
+            "false_added": 0,
+            "false_removed": 4,
+            "recall": 0.98333333,
+            "precision": 0.9516129,
+            "accuracy": 0.95180723,
+            "confusion": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                13,
+                0,
+                1
+              ],
+              [
+                0,
+                0,
+                7,
+                2
+              ],
+              [
+                0,
+                0,
+                1,
+                59
+              ]
+            ]
+          }
+        }
+      },
+      "passages": 2767,
+      "subjects": 1385,
+      "paired": {
+        "draws": 2000,
+        "seed": 250,
+        "valid": 2000,
+        "recall": [
+          0.0290253,
+          0.09003215
+        ],
+        "false_rate": [
+          -0.02989923,
+          -0.01024564
+        ],
+        "coverage": [
+          0.00315383,
+          0.04068143
+        ]
+      }
+    }
+  },
+  "retrospective": {
+    "comparison": {
+      "original": {
+        "classification": {
+          "scored": 4700,
+          "scored_high": 1041,
+          "under": 164,
+          "false_high": 132,
+          "rescued": 0,
+          "newly_low": 0,
+          "false_added": 0,
+          "false_removed": 0,
+          "recall": 0.84245917,
+          "precision": 0.8691774,
+          "accuracy": 0.92382979,
+          "confusion": [
+            [
+              300,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              2624,
+              28,
+              49
+            ],
+            [
+              0,
+              34,
+              541,
+              83
+            ],
+            [
+              0,
+              18,
+              146,
+              877
+            ]
+          ]
+        },
+        "monthly": {
+          "rows": 5682,
+          "highest": 1113,
+          "selected": 1146,
+          "hits": 793,
+          "missed": 320,
+          "coverage": 0.71248877,
+          "precision": 0.69197208,
+          "gained": 0,
+          "lost": 0,
+          "delta": 0.0,
+          "missing": 982,
+          "missing_selected": 218,
+          "missing_missed_high": 54,
+          "low_outside": 141
+        },
+        "daily": {
+          "rows": 5682,
+          "highest": 1113,
+          "selected": 1146,
+          "hits": 867,
+          "missed": 246,
+          "coverage": 0.77897574,
+          "precision": 0.7565445,
+          "gained": 0,
+          "lost": 0,
+          "delta": 0.0,
+          "missing": 982,
+          "missing_selected": 48,
+          "missing_missed_high": 66,
+          "p95": 9.0,
+          "maximum": 28
+        }
+      },
+      "masked": {
+        "classification": {
+          "scored": 4700,
+          "scored_high": 1041,
+          "under": 164,
+          "false_high": 132,
+          "rescued": 0,
+          "newly_low": 0,
+          "false_added": 0,
+          "false_removed": 0,
+          "recall": 0.84245917,
+          "precision": 0.8691774,
+          "accuracy": 0.92382979,
+          "confusion": [
+            [
+              300,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              2624,
+              28,
+              49
+            ],
+            [
+              0,
+              34,
+              541,
+              83
+            ],
+            [
+              0,
+              18,
+              146,
+              877
+            ]
+          ]
+        },
+        "monthly": {
+          "rows": 5682,
+          "highest": 1113,
+          "selected": 1146,
+          "hits": 793,
+          "missed": 320,
+          "coverage": 0.71248877,
+          "precision": 0.69197208,
+          "gained": 0,
+          "lost": 0,
+          "delta": 0.0,
+          "missing": 982,
+          "missing_selected": 218,
+          "missing_missed_high": 54,
+          "low_outside": 141
+        },
+        "daily": {
+          "rows": 5682,
+          "highest": 1113,
+          "selected": 1146,
+          "hits": 867,
+          "missed": 246,
+          "coverage": 0.77897574,
+          "precision": 0.7565445,
+          "gained": 0,
+          "lost": 0,
+          "delta": 0.0,
+          "missing": 982,
+          "missing_selected": 48,
+          "missing_missed_high": 66,
+          "p95": 9.0,
+          "maximum": 28
+        }
+      },
+      "expert_only": {
+        "classification": {
+          "scored": 4700,
+          "scored_high": 1041,
+          "under": 138,
+          "false_high": 69,
+          "rescued": 43,
+          "newly_low": 17,
+          "false_added": 8,
+          "false_removed": 71,
+          "recall": 0.86743516,
+          "precision": 0.92901235,
+          "accuracy": 0.94276596,
+          "confusion": [
+            [
+              300,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              2670,
+              27,
+              4
+            ],
+            [
+              0,
+              35,
+              558,
+              65
+            ],
+            [
+              0,
+              21,
+              117,
+              903
+            ]
+          ]
+        },
+        "monthly": {
+          "rows": 5682,
+          "highest": 1113,
+          "selected": 1146,
+          "hits": 809,
+          "missed": 304,
+          "coverage": 0.72686433,
+          "precision": 0.70593368,
+          "gained": 55,
+          "lost": 39,
+          "delta": 0.01437556,
+          "missing": 982,
+          "missing_selected": 218,
+          "missing_missed_high": 54,
+          "low_outside": 111
+        },
+        "daily": {
+          "rows": 5682,
+          "highest": 1113,
+          "selected": 1146,
+          "hits": 898,
+          "missed": 215,
+          "coverage": 0.80682839,
+          "precision": 0.78359511,
+          "gained": 49,
+          "lost": 18,
+          "delta": 0.02785265,
+          "missing": 982,
+          "missing_selected": 50,
+          "missing_missed_high": 66,
+          "p95": 9.0,
+          "maximum": 26
+        }
+      },
+      "prefix": {
+        "classification": {
+          "scored": 4700,
+          "scored_high": 1041,
+          "under": 162,
+          "false_high": 73,
+          "rescued": 21,
+          "newly_low": 19,
+          "false_added": 5,
+          "false_removed": 64,
+          "recall": 0.8443804,
+          "precision": 0.92331933,
+          "accuracy": 0.93702128,
+          "confusion": [
+            [
+              300,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              2670,
+              27,
+              4
+            ],
+            [
+              0,
+              34,
+              555,
+              69
+            ],
+            [
+              0,
+              26,
+              136,
+              879
+            ]
+          ]
+        },
+        "monthly": {
+          "rows": 5682,
+          "highest": 1113,
+          "selected": 1146,
+          "hits": 804,
+          "missed": 309,
+          "coverage": 0.72237197,
+          "precision": 0.70157068,
+          "gained": 42,
+          "lost": 31,
+          "delta": 0.0098832,
+          "missing": 982,
+          "missing_selected": 218,
+          "missing_missed_high": 54,
+          "low_outside": 138
+        },
+        "daily": {
+          "rows": 5682,
+          "highest": 1113,
+          "selected": 1146,
+          "hits": 892,
+          "missed": 221,
+          "coverage": 0.80143756,
+          "precision": 0.77835951,
+          "gained": 32,
+          "lost": 7,
+          "delta": 0.02246181,
+          "missing": 982,
+          "missing_selected": 47,
+          "missing_missed_high": 66,
+          "p95": 9.0,
+          "maximum": 26
+        }
+      },
+      "full": {
+        "classification": {
+          "scored": 4700,
+          "scored_high": 1041,
+          "under": 123,
+          "false_high": 82,
+          "rescued": 45,
+          "newly_low": 4,
+          "false_added": 9,
+          "false_removed": 59,
+          "recall": 0.88184438,
+          "precision": 0.918,
+          "accuracy": 0.94340426,
+          "confusion": [
+            [
+              300,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              2669,
+              27,
+              5
+            ],
+            [
+              0,
+              34,
+              547,
+              77
+            ],
+            [
+              0,
+              19,
+              104,
+              918
+            ]
+          ]
+        },
+        "monthly": {
+          "rows": 5682,
+          "highest": 1113,
+          "selected": 1146,
+          "hits": 808,
+          "missed": 305,
+          "coverage": 0.72596586,
+          "precision": 0.70506108,
+          "gained": 44,
+          "lost": 29,
+          "delta": 0.01347709,
+          "missing": 982,
+          "missing_selected": 218,
+          "missing_missed_high": 54,
+          "low_outside": 99
+        },
+        "daily": {
+          "rows": 5682,
+          "highest": 1113,
+          "selected": 1146,
+          "hits": 898,
+          "missed": 215,
+          "coverage": 0.80682839,
+          "precision": 0.78359511,
+          "gained": 45,
+          "lost": 14,
+          "delta": 0.02785265,
+          "missing": 982,
+          "missing_selected": 48,
+          "missing_missed_high": 66,
+          "p95": 9.0,
+          "maximum": 26
+        }
+      },
+      "no_dispute": {
+        "classification": {
+          "scored": 4700,
+          "scored_high": 1041,
+          "under": 134,
+          "false_high": 72,
+          "rescued": 42,
+          "newly_low": 12,
+          "false_added": 8,
+          "false_removed": 68,
+          "recall": 0.87127762,
+          "precision": 0.92645557,
+          "accuracy": 0.94319149,
+          "confusion": [
+            [
+              300,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              2670,
+              27,
+              4
+            ],
+            [
+              0,
+              34,
+              556,
+              68
+            ],
+            [
+              0,
+              20,
+              114,
+              907
+            ]
+          ]
+        },
+        "monthly": {
+          "rows": 5682,
+          "highest": 1113,
+          "selected": 1146,
+          "hits": 809,
+          "missed": 304,
+          "coverage": 0.72686433,
+          "precision": 0.70593368,
+          "gained": 40,
+          "lost": 24,
+          "delta": 0.01437556,
+          "missing": 982,
+          "missing_selected": 218,
+          "missing_missed_high": 54,
+          "low_outside": 108
+        },
+        "daily": {
+          "rows": 5682,
+          "highest": 1113,
+          "selected": 1146,
+          "hits": 899,
+          "missed": 214,
+          "coverage": 0.80772686,
+          "precision": 0.78446771,
+          "gained": 44,
+          "lost": 12,
+          "delta": 0.02875112,
+          "missing": 982,
+          "missing_selected": 49,
+          "missing_missed_high": 66,
+          "p95": 9.0,
+          "maximum": 27
+        }
+      },
+      "fusion": {
+        "classification": {
+          "scored": 4700,
+          "scored_high": 1041,
+          "under": 122,
+          "false_high": 83,
+          "rescued": 45,
+          "newly_low": 3,
+          "false_added": 9,
+          "false_removed": 58,
+          "recall": 0.882805,
+          "precision": 0.91716567,
+          "accuracy": 0.94340426,
+          "confusion": [
+            [
+              300,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              2669,
+              27,
+              5
+            ],
+            [
+              0,
+              34,
+              546,
+              78
+            ],
+            [
+              0,
+              18,
+              104,
+              919
+            ]
+          ]
+        },
+        "monthly": {
+          "rows": 5682,
+          "highest": 1113,
+          "selected": 1146,
+          "hits": 808,
+          "missed": 305,
+          "coverage": 0.72596586,
+          "precision": 0.70506108,
+          "gained": 42,
+          "lost": 27,
+          "delta": 0.01347709,
+          "missing": 982,
+          "missing_selected": 218,
+          "missing_missed_high": 54,
+          "low_outside": 98
+        },
+        "daily": {
+          "rows": 5682,
+          "highest": 1113,
+          "selected": 1146,
+          "hits": 898,
+          "missed": 215,
+          "coverage": 0.80682839,
+          "precision": 0.78359511,
+          "gained": 47,
+          "lost": 16,
+          "delta": 0.02785265,
+          "missing": 982,
+          "missing_selected": 48,
+          "missing_missed_high": 66,
+          "p95": 9.0,
+          "maximum": 28
+        }
+      },
+      "same_day": {
+        "classification": {
+          "scored": 4700,
+          "scored_high": 1041,
+          "under": 122,
+          "false_high": 83,
+          "rescued": 45,
+          "newly_low": 3,
+          "false_added": 9,
+          "false_removed": 58,
+          "recall": 0.882805,
+          "precision": 0.91716567,
+          "accuracy": 0.94340426,
+          "confusion": [
+            [
+              300,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              2669,
+              27,
+              5
+            ],
+            [
+              0,
+              34,
+              546,
+              78
+            ],
+            [
+              0,
+              18,
+              104,
+              919
+            ]
+          ]
+        },
+        "monthly": {
+          "rows": 5682,
+          "highest": 1113,
+          "selected": 1146,
+          "hits": 798,
+          "missed": 315,
+          "coverage": 0.71698113,
+          "precision": 0.69633508,
+          "gained": 18,
+          "lost": 13,
+          "delta": 0.00449236,
+          "missing": 982,
+          "missing_selected": 218,
+          "missing_missed_high": 54,
+          "low_outside": 97
+        },
+        "daily": {
+          "rows": 5682,
+          "highest": 1113,
+          "selected": 1146,
+          "hits": 881,
+          "missed": 232,
+          "coverage": 0.79155436,
+          "precision": 0.76876091,
+          "gained": 28,
+          "lost": 14,
+          "delta": 0.01257862,
+          "missing": 982,
+          "missing_selected": 48,
+          "missing_missed_high": 66,
+          "p95": 9.0,
+          "maximum": 28
+        }
+      }
+    },
+    "subjects": 4884,
+    "paired": {
+      "draws": 2000,
+      "seed": 250,
+      "valid": 2000,
+      "recall": [
+        0.02808224,
+        0.05397727
+      ],
+      "false_rate": [
+        -0.01764902,
+        -0.00938961
+      ],
+      "coverage": [
+        0.00431427,
+        0.0213905
+      ]
+    }
+  }
+}

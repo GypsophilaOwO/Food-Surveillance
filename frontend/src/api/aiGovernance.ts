@@ -10,9 +10,14 @@ import type {
   BatchRiskScanResultVO,
   InspectionEvidenceVO,
   ReviewQueuePageVO,
+  ReviewLearningVO,
 } from '@/types'
 
 export const aiGovernanceApi = {
+  getReviewLearning(signal: AbortSignal) {
+    return request.get<ReviewLearningVO>('/ai-governance/review-learning', { signal })
+  },
+
   getInspectionEvidence(id: number, signal: AbortSignal) {
     return request.get<InspectionEvidenceVO>(`/ai-governance/inspections/${id}/evidence`, { signal })
   },

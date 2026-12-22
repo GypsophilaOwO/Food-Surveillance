@@ -61,7 +61,7 @@ export function ModelInfoTip({
           <div className="mt-2 space-y-1 text-[11px] text-muted-foreground">
             {calibrationTemperature != null && (
               <div className="flex justify-between">
-                <span>温度校准系数 (Guo 2017)</span>
+                <span>FT 分支温度系数</span>
                 <span className="font-mono text-foreground">T* = {calibrationTemperature}</span>
               </div>
             )}

@@ -41,6 +41,12 @@ public class MlPredictionResultVO {
     @Schema(description = "本次触发复核的原因编码")
     private java.util.List<String> reviewReasons;
 
+    @Schema(description = "现场巡检本次模型分支与证据状态")
+    private InspectionAdvice reviewAdvice;
+
+    @Schema(description = "现场评估生效的置信度复核线")
+    private Double reviewConfidenceFloor;
+
     @Schema(description = "推理时生效的熵、高危概率及各等级保形阈值")
     private Map<String, Double> reviewThresholds;
 
@@ -62,7 +68,7 @@ public class MlPredictionResultVO {
     @Schema(description = "巡检关键高危违规概率 (0.0~1.0)", example = "0.78")
     private Double criticalProbability;
 
-    @Schema(description = "Temperature Scaling 校准前原始置信度")
+    @Schema(description = "FT 分支对最终等级的原始支持度")
     private Double rawConfidence;
 
     @Schema(description = "最优校准温度标量 T* (Guo et al., 2017)")

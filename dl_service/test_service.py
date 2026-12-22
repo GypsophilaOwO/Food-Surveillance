@@ -12,10 +12,11 @@ import time
 import urllib.request
 import urllib.error
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 import uvicorn
 from PIL import Image, ImageDraw, ImageFont
 
-from app import app, registry
+from inspection_api import app, registry
 from ocr_analyzer import parse_label_lines
 
 local_http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -101,7 +102,63 @@ def main():
             thread.join(10)
 
 
+def exercise_review(base):
+    # Keep comparison on the exact same warmed models. Do not store any requests.
+    def check(pair):
+        path, payload = pair
+        original = post_json(base + "/predict/" + path, payload)
+        scored = post_json(base + "/predict/" + path + "/review", payload)
+        for key in ("confidence", "classProbabilities", "predictionSet", "riskScore",
+                    "modelVersion", "uncertaintyEntropy", "predictedLevel"):
+            assert original.get(key) == scored.get(key), key
+        if not scored.get("predictedLevel"):
+            assert scored["needsHumanReview"] and scored.get("reviewAdvice") is None
+            return None
+        assert set(original["reviewReasons"]) <= set(scored["reviewReasons"])
+        facts = scored["reviewAdvice"]
+        assert (facts["ftLevel"] != facts["treeLevel"]) == ("MODEL_DISAGREEMENT" in scored["reviewReasons"])
+        assert bool(scored["reviewReasons"]) == scored["needsHumanReview"]
+        if path == "dish":
+            assert "highRisk" not in facts
+            assert facts["calibrationId"] == "food-ensemble-v1"
+            assert "calibratedConfidence" not in facts
+        elif facts["adjusted"]:
+            assert "SAFETY_ADJUSTMENT" in scored["reviewReasons"] and "calibratedConfidence" not in facts
+        else:
+            assert facts["calibrationId"] == "stack-nyc-v1" and facts["ensembleConfidence"] == scored["confidence"]
+        if path == "inspection":
+            risk = facts["highRisk"]
+            assert risk["policy"] == "inspection-guard-v1" and risk["floor"] == .22
+            assert all(0 <= risk[k] <= 1 for k in ("ftHigh", "treeHigh"))
+        return facts, scored["reviewReasons"]
+
+    inputs = [("inspection", {"violationText": text}) for text in
+              ("未知", "正常", "冷藏柜温度待核实，未见记录", "生肉和即食食品混放，冷藏温度为15度",
+               "发现非法添加苏丹红", "improper washing of hands " * 80)]
+    inputs += [("dish", {"ingredients": ["番茄", "鸡蛋"], "dataDomain": domain,
+                         "storageHours": 20, "envTemp": 30}) for domain in ("CN", "US")]
+    reference = list(map(check, inputs))
+    assert "LIMITED_EVIDENCE" in reference[1][1] and "UNCERTAIN_TEXT" in reference[2][1]
+    assert "TRUNCATED_TEXT" in reference[5][1]
+    compound, reasons = check(("inspection", {"violationText": "现场发现鼠迹，生熟混放"}))
+    assert compound["highRisk"]["topics"] == ["CONTAMINATION", "PESTS"]
+    assert ("COMPOUND_EVIDENCE" in reasons) == (compound["ensembleLevel"] != "HIGH_HAZARD")
+    assert any("MODEL_DISAGREEMENT" in pair[1] for pair in reference if pair)
+    label = build_synthetic_label_png()
+    def review_label():
+        return post_multipart_image(base + "/predict/ocr-label/review", "label.png", label)["mlPrediction"]["reviewAdvice"]
+
+    ocr = review_label()
+    assert ocr["calibrationId"] == "food-ensemble-v1"
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        label_result = pool.submit(review_label)
+        assert list(pool.map(check, inputs * 2)) == reference * 2
+        assert label_result.result() == ocr
+    print("[PASS] Parallel review explanations, legacy parity and separate model scopes")
+
+
 def exercise(base):
+    exercise_review(base)
     health = get_json(base + "/health")
     assert get_json(base + "/ready")["status"] == "UP"
     print("[HEALTH]", json.dumps(health, ensure_ascii=False))

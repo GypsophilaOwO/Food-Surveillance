@@ -34,10 +34,14 @@ public class AuthController {
             User user = userService.register(dto);
             user.setPassword(null); // 脱敏
             return Result.success("注册成功", user);
-        } catch (IllegalArgumentException e) {
-            return Result.error(e.getMessage());
+        } catch (IllegalArgumentException invalid) {
+            throw invalid; // 与 @Valid 的输入错误统一由全局处理器返回 HTTP 400。
+        } catch (org.springframework.dao.DuplicateKeyException duplicate) {
+            throw new IllegalArgumentException("注册未完成，请检查信息或更换用户名");
+        } catch (DataAccessException unavailable) {
+            throw unavailable;
         } catch (Exception e) {
-            return Result.error("注册未完成，请检查信息或更换用户名");
+            throw new IllegalStateException("暂时无法完成注册，请稍后重试");
         }
     }
 
@@ -50,7 +54,7 @@ public class AuthController {
         } catch (DataAccessException unavailable) {
             throw unavailable;
         } catch (Exception e) {
-            return Result.error(401, "账号或密码有误，连续失败请稍后再试");
+            return Result.error(401, "请核对账号和密码。新用户请先完成注册，连续失败请等 5 分钟再试。");
         }
     }
 

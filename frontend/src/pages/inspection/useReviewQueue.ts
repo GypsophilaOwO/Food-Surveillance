@@ -13,7 +13,8 @@ export function useReviewQueue(stalls: CanteenStall[], locked: boolean, stallId:
   const ownStall = locked ? stalls.find(s => s.id === stallId) : undefined
   const domain = locked ? (ownStall?.dataDomain === 'US' ? 'US' : 'CN') : filters.domain
   const stall = locked ? String(stallId ?? '') : filters.stall
-  const { page, status, keyword } = filters
+  const { page, keyword } = filters
+  const status = locked && filters.status === 'SPOT_CHECK' ? '' : filters.status
   const query = useCallback(async (signal: AbortSignal) => {
     const response = await aiGovernanceApi.getReviewQueuePage({
       page, size: REVIEW_PAGE_SIZE, dataDomain: domain || undefined,

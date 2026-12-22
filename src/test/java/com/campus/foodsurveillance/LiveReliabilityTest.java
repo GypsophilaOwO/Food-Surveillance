@@ -54,6 +54,10 @@ class LiveReliabilityTest {
         stall.setViolationText("未发现交叉污染，但冷藏设备故障");
         var result = inspections.evaluateStallInspection(stall);
         assertFalse(result.getModelArchitecture().contains("Fallback"));
+        assertNotNull(result.getReviewAdvice());
+        assertNotNull(result.getReviewAdvice().ftLevel());
+        assertNotNull(result.getReviewAdvice().treeLevel());
+        assertNotNull(result.getReviewConfidenceFloor());
         assertTrue(result.getNeedsHumanReview());
         String score = "SELECT hygiene_score FROM canteen_stall WHERE id=1";
         String alerts = "SELECT COUNT(*) FROM early_warning_bulletin";
@@ -79,6 +83,7 @@ class LiveReliabilityTest {
         input.setRequestId("live-snapshot");
         var fresh = inspections.inspectAndLog(input);
         assertFalse(fresh.getMlPrediction().getModelArchitecture().contains("Fallback"));
+        assertEquals("food-ensemble-v1", fresh.getMlPrediction().getReviewAdvice().calibrationId());
         var retry = inspections.inspectAndLog(input);
         assertTrue(retry.getDeduplicated());
         assertEquals(fresh.getInspectionId(), retry.getInspectionId());
@@ -92,6 +97,7 @@ class LiveReliabilityTest {
         UserContext.setCurrentUserId(2L);
         var scan = detection.scanLabelImage(label("配料：燕麦、蜂蜜、白砂糖", "本品与花生共用生产线。"));
         assertTrue(scan.getHasIngredientList());
+        assertEquals("food-ensemble-v1", scan.getMlPrediction().getReviewAdvice().calibrationId());
         assertTrue(scan.getMayContainAllergens().contains("花生"));
         assertFalse(scan.getDetectedIngredients().stream().anyMatch(s -> s.contains("花生")));
         assertEquals("CAUTION", scan.getPersonalHealthCheck().get("verdict"));

@@ -30,7 +30,9 @@ public record InspectionEvidenceVO(
                            List<String> reviewReasons, String initialStatus, String orderReason,
                            List<String> predictionSet, Map<String, Double> classProbabilities,
                            Map<String, Double> reviewThresholds, Double uncertaintyEntropy,
-                           Double criticalProbability, Map<String, String> units) {}
+                           Double criticalProbability, Map<String, String> units,
+                           @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                           InspectionAdvice reviewAdvice) {}
 
     public record Rule(String name, String category, String hazardLevel, String ingredientA,
                        String ingredientB, String standard, String prevention, List<String> guideCodes) {}

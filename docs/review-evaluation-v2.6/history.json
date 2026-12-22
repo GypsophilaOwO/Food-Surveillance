@@ -1,0 +1,3187 @@
+{
+  "kind": "retrospective",
+  "plan": "3b0f46b116c14ca89d6b8e2df1b4dd58441e87d4fb72bf06934041318405b2a5",
+  "months": [
+    "2027-01",
+    "2027-02",
+    "2027-03"
+  ],
+  "not_before": "2027-05-01",
+  "history": {
+    "q1": {
+      "rows": 1031,
+      "subjects": 897,
+      "first": "2026-01-02",
+      "last": "2026-03-31"
+    },
+    "recent": {
+      "rows": 1682,
+      "subjects": 1491,
+      "first": "2026-05-01",
+      "last": "2026-11-30"
+    },
+    "historical": {
+      "rows": 1407,
+      "subjects": 1111,
+      "first": "2017-03-01",
+      "last": "2017-11-30"
+    },
+    "third": {
+      "rows": 4415,
+      "subjects": 3511,
+      "first": "2025-04-01",
+      "last": "2026-04-30"
+    },
+    "fourth": {
+      "rows": 1562,
+      "subjects": 1385,
+      "first": "2026-06-01",
+      "last": "2026-10-30"
+    }
+  },
+  "windows": {
+    "q1": {
+      "summary": {
+        "rows": 1031,
+        "highest": 115,
+        "selected": 209,
+        "hits": 82,
+        "missed": 33,
+        "coverage": 0.71304348,
+        "unscored_high": 19,
+        "graded_low": 13,
+        "missed_and_low": 10,
+        "missed_at_top": 11,
+        "candidate_hits": 86,
+        "gained": 5,
+        "lost": 1,
+        "reasons": {
+          "no_evidence": 12,
+          "other_queue": 15,
+          "all_queues": 6
+        }
+      },
+      "subjects": 897,
+      "classification": {
+        "scored": 869,
+        "high_scored": 96,
+        "high_predicted": 116,
+        "false_high": 33,
+        "high_recall": 0.86458333
+      },
+      "evidence": {
+        "missing": {
+          "rows": 162,
+          "highest": 19,
+          "selected": 39,
+          "hits": 7,
+          "missed": 12,
+          "coverage": 0.36842105,
+          "unscored_high": 19,
+          "graded_low": 0,
+          "missed_and_low": 0,
+          "missed_at_top": 0,
+          "candidate_hits": 7,
+          "gained": 0,
+          "lost": 0,
+          "reasons": {
+            "no_evidence": 12,
+            "other_queue": 0,
+            "all_queues": 0
+          }
+        },
+        "truncated": {
+          "rows": 108,
+          "highest": 48,
+          "selected": 37,
+          "hits": 32,
+          "missed": 16,
+          "coverage": 0.66666667,
+          "unscored_high": 0,
+          "graded_low": 8,
+          "missed_and_low": 8,
+          "missed_at_top": 8,
+          "candidate_hits": 34,
+          "gained": 3,
+          "lost": 1,
+          "reasons": {
+            "no_evidence": 0,
+            "other_queue": 12,
+            "all_queues": 4
+          }
+        },
+        "repeated": {
+          "rows": 340,
+          "highest": 0,
+          "selected": 10,
+          "hits": 0,
+          "missed": 0,
+          "coverage": null,
+          "unscored_high": 0,
+          "graded_low": 0,
+          "missed_and_low": 0,
+          "missed_at_top": 0,
+          "candidate_hits": 0,
+          "gained": 0,
+          "lost": 0,
+          "reasons": {
+            "no_evidence": 0,
+            "other_queue": 0,
+            "all_queues": 0
+          }
+        },
+        "outcome_cue": {
+          "rows": 1,
+          "highest": 0,
+          "selected": 1,
+          "hits": 0,
+          "missed": 0,
+          "coverage": null,
+          "unscored_high": 0,
+          "graded_low": 0,
+          "missed_and_low": 0,
+          "missed_at_top": 0,
+          "candidate_hits": 0,
+          "gained": 0,
+          "lost": 0,
+          "reasons": {
+            "no_evidence": 0,
+            "other_queue": 0,
+            "all_queues": 0
+          }
+        },
+        "no_history": {
+          "rows": 405,
+          "highest": 81,
+          "selected": 106,
+          "hits": 56,
+          "missed": 25,
+          "coverage": 0.69135802,
+          "unscored_high": 16,
+          "graded_low": 6,
+          "missed_and_low": 6,
+          "missed_at_top": 10,
+          "candidate_hits": 59,
+          "gained": 4,
+          "lost": 1,
+          "reasons": {
+            "no_evidence": 9,
+            "other_queue": 11,
+            "all_queues": 5
+          }
+        },
+        "missing_with_history": {
+          "rows": 44,
+          "highest": 3,
+          "selected": 11,
+          "hits": 0,
+          "missed": 3,
+          "coverage": 0.0,
+          "unscored_high": 3,
+          "graded_low": 0,
+          "missed_and_low": 0,
+          "missed_at_top": 0,
+          "candidate_hits": 0,
+          "gained": 0,
+          "lost": 0,
+          "reasons": {
+            "no_evidence": 3,
+            "other_queue": 0,
+            "all_queues": 0
+          }
+        }
+      },
+      "groups": {
+        "city": {
+          "CHICAGO": {
+            "rows": 424,
+            "highest": 79,
+            "selected": 87,
+            "hits": 46,
+            "missed": 33,
+            "coverage": 0.58227848,
+            "unscored_high": 19,
+            "graded_low": 10,
+            "missed_and_low": 10,
+            "missed_at_top": 11,
+            "candidate_hits": 50,
+            "gained": 5,
+            "lost": 1,
+            "reasons": {
+              "no_evidence": 12,
+              "other_queue": 15,
+              "all_queues": 6
+            }
+          },
+          "NYC": {
+            "rows": 607,
+            "highest": 36,
+            "selected": 122,
+            "hits": 36,
+            "missed": 0,
+            "coverage": 1.0,
+            "unscored_high": 0,
+            "graded_low": 3,
+            "missed_and_low": 0,
+            "missed_at_top": 0,
+            "candidate_hits": 36,
+            "gained": 0,
+            "lost": 0,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 0,
+              "all_queues": 0
+            }
+          }
+        },
+        "month": {
+          "2026-01": {
+            "rows": 291,
+            "highest": 43,
+            "selected": 59,
+            "hits": 32,
+            "missed": 11,
+            "coverage": 0.74418605,
+            "unscored_high": 10,
+            "graded_low": 5,
+            "missed_and_low": 3,
+            "missed_at_top": 0,
+            "candidate_hits": 34,
+            "gained": 2,
+            "lost": 0,
+            "reasons": {
+              "no_evidence": 8,
+              "other_queue": 3,
+              "all_queues": 0
+            }
+          },
+          "2026-02": {
+            "rows": 344,
+            "highest": 46,
+            "selected": 70,
+            "hits": 31,
+            "missed": 15,
+            "coverage": 0.67391304,
+            "unscored_high": 7,
+            "graded_low": 4,
+            "missed_and_low": 4,
+            "missed_at_top": 8,
+            "candidate_hits": 31,
+            "gained": 1,
+            "lost": 1,
+            "reasons": {
+              "no_evidence": 3,
+              "other_queue": 7,
+              "all_queues": 5
+            }
+          },
+          "2026-03": {
+            "rows": 396,
+            "highest": 26,
+            "selected": 80,
+            "hits": 19,
+            "missed": 7,
+            "coverage": 0.73076923,
+            "unscored_high": 2,
+            "graded_low": 4,
+            "missed_and_low": 3,
+            "missed_at_top": 3,
+            "candidate_hits": 21,
+            "gained": 2,
+            "lost": 0,
+            "reasons": {
+              "no_evidence": 1,
+              "other_queue": 5,
+              "all_queues": 1
+            }
+          }
+        },
+        "facility": {
+          "cafe_bakery_drinks": {
+            "rows": 127,
+            "highest": 6,
+            "selected": 22,
+            "hits": 6,
+            "missed": 0,
+            "coverage": 1.0,
+            "unscored_high": 0,
+            "graded_low": 0,
+            "missed_and_low": 0,
+            "missed_at_top": 0,
+            "candidate_hits": 6,
+            "gained": 0,
+            "lost": 0,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 0,
+              "all_queues": 0
+            }
+          },
+          "fast_food_deli": {
+            "rows": 46,
+            "highest": 2,
+            "selected": 6,
+            "hits": 2,
+            "missed": 0,
+            "coverage": 1.0,
+            "unscored_high": 0,
+            "graded_low": 0,
+            "missed_and_low": 0,
+            "missed_at_top": 0,
+            "candidate_hits": 2,
+            "gained": 0,
+            "lost": 0,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 0,
+              "all_queues": 0
+            }
+          },
+          "grocery_market": {
+            "rows": 73,
+            "highest": 11,
+            "selected": 12,
+            "hits": 9,
+            "missed": 2,
+            "coverage": 0.81818182,
+            "unscored_high": 2,
+            "graded_low": 1,
+            "missed_and_low": 1,
+            "missed_at_top": 1,
+            "candidate_hits": 9,
+            "gained": 0,
+            "lost": 0,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 1,
+              "all_queues": 1
+            }
+          },
+          "other": {
+            "rows": 108,
+            "highest": 8,
+            "selected": 21,
+            "hits": 7,
+            "missed": 1,
+            "coverage": 0.875,
+            "unscored_high": 0,
+            "graded_low": 1,
+            "missed_and_low": 1,
+            "missed_at_top": 0,
+            "candidate_hits": 7,
+            "gained": 0,
+            "lost": 0,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 0,
+              "all_queues": 1
+            }
+          },
+          "restaurant_asian": {
+            "rows": 108,
+            "highest": 6,
+            "selected": 21,
+            "hits": 6,
+            "missed": 0,
+            "coverage": 1.0,
+            "unscored_high": 0,
+            "graded_low": 0,
+            "missed_and_low": 0,
+            "missed_at_top": 0,
+            "candidate_hits": 6,
+            "gained": 0,
+            "lost": 0,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 0,
+              "all_queues": 0
+            }
+          },
+          "restaurant_general": {
+            "rows": 411,
+            "highest": 70,
+            "selected": 87,
+            "hits": 40,
+            "missed": 30,
+            "coverage": 0.57142857,
+            "unscored_high": 17,
+            "graded_low": 9,
+            "missed_and_low": 8,
+            "missed_at_top": 10,
+            "candidate_hits": 44,
+            "gained": 5,
+            "lost": 1,
+            "reasons": {
+              "no_evidence": 12,
+              "other_queue": 14,
+              "all_queues": 4
+            }
+          },
+          "restaurant_latin_italian": {
+            "rows": 151,
+            "highest": 11,
+            "selected": 38,
+            "hits": 11,
+            "missed": 0,
+            "coverage": 1.0,
+            "unscored_high": 0,
+            "graded_low": 2,
+            "missed_and_low": 0,
+            "missed_at_top": 0,
+            "candidate_hits": 11,
+            "gained": 0,
+            "lost": 0,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 0,
+              "all_queues": 0
+            }
+          },
+          "school_canteen_institution": {
+            "rows": 7,
+            "highest": 1,
+            "selected": 2,
+            "hits": 1,
+            "missed": 0,
+            "coverage": 1.0,
+            "unscored_high": 0,
+            "graded_low": 0,
+            "missed_and_low": 0,
+            "missed_at_top": 0,
+            "candidate_hits": 1,
+            "gained": 0,
+            "lost": 0,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 0,
+              "all_queues": 0
+            }
+          }
+        },
+        "route": {
+          "FT_NYC": {
+            "rows": 607,
+            "highest": 36,
+            "selected": 122,
+            "hits": 36,
+            "missed": 0,
+            "coverage": 1.0,
+            "unscored_high": 0,
+            "graded_low": 3,
+            "missed_and_low": 0,
+            "missed_at_top": 0,
+            "candidate_hits": 36,
+            "gained": 0,
+            "lost": 0,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 0,
+              "all_queues": 0
+            }
+          },
+          "XGB_RAW": {
+            "rows": 424,
+            "highest": 79,
+            "selected": 87,
+            "hits": 46,
+            "missed": 33,
+            "coverage": 0.58227848,
+            "unscored_high": 19,
+            "graded_low": 10,
+            "missed_and_low": 10,
+            "missed_at_top": 11,
+            "candidate_hits": 50,
+            "gained": 5,
+            "lost": 1,
+            "reasons": {
+              "no_evidence": 12,
+              "other_queue": 15,
+              "all_queues": 6
+            }
+          }
+        }
+      },
+      "queues": {
+        "fifo": {
+          "rows": 1031,
+          "highest": 115,
+          "selected": 209,
+          "hits": 23,
+          "missed": 92,
+          "coverage": 0.2,
+          "precision": 0.11004785,
+          "gained": 4,
+          "lost": 63,
+          "delta": -0.51304348,
+          "missing": 162,
+          "missing_selected": 39,
+          "missing_missed_high": 12
+        },
+        "stack": {
+          "rows": 1031,
+          "highest": 115,
+          "selected": 209,
+          "hits": 82,
+          "missed": 33,
+          "coverage": 0.71304348,
+          "precision": 0.3923445,
+          "gained": 0,
+          "lost": 0,
+          "delta": 0.0,
+          "missing": 162,
+          "missing_selected": 39,
+          "missing_missed_high": 12
+        },
+        "ft": {
+          "rows": 1031,
+          "highest": 115,
+          "selected": 209,
+          "hits": 81,
+          "missed": 34,
+          "coverage": 0.70434783,
+          "precision": 0.38755981,
+          "gained": 6,
+          "lost": 7,
+          "delta": -0.00869565,
+          "missing": 162,
+          "missing_selected": 39,
+          "missing_missed_high": 12
+        },
+        "compat": {
+          "rows": 1031,
+          "highest": 115,
+          "selected": 209,
+          "hits": 85,
+          "missed": 30,
+          "coverage": 0.73913043,
+          "precision": 0.40669856,
+          "gained": 12,
+          "lost": 9,
+          "delta": 0.02608696,
+          "missing": 162,
+          "missing_selected": 39,
+          "missing_missed_high": 12
+        },
+        "candidate": {
+          "rows": 1031,
+          "highest": 115,
+          "selected": 209,
+          "hits": 86,
+          "missed": 29,
+          "coverage": 0.74782609,
+          "precision": 0.41148325,
+          "gained": 5,
+          "lost": 1,
+          "delta": 0.03478261,
+          "missing": 162,
+          "missing_selected": 39,
+          "missing_missed_high": 12
+        }
+      },
+      "masking": {
+        "grade_changes": 0,
+        "stack": {
+          "swaps": 0,
+          "rows": 1031,
+          "highest": 115,
+          "selected": 209,
+          "hits": 82,
+          "missed": 33,
+          "coverage": 0.71304348,
+          "precision": 0.3923445,
+          "gained": 0,
+          "lost": 0,
+          "delta": 0.0,
+          "missing": 162,
+          "missing_selected": 39,
+          "missing_missed_high": 12
+        },
+        "candidate": {
+          "swaps": 0,
+          "rows": 1031,
+          "highest": 115,
+          "selected": 209,
+          "hits": 86,
+          "missed": 29,
+          "coverage": 0.74782609,
+          "precision": 0.41148325,
+          "gained": 0,
+          "lost": 0,
+          "delta": 0.0,
+          "missing": 162,
+          "missing_selected": 39,
+          "missing_missed_high": 12
+        }
+      },
+      "bootstrap": {
+        "draws": 2000,
+        "seed": 250,
+        "valid": 2000,
+        "interval": [
+          -0.00893058,
+          0.0733945
+        ]
+      },
+      "daily": {
+        "stack": {
+          "rows": 1031,
+          "highest": 115,
+          "selected": 209,
+          "hits": 85,
+          "missed": 30,
+          "coverage": 0.73913043,
+          "precision": 0.40669856,
+          "gained": 0,
+          "lost": 0,
+          "delta": 0.0,
+          "missing": 162,
+          "missing_selected": 13,
+          "missing_missed_high": 17,
+          "max_wait": 23,
+          "p95_wait": 10.0,
+          "cities": {
+            "CHICAGO": {
+              "selected": 87,
+              "hits": 49,
+              "max_wait": 21,
+              "p95_wait": 14.0
+            },
+            "NYC": {
+              "selected": 122,
+              "hits": 36,
+              "max_wait": 23,
+              "p95_wait": 9.0
+            }
+          }
+        },
+        "candidate": {
+          "rows": 1031,
+          "highest": 115,
+          "selected": 209,
+          "hits": 93,
+          "missed": 22,
+          "coverage": 0.80869565,
+          "precision": 0.44497608,
+          "gained": 10,
+          "lost": 2,
+          "delta": 0.06956522,
+          "missing": 162,
+          "missing_selected": 14,
+          "missing_missed_high": 17,
+          "max_wait": 23,
+          "p95_wait": 13.6,
+          "cities": {
+            "CHICAGO": {
+              "selected": 87,
+              "hits": 58,
+              "max_wait": 20,
+              "p95_wait": 14.0
+            },
+            "NYC": {
+              "selected": 122,
+              "hits": 35,
+              "max_wait": 23,
+              "p95_wait": 8.0
+            }
+          }
+        }
+      }
+    },
+    "recent": {
+      "summary": {
+        "rows": 1682,
+        "highest": 339,
+        "selected": 339,
+        "hits": 251,
+        "missed": 88,
+        "coverage": 0.74041298,
+        "unscored_high": 17,
+        "graded_low": 62,
+        "missed_and_low": 50,
+        "missed_at_top": 26,
+        "candidate_hits": 259,
+        "gained": 20,
+        "lost": 12,
+        "reasons": {
+          "no_evidence": 12,
+          "other_queue": 36,
+          "all_queues": 40
+        }
+      },
+      "subjects": 1491,
+      "classification": {
+        "scored": 1398,
+        "high_scored": 322,
+        "high_predicted": 296,
+        "false_high": 36,
+        "high_recall": 0.80745342
+      },
+      "evidence": {
+        "missing": {
+          "rows": 284,
+          "highest": 17,
+          "selected": 62,
+          "hits": 5,
+          "missed": 12,
+          "coverage": 0.29411765,
+          "unscored_high": 17,
+          "graded_low": 0,
+          "missed_and_low": 0,
+          "missed_at_top": 0,
+          "candidate_hits": 5,
+          "gained": 0,
+          "lost": 0,
+          "reasons": {
+            "no_evidence": 12,
+            "other_queue": 0,
+            "all_queues": 0
+          }
+        },
+        "truncated": {
+          "rows": 132,
+          "highest": 71,
+          "selected": 48,
+          "hits": 41,
+          "missed": 30,
+          "coverage": 0.57746479,
+          "unscored_high": 0,
+          "graded_low": 13,
+          "missed_and_low": 13,
+          "missed_at_top": 17,
+          "candidate_hits": 49,
+          "gained": 9,
+          "lost": 1,
+          "reasons": {
+            "no_evidence": 0,
+            "other_queue": 19,
+            "all_queues": 11
+          }
+        },
+        "repeated": {
+          "rows": 518,
+          "highest": 11,
+          "selected": 6,
+          "hits": 5,
+          "missed": 6,
+          "coverage": 0.45454545,
+          "unscored_high": 0,
+          "graded_low": 6,
+          "missed_and_low": 6,
+          "missed_at_top": 0,
+          "candidate_hits": 5,
+          "gained": 0,
+          "lost": 0,
+          "reasons": {
+            "no_evidence": 0,
+            "other_queue": 1,
+            "all_queues": 5
+          }
+        },
+        "outcome_cue": {
+          "rows": 1,
+          "highest": 1,
+          "selected": 0,
+          "hits": 0,
+          "missed": 1,
+          "coverage": 0.0,
+          "unscored_high": 0,
+          "graded_low": 0,
+          "missed_and_low": 0,
+          "missed_at_top": 1,
+          "candidate_hits": 0,
+          "gained": 0,
+          "lost": 0,
+          "reasons": {
+            "no_evidence": 0,
+            "other_queue": 1,
+            "all_queues": 0
+          }
+        },
+        "no_history": {
+          "rows": 668,
+          "highest": 157,
+          "selected": 186,
+          "hits": 113,
+          "missed": 44,
+          "coverage": 0.71974522,
+          "unscored_high": 17,
+          "graded_low": 12,
+          "missed_and_low": 11,
+          "missed_at_top": 21,
+          "candidate_hits": 116,
+          "gained": 9,
+          "lost": 6,
+          "reasons": {
+            "no_evidence": 12,
+            "other_queue": 17,
+            "all_queues": 15
+          }
+        },
+        "missing_with_history": {
+          "rows": 81,
+          "highest": 0,
+          "selected": 2,
+          "hits": 0,
+          "missed": 0,
+          "coverage": null,
+          "unscored_high": 0,
+          "graded_low": 0,
+          "missed_and_low": 0,
+          "missed_at_top": 0,
+          "candidate_hits": 0,
+          "gained": 0,
+          "lost": 0,
+          "reasons": {
+            "no_evidence": 0,
+            "other_queue": 0,
+            "all_queues": 0
+          }
+        }
+      },
+      "groups": {
+        "city": {
+          "CHICAGO": {
+            "rows": 648,
+            "highest": 118,
+            "selected": 131,
+            "hits": 63,
+            "missed": 55,
+            "coverage": 0.53389831,
+            "unscored_high": 17,
+            "graded_low": 18,
+            "missed_and_low": 18,
+            "missed_at_top": 25,
+            "candidate_hits": 67,
+            "gained": 10,
+            "lost": 6,
+            "reasons": {
+              "no_evidence": 12,
+              "other_queue": 23,
+              "all_queues": 20
+            }
+          },
+          "NYC": {
+            "rows": 1034,
+            "highest": 221,
+            "selected": 208,
+            "hits": 188,
+            "missed": 33,
+            "coverage": 0.85067873,
+            "unscored_high": 0,
+            "graded_low": 44,
+            "missed_and_low": 32,
+            "missed_at_top": 1,
+            "candidate_hits": 192,
+            "gained": 10,
+            "lost": 6,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 13,
+              "all_queues": 20
+            }
+          }
+        },
+        "month": {
+          "2026-05": {
+            "rows": 393,
+            "highest": 66,
+            "selected": 79,
+            "hits": 52,
+            "missed": 14,
+            "coverage": 0.78787879,
+            "unscored_high": 1,
+            "graded_low": 13,
+            "missed_and_low": 8,
+            "missed_at_top": 5,
+            "candidate_hits": 57,
+            "gained": 6,
+            "lost": 1,
+            "reasons": {
+              "no_evidence": 1,
+              "other_queue": 9,
+              "all_queues": 4
+            }
+          },
+          "2026-07": {
+            "rows": 458,
+            "highest": 85,
+            "selected": 92,
+            "hits": 68,
+            "missed": 17,
+            "coverage": 0.8,
+            "unscored_high": 4,
+            "graded_low": 14,
+            "missed_and_low": 12,
+            "missed_at_top": 2,
+            "candidate_hits": 69,
+            "gained": 5,
+            "lost": 4,
+            "reasons": {
+              "no_evidence": 3,
+              "other_queue": 7,
+              "all_queues": 7
+            }
+          },
+          "2026-09": {
+            "rows": 444,
+            "highest": 94,
+            "selected": 89,
+            "hits": 72,
+            "missed": 22,
+            "coverage": 0.76595745,
+            "unscored_high": 4,
+            "graded_low": 17,
+            "missed_and_low": 12,
+            "missed_at_top": 9,
+            "candidate_hits": 73,
+            "gained": 4,
+            "lost": 3,
+            "reasons": {
+              "no_evidence": 1,
+              "other_queue": 7,
+              "all_queues": 14
+            }
+          },
+          "2026-11": {
+            "rows": 387,
+            "highest": 94,
+            "selected": 79,
+            "hits": 59,
+            "missed": 35,
+            "coverage": 0.62765957,
+            "unscored_high": 8,
+            "graded_low": 18,
+            "missed_and_low": 18,
+            "missed_at_top": 10,
+            "candidate_hits": 60,
+            "gained": 5,
+            "lost": 4,
+            "reasons": {
+              "no_evidence": 7,
+              "other_queue": 13,
+              "all_queues": 15
+            }
+          }
+        },
+        "facility": {
+          "cafe_bakery_drinks": {
+            "rows": 206,
+            "highest": 31,
+            "selected": 27,
+            "hits": 24,
+            "missed": 7,
+            "coverage": 0.77419355,
+            "unscored_high": 0,
+            "graded_low": 4,
+            "missed_and_low": 4,
+            "missed_at_top": 3,
+            "candidate_hits": 26,
+            "gained": 2,
+            "lost": 0,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 2,
+              "all_queues": 5
+            }
+          },
+          "fast_food_deli": {
+            "rows": 64,
+            "highest": 8,
+            "selected": 8,
+            "hits": 7,
+            "missed": 1,
+            "coverage": 0.875,
+            "unscored_high": 0,
+            "graded_low": 2,
+            "missed_and_low": 1,
+            "missed_at_top": 0,
+            "candidate_hits": 5,
+            "gained": 0,
+            "lost": 2,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 0,
+              "all_queues": 1
+            }
+          },
+          "grocery_market": {
+            "rows": 93,
+            "highest": 17,
+            "selected": 19,
+            "hits": 10,
+            "missed": 7,
+            "coverage": 0.58823529,
+            "unscored_high": 1,
+            "graded_low": 3,
+            "missed_and_low": 3,
+            "missed_at_top": 4,
+            "candidate_hits": 13,
+            "gained": 4,
+            "lost": 1,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 6,
+              "all_queues": 1
+            }
+          },
+          "other": {
+            "rows": 225,
+            "highest": 54,
+            "selected": 55,
+            "hits": 44,
+            "missed": 10,
+            "coverage": 0.81481481,
+            "unscored_high": 0,
+            "graded_low": 8,
+            "missed_and_low": 7,
+            "missed_at_top": 3,
+            "candidate_hits": 44,
+            "gained": 2,
+            "lost": 2,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 4,
+              "all_queues": 6
+            }
+          },
+          "restaurant_asian": {
+            "rows": 172,
+            "highest": 46,
+            "selected": 43,
+            "hits": 38,
+            "missed": 8,
+            "coverage": 0.82608696,
+            "unscored_high": 0,
+            "graded_low": 11,
+            "missed_and_low": 8,
+            "missed_at_top": 0,
+            "candidate_hits": 39,
+            "gained": 2,
+            "lost": 1,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 4,
+              "all_queues": 4
+            }
+          },
+          "restaurant_general": {
+            "rows": 675,
+            "highest": 124,
+            "selected": 137,
+            "hits": 80,
+            "missed": 44,
+            "coverage": 0.64516129,
+            "unscored_high": 16,
+            "graded_low": 19,
+            "missed_and_low": 17,
+            "missed_at_top": 15,
+            "candidate_hits": 80,
+            "gained": 6,
+            "lost": 6,
+            "reasons": {
+              "no_evidence": 12,
+              "other_queue": 15,
+              "all_queues": 17
+            }
+          },
+          "restaurant_latin_italian": {
+            "rows": 231,
+            "highest": 58,
+            "selected": 48,
+            "hits": 48,
+            "missed": 10,
+            "coverage": 0.82758621,
+            "unscored_high": 0,
+            "graded_low": 15,
+            "missed_and_low": 10,
+            "missed_at_top": 0,
+            "candidate_hits": 51,
+            "gained": 3,
+            "lost": 0,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 4,
+              "all_queues": 6
+            }
+          },
+          "school_canteen_institution": {
+            "rows": 16,
+            "highest": 1,
+            "selected": 2,
+            "hits": 0,
+            "missed": 1,
+            "coverage": 0.0,
+            "unscored_high": 0,
+            "graded_low": 0,
+            "missed_and_low": 0,
+            "missed_at_top": 1,
+            "candidate_hits": 1,
+            "gained": 1,
+            "lost": 0,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 1,
+              "all_queues": 0
+            }
+          }
+        },
+        "route": {
+          "FT_NYC": {
+            "rows": 1034,
+            "highest": 221,
+            "selected": 208,
+            "hits": 188,
+            "missed": 33,
+            "coverage": 0.85067873,
+            "unscored_high": 0,
+            "graded_low": 44,
+            "missed_and_low": 32,
+            "missed_at_top": 1,
+            "candidate_hits": 192,
+            "gained": 10,
+            "lost": 6,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 13,
+              "all_queues": 20
+            }
+          },
+          "XGB_RAW": {
+            "rows": 648,
+            "highest": 118,
+            "selected": 131,
+            "hits": 63,
+            "missed": 55,
+            "coverage": 0.53389831,
+            "unscored_high": 17,
+            "graded_low": 18,
+            "missed_and_low": 18,
+            "missed_at_top": 25,
+            "candidate_hits": 67,
+            "gained": 10,
+            "lost": 6,
+            "reasons": {
+              "no_evidence": 12,
+              "other_queue": 23,
+              "all_queues": 20
+            }
+          }
+        }
+      },
+      "queues": {
+        "fifo": {
+          "rows": 1682,
+          "highest": 339,
+          "selected": 339,
+          "hits": 69,
+          "missed": 270,
+          "coverage": 0.20353982,
+          "precision": 0.20353982,
+          "gained": 14,
+          "lost": 196,
+          "delta": -0.53687316,
+          "missing": 284,
+          "missing_selected": 62,
+          "missing_missed_high": 12
+        },
+        "stack": {
+          "rows": 1682,
+          "highest": 339,
+          "selected": 339,
+          "hits": 251,
+          "missed": 88,
+          "coverage": 0.74041298,
+          "precision": 0.74041298,
+          "gained": 0,
+          "lost": 0,
+          "delta": 0.0,
+          "missing": 284,
+          "missing_selected": 62,
+          "missing_missed_high": 12
+        },
+        "ft": {
+          "rows": 1682,
+          "highest": 339,
+          "selected": 339,
+          "hits": 246,
+          "missed": 93,
+          "coverage": 0.72566372,
+          "precision": 0.72566372,
+          "gained": 22,
+          "lost": 27,
+          "delta": -0.01474926,
+          "missing": 284,
+          "missing_selected": 62,
+          "missing_missed_high": 12
+        },
+        "compat": {
+          "rows": 1682,
+          "highest": 339,
+          "selected": 339,
+          "hits": 257,
+          "missed": 82,
+          "coverage": 0.75811209,
+          "precision": 0.75811209,
+          "gained": 32,
+          "lost": 26,
+          "delta": 0.01769912,
+          "missing": 284,
+          "missing_selected": 62,
+          "missing_missed_high": 12
+        },
+        "candidate": {
+          "rows": 1682,
+          "highest": 339,
+          "selected": 339,
+          "hits": 259,
+          "missed": 80,
+          "coverage": 0.7640118,
+          "precision": 0.7640118,
+          "gained": 20,
+          "lost": 12,
+          "delta": 0.02359882,
+          "missing": 284,
+          "missing_selected": 62,
+          "missing_missed_high": 12
+        }
+      },
+      "masking": {
+        "grade_changes": 0,
+        "stack": {
+          "swaps": 0,
+          "rows": 1682,
+          "highest": 339,
+          "selected": 339,
+          "hits": 251,
+          "missed": 88,
+          "coverage": 0.74041298,
+          "precision": 0.74041298,
+          "gained": 0,
+          "lost": 0,
+          "delta": 0.0,
+          "missing": 284,
+          "missing_selected": 62,
+          "missing_missed_high": 12
+        },
+        "candidate": {
+          "swaps": 0,
+          "rows": 1682,
+          "highest": 339,
+          "selected": 339,
+          "hits": 259,
+          "missed": 80,
+          "coverage": 0.7640118,
+          "precision": 0.7640118,
+          "gained": 0,
+          "lost": 0,
+          "delta": 0.0,
+          "missing": 284,
+          "missing_selected": 62,
+          "missing_missed_high": 12
+        }
+      },
+      "bootstrap": {
+        "draws": 2000,
+        "seed": 250,
+        "valid": 2000,
+        "interval": [
+          -0.00625098,
+          0.03878116
+        ]
+      },
+      "daily": {
+        "stack": {
+          "rows": 1682,
+          "highest": 339,
+          "selected": 339,
+          "hits": 265,
+          "missed": 74,
+          "coverage": 0.78171091,
+          "precision": 0.78171091,
+          "gained": 0,
+          "lost": 0,
+          "delta": 0.0,
+          "missing": 284,
+          "missing_selected": 14,
+          "missing_missed_high": 17,
+          "max_wait": 28,
+          "p95_wait": 9.2,
+          "cities": {
+            "CHICAGO": {
+              "selected": 131,
+              "hits": 84,
+              "max_wait": 28,
+              "p95_wait": 14.5
+            },
+            "NYC": {
+              "selected": 208,
+              "hits": 181,
+              "max_wait": 11,
+              "p95_wait": 6.65
+            }
+          }
+        },
+        "candidate": {
+          "rows": 1682,
+          "highest": 339,
+          "selected": 339,
+          "hits": 272,
+          "missed": 67,
+          "coverage": 0.80235988,
+          "precision": 0.80235988,
+          "gained": 14,
+          "lost": 7,
+          "delta": 0.02064897,
+          "missing": 284,
+          "missing_selected": 15,
+          "missing_missed_high": 17,
+          "max_wait": 26,
+          "p95_wait": 11.0,
+          "cities": {
+            "CHICAGO": {
+              "selected": 131,
+              "hits": 89,
+              "max_wait": 26,
+              "p95_wait": 15.5
+            },
+            "NYC": {
+              "selected": 208,
+              "hits": 183,
+              "max_wait": 11,
+              "p95_wait": 5.0
+            }
+          }
+        }
+      }
+    },
+    "historical": {
+      "summary": {
+        "rows": 1407,
+        "highest": 332,
+        "selected": 283,
+        "hits": 223,
+        "missed": 109,
+        "coverage": 0.67168675,
+        "unscored_high": 13,
+        "graded_low": 39,
+        "missed_and_low": 39,
+        "missed_at_top": 58,
+        "candidate_hits": 224,
+        "gained": 17,
+        "lost": 16,
+        "reasons": {
+          "no_evidence": 12,
+          "other_queue": 27,
+          "all_queues": 70
+        }
+      },
+      "subjects": 1111,
+      "classification": {
+        "scored": 1163,
+        "high_scored": 319,
+        "high_predicted": 299,
+        "false_high": 19,
+        "high_recall": 0.87774295
+      },
+      "evidence": {
+        "missing": {
+          "rows": 244,
+          "highest": 13,
+          "selected": 58,
+          "hits": 1,
+          "missed": 12,
+          "coverage": 0.07692308,
+          "unscored_high": 13,
+          "graded_low": 0,
+          "missed_and_low": 0,
+          "missed_at_top": 0,
+          "candidate_hits": 1,
+          "gained": 0,
+          "lost": 0,
+          "reasons": {
+            "no_evidence": 12,
+            "other_queue": 0,
+            "all_queues": 0
+          }
+        },
+        "truncated": {
+          "rows": 573,
+          "highest": 261,
+          "selected": 192,
+          "hits": 190,
+          "missed": 71,
+          "coverage": 0.72796935,
+          "unscored_high": 0,
+          "graded_low": 30,
+          "missed_and_low": 30,
+          "missed_at_top": 41,
+          "candidate_hits": 190,
+          "gained": 12,
+          "lost": 12,
+          "reasons": {
+            "no_evidence": 0,
+            "other_queue": 19,
+            "all_queues": 52
+          }
+        },
+        "repeated": {
+          "rows": 10,
+          "highest": 2,
+          "selected": 0,
+          "hits": 0,
+          "missed": 2,
+          "coverage": 0.0,
+          "unscored_high": 0,
+          "graded_low": 0,
+          "missed_and_low": 0,
+          "missed_at_top": 2,
+          "candidate_hits": 1,
+          "gained": 1,
+          "lost": 0,
+          "reasons": {
+            "no_evidence": 0,
+            "other_queue": 2,
+            "all_queues": 0
+          }
+        },
+        "outcome_cue": {
+          "rows": 5,
+          "highest": 2,
+          "selected": 2,
+          "hits": 2,
+          "missed": 0,
+          "coverage": 1.0,
+          "unscored_high": 0,
+          "graded_low": 0,
+          "missed_and_low": 0,
+          "missed_at_top": 0,
+          "candidate_hits": 2,
+          "gained": 0,
+          "lost": 0,
+          "reasons": {
+            "no_evidence": 0,
+            "other_queue": 0,
+            "all_queues": 0
+          }
+        },
+        "no_history": {
+          "rows": 216,
+          "highest": 78,
+          "selected": 73,
+          "hits": 56,
+          "missed": 22,
+          "coverage": 0.71794872,
+          "unscored_high": 11,
+          "graded_low": 3,
+          "missed_and_low": 3,
+          "missed_at_top": 9,
+          "candidate_hits": 58,
+          "gained": 4,
+          "lost": 2,
+          "reasons": {
+            "no_evidence": 10,
+            "other_queue": 6,
+            "all_queues": 6
+          }
+        },
+        "missing_with_history": {
+          "rows": 175,
+          "highest": 2,
+          "selected": 41,
+          "hits": 0,
+          "missed": 2,
+          "coverage": 0.0,
+          "unscored_high": 2,
+          "graded_low": 0,
+          "missed_and_low": 0,
+          "missed_at_top": 0,
+          "candidate_hits": 0,
+          "gained": 0,
+          "lost": 0,
+          "reasons": {
+            "no_evidence": 2,
+            "other_queue": 0,
+            "all_queues": 0
+          }
+        }
+      },
+      "groups": {
+        "city": {
+          "CHICAGO": {
+            "rows": 1407,
+            "highest": 332,
+            "selected": 283,
+            "hits": 223,
+            "missed": 109,
+            "coverage": 0.67168675,
+            "unscored_high": 13,
+            "graded_low": 39,
+            "missed_and_low": 39,
+            "missed_at_top": 58,
+            "candidate_hits": 224,
+            "gained": 17,
+            "lost": 16,
+            "reasons": {
+              "no_evidence": 12,
+              "other_queue": 27,
+              "all_queues": 70
+            }
+          }
+        },
+        "month": {
+          "2017-03": {
+            "rows": 554,
+            "highest": 134,
+            "selected": 111,
+            "hits": 90,
+            "missed": 44,
+            "coverage": 0.67164179,
+            "unscored_high": 3,
+            "graded_low": 20,
+            "missed_and_low": 20,
+            "missed_at_top": 21,
+            "candidate_hits": 91,
+            "gained": 9,
+            "lost": 8,
+            "reasons": {
+              "no_evidence": 3,
+              "other_queue": 14,
+              "all_queues": 27
+            }
+          },
+          "2017-07": {
+            "rows": 407,
+            "highest": 98,
+            "selected": 82,
+            "hits": 61,
+            "missed": 37,
+            "coverage": 0.62244898,
+            "unscored_high": 7,
+            "graded_low": 12,
+            "missed_and_low": 12,
+            "missed_at_top": 19,
+            "candidate_hits": 61,
+            "gained": 5,
+            "lost": 5,
+            "reasons": {
+              "no_evidence": 6,
+              "other_queue": 7,
+              "all_queues": 24
+            }
+          },
+          "2017-11": {
+            "rows": 446,
+            "highest": 100,
+            "selected": 90,
+            "hits": 72,
+            "missed": 28,
+            "coverage": 0.72,
+            "unscored_high": 3,
+            "graded_low": 7,
+            "missed_and_low": 7,
+            "missed_at_top": 18,
+            "candidate_hits": 72,
+            "gained": 3,
+            "lost": 3,
+            "reasons": {
+              "no_evidence": 3,
+              "other_queue": 6,
+              "all_queues": 19
+            }
+          }
+        },
+        "facility": {
+          "cafe_bakery_drinks": {
+            "rows": 19,
+            "highest": 4,
+            "selected": 3,
+            "hits": 3,
+            "missed": 1,
+            "coverage": 0.75,
+            "unscored_high": 0,
+            "graded_low": 0,
+            "missed_and_low": 0,
+            "missed_at_top": 1,
+            "candidate_hits": 2,
+            "gained": 0,
+            "lost": 1,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 1,
+              "all_queues": 0
+            }
+          },
+          "grocery_market": {
+            "rows": 171,
+            "highest": 45,
+            "selected": 44,
+            "hits": 33,
+            "missed": 12,
+            "coverage": 0.73333333,
+            "unscored_high": 0,
+            "graded_low": 6,
+            "missed_and_low": 6,
+            "missed_at_top": 6,
+            "candidate_hits": 29,
+            "gained": 1,
+            "lost": 5,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 1,
+              "all_queues": 11
+            }
+          },
+          "other": {
+            "rows": 53,
+            "highest": 12,
+            "selected": 12,
+            "hits": 10,
+            "missed": 2,
+            "coverage": 0.83333333,
+            "unscored_high": 0,
+            "graded_low": 1,
+            "missed_and_low": 1,
+            "missed_at_top": 1,
+            "candidate_hits": 10,
+            "gained": 0,
+            "lost": 0,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 0,
+              "all_queues": 2
+            }
+          },
+          "restaurant_general": {
+            "rows": 1095,
+            "highest": 262,
+            "selected": 217,
+            "hits": 171,
+            "missed": 91,
+            "coverage": 0.65267176,
+            "unscored_high": 13,
+            "graded_low": 31,
+            "missed_and_low": 31,
+            "missed_at_top": 48,
+            "candidate_hits": 176,
+            "gained": 15,
+            "lost": 10,
+            "reasons": {
+              "no_evidence": 12,
+              "other_queue": 24,
+              "all_queues": 55
+            }
+          },
+          "school_canteen_institution": {
+            "rows": 69,
+            "highest": 9,
+            "selected": 7,
+            "hits": 6,
+            "missed": 3,
+            "coverage": 0.66666667,
+            "unscored_high": 0,
+            "graded_low": 1,
+            "missed_and_low": 1,
+            "missed_at_top": 2,
+            "candidate_hits": 7,
+            "gained": 1,
+            "lost": 0,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 1,
+              "all_queues": 2
+            }
+          }
+        },
+        "route": {
+          "FT_HISTORICAL": {
+            "rows": 1407,
+            "highest": 332,
+            "selected": 283,
+            "hits": 223,
+            "missed": 109,
+            "coverage": 0.67168675,
+            "unscored_high": 13,
+            "graded_low": 39,
+            "missed_and_low": 39,
+            "missed_at_top": 58,
+            "candidate_hits": 224,
+            "gained": 17,
+            "lost": 16,
+            "reasons": {
+              "no_evidence": 12,
+              "other_queue": 27,
+              "all_queues": 70
+            }
+          }
+        }
+      },
+      "queues": {
+        "fifo": {
+          "rows": 1407,
+          "highest": 332,
+          "selected": 283,
+          "hits": 59,
+          "missed": 273,
+          "coverage": 0.17771084,
+          "precision": 0.20848057,
+          "gained": 18,
+          "lost": 182,
+          "delta": -0.4939759,
+          "missing": 244,
+          "missing_selected": 58,
+          "missing_missed_high": 12
+        },
+        "stack": {
+          "rows": 1407,
+          "highest": 332,
+          "selected": 283,
+          "hits": 223,
+          "missed": 109,
+          "coverage": 0.67168675,
+          "precision": 0.78798587,
+          "gained": 0,
+          "lost": 0,
+          "delta": 0.0,
+          "missing": 244,
+          "missing_selected": 58,
+          "missing_missed_high": 12
+        },
+        "ft": {
+          "rows": 1407,
+          "highest": 332,
+          "selected": 283,
+          "hits": 224,
+          "missed": 108,
+          "coverage": 0.6746988,
+          "precision": 0.79151943,
+          "gained": 27,
+          "lost": 26,
+          "delta": 0.00301205,
+          "missing": 244,
+          "missing_selected": 58,
+          "missing_missed_high": 12
+        },
+        "compat": {
+          "rows": 1407,
+          "highest": 332,
+          "selected": 283,
+          "hits": 224,
+          "missed": 108,
+          "coverage": 0.6746988,
+          "precision": 0.79151943,
+          "gained": 27,
+          "lost": 26,
+          "delta": 0.00301205,
+          "missing": 244,
+          "missing_selected": 58,
+          "missing_missed_high": 12
+        },
+        "candidate": {
+          "rows": 1407,
+          "highest": 332,
+          "selected": 283,
+          "hits": 224,
+          "missed": 108,
+          "coverage": 0.6746988,
+          "precision": 0.79151943,
+          "gained": 17,
+          "lost": 16,
+          "delta": 0.00301205,
+          "missing": 244,
+          "missing_selected": 58,
+          "missing_missed_high": 12
+        }
+      },
+      "masking": {
+        "grade_changes": 0,
+        "stack": {
+          "swaps": 0,
+          "rows": 1407,
+          "highest": 332,
+          "selected": 283,
+          "hits": 223,
+          "missed": 109,
+          "coverage": 0.67168675,
+          "precision": 0.78798587,
+          "gained": 0,
+          "lost": 0,
+          "delta": 0.0,
+          "missing": 244,
+          "missing_selected": 58,
+          "missing_missed_high": 12
+        },
+        "candidate": {
+          "swaps": 1,
+          "rows": 1407,
+          "highest": 332,
+          "selected": 283,
+          "hits": 224,
+          "missed": 108,
+          "coverage": 0.6746988,
+          "precision": 0.79151943,
+          "gained": 1,
+          "lost": 1,
+          "delta": 0.0,
+          "missing": 244,
+          "missing_selected": 58,
+          "missing_missed_high": 12
+        }
+      },
+      "bootstrap": {
+        "draws": 2000,
+        "seed": 250,
+        "valid": 2000,
+        "interval": [
+          -0.00318497,
+          0.01242333
+        ]
+      },
+      "daily": {
+        "stack": {
+          "rows": 1407,
+          "highest": 332,
+          "selected": 283,
+          "hits": 260,
+          "missed": 72,
+          "coverage": 0.78313253,
+          "precision": 0.91872792,
+          "gained": 0,
+          "lost": 0,
+          "delta": 0.0,
+          "missing": 244,
+          "missing_selected": 8,
+          "missing_missed_high": 13,
+          "max_wait": 24,
+          "p95_wait": 6.9,
+          "cities": {
+            "CHICAGO": {
+              "selected": 283,
+              "hits": 260,
+              "max_wait": 24,
+              "p95_wait": 6.9
+            }
+          }
+        },
+        "candidate": {
+          "rows": 1407,
+          "highest": 332,
+          "selected": 283,
+          "hits": 261,
+          "missed": 71,
+          "coverage": 0.78614458,
+          "precision": 0.92226148,
+          "gained": 13,
+          "lost": 12,
+          "delta": 0.00301205,
+          "missing": 244,
+          "missing_selected": 8,
+          "missing_missed_high": 13,
+          "max_wait": 24,
+          "p95_wait": 6.0,
+          "cities": {
+            "CHICAGO": {
+              "selected": 283,
+              "hits": 261,
+              "max_wait": 24,
+              "p95_wait": 6.0
+            }
+          }
+        }
+      }
+    },
+    "third": {
+      "summary": {
+        "rows": 4415,
+        "highest": 887,
+        "selected": 885,
+        "hits": 586,
+        "missed": 301,
+        "coverage": 0.66065389,
+        "unscored_high": 21,
+        "graded_low": 301,
+        "missed_and_low": 275,
+        "missed_at_top": 9,
+        "candidate_hits": 644,
+        "gained": 92,
+        "lost": 34,
+        "reasons": {
+          "no_evidence": 17,
+          "other_queue": 206,
+          "all_queues": 78
+        }
+      },
+      "subjects": 3511,
+      "classification": {
+        "scored": 3634,
+        "high_scored": 866,
+        "high_predicted": 697,
+        "false_high": 132,
+        "high_recall": 0.65242494
+      },
+      "evidence": {
+        "missing": {
+          "rows": 781,
+          "highest": 21,
+          "selected": 158,
+          "hits": 4,
+          "missed": 17,
+          "coverage": 0.19047619,
+          "unscored_high": 21,
+          "graded_low": 0,
+          "missed_and_low": 0,
+          "missed_at_top": 0,
+          "candidate_hits": 4,
+          "gained": 0,
+          "lost": 0,
+          "reasons": {
+            "no_evidence": 17,
+            "other_queue": 0,
+            "all_queues": 0
+          }
+        },
+        "truncated": {
+          "rows": 1198,
+          "highest": 527,
+          "selected": 408,
+          "hits": 312,
+          "missed": 215,
+          "coverage": 0.59203036,
+          "unscored_high": 0,
+          "graded_low": 231,
+          "missed_and_low": 212,
+          "missed_at_top": 3,
+          "candidate_hits": 372,
+          "gained": 79,
+          "lost": 19,
+          "reasons": {
+            "no_evidence": 0,
+            "other_queue": 176,
+            "all_queues": 39
+          }
+        },
+        "repeated": {
+          "rows": 458,
+          "highest": 10,
+          "selected": 9,
+          "hits": 8,
+          "missed": 2,
+          "coverage": 0.8,
+          "unscored_high": 0,
+          "graded_low": 3,
+          "missed_and_low": 2,
+          "missed_at_top": 0,
+          "candidate_hits": 8,
+          "gained": 0,
+          "lost": 0,
+          "reasons": {
+            "no_evidence": 0,
+            "other_queue": 0,
+            "all_queues": 2
+          }
+        },
+        "outcome_cue": {
+          "rows": 9,
+          "highest": 5,
+          "selected": 1,
+          "hits": 1,
+          "missed": 4,
+          "coverage": 0.2,
+          "unscored_high": 0,
+          "graded_low": 4,
+          "missed_and_low": 4,
+          "missed_at_top": 0,
+          "candidate_hits": 2,
+          "gained": 1,
+          "lost": 0,
+          "reasons": {
+            "no_evidence": 0,
+            "other_queue": 2,
+            "all_queues": 2
+          }
+        },
+        "no_history": {
+          "rows": 656,
+          "highest": 187,
+          "selected": 225,
+          "hits": 155,
+          "missed": 32,
+          "coverage": 0.82887701,
+          "unscored_high": 19,
+          "graded_low": 19,
+          "missed_and_low": 16,
+          "missed_at_top": 1,
+          "candidate_hits": 156,
+          "gained": 5,
+          "lost": 4,
+          "reasons": {
+            "no_evidence": 15,
+            "other_queue": 11,
+            "all_queues": 6
+          }
+        },
+        "missing_with_history": {
+          "rows": 599,
+          "highest": 2,
+          "selected": 122,
+          "hits": 0,
+          "missed": 2,
+          "coverage": 0.0,
+          "unscored_high": 2,
+          "graded_low": 0,
+          "missed_and_low": 0,
+          "missed_at_top": 0,
+          "candidate_hits": 0,
+          "gained": 0,
+          "lost": 0,
+          "reasons": {
+            "no_evidence": 2,
+            "other_queue": 0,
+            "all_queues": 0
+          }
+        }
+      },
+      "groups": {
+        "city": {
+          "CHICAGO": {
+            "rows": 3417,
+            "highest": 697,
+            "selected": 684,
+            "hits": 414,
+            "missed": 283,
+            "coverage": 0.59397418,
+            "unscored_high": 21,
+            "graded_low": 280,
+            "missed_and_low": 259,
+            "missed_at_top": 7,
+            "candidate_hits": 469,
+            "gained": 87,
+            "lost": 32,
+            "reasons": {
+              "no_evidence": 17,
+              "other_queue": 200,
+              "all_queues": 66
+            }
+          },
+          "NYC": {
+            "rows": 998,
+            "highest": 190,
+            "selected": 201,
+            "hits": 172,
+            "missed": 18,
+            "coverage": 0.90526316,
+            "unscored_high": 0,
+            "graded_low": 21,
+            "missed_and_low": 16,
+            "missed_at_top": 2,
+            "candidate_hits": 175,
+            "gained": 5,
+            "lost": 2,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 6,
+              "all_queues": 12
+            }
+          }
+        },
+        "month": {
+          "2025-04": {
+            "rows": 1550,
+            "highest": 281,
+            "selected": 311,
+            "hits": 191,
+            "missed": 90,
+            "coverage": 0.6797153,
+            "unscored_high": 7,
+            "graded_low": 105,
+            "missed_and_low": 84,
+            "missed_at_top": 1,
+            "candidate_hits": 215,
+            "gained": 30,
+            "lost": 6,
+            "reasons": {
+              "no_evidence": 5,
+              "other_queue": 68,
+              "all_queues": 17
+            }
+          },
+          "2025-10": {
+            "rows": 1398,
+            "highest": 297,
+            "selected": 280,
+            "hits": 188,
+            "missed": 109,
+            "coverage": 0.63299663,
+            "unscored_high": 9,
+            "graded_low": 99,
+            "missed_and_low": 95,
+            "missed_at_top": 5,
+            "candidate_hits": 207,
+            "gained": 32,
+            "lost": 13,
+            "reasons": {
+              "no_evidence": 9,
+              "other_queue": 74,
+              "all_queues": 26
+            }
+          },
+          "2026-04": {
+            "rows": 1467,
+            "highest": 309,
+            "selected": 294,
+            "hits": 207,
+            "missed": 102,
+            "coverage": 0.66990291,
+            "unscored_high": 5,
+            "graded_low": 97,
+            "missed_and_low": 96,
+            "missed_at_top": 3,
+            "candidate_hits": 222,
+            "gained": 30,
+            "lost": 15,
+            "reasons": {
+              "no_evidence": 3,
+              "other_queue": 64,
+              "all_queues": 35
+            }
+          }
+        },
+        "facility": {
+          "cafe_bakery_drinks": {
+            "rows": 216,
+            "highest": 40,
+            "selected": 44,
+            "hits": 35,
+            "missed": 5,
+            "coverage": 0.875,
+            "unscored_high": 0,
+            "graded_low": 7,
+            "missed_and_low": 4,
+            "missed_at_top": 1,
+            "candidate_hits": 35,
+            "gained": 1,
+            "lost": 1,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 1,
+              "all_queues": 4
+            }
+          },
+          "fast_food_deli": {
+            "rows": 82,
+            "highest": 7,
+            "selected": 7,
+            "hits": 5,
+            "missed": 2,
+            "coverage": 0.71428571,
+            "unscored_high": 0,
+            "graded_low": 3,
+            "missed_and_low": 2,
+            "missed_at_top": 0,
+            "candidate_hits": 5,
+            "gained": 0,
+            "lost": 0,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 1,
+              "all_queues": 1
+            }
+          },
+          "grocery_market": {
+            "rows": 318,
+            "highest": 83,
+            "selected": 70,
+            "hits": 48,
+            "missed": 35,
+            "coverage": 0.57831325,
+            "unscored_high": 2,
+            "graded_low": 34,
+            "missed_and_low": 33,
+            "missed_at_top": 0,
+            "candidate_hits": 50,
+            "gained": 8,
+            "lost": 6,
+            "reasons": {
+              "no_evidence": 2,
+              "other_queue": 23,
+              "all_queues": 10
+            }
+          },
+          "other": {
+            "rows": 400,
+            "highest": 67,
+            "selected": 79,
+            "hits": 53,
+            "missed": 14,
+            "coverage": 0.79104478,
+            "unscored_high": 1,
+            "graded_low": 15,
+            "missed_and_low": 12,
+            "missed_at_top": 1,
+            "candidate_hits": 55,
+            "gained": 6,
+            "lost": 4,
+            "reasons": {
+              "no_evidence": 1,
+              "other_queue": 9,
+              "all_queues": 4
+            }
+          },
+          "restaurant_asian": {
+            "rows": 187,
+            "highest": 47,
+            "selected": 57,
+            "hits": 44,
+            "missed": 3,
+            "coverage": 0.93617021,
+            "unscored_high": 0,
+            "graded_low": 3,
+            "missed_and_low": 3,
+            "missed_at_top": 0,
+            "candidate_hits": 45,
+            "gained": 1,
+            "lost": 0,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 1,
+              "all_queues": 2
+            }
+          },
+          "restaurant_general": {
+            "rows": 2633,
+            "highest": 519,
+            "selected": 492,
+            "hits": 302,
+            "missed": 217,
+            "coverage": 0.58188825,
+            "unscored_high": 17,
+            "graded_low": 215,
+            "missed_and_low": 198,
+            "missed_at_top": 6,
+            "candidate_hits": 347,
+            "gained": 64,
+            "lost": 19,
+            "reasons": {
+              "no_evidence": 13,
+              "other_queue": 153,
+              "all_queues": 51
+            }
+          },
+          "restaurant_latin_italian": {
+            "rows": 227,
+            "highest": 46,
+            "selected": 44,
+            "hits": 42,
+            "missed": 4,
+            "coverage": 0.91304348,
+            "unscored_high": 0,
+            "graded_low": 4,
+            "missed_and_low": 4,
+            "missed_at_top": 0,
+            "candidate_hits": 44,
+            "gained": 2,
+            "lost": 0,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 2,
+              "all_queues": 2
+            }
+          },
+          "school_canteen_institution": {
+            "rows": 352,
+            "highest": 78,
+            "selected": 92,
+            "hits": 57,
+            "missed": 21,
+            "coverage": 0.73076923,
+            "unscored_high": 1,
+            "graded_low": 20,
+            "missed_and_low": 19,
+            "missed_at_top": 1,
+            "candidate_hits": 63,
+            "gained": 10,
+            "lost": 4,
+            "reasons": {
+              "no_evidence": 1,
+              "other_queue": 16,
+              "all_queues": 4
+            }
+          }
+        },
+        "route": {
+          "FT_NYC": {
+            "rows": 998,
+            "highest": 190,
+            "selected": 201,
+            "hits": 172,
+            "missed": 18,
+            "coverage": 0.90526316,
+            "unscored_high": 0,
+            "graded_low": 21,
+            "missed_and_low": 16,
+            "missed_at_top": 2,
+            "candidate_hits": 175,
+            "gained": 5,
+            "lost": 2,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 6,
+              "all_queues": 12
+            }
+          },
+          "XGB_RAW": {
+            "rows": 3417,
+            "highest": 697,
+            "selected": 684,
+            "hits": 414,
+            "missed": 283,
+            "coverage": 0.59397418,
+            "unscored_high": 21,
+            "graded_low": 280,
+            "missed_and_low": 259,
+            "missed_at_top": 7,
+            "candidate_hits": 469,
+            "gained": 87,
+            "lost": 32,
+            "reasons": {
+              "no_evidence": 17,
+              "other_queue": 200,
+              "all_queues": 66
+            }
+          }
+        }
+      },
+      "queues": {
+        "fifo": {
+          "rows": 4415,
+          "highest": 887,
+          "selected": 885,
+          "hits": 176,
+          "missed": 711,
+          "coverage": 0.19842165,
+          "precision": 0.19887006,
+          "gained": 51,
+          "lost": 461,
+          "delta": -0.46223224,
+          "missing": 781,
+          "missing_selected": 158,
+          "missing_missed_high": 17
+        },
+        "stack": {
+          "rows": 4415,
+          "highest": 887,
+          "selected": 885,
+          "hits": 586,
+          "missed": 301,
+          "coverage": 0.66065389,
+          "precision": 0.66214689,
+          "gained": 0,
+          "lost": 0,
+          "delta": 0.0,
+          "missing": 781,
+          "missing_selected": 158,
+          "missing_missed_high": 17
+        },
+        "ft": {
+          "rows": 4415,
+          "highest": 887,
+          "selected": 885,
+          "hits": 575,
+          "missed": 312,
+          "coverage": 0.64825254,
+          "precision": 0.64971751,
+          "gained": 87,
+          "lost": 98,
+          "delta": -0.01240135,
+          "missing": 781,
+          "missing_selected": 158,
+          "missing_missed_high": 17
+        },
+        "compat": {
+          "rows": 4415,
+          "highest": 887,
+          "selected": 885,
+          "hits": 671,
+          "missed": 216,
+          "coverage": 0.75648253,
+          "precision": 0.75819209,
+          "gained": 184,
+          "lost": 99,
+          "delta": 0.09582864,
+          "missing": 781,
+          "missing_selected": 158,
+          "missing_missed_high": 17
+        },
+        "candidate": {
+          "rows": 4415,
+          "highest": 887,
+          "selected": 885,
+          "hits": 644,
+          "missed": 243,
+          "coverage": 0.72604284,
+          "precision": 0.72768362,
+          "gained": 92,
+          "lost": 34,
+          "delta": 0.06538895,
+          "missing": 781,
+          "missing_selected": 158,
+          "missing_missed_high": 17
+        }
+      },
+      "masking": {
+        "grade_changes": 0,
+        "stack": {
+          "swaps": 0,
+          "rows": 4415,
+          "highest": 887,
+          "selected": 885,
+          "hits": 586,
+          "missed": 301,
+          "coverage": 0.66065389,
+          "precision": 0.66214689,
+          "gained": 0,
+          "lost": 0,
+          "delta": 0.0,
+          "missing": 781,
+          "missing_selected": 158,
+          "missing_missed_high": 17
+        },
+        "candidate": {
+          "swaps": 0,
+          "rows": 4415,
+          "highest": 887,
+          "selected": 885,
+          "hits": 644,
+          "missed": 243,
+          "coverage": 0.72604284,
+          "precision": 0.72768362,
+          "gained": 0,
+          "lost": 0,
+          "delta": 0.0,
+          "missing": 781,
+          "missing_selected": 158,
+          "missing_missed_high": 17
+        }
+      },
+      "bootstrap": {
+        "draws": 2000,
+        "seed": 250,
+        "valid": 2000,
+        "interval": [
+          0.04772602,
+          0.080408
+        ]
+      },
+      "daily": {
+        "stack": {
+          "rows": 4415,
+          "highest": 887,
+          "selected": 885,
+          "hits": 637,
+          "missed": 250,
+          "coverage": 0.71815107,
+          "precision": 0.71977401,
+          "gained": 0,
+          "lost": 0,
+          "delta": 0.0,
+          "missing": 781,
+          "missing_selected": 19,
+          "missing_missed_high": 21,
+          "max_wait": 28,
+          "p95_wait": 6.8,
+          "cities": {
+            "CHICAGO": {
+              "selected": 684,
+              "hits": 466,
+              "max_wait": 28,
+              "p95_wait": 7.0
+            },
+            "NYC": {
+              "selected": 201,
+              "hits": 171,
+              "max_wait": 20,
+              "p95_wait": 4.0
+            }
+          }
+        },
+        "candidate": {
+          "rows": 4415,
+          "highest": 887,
+          "selected": 885,
+          "hits": 702,
+          "missed": 185,
+          "coverage": 0.79143179,
+          "precision": 0.79322034,
+          "gained": 94,
+          "lost": 29,
+          "delta": 0.07328072,
+          "missing": 781,
+          "missing_selected": 20,
+          "missing_missed_high": 21,
+          "max_wait": 28,
+          "p95_wait": 6.0,
+          "cities": {
+            "CHICAGO": {
+              "selected": 684,
+              "hits": 531,
+              "max_wait": 28,
+              "p95_wait": 7.0
+            },
+            "NYC": {
+              "selected": 201,
+              "hits": 171,
+              "max_wait": 14,
+              "p95_wait": 5.0
+            }
+          }
+        }
+      }
+    },
+    "fourth": {
+      "summary": {
+        "rows": 1562,
+        "highest": 327,
+        "selected": 315,
+        "hits": 237,
+        "missed": 90,
+        "coverage": 0.72477064,
+        "unscored_high": 23,
+        "graded_low": 50,
+        "missed_and_low": 42,
+        "missed_at_top": 30,
+        "candidate_hits": 234,
+        "gained": 13,
+        "lost": 16,
+        "reasons": {
+          "no_evidence": 18,
+          "other_queue": 34,
+          "all_queues": 38
+        }
+      },
+      "subjects": 1385,
+      "classification": {
+        "scored": 1270,
+        "high_scored": 304,
+        "high_predicted": 298,
+        "false_high": 44,
+        "high_recall": 0.83552632
+      },
+      "evidence": {
+        "missing": {
+          "rows": 292,
+          "highest": 23,
+          "selected": 59,
+          "hits": 5,
+          "missed": 18,
+          "coverage": 0.2173913,
+          "unscored_high": 23,
+          "graded_low": 0,
+          "missed_and_low": 0,
+          "missed_at_top": 0,
+          "candidate_hits": 5,
+          "gained": 0,
+          "lost": 0,
+          "reasons": {
+            "no_evidence": 18,
+            "other_queue": 0,
+            "all_queues": 0
+          }
+        },
+        "truncated": {
+          "rows": 171,
+          "highest": 95,
+          "selected": 64,
+          "hits": 60,
+          "missed": 35,
+          "coverage": 0.63157895,
+          "unscored_high": 0,
+          "graded_low": 17,
+          "missed_and_low": 17,
+          "missed_at_top": 18,
+          "candidate_hits": 66,
+          "gained": 10,
+          "lost": 4,
+          "reasons": {
+            "no_evidence": 0,
+            "other_queue": 26,
+            "all_queues": 9
+          }
+        },
+        "repeated": {
+          "rows": 366,
+          "highest": 9,
+          "selected": 7,
+          "hits": 7,
+          "missed": 2,
+          "coverage": 0.77777778,
+          "unscored_high": 0,
+          "graded_low": 3,
+          "missed_and_low": 2,
+          "missed_at_top": 0,
+          "candidate_hits": 7,
+          "gained": 0,
+          "lost": 0,
+          "reasons": {
+            "no_evidence": 0,
+            "other_queue": 0,
+            "all_queues": 2
+          }
+        },
+        "outcome_cue": {
+          "rows": 2,
+          "highest": 2,
+          "selected": 2,
+          "hits": 2,
+          "missed": 0,
+          "coverage": 1.0,
+          "unscored_high": 0,
+          "graded_low": 0,
+          "missed_and_low": 0,
+          "missed_at_top": 0,
+          "candidate_hits": 2,
+          "gained": 0,
+          "lost": 0,
+          "reasons": {
+            "no_evidence": 0,
+            "other_queue": 0,
+            "all_queues": 0
+          }
+        },
+        "no_history": {
+          "rows": 606,
+          "highest": 166,
+          "selected": 153,
+          "hits": 109,
+          "missed": 57,
+          "coverage": 0.65662651,
+          "unscored_high": 23,
+          "graded_low": 17,
+          "missed_and_low": 17,
+          "missed_at_top": 22,
+          "candidate_hits": 110,
+          "gained": 8,
+          "lost": 7,
+          "reasons": {
+            "no_evidence": 18,
+            "other_queue": 17,
+            "all_queues": 22
+          }
+        },
+        "missing_with_history": {
+          "rows": 100,
+          "highest": 0,
+          "selected": 22,
+          "hits": 0,
+          "missed": 0,
+          "coverage": null,
+          "unscored_high": 0,
+          "graded_low": 0,
+          "missed_and_low": 0,
+          "missed_at_top": 0,
+          "candidate_hits": 0,
+          "gained": 0,
+          "lost": 0,
+          "reasons": {
+            "no_evidence": 0,
+            "other_queue": 0,
+            "all_queues": 0
+          }
+        }
+      },
+      "groups": {
+        "city": {
+          "CHICAGO": {
+            "rows": 663,
+            "highest": 150,
+            "selected": 134,
+            "hits": 79,
+            "missed": 71,
+            "coverage": 0.52666667,
+            "unscored_high": 23,
+            "graded_low": 23,
+            "missed_and_low": 23,
+            "missed_at_top": 30,
+            "candidate_hits": 83,
+            "gained": 11,
+            "lost": 7,
+            "reasons": {
+              "no_evidence": 18,
+              "other_queue": 30,
+              "all_queues": 23
+            }
+          },
+          "NYC": {
+            "rows": 899,
+            "highest": 177,
+            "selected": 181,
+            "hits": 158,
+            "missed": 19,
+            "coverage": 0.89265537,
+            "unscored_high": 0,
+            "graded_low": 27,
+            "missed_and_low": 19,
+            "missed_at_top": 0,
+            "candidate_hits": 151,
+            "gained": 2,
+            "lost": 9,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 4,
+              "all_queues": 15
+            }
+          }
+        },
+        "month": {
+          "2026-06": {
+            "rows": 520,
+            "highest": 120,
+            "selected": 105,
+            "hits": 84,
+            "missed": 36,
+            "coverage": 0.7,
+            "unscored_high": 9,
+            "graded_low": 18,
+            "missed_and_low": 17,
+            "missed_at_top": 10,
+            "candidate_hits": 82,
+            "gained": 5,
+            "lost": 7,
+            "reasons": {
+              "no_evidence": 9,
+              "other_queue": 14,
+              "all_queues": 13
+            }
+          },
+          "2026-08": {
+            "rows": 501,
+            "highest": 103,
+            "selected": 101,
+            "hits": 83,
+            "missed": 20,
+            "coverage": 0.80582524,
+            "unscored_high": 6,
+            "graded_low": 8,
+            "missed_and_low": 8,
+            "missed_at_top": 8,
+            "candidate_hits": 81,
+            "gained": 3,
+            "lost": 5,
+            "reasons": {
+              "no_evidence": 4,
+              "other_queue": 8,
+              "all_queues": 8
+            }
+          },
+          "2026-10": {
+            "rows": 541,
+            "highest": 104,
+            "selected": 109,
+            "hits": 70,
+            "missed": 34,
+            "coverage": 0.67307692,
+            "unscored_high": 8,
+            "graded_low": 24,
+            "missed_and_low": 17,
+            "missed_at_top": 12,
+            "candidate_hits": 71,
+            "gained": 5,
+            "lost": 4,
+            "reasons": {
+              "no_evidence": 5,
+              "other_queue": 12,
+              "all_queues": 17
+            }
+          }
+        },
+        "facility": {
+          "cafe_bakery_drinks": {
+            "rows": 164,
+            "highest": 28,
+            "selected": 26,
+            "hits": 22,
+            "missed": 6,
+            "coverage": 0.78571429,
+            "unscored_high": 0,
+            "graded_low": 6,
+            "missed_and_low": 5,
+            "missed_at_top": 1,
+            "candidate_hits": 21,
+            "gained": 2,
+            "lost": 3,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 3,
+              "all_queues": 3
+            }
+          },
+          "fast_food_deli": {
+            "rows": 74,
+            "highest": 9,
+            "selected": 8,
+            "hits": 5,
+            "missed": 4,
+            "coverage": 0.55555556,
+            "unscored_high": 0,
+            "graded_low": 6,
+            "missed_and_low": 4,
+            "missed_at_top": 0,
+            "candidate_hits": 5,
+            "gained": 0,
+            "lost": 0,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 0,
+              "all_queues": 4
+            }
+          },
+          "grocery_market": {
+            "rows": 118,
+            "highest": 23,
+            "selected": 19,
+            "hits": 8,
+            "missed": 15,
+            "coverage": 0.34782609,
+            "unscored_high": 2,
+            "graded_low": 5,
+            "missed_and_low": 5,
+            "missed_at_top": 8,
+            "candidate_hits": 12,
+            "gained": 5,
+            "lost": 1,
+            "reasons": {
+              "no_evidence": 2,
+              "other_queue": 9,
+              "all_queues": 4
+            }
+          },
+          "other": {
+            "rows": 202,
+            "highest": 47,
+            "selected": 45,
+            "hits": 36,
+            "missed": 11,
+            "coverage": 0.76595745,
+            "unscored_high": 2,
+            "graded_low": 7,
+            "missed_and_low": 7,
+            "missed_at_top": 2,
+            "candidate_hits": 33,
+            "gained": 1,
+            "lost": 4,
+            "reasons": {
+              "no_evidence": 2,
+              "other_queue": 4,
+              "all_queues": 5
+            }
+          },
+          "restaurant_asian": {
+            "rows": 169,
+            "highest": 47,
+            "selected": 48,
+            "hits": 45,
+            "missed": 2,
+            "coverage": 0.95744681,
+            "unscored_high": 0,
+            "graded_low": 5,
+            "missed_and_low": 2,
+            "missed_at_top": 0,
+            "candidate_hits": 45,
+            "gained": 1,
+            "lost": 1,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 1,
+              "all_queues": 1
+            }
+          },
+          "restaurant_general": {
+            "rows": 635,
+            "highest": 127,
+            "selected": 118,
+            "hits": 79,
+            "missed": 48,
+            "coverage": 0.62204724,
+            "unscored_high": 19,
+            "graded_low": 17,
+            "missed_and_low": 16,
+            "missed_at_top": 18,
+            "candidate_hits": 77,
+            "gained": 4,
+            "lost": 6,
+            "reasons": {
+              "no_evidence": 14,
+              "other_queue": 17,
+              "all_queues": 17
+            }
+          },
+          "restaurant_latin_italian": {
+            "rows": 186,
+            "highest": 45,
+            "selected": 48,
+            "hits": 42,
+            "missed": 3,
+            "coverage": 0.93333333,
+            "unscored_high": 0,
+            "graded_low": 4,
+            "missed_and_low": 3,
+            "missed_at_top": 0,
+            "candidate_hits": 41,
+            "gained": 0,
+            "lost": 1,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 0,
+              "all_queues": 3
+            }
+          },
+          "school_canteen_institution": {
+            "rows": 14,
+            "highest": 1,
+            "selected": 3,
+            "hits": 0,
+            "missed": 1,
+            "coverage": 0.0,
+            "unscored_high": 0,
+            "graded_low": 0,
+            "missed_and_low": 0,
+            "missed_at_top": 1,
+            "candidate_hits": 0,
+            "gained": 0,
+            "lost": 0,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 0,
+              "all_queues": 1
+            }
+          }
+        },
+        "route": {
+          "FT_NYC": {
+            "rows": 899,
+            "highest": 177,
+            "selected": 181,
+            "hits": 158,
+            "missed": 19,
+            "coverage": 0.89265537,
+            "unscored_high": 0,
+            "graded_low": 27,
+            "missed_and_low": 19,
+            "missed_at_top": 0,
+            "candidate_hits": 151,
+            "gained": 2,
+            "lost": 9,
+            "reasons": {
+              "no_evidence": 0,
+              "other_queue": 4,
+              "all_queues": 15
+            }
+          },
+          "XGB_RAW": {
+            "rows": 663,
+            "highest": 150,
+            "selected": 134,
+            "hits": 79,
+            "missed": 71,
+            "coverage": 0.52666667,
+            "unscored_high": 23,
+            "graded_low": 23,
+            "missed_and_low": 23,
+            "missed_at_top": 30,
+            "candidate_hits": 83,
+            "gained": 11,
+            "lost": 7,
+            "reasons": {
+              "no_evidence": 18,
+              "other_queue": 30,
+              "all_queues": 23
+            }
+          }
+        }
+      },
+      "queues": {
+        "fifo": {
+          "rows": 1562,
+          "highest": 327,
+          "selected": 315,
+          "hits": 73,
+          "missed": 254,
+          "coverage": 0.22324159,
+          "precision": 0.23174603,
+          "gained": 10,
+          "lost": 174,
+          "delta": -0.50152905,
+          "missing": 292,
+          "missing_selected": 59,
+          "missing_missed_high": 18
+        },
+        "stack": {
+          "rows": 1562,
+          "highest": 327,
+          "selected": 315,
+          "hits": 237,
+          "missed": 90,
+          "coverage": 0.72477064,
+          "precision": 0.75238095,
+          "gained": 0,
+          "lost": 0,
+          "delta": 0.0,
+          "missing": 292,
+          "missing_selected": 59,
+          "missing_missed_high": 18
+        },
+        "ft": {
+          "rows": 1562,
+          "highest": 327,
+          "selected": 315,
+          "hits": 223,
+          "missed": 104,
+          "coverage": 0.68195719,
+          "precision": 0.70793651,
+          "gained": 16,
+          "lost": 30,
+          "delta": -0.04281346,
+          "missing": 292,
+          "missing_selected": 59,
+          "missing_missed_high": 18
+        },
+        "compat": {
+          "rows": 1562,
+          "highest": 327,
+          "selected": 315,
+          "hits": 231,
+          "missed": 96,
+          "coverage": 0.70642202,
+          "precision": 0.73333333,
+          "gained": 28,
+          "lost": 34,
+          "delta": -0.01834862,
+          "missing": 292,
+          "missing_selected": 59,
+          "missing_missed_high": 18
+        },
+        "candidate": {
+          "rows": 1562,
+          "highest": 327,
+          "selected": 315,
+          "hits": 234,
+          "missed": 93,
+          "coverage": 0.71559633,
+          "precision": 0.74285714,
+          "gained": 13,
+          "lost": 16,
+          "delta": -0.00917431,
+          "missing": 292,
+          "missing_selected": 59,
+          "missing_missed_high": 18
+        }
+      },
+      "masking": {
+        "grade_changes": 0,
+        "stack": {
+          "swaps": 0,
+          "rows": 1562,
+          "highest": 327,
+          "selected": 315,
+          "hits": 237,
+          "missed": 90,
+          "coverage": 0.72477064,
+          "precision": 0.75238095,
+          "gained": 0,
+          "lost": 0,
+          "delta": 0.0,
+          "missing": 292,
+          "missing_selected": 59,
+          "missing_missed_high": 18
+        },
+        "candidate": {
+          "swaps": 0,
+          "rows": 1562,
+          "highest": 327,
+          "selected": 315,
+          "hits": 234,
+          "missed": 93,
+          "coverage": 0.71559633,
+          "precision": 0.74285714,
+          "gained": 0,
+          "lost": 0,
+          "delta": 0.0,
+          "missing": 292,
+          "missing_selected": 59,
+          "missing_missed_high": 18
+        }
+      },
+      "bootstrap": {
+        "draws": 2000,
+        "seed": 250,
+        "valid": 2000,
+        "interval": [
+          -0.015625,
+          0.02523859
+        ]
+      },
+      "daily": {
+        "stack": {
+          "rows": 1562,
+          "highest": 327,
+          "selected": 315,
+          "hits": 257,
+          "missed": 70,
+          "coverage": 0.78593272,
+          "precision": 0.81587302,
+          "gained": 0,
+          "lost": 0,
+          "delta": 0.0,
+          "missing": 292,
+          "missing_selected": 13,
+          "missing_missed_high": 19,
+          "max_wait": 23,
+          "p95_wait": 8.0,
+          "cities": {
+            "CHICAGO": {
+              "selected": 134,
+              "hits": 98,
+              "max_wait": 23,
+              "p95_wait": 9.35
+            },
+            "NYC": {
+              "selected": 181,
+              "hits": 159,
+              "max_wait": 20,
+              "p95_wait": 8.0
+            }
+          }
+        },
+        "candidate": {
+          "rows": 1562,
+          "highest": 327,
+          "selected": 315,
+          "hits": 263,
+          "missed": 64,
+          "coverage": 0.80428135,
+          "precision": 0.83492063,
+          "gained": 18,
+          "lost": 12,
+          "delta": 0.01834862,
+          "missing": 292,
+          "missing_selected": 13,
+          "missing_missed_high": 19,
+          "max_wait": 21,
+          "p95_wait": 9.0,
+          "cities": {
+            "CHICAGO": {
+              "selected": 134,
+              "hits": 110,
+              "max_wait": 21,
+              "p95_wait": 9.35
+            },
+            "NYC": {
+              "selected": 181,
+              "hits": 153,
+              "max_wait": 20,
+              "p95_wait": 7.0
+            }
+          }
+        }
+      }
+    }
+  }
+}

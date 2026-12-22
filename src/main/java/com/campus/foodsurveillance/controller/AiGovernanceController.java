@@ -11,6 +11,7 @@ import com.campus.foodsurveillance.model.AiPolicyConfig;
 import com.campus.foodsurveillance.model.AiReviewFeedback;
 import com.campus.foodsurveillance.service.AiGovernanceService;
 import com.campus.foodsurveillance.vo.ReviewQueuePageVO;
+import com.campus.foodsurveillance.vo.ReviewLearningVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
@@ -73,7 +74,7 @@ public class AiGovernanceController {
         return Result.success(aiGovernanceService.getReviewQueue(dataDomain, stallId, limit));
     }
 
-    @Operation(summary = "分页查询巡检复核工单与同范围状态统计", description = "监管员可筛选档口，商户仅可查看本人档口。summary 统计同一分区、档口和搜索范围的所有状态。records 与 total 额外应用复核状态筛选。")
+    @Operation(summary = "分页查询巡检复核工单与同范围状态统计", description = "监管员可筛选档口，商户仅可查看本人档口。summary 统计同一分区、档口和搜索范围的所有常规状态。SPOT_CHECK 为管理员独立抽查列表，不含常规统计。")
     @RequireRole({"ADMIN", "STALL_STAFF"})
     @GetMapping("/review-queue-page")
     public Result<ReviewQueuePageVO> getReviewQueuePage(
@@ -86,6 +87,14 @@ public class AiGovernanceController {
         response.setHeader("Cache-Control", "private, no-store");
         return Result.success(aiGovernanceService.getReviewQueuePage(
                 page, size, dataDomain, stallId, reviewStatus, keyword));
+    }
+
+    @Operation(summary = "现场巡检反馈学习与分组回放", description = "仅管理员，按模型版本返回匿名汇总。不会应用候选阈值。")
+    @RequireRole("ADMIN")
+    @GetMapping("/review-learning")
+    public Result<ReviewLearningVO> reviewLearning(HttpServletResponse response) {
+        response.setHeader("Cache-Control", "private, no-store");
+        return Result.success(aiGovernanceService.reviewLearning());
     }
 
     @Operation(summary = "提交巡检人工复核与纠偏定案", description = "仅 ADMIN。携带本次操作号 requestId 与证据页的 reviewVersion（填入 expectedVersion）。相同操作重试返回首次结果，版本或内容冲突返回 409。")

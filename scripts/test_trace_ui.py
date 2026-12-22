@@ -63,6 +63,12 @@ class BrowserTest(MySQLTest):
                             (before["original"]["model"], before["decision"]["modelVersion"],
                              api("ml-inspection/dl-health")["status"]))
             self.assertEqual("REVIEW_REQUIRED", before["status"])
+            facts = before["decision"]["reviewAdvice"]
+            self.assertEqual("inspection-guard-v1", facts["highRisk"]["policy"])
+            self.assertIn(facts["ftLevel"], before["decision"]["classProbabilities"])
+            self.assertIn(facts["treeLevel"], before["decision"]["classProbabilities"])
+            if facts["ftLevel"] != facts["treeLevel"]:
+                self.assertIn("MODEL_DISAGREEMENT", before["decision"]["reviewReasons"])
         # No inference process is left when the reviewer acts or the browser opens.
         verdict = "ACCURATE" if before["original"]["level"] == "HIGH_HAZARD" else "FALSE_NEGATIVE"
         api("ai-governance/review-feedback", dict(inspectionId=ident, requestId="browser-review",
@@ -70,6 +76,7 @@ class BrowserTest(MySQLTest):
             reviewNote="隔离演练，已人工核对温控异常记录", syncWorkOrder=True))
         after = api(path)
         self.assertEqual(before["original"], after["original"])
+        self.assertEqual(before["decision"]["reviewAdvice"], after["decision"]["reviewAdvice"])
         self.assertEqual("PENDING", after["status"])
         return str(ident)
 

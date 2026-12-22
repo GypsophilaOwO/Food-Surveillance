@@ -142,6 +142,9 @@ export function ReviewDecisionDialog({ item, onClose, onRefresh }: Props) {
             </div>
             <Textarea id="review-note" rows={3} value={note} maxLength={500} required={required}
               onChange={event => setNote(event.target.value)} placeholder="记录现场快检、留样核查或工艺豁免依据..." />
+            {item.inspectionSource === 'ON_SITE' && <p className="text-xs text-muted-foreground">
+              反馈学习仅考虑已同步且有核验依据的定案。备注内容不会用作模型输入。
+            </p>}
           </div>
         </fieldset>
         {unconfirmed && !outdated && <p role="status" className="text-xs text-amber-700 dark:text-amber-300">

@@ -1,0 +1,9 @@
+{
+  "id": "stack-nyc-v1",
+  "modelVersion": "sha256:417bf2147c610edefe19e36b1d71cda746a4babb380f1f7f5b93556d34a5c083",
+  "temperature": 0.844388,
+  "source": "d817681d45a442adfe12c0ba990de8926736d649ec209fde3955ffb02ed98926",
+  "window": "third",
+  "route": "FT_NYC",
+  "n": 962
+}

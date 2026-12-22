@@ -2,6 +2,8 @@ import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 import { JSDOM } from 'jsdom'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 
 let server, filters, review, reports
 before(async () => {
@@ -15,6 +17,55 @@ before(async () => {
   reports = await load('redactedReport')
 })
 after(async () => { await server?.close() })
+
+test('复核解释区分模型分歧、保护规则和历史证据，不向标签用户承诺派单', async () => {
+  const { PredictionReasoning, InspectionReasoning } = await server.ssrLoadModule('/src/pages/inspection/InspectionReasoning.tsx')
+  const text = (component, props) =>
+    new JSDOM(renderToStaticMarkup(createElement(component, props))).window.document.body.textContent
+  const prediction = {predictedLevel:'LOW_RISK',needsHumanReview:true,confidence:.81,reviewConfidenceFloor:.78,
+    reviewReasons:['MODEL_DISAGREEMENT','TRUNCATED_TEXT','MODEL_DISAGREEMENT'],
+    reviewAdvice:{ftLevel:'HIGH_HAZARD',ftConfidence:.91, treeLevel:'LOW_RISK',treeConfidence:.92,
+      ensembleLevel:'LOW_RISK',ensembleConfidence:.81, calibratedConfidence:.86,temperature:.844388}}
+  const preview = text(PredictionReasoning,{prediction,mode:'inspection'})
+  assert.equal(preview.match(/首选等级不同/g).length,1)
+  for (const value of ['高危警报','低度关注','校准参考 86%','超出 FT 文本窗口','核验前不扣分']) assert.ok(preview.includes(value))
+  const archive = text(InspectionReasoning,{required:true,archived:true,reasons:['UNKNOWN']})
+  assert.match(archive,/请核对原单/)
+  assert.doesNotMatch(archive,/提交后|校准参考|XGBoost/)
+  const food = {...prediction, predictedLevel:'HIGH_HAZARD',reviewAdvice:{
+    ...prediction.reviewAdvice,adjusted:true,calibratedConfidence:null,calibrationId:'food-ensemble-v1',temperature:.8071}}
+  const label = text(PredictionReasoning,{prediction:food,mode:'ocr'})
+  assert.match(label,/调整前/)
+  assert.match(label,/请人工核对包装原文/)
+  assert.doesNotMatch(label,/纽约|提交后|校准参考/)
+  const plain = {prediction:{needsHumanReview:false,confidence:.67},mode:'food',floor:.78}
+  assert.match(text(PredictionReasoning,plain),/67% < 78%/)
+})
+
+test('同向判低提示显示分支高危档概率与原文核查项，脱离阈值的历史单不补造数值', async () => {
+  const { InspectionReasoning } = await server.ssrLoadModule('/src/pages/inspection/InspectionReasoning.tsx')
+  const text = props => new JSDOM(renderToStaticMarkup(createElement(InspectionReasoning, props))).window.document.body.textContent
+  const prior = {archived:true,required:true,reasons:['BRANCH_HIGH_TAIL','COMPOUND_EVIDENCE']}
+  const advice = {ftLevel:'LOW_RISK',ftConfidence:.66,treeLevel:'LOW_RISK',treeConfidence:.94,
+    highRisk:{ftHigh:.31, treeHigh:.03, floor:.22,topics:['PESTS','TEMPERATURE']}}
+  const html = text({...prior,advice})
+  for (const term of ['首选一致','FT 31%','XGBoost 3%','复核线 22%','虫鼠痕迹、温控']) assert.ok(html.includes(term))
+  assert.doesNotMatch(text(prior),/31%|22%|温控/)
+})
+
+test('复核学习区区分无样本、继续收集和候选验证，只显示聚合结果', async () => {
+  const { LearningResult } = await server.ssrLoadModule('/src/pages/inspection/ReviewLearningPanel.tsx')
+  const text = groups => new JSDOM(renderToStaticMarkup(createElement(LearningResult,
+    {data:{scanned:31,excluded:1,exclusions:{OPINION_ONLY:1},duplicates:0,groups}}))).window.document.body.textContent
+  const sample = {version:'sha256:'+'a'.repeat(64), status:'COLLECTING', usable:30, raisedToHigh:5,
+    alreadyFlagged:0,unflagged:30,missed:5, training:{samples:20,misses:3},validation:{samples:10,misses:2}, note:'私密内容'}
+  assert.match(text([]),/暂无可学习/)
+  assert.match(text([]),/仅记录意见 · 1 单/)
+  assert.match(text([sample]),/继续收集/)
+  assert.doesNotMatch(text([sample]),/私密内容|候选线会提示|候选复核线/)
+  const result = text([{...sample,status:'NOT_PASSED',candidate:.15,validation:{samples:10,misses:2,alerts:1,captured:0}}])
+  for (const term of ['未通过分组验证','15%','仅回放','覆盖其中 0 单高危']) assert.ok(result.includes(term))
+})
 
 test('复核分区切换一次清空档口、关键字和页码，保留状态', () => {
   const { changeFilters, initialFilters } = filters

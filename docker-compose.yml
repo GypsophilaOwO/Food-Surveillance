@@ -13,7 +13,7 @@ x-local: &local
 
 services:
   mysql:
-    image: foodsurveillance/mysql-demo:2.5.3
+    image: foodsurveillance/mysql-demo:2.6.0
     pull_policy: never
     build:
       context: .
@@ -54,7 +54,7 @@ services:
       retries: 10
 
   backend:
-    image: foodsurveillance/public-backend:2.5.3
+    image: foodsurveillance/public-backend:2.6.0
     pull_policy: never
     build: .
     networks: [private]
@@ -90,7 +90,7 @@ services:
       - upload_data:/app/uploads
 
   frontend:
-    image: foodsurveillance/public-frontend:2.5.3
+    image: foodsurveillance/public-frontend:2.6.0
     pull_policy: never
     build: ./frontend
     networks: [private, gateway]
@@ -135,7 +135,7 @@ services:
         bind: {create_host_path: false}
 
   dl-service:
-    image: foodsurveillance/dl-service-gpu:2.5.3
+    image: foodsurveillance/dl-service-gpu:2.6.0
     pull_policy: never
     build: ./dl_service
     platform: linux/amd64

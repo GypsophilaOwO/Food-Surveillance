@@ -1,0 +1,137 @@
+"""Serving entry point. The original app and scoring path remain reproducible for frozen studies."""
+from contextlib import asynccontextmanager, contextmanager, ExitStack
+from contextvars import ContextVar
+import json
+from pathlib import Path
+
+import numpy as np
+from fastapi import APIRouter, File, UploadFile
+
+from app import (CLASS_NAMES, DishPredictRequest, InspectionPredictRequest, app, predict_dish,
+                 predict_inspection, predict_ocr_label, registry)
+from calibration import softmax_np
+from review_confidence import explain
+
+# Keep the original scorer in app.py byte-identical to the independent study lock.
+app.version = "2.6.0"
+
+# Only the synchronous worker handling a review request has a collector. Never store
+# user input or request data on the shared classifier or install per-request hooks.
+_inspection = ContextVar("inspection_observation", default=None)
+_food = ContextVar("food_observation", default=None)
+_calibration = json.loads(Path(__file__).with_name("review-calibration.json").read_text("utf-8"))
+
+
+class ObservedTokenizer:
+    def __init__(self, tokenizer, collector):
+        self.tokenizer = tokenizer
+        self.collector = collector
+
+    def encode(self, text):
+        observation = self.collector.get()
+        if observation is not None:
+            observation["truncated"] = len(self.tokenizer.tokenize(text)) > self.tokenizer.max_len
+        return self.tokenizer.encode(text)
+
+
+class ObservedFT:
+    def __init__(self, model, temperature, collector):
+        self.model = model
+        self.temperature = temperature
+        self.collector = collector
+
+    def __call__(self, *args, **kwargs):
+        output = self.model(*args, **kwargs)
+        observation = self.collector.get()
+        if observation is not None:
+            logits = output["risk_logits"].detach().cpu().numpy()
+            observation["ft"] = softmax_np(logits, self.temperature)[0]
+        return output
+
+
+class ObservedTree:
+    def __init__(self, tree, meta, collector):
+        self.tree = tree
+        self.meta = meta
+        self.collector = collector
+
+    def predict_proba(self, matrix):
+        output = self.tree.predict_proba(matrix)
+        observation = self.collector.get()
+        if observation is not None:
+            # Mirror only the scalar fusion math of _fuse_with_xgb_stack. The model
+            # executes once. Compare to the actual response after the safety floor.
+            logits = np.log(np.clip(output, 1e-6, 1.0))
+            tree = softmax_np(logits, float(self.meta.get("xgb_temperature", 1.0)))[0]
+            observation["tree"] = tree
+            if "ft" in observation:
+                alpha = float(self.meta.get("alpha_ft", 1.0))
+                mix = np.clip(alpha * observation["ft"] + (1 - alpha) * tree, 1e-7, 1.0)
+                observation["temperature"] = max(.05, float(self.meta.get("ens_temperature", 1.0)))
+                observation["ensemble"] = softmax_np(np.log(mix), observation["temperature"])
+        return output
+
+
+@contextmanager
+def observe_bundle(bundle, collector):
+    if bundle is None:
+        yield
+        return
+    original = {name: bundle.get(name) for name in ("tokenizer", "model", "xgb")}
+    try:
+        bundle["tokenizer"] = ObservedTokenizer(original["tokenizer"], collector)
+        bundle["model"] = ObservedFT(original["model"], float(bundle["ckpt"].get("temperature", 1.0)), collector)
+        if original["xgb"] is not None and bundle.get("xgb_meta") is not None:
+            bundle["xgb"] = ObservedTree(original["xgb"], bundle["xgb_meta"], collector)
+        yield
+    finally:
+        bundle.update(original)
+
+
+@asynccontextmanager
+async def observe_branches(_app):
+    # A dish can call inspection internally. Separate scopes prevent its auxiliary
+    # vote from replacing the food branch. OCR copies the context to its worker.
+    with ExitStack() as stack:
+        stack.enter_context(observe_bundle(registry.insp_bundle, _inspection))
+        for bundle in (registry.food_cn_bundle, registry.food_us_bundle):
+            stack.enter_context(observe_bundle(bundle, _food))
+        yield
+
+
+@contextmanager
+def capture(collector):
+    observation = {}
+    token = collector.set(observation)
+    try:
+        yield observation
+    finally:
+        collector.reset(token)
+
+
+router = APIRouter(lifespan=observe_branches)
+
+
+@router.post("/predict/inspection/review")
+def predict_review(req: InspectionPredictRequest):
+    with capture(_inspection) as observation:
+        result = predict_inspection(req)
+        return explain(result, observation, _calibration, req.violationText, CLASS_NAMES)
+
+
+@router.post("/predict/dish/review")
+def review_dish(req: DishPredictRequest):
+    with capture(_food) as observation:
+        return explain(predict_dish(req), observation, None, req.ingredients, CLASS_NAMES)
+
+
+@router.post("/predict/ocr-label/review")
+async def review_label(file: UploadFile = File(...)):
+    with capture(_food) as observation:
+        result = await predict_ocr_label(file)
+        result["mlPrediction"] = explain(result["mlPrediction"], observation, None,
+                                         result["detectedIngredients"], CLASS_NAMES)
+        return result
+
+
+app.include_router(router)

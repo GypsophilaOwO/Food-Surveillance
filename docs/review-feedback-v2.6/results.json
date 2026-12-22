@@ -1,0 +1,275 @@
+{
+  "policy": "inspection-guard-v1",
+  "floor": 0.22,
+  "comparison": {
+    "n": 2482,
+    "missed": 74,
+    "residual": {
+      "MEDIUM_RISK": 11,
+      "LOW_RISK": 4
+    },
+    "clipped": 4,
+    "before": {
+      "base": {
+        "reviews": 453,
+        "errors": 131,
+        "underestimates": 59
+      },
+      "withBranch": {
+        "reviews": 504,
+        "errors": 140,
+        "underestimates": 68
+      },
+      "withText": {
+        "reviews": 602,
+        "errors": 141,
+        "underestimates": 69
+      },
+      "combined": {
+        "reviews": 626,
+        "errors": 144,
+        "underestimates": 72
+      }
+    },
+    "existing": {
+      "base": {
+        "reviews": 762,
+        "errors": 138,
+        "underestimates": 63
+      },
+      "withBranch": {
+        "reviews": 783,
+        "errors": 143,
+        "underestimates": 68
+      },
+      "withText": {
+        "reviews": 895,
+        "errors": 145,
+        "underestimates": 70
+      },
+      "combined": {
+        "reviews": 904,
+        "errors": 147,
+        "underestimates": 72
+      }
+    }
+  },
+  "windows": {
+    "q1": {
+      "n": 605,
+      "missed": 3,
+      "residual": {
+        "MEDIUM_RISK": 1
+      },
+      "clipped": 0,
+      "before": {
+        "base": {
+          "reviews": 68,
+          "errors": 17,
+          "underestimates": 2
+        },
+        "withBranch": {
+          "reviews": 75,
+          "errors": 17,
+          "underestimates": 2
+        },
+        "withText": {
+          "reviews": 103,
+          "errors": 17,
+          "underestimates": 2
+        },
+        "combined": {
+          "reviews": 107,
+          "errors": 17,
+          "underestimates": 2
+        }
+      },
+      "existing": {
+        "base": {
+          "reviews": 101,
+          "errors": 18,
+          "underestimates": 2
+        },
+        "withBranch": {
+          "reviews": 104,
+          "errors": 18,
+          "underestimates": 2
+        },
+        "withText": {
+          "reviews": 135,
+          "errors": 18,
+          "underestimates": 2
+        },
+        "combined": {
+          "reviews": 136,
+          "errors": 18,
+          "underestimates": 2
+        }
+      }
+    },
+    "recent": {
+      "n": 1014,
+      "missed": 44,
+      "residual": {
+        "MEDIUM_RISK": 7
+      },
+      "clipped": 3,
+      "before": {
+        "base": {
+          "reviews": 203,
+          "errors": 65,
+          "underestimates": 37
+        },
+        "withBranch": {
+          "reviews": 232,
+          "errors": 71,
+          "underestimates": 43
+        },
+        "withText": {
+          "reviews": 262,
+          "errors": 71,
+          "underestimates": 43
+        },
+        "combined": {
+          "reviews": 275,
+          "errors": 72,
+          "underestimates": 44
+        }
+      },
+      "existing": {
+        "base": {
+          "reviews": 351,
+          "errors": 68,
+          "underestimates": 40
+        },
+        "withBranch": {
+          "reviews": 364,
+          "errors": 71,
+          "underestimates": 43
+        },
+        "withText": {
+          "reviews": 402,
+          "errors": 72,
+          "underestimates": 44
+        },
+        "combined": {
+          "reviews": 407,
+          "errors": 72,
+          "underestimates": 44
+        }
+      }
+    },
+    "third": {
+      "n": 962,
+      "missed": 21,
+      "residual": {
+        "MEDIUM_RISK": 4
+      },
+      "clipped": 1,
+      "before": {
+        "base": {
+          "reviews": 172,
+          "errors": 58,
+          "underestimates": 17
+        },
+        "withBranch": {
+          "reviews": 197,
+          "errors": 62,
+          "underestimates": 21
+        },
+        "withText": {
+          "reviews": 248,
+          "errors": 64,
+          "underestimates": 21
+        },
+        "combined": {
+          "reviews": 259,
+          "errors": 64,
+          "underestimates": 21
+        }
+      },
+      "existing": {
+        "base": {
+          "reviews": 315,
+          "errors": 61,
+          "underestimates": 18
+        },
+        "withBranch": {
+          "reviews": 326,
+          "errors": 64,
+          "underestimates": 21
+        },
+        "withText": {
+          "reviews": 383,
+          "errors": 66,
+          "underestimates": 21
+        },
+        "combined": {
+          "reviews": 387,
+          "errors": 66,
+          "underestimates": 21
+        }
+      }
+    },
+    "fourth": {
+      "n": 863,
+      "missed": 27,
+      "residual": {
+        "MEDIUM_RISK": 3,
+        "LOW_RISK": 4
+      },
+      "clipped": 1,
+      "before": {
+        "base": {
+          "reviews": 182,
+          "errors": 49,
+          "underestimates": 20
+        },
+        "withBranch": {
+          "reviews": 197,
+          "errors": 52,
+          "underestimates": 23
+        },
+        "withText": {
+          "reviews": 237,
+          "errors": 53,
+          "underestimates": 24
+        },
+        "combined": {
+          "reviews": 244,
+          "errors": 55,
+          "underestimates": 26
+        }
+      },
+      "existing": {
+        "base": {
+          "reviews": 310,
+          "errors": 52,
+          "underestimates": 21
+        },
+        "withBranch": {
+          "reviews": 315,
+          "errors": 54,
+          "underestimates": 23
+        },
+        "withText": {
+          "reviews": 358,
+          "errors": 55,
+          "underestimates": 24
+        },
+        "combined": {
+          "reviews": 361,
+          "errors": 57,
+          "underestimates": 26
+        }
+      }
+    }
+  },
+  "development": "third",
+  "phase3": "f8e0f3c766bc588df1aff0a7eb225e30b3a7902d5783a035fd340000ea6a2ade",
+  "source": {
+    "review_guard_eval.py": "49e11a16e72f8bbe9d95d09c49403020ef257c3bbf46fe2f046e1e4073e1b0af",
+    "review_guard.py": "7c84be9a6b9d0aa369b111ea69a21177e693bf06e8adbe8e03824d5bca9415df",
+    "review_confidence.py": "c11da48cd3e1d18a067468be7e90c3bbb6d6f451f11c335d8af444d793068947"
+  }
+}

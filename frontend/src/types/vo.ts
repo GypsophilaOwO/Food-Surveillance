@@ -51,7 +51,62 @@ export interface MicrobialKineticsVO {
   growthCurve?: GrowthCurvePointVO[]
 }
 
+export interface InspectionAdvice {
+  highRisk?: {
+    policy: string
+    ftHigh: number
+    treeHigh: number
+    floor: number
+    topics: string[]
+  } | null
+  evidenceQuality: 'PRESENT' | 'LIMITED' | 'UNCERTAIN'
+  truncated?: boolean | null
+  ftLevel?: string | null
+  ftConfidence?: number | null
+  treeLevel?: string | null
+  treeConfidence?: number | null
+  ensembleLevel?: string | null
+  ensembleConfidence?: number | null
+  adjusted?: boolean | null
+  margin?: number | null
+  marginFloor?: number | null
+  calibrationId?: string | null
+  temperature?: number | null
+  calibratedConfidence?: number | null
+}
+
+export interface ReviewReplay {
+  samples: number
+  misses: number
+  alerts?: number | null
+  captured?: number | null
+}
+
+export interface ReviewLearningVO {
+  scanned: number
+  excluded: number
+  exclusions: Record<string, number>
+  duplicates: number
+  limited: boolean
+  groups: {
+    version: string
+    usable: number
+    raisedToHigh: number
+    alreadyFlagged: number
+    unflagged: number
+    missed: number
+    status: 'COLLECTING' | 'NO_CANDIDATE' | 'NEEDS_VALIDATION' | 'NOT_PASSED' | 'READY_FOR_REVIEW'
+    candidate?: number | null
+    training: ReviewReplay
+    validation: ReviewReplay
+  }[]
+}
+
 export interface MlPredictionResultVO {
+  reviewAdvice?: InspectionAdvice | null
+  reviewReasons?: string[] | null
+  reviewThresholds?: Record<string, number> | null
+  reviewConfidenceFloor?: number | null
   predictedLevel: InspectionRiskLevel
   levelDescription?: string | null
   confidence: number | null
@@ -805,6 +860,7 @@ export interface InspectionEvidenceVO {
     }
     reviewReasons: string[]
     initialStatus?: string | null
+    reviewAdvice?: InspectionAdvice | null
     orderReason?: string | null
     predictionSet: string[]
     classProbabilities: Record<string, number>

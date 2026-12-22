@@ -27,6 +27,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     && python -c "import torch; assert torch.version.cuda, 'A CUDA build of PyTorch is required'"
 
 COPY app.py bilingual_mapper.py calibration.py context_negation.py dl_models.py hazard_auditor.py inspection_evidence.py microbiology_kinetics.py ocr_analyzer.py ocr_kv_extractor.py semantic_encoder.py ./
+COPY inspection_api.py review_confidence.py review_guard.py review-calibration.json ./
 COPY data/cn_en_auto_dict.json ./data/cn_en_auto_dict.json
 COPY artifacts/*_metrics.json artifacts/external_audit_*.json ./artifacts/
 COPY --from=models /build/runtime/ ./artifacts/
@@ -36,4 +37,4 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD python -c "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=3)"
 
-CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "inspection_api:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -1,0 +1,174 @@
+{
+  "evidence": {
+    "history": "4e7eed0ae506a965cdcaa0ce402bc3ea5ebae59fa54d9bacbc68fe55f4addb8a",
+    "plan": "3b0f46b116c14ca89d6b8e2df1b4dd58441e87d4fb72bf06934041318405b2a5",
+    "source": "99db4013cb2de07e4135c58d6c65824ac1937331d4e103fa05ec9a5e33df5577",
+    "scores": {
+      "q1": "c294d85ad45fda45c4dbb9a7d7c11f3d87eefafb2c668f7f0cae81b031c84517",
+      "recent": "4951d943aa561024f47450009c04eac7403a421a953aefc945122d1d22ec7df0",
+      "historical": "d921bd857c50ae0841c642decbfbd34acfcf3f384a1352e98415347ed3a63bf8",
+      "third": "974be3cae1be0d04b8b389497f2fecf3c40c21dcd7d5de5599981f5d12456352",
+      "fourth": "404537fe9057f7577933f69816b6e71c2521252a5106b5f5b5c5f40889425395"
+    },
+    "ft_limit": 112,
+    "encoder_limit": 96,
+    "arrays": {
+      "q1": "e34d7a25adda5f6248685cddb07ef8e9abc6625a4951fcc11d4258c2809ee3ed",
+      "recent": "bb8944820eb946671270b505573353831260b9984efbc0a464aacc9cd88d9dd3",
+      "historical": "5270d493b1595bd0d86c2c48b0dcb83b53b2ce0405db6d5005c7148f050644c7",
+      "third": "24cd1002e5ed57396cb39313fb7de2c29a98ca14d758a5ad32a51562c3868ef4",
+      "fourth": "f7f48c53f19bd34bcd540dc7cd828576f5ac3ae6810e2f7705b3b76ead9ad4ae"
+    }
+  },
+  "source": {
+    "fit.py": "c46e869e2211d161b9edbb3e98f900b4de7daf3e596c6b657161f1688f4ccd1e",
+    "policy.py": "d91d7927d49f11470c0d6861efa2de415cfe2988e5faf80479a32e65b54b3793"
+  },
+  "dev": "third",
+  "dev_events": "41f1d93911b4644de84bb2706ae372ec8bf0da49a8ed0db22005eff27bae4925",
+  "rules": {
+    "FT_HISTORICAL": {
+      "specialist": 0.0,
+      "ft": 0.0,
+      "passage": 0.0,
+      "odds": 1.0,
+      "rank": 0.0
+    },
+    "XGB_RAW": {
+      "specialist": 0.7,
+      "ft": 0.1,
+      "passage": 0.1,
+      "odds": 2,
+      "rank": 1.0
+    },
+    "FT_NYC": {
+      "specialist": 0.0,
+      "ft": 0.0,
+      "passage": 0.0,
+      "odds": 1.0,
+      "rank": 0.0
+    }
+  },
+  "tuning": {
+    "XGB_RAW": {
+      "calibration": {
+        "baseline": {
+          "under": 280,
+          "false_high": 120,
+          "correct": 2237,
+          "brier": 0.09946929
+        },
+        "chosen": {
+          "under": 23,
+          "false_high": 113,
+          "correct": 2531,
+          "brier": 0.04182385
+        },
+        "false_high_limit": 129,
+        "eligible": 72
+      },
+      "ranking": [
+        {
+          "rank": 0.0,
+          "hits": 414,
+          "daily": 466,
+          "lost": 0,
+          "p95": 7.0,
+          "maximum": 28
+        },
+        {
+          "rank": 0.25,
+          "hits": 444,
+          "daily": 523,
+          "lost": 3,
+          "p95": 6.0,
+          "maximum": 21
+        },
+        {
+          "rank": 0.5,
+          "hits": 479,
+          "daily": 557,
+          "lost": 13,
+          "p95": 6.0,
+          "maximum": 27
+        },
+        {
+          "rank": 0.75,
+          "hits": 498,
+          "daily": 589,
+          "lost": 36,
+          "p95": 6.0,
+          "maximum": 24
+        },
+        {
+          "rank": 1.0,
+          "hits": 505,
+          "daily": 594,
+          "lost": 83,
+          "p95": 6.0,
+          "maximum": 26
+        }
+      ]
+    },
+    "FT_NYC": {
+      "calibration": {
+        "baseline": {
+          "under": 21,
+          "false_high": 12,
+          "correct": 891,
+          "brier": 0.02706949
+        },
+        "chosen": {
+          "under": 21,
+          "false_high": 12,
+          "correct": 891,
+          "brier": 0.02706949
+        },
+        "false_high_limit": 15,
+        "eligible": 3
+      },
+      "ranking": [
+        {
+          "rank": 0.0,
+          "hits": 172,
+          "daily": 171,
+          "lost": 0,
+          "p95": 4.0,
+          "maximum": 20
+        },
+        {
+          "rank": 0.25,
+          "hits": 172,
+          "daily": 171,
+          "lost": 0,
+          "p95": 4.0,
+          "maximum": 20
+        },
+        {
+          "rank": 0.5,
+          "hits": 172,
+          "daily": 171,
+          "lost": 0,
+          "p95": 4.0,
+          "maximum": 20
+        },
+        {
+          "rank": 0.75,
+          "hits": 172,
+          "daily": 171,
+          "lost": 0,
+          "p95": 4.0,
+          "maximum": 20
+        },
+        {
+          "rank": 1.0,
+          "hits": 172,
+          "daily": 171,
+          "lost": 0,
+          "p95": 4.0,
+          "maximum": 20
+        }
+      ]
+    }
+  }
+}

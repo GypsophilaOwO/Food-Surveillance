@@ -177,6 +177,7 @@ public class MlInspectionServiceImpl extends ServiceImpl<HazardInspectionLogMapp
     private MlPredictionResultVO evaluate(StallInspectionCheckDTO dto, AiPolicyConfig policy) {
         MlPredictionResultVO result = mlInferenceEngine.predictStallInspection(dto);
         boolean review = InspectionWorkflow.needsReview(result, policy);
+        result.setReviewConfidenceFloor(InspectionWorkflow.floor(policy).doubleValue());
         result.setNeedsHumanReview(review);
         result.setMatchedCcpGuides(matchCcpGuidesForInspection(dto));
         return result;

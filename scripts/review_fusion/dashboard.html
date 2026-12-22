@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';base-uri 'none';form-action 'none'">
+<title>判低与复核排序 · FoodSurveillance</title>
+<style>
+{{STYLE}}
+.cards {display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:20px 0}
+.cards article {padding:18px;background:#fff;border-radius:16px;border:1px solid var(--line)}
+.cards b {display:block;font-size:30px;letter-spacing:-.8px;line-height:1.55}
+.cards article:first-child {background:#124939;color:#fff;border-color:transparent}
+.cards article:first-child small {color:#c8ebdc}
+label {display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--muted);font-size:14px}
+select {max-width:100%}
+tr.feature {background:#e9f7ef;font-weight:600;color:#12553e}
+button[aria-pressed=true] {color:white;background:var(--green)}
+.nav {display:flex;gap:6px;flex-wrap:wrap}
+.bar {display:flex;gap:8px;align-items:center;margin:16px 0}
+.bar span {font-size:14px;flex:none}
+.track {flex:1;height:12px;border-radius:6px;background:#eaf0ee;overflow:hidden}
+.fill {display:block;height:100%;background:#1b8b6b;border-radius:6px}
+#negative .fill {background:#c07a32}
+.tip {background:#eef5f2;padding:13px 16px;margin-top:16px;border-radius:12px}
+h3 {margin:16px 0 8px}
+.text {font-family:Georgia,serif;white-space:pre-wrap;line-height:1.7;overflow-wrap:anywhere;color:#354841;background:#f4f6f3;padding:14px;border-radius:10px}
+#right {background:#e5f5ec}
+aside {padding:20px 0}
+[hidden]{display:none}
+@media(max-width:850px){.cards{grid-template-columns:1fr 1fr;gap:10px}.cards article{padding:13px}.cards b{font-size:23px}.cards small{font-size:13px}}
+</style>
+<header><div><span class="brand">FoodSurveillance</span><small>v2.6.0　/　第二阶段　·　本机研究</small></div></header>
+<main>
+ <div class="row">
+  <h1>判低与复核排序</h1>
+  <nav class="nav"><button id="compare" aria-pressed="true">效果对照</button><button id="proof" aria-pressed="false">补读示例</button></nav>
+ </div>
+ <div id="summary">
+  <div class="row" style="margin-top:18px">
+   <label>历史样本
+    <select id="scope">
+     <option value="all">四组合计 · 排除校准组</option>
+     <option value="q1">2026 年一季度</option>
+     <option value="recent">两城近期</option>
+     <option value="historical">芝加哥 2017 年</option>
+     <option value="fourth">v2.3.1 第四阶段</option>
+     <option value="third">校准组 · v2.3.1 第三阶段</option>
+    </select>
+   </label>
+   <small id="support"></small>
+  </div>
+  <div id="cards" class="cards" aria-live="polite"></div>
+  <div class="cols">
+   <section class="panel">
+    <h2>原先判低的记录，纠正了多少？</h2><div id="positive"></div>
+    <p id="recover"></p>
+   </section>
+   <section class="panel">
+    <h2>原先的误报，消除了多少？</h2><div id="negative"></div>
+    <p id="false"></p>
+   </section>
+  </div>
+  <section class="panel">
+   <h2>完整原文、片段与分歧处理各起什么作用？</h2>
+   <p>按同一批可评分记录比较。判低指参考等级为 3、模型判断低于 3。误报指参考低于 3、模型判断为 3。</p>
+   <div id="methods" class="wrap"></div>
+   <p class="tip" id="interval"></p>
+   <p>先遮蔽显性结论。短文本对照仅截短全文模型的输入。完整原文逐步加入片段信号与分歧处理。单用全文模型只替换芝加哥较新记录。保留的历史路径和纽约路径不重复计算同一模型。</p>
+  </section>
+  <section class="panel">
+   <div class="row"><h2>同样名额下的复核取舍</h2>
+   <nav class="nav"><button id="daily" aria-pressed="true">逐日处理</button><button id="monthly" aria-pressed="false">月末整批</button></nav></div>
+   <div class="wrap" id="schedule"></div>
+   <p id="queueTip" class="note"></p>
+   <p>按城市和月份各取 20%，向上取整。缺描述的记录保留原时间位置。新增、挤出均相对原融合统计。同日换位只在同城同一到件日内调整人选。</p>
+   <div class="wrap" id="cities"></div>
+  </section>
+  <aside><b>这些结果只用于回看历史</b><p>纽约按同一主体当日最高检查分至少 28，芝加哥按 Fail。两地都是当地公开检查的参考结果。所有窗口均曾查看，独立预留窗口未使用。本页不更改线上模型、风险等级或复核决定。</p></aside>
+ </div>
+ <section id="cases" class="panel" hidden>
+  <div class="row"><h2>第 900 字符之后</h2><span class="tag">仅校准组 · 与盲审隔离</span></div>
+  <p>从长文本记录中按事件摘要稳定选取，每类最多四条。示例用于排查，不代表分布。下方为已遮蔽部分标识与结论的公开检查摘录，请勿外传。</p>
+  <div class="row" style="margin:18px 0">
+    <label>案例类型<select id="type"></select></label>
+    <div class="nav"><button id="prev">← 上一条</button><button id="next">下一条 →</button></div>
+  </div>
+  <div class="row"><b id="label"></b><small id="length"></small></div>
+  <div class="wrap" id="grades"></div>
+  <div class="cols">
+    <div><h3>原输入末尾</h3><div class="text" id="left" lang="en"></div></div>
+    <div><h3>紧接着的补充文字</h3><div class="text" id="right" lang="en"></div></div>
+  </div>
+  <h3 id="position"></h3>
+  <div class="text" id="best" lang="en"></div>
+  <p>这里展示补读片段中最高等级得分最大的一段。位置按清洗后文本标注。它可以提示检查重点，单独这一段无法证明模型改变判断的原因。</p>
+ </section>
+</main>
+<script type="application/json" id="data">{{DATA}}</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const {history:results,examples}=JSON.parse($('data').textContent);
+const pct=v=>v==null?'—':(100*v).toFixed(2)+'%';
+const range=v=>v?v.map(x=>(100*x).toFixed(2)).join(' 至 ')+' 个百分点':'无法估计';
+const names={original:'原融合',masked:'仅遮蔽结论',prefix:'新融合 · 只读开头',full:'恢复全文 · 不加片段',
+ no_dispute:'全文和片段 · 不加强分歧',fusion:'分歧融合',expert_only:'单用全文模型',same_day:'融合 · 同日换位'};
+const add=(root,tag,text='',cls='')=>{
+ const el=document.createElement(tag);el.textContent=text;el.className=cls;root.append(el);return el;
+};
+function table(id,header,rows){
+ const root=$(id);root.replaceChildren();const t=add(root,'table');
+ const head=add(add(t,'thead'),'tr');header.forEach(h=>add(head,'th',h));
+ const body=add(t,'tbody');
+ for(const values of rows){
+  const tr=add(body,'tr','',['分歧融合','融合 · 同日换位'].includes(values[0])?'feature':'');
+  values.forEach(v=>add(tr,'td',v));
+ }
+}
+function bar(id,n,total){
+ const root=$(id);root.replaceChildren();
+ const line=add(root,'div','','bar'),track=add(line,'div','','track');
+ add(track,'i','','fill').style.width=(total?100*n/total:0)+'%';
+ add(line,'span',n+' / '+total+' 条');
+}
+let metric='daily';
+function draw(){
+ const v=results[$('scope').value],m=v.comparison,a=m.original.classification,b=m.fusion.classification;
+ $('support').textContent=m.original.monthly.rows.toLocaleString()+' 条记录　·　可评分 '+a.scored.toLocaleString()+' 条　·　其中最高级 '+a.scored_high+' 条';
+ $('cards').replaceChildren();
+ for(const [title,key,isRate] of [['模型判低','under'],['最高级误报','false_high'],['最高级召回率','recall',1],['四级准确率','accuracy',1]]){
+  const box=add($('cards'),'article');add(box,'small',title);add(box,'b',isRate?pct(b[key]):b[key]+' 条');
+  add(box,'small','原融合 '+(isRate?pct(a[key]):a[key]+' 条'));
+ }
+ bar('positive',b.rescued,a.under);bar('negative',b.false_removed,a.false_high);
+ $('recover').textContent='纠正 '+b.rescued+' 条，另有 '+b.newly_low+' 条从原先正确变为判低。';
+ $('false').textContent='消除 '+b.false_removed+' 条，同时新增 '+b.false_added+' 条误报。';
+ table('methods',['方法','判低','误报','最高级召回率','最高级精确率','四级准确率'],
+ ['original','masked','expert_only','prefix','full','no_dispute','fusion'].map(k=>{
+  const c=m[k].classification;return [names[k],c.under,c.false_high,pct(c.recall),pct(c.precision),pct(c.accuracy)];
+ }));
+ $('interval').textContent='分歧融合相对原融合的最高级召回率变化，95% 配对区间为 '+range(v.paired.recall)+'。按主体重采样 '+v.paired.valid+' 次。';
+ const daily=metric==='daily';
+ table('schedule',['排序','名额','命中','漏看','新增','挤出','最高级覆盖率',...(daily?['等待 P95','最长等待']:[])],
+ ['original','expert_only','fusion','same_day'].map(k=>{
+  const r=m[k][metric];return [names[k],r.selected,r.hits,r.missed,r.gained,r.lost,pct(r.coverage),...(daily?[r.p95+' 天',r.maximum+' 天']:[])];
+ }));
+ $('queueTip').textContent=daily?'以检查日代替到件日。等待只统计入选记录。同日换位保留整组等待分布，具体人选仍可能变化。':'月末整批可以看到全月记录，无法代表逐日到件效果。分歧融合覆盖率变化的 95% 配对区间为 '+range(v.paired.coverage)+'。';
+ $('cities').replaceChildren();
+ if(v.cities)table('cities',['城市','原融合命中','分歧融合命中','同日换位命中'],Object.entries(v.cities).map(([city,c])=>
+ [city==='NYC'?'纽约':'芝加哥',...['original','fusion','same_day'].map(k=>c[k][metric].hits)]));
+}
+function switcher(ids,fn){
+ for(const k of ids) $(k).onclick=()=>{for(const i of ids) $(i).setAttribute('aria-pressed',i===k);fn(k)};
+}
+switcher(['daily','monthly'],id=>{metric=id;draw()});
+switcher(['compare','proof'],k=>{$('summary').hidden=k!=='compare';$('cases').hidden=k!=='proof'});
+$('scope').onchange=draw;draw();
+let index=0;
+for(const k of new Set(examples.map(v=>v.label))) add($('type'),'option',k);
+function show(i){
+ const group=examples.filter(v=>v.label===$('type').value);
+ index=(i+group.length)%group.length;
+ const x=group[index];$('label').textContent=x.label+'　'+(index+1)+' / '+group.length;
+ $('length').textContent=x.length+' 个字符　·　补读 '+x.additional+' 段';
+ table('grades',['原融合','新融合只读开头','恢复全文','再加片段','参考等级'],[[...x.grades,x.reference].map(y=>'等级 '+y)]);
+ for(const k of ['left','right','best']) $(k).textContent=x[k];
+ $('position').textContent='补读片段　·　第 '+x.start+' 至 '+x.end+' 字符';
+ $('prev').disabled=$('next').disabled=group.length<2;
+}
+$('type').onchange=()=>show(0);$('prev').onclick=()=>show(index-1);$('next').onclick=()=>show(index+1);show(0);
+</script>
+</html>

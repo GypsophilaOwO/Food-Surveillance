@@ -187,7 +187,7 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
             InspectionWorkflow.requireReview(mlResult, "INCOMPLETE_RECIPE");
             suggestion.append(" 配方不完整，需补齐后重新检测。");
         }
-        if (Boolean.TRUE.equals(mlResult.getNeedsHumanReview()) && (mlResult.getPredictionSet() == null || mlResult.getPredictionSet().isEmpty())) {
+        if (Boolean.TRUE.equals(mlResult.getNeedsHumanReview()) && (mlResult.getPredictionSet() == null || mlResult.getPredictionSet().size() < 2)) {
             suggestion.append(" 该结果需要人工核验。");
         } else if (Boolean.TRUE.equals(mlResult.getNeedsHumanReview())) {
             suggestion.append(" [建议二次复核] 当前样本风控评估处于临界区间（候选可能范围：")

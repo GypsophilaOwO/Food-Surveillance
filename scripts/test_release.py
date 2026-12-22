@@ -29,7 +29,9 @@ class ReleaseTests(unittest.TestCase):
                      "docs/roadmap-v2.5.md", "docs/trace-rehearsal-v2.5.md",
                      "docs/engineering-v2.5.md", "docs/model-card-v2.5.md",
                      f"docs/quality-v{VERSION}.md", f"docs/release-v{VERSION}.md",
-                     "docs/review-priority-v2.5/README.md"):
+                     "docs/review-priority-v2.5/README.md",
+                     "docs/review-evaluation-v2.6/README.md", "docs/review-fusion-v2.6/README.md",
+                     "docs/review-calibration-v2.6/README.md", "docs/review-feedback-v2.6/README.md"):
             text = read(name)
             for link in re.findall(r'(?:\]\(|(?:href|src)=")([^)"\s]+)', text):
                 path = link.split("#", 1)[0]
@@ -59,7 +61,10 @@ class ReleaseTests(unittest.TestCase):
             notes = archiver.BASENAME + "-release.md"
             self.assertEqual({item.name for item in ready.iterdir()},
                              {source["file"], source["file"] + ".sha256", notes})
-            self.assertIn(archiver.digest(ready / source["file"]), (ready / notes).read_text("utf-8"))
+            text = (ready / notes).read_text("utf-8")
+            self.assertIn(archiver.digest(ready / source["file"]), text)
+            self.assertIn(f"/blob/{'a'*40}/docs/quality-v{VERSION}.md", text)
+            self.assertIn(f"/blob/{'a'*40}/CHANGELOG.md", text)
             with self.assertRaisesRegex(ValueError, "already exists"):
                 archiver.archive(stage)
 
@@ -80,11 +85,38 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn(f'name="application-version" content="{VERSION}"', read("frontend/index.html"))
         java = "src/main/java/com/campus/foodsurveillance/"
         self.assertIn(f'.version("{VERSION}")', read(java + "config/SwaggerConfig.java"))
-        self.assertIn(f'version="{VERSION}"', read("dl_service/app.py"))
+        self.assertIn(f'app.version = "{VERSION}"', read("dl_service/inspection_api.py"))
+        self.assertIn('"inspection_api:app"', read("dl_service/Dockerfile"))
         for name in (java + "FoodSurveillanceApplication.java", "frontend/src/components/layout/AppShell.tsx",
                      "README.md",
                      "postman/FoodSurveillance_API_Postman_Collection.json"):
             self.assertIn("v" + VERSION, read(name), name)
+
+    def test_review_results_and_serving_files_match(self):
+        from hashlib import sha256
+        from scripts.review_eval.verify import verify
+        from scripts.review_fusion.verify import totals
+        verify(scores=False)
+        totals()
+        calibration = ROOT / "docs/review-calibration-v2.6/results.json"
+        report = json.loads(read("docs/review-feedback-v2.6/results.json"))
+        self.assertEqual(report["phase3"], sha256(calibration.read_bytes()).hexdigest())
+        phase3 = json.loads(calibration.read_bytes())
+        self.assertEqual(phase3["calibration"], sha256((ROOT / "dl_service/review-calibration.json").read_bytes()).hexdigest())
+        for name in ("scripts/review_guard_eval.py", "dl_service/review_guard.py", "dl_service/review_confidence.py"):
+            self.assertEqual(report["source"][Path(name).name], sha256((ROOT / name).read_bytes()).hexdigest())
+        summary = report["comparison"]
+        previous = phase3["nycDeferral"]
+        self.assertEqual(summary["missed"], previous["underestimates"])
+        self.assertEqual(summary["before"]["base"]["underestimates"], previous["after"]["interceptedUnderestimates"])
+        windows = [w for k, w in report["windows"].items() if k != report["development"]]
+        self.assertEqual(sum(w["n"] for w in windows), summary["n"])
+        for scope in ("before", "existing"):
+            for method, metrics in summary[scope].items():
+                self.assertLessEqual(metrics["underestimates"], metrics["errors"])
+                self.assertLessEqual(metrics["errors"], metrics["reviews"])
+                for metric, count in metrics.items():
+                    self.assertEqual(count, sum(w[scope][method][metric] for w in windows))
 
     def test_archive_and_launchers(self):
         sources = set(source_files())

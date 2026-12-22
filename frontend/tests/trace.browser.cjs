@@ -170,6 +170,45 @@ async function run() {
     finishAssessment()
     await page.getByRole('button',{name:'运行智能巡检评估',exact:true,disabled:false}).waitFor()
     assert.equal(await page.getByText('档口现场巡检 AI 研判完成',{exact:true}).count(),0)
+    // A high-confidence lowest grade must keep its disagreement and manual action visible.
+    await page.route(assessmentPath,r=>r.fulfill({json:{code:200,data:{
+      predictedLevel:'SAFE',riskScore:21,confidence:.8226,reviewConfidenceFloor:.78,
+      needsHumanReview:true,reviewReasons:['MODEL_DISAGREEMENT'],predictionSet:['SAFE'],
+      classProbabilities:{SAFE:.8226,LOW_RISK:.1765,MEDIUM_RISK:.0008,HIGH_HAZARD:.0001},
+      reviewAdvice:{ftLevel:'LOW_RISK',ftConfidence:.9923,treeLevel:'SAFE',treeConfidence:.9934,
+        ensembleLevel:'SAFE',ensembleConfidence:.8226,temperature:.844388,calibratedConfidence:.8607,
+        adjusted:false,margin:.6461,marginFloor:.15,truncated:false,evidenceQuality:'PRESENT'},
+    }}}),{times:1})
+    await btn('运行智能巡检评估').click()
+    await visible('两个模型给出的首选等级不同')
+    await visible('校准参考 86.07%')
+    await btn('提交人工核验').waitFor()
+    await page.getByText('触发人工复核的原因').scrollIntoViewIfNeeded()
+    await checkWidth()
+    await snap('inspection-disagreement')
+    await page.setViewportSize({width:390,height:844})
+    await checkWidth()
+    await note.fill('隔离测试，后厨生熟混放，另有鼠迹')
+    await page.route(assessmentPath,r=>r.fulfill({json:{code:200,data:{
+      predictedLevel:'LOW_RISK',riskScore:37,confidence:.91,reviewConfidenceFloor:.78,
+      needsHumanReview:true,reviewReasons:['BRANCH_HIGH_TAIL','COMPOUND_EVIDENCE'],predictionSet:['LOW_RISK'],
+      classProbabilities:{SAFE:.01,LOW_RISK:.91,MEDIUM_RISK:.01,HIGH_HAZARD:.07},
+      reviewAdvice:{ftLevel:'LOW_RISK',ftConfidence:.65,treeLevel:'LOW_RISK',treeConfidence:.95,
+        ensembleLevel:'LOW_RISK',ensembleConfidence:.91,temperature:.844388,calibratedConfidence:.94,
+        adjusted:false,margin:.84,marginFloor:.15,truncated:false,evidenceQuality:'PRESENT',
+        highRisk:{policy:'inspection-guard-v1',ftHigh:.31,treeHigh:.04,floor:.22,topics:['CONTAMINATION','PESTS']}},
+    }}}),{times:1})
+    await btn('运行智能巡检评估').click()
+    await visible('两个模型首选一致')
+    await visible('污染、虫鼠痕迹')
+    await visible('FT 31%')
+    await btn('提交人工核验').waitFor()
+    await page.getByText('触发人工复核的原因').scrollIntoViewIfNeeded()
+    await checkWidth()
+    await snap('inspection-guard-mobile')
+    await page.setViewportSize({width:1400,height:950})
+    await note.fill('隔离测试，修改后需要重新评估')
+    assert.equal(await page.getByText('校准参考 86.07%').count(),0)
     // The fixture launches with local rules or stops inference after seeding its model case.
     await btn('运行智能巡检评估').click()
     await visible('本地规则估分完成')
@@ -407,6 +446,8 @@ async function run() {
       await page.getByRole('row').filter({has:page.getByText('#'+liveId,{exact:true})})
         .getByRole('button',{name:'证据详情'}).click()
       await visible('隔离演练，已人工核对温控异常记录')
+      await visible('XGBoost')
+      await visible('融合首选')
       assert.equal(await page.getByRole('link',{name:'核查批次影响范围'}).count(),0)
       await btn('核对同日供餐').click()
       await page.getByRole('link',{name:/UI-01/}).click()
@@ -752,6 +793,9 @@ async function run() {
 
     await login('trace_shop')
     await page.goto(base+'/inspections?tab=review')
+    await page.getByRole('table', {name: '复核工单'}).waitFor()
+    assert.equal(await btn('复核反馈学习').count(),0)
+    assert.equal(await btn('抽查未提醒工单').count(),0)
     const shopEvidence = waitDetail()
     await openEvidence()
     await visible('第 2 次复核')

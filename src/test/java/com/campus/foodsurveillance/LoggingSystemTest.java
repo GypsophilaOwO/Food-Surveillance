@@ -132,6 +132,41 @@ class LoggingSystemTest {
     }
 
     @Test
+    void registrationDistinguishesConflictsFromUnavailableStorage() throws Exception {
+        var service = Mockito.mock(UserService.class);
+        Mockito.when(service.register(Mockito.any()))
+                .thenThrow(new org.springframework.dao.DuplicateKeyException("private detail"))
+                .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("private detail"));
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new AuthController(service))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+        for (int code : List.of(400, 503)) {
+            var response = mvc.perform(post("/auth/register").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"username\":\"registration-test\",\"password\":\"test-only-input\"}"))
+                    .andExpect(status().is(code))
+                    .andExpect(jsonPath("$.code").value(code))
+                    .andExpect(jsonPath("$.data").doesNotExist()).andReturn().getResponse();
+            assertFalse(response.getContentAsString().contains("private detail"));
+        }
+    }
+
+    @Test
+    void publicRegistrationRejectsShortOrOversizePasswordsAndIncompletePhonesBeforeStorage() throws Exception {
+        var service = new UserServiceImpl(new BCryptPasswordEncoder(), Mockito.mock(JwtUtil.class),
+                Mockito.mock(RedisUtil.class), Mockito.mock(SiteAccounts.class));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "publicSite", true);
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new AuthController(service))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+        for (String fields : List.of("\"password\":\"mock-nine\"", "\"password\":\"" + "测".repeat(25) + "\"",
+                "\"password\":\"test-only-input\",\"phone\":\"1390000000\"")) {
+            mvc.perform(post("/auth/register").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"username\":\"registration-test\"," + fields + "}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value(400))
+                    .andExpect(jsonPath("$.data").doesNotExist());
+        }
+    }
+
+    @Test
     @DisplayName("测试3：参数校验失败记录 WARN 日志，运行时异常记录 ERROR 日志")
     void testGlobalExceptionHandlerLogsWarnAndError() throws Exception {
         ListAppender<ILoggingEvent> appender = attachAppender(GlobalExceptionHandler.class);

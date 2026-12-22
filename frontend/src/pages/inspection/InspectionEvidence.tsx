@@ -10,6 +10,7 @@ import { RiskBadge } from '@/components/ui/risk-badge'
 import { useAuth } from '@/context/AuthContext'
 import { useInspectionEvidence } from './useInspectionEvidence'
 import { EvidenceSummary } from './EvidenceSummary'
+import { InspectionReasoning } from './InspectionReasoning'
 import { ReportActions } from './ReportActions'
 import { timelineReport } from './redactedReport'
 import { VERDICT_LABELS as verdicts } from './inspectionLabels'
@@ -34,16 +35,6 @@ function SectionTitle({ icon, children }: { icon: ReactNode; children: ReactNode
   </h3>
 }
 
-const reviewReasons: Record<string, string> = {
-  RULE_FALLBACK: '本地规则估分需人工核验', NO_CONFIDENCE: '缺少有效置信度',
-  INVALID_CONFIDENCE: '置信度超出有效范围', LOW_CONFIDENCE: '置信度低于建档阈值',
-  MULTIPLE_GRADES: '有多个候选风险等级', HIGH_ENTROPY: '预测不确定性达到阈值',
-  HIGH_RISK_TAIL: '高危概率达到复核阈值', TEXT_REVIEW: '现场描述需要核实',
-  NUT_DECLARATION: '树坚果声明不明确', INCOMPLETE_RECIPE: '配方信息不完整',
-  PREVIEW_REVIEW: '预评估要求复核', PREVIEW_FALLBACK: '预评估使用了本地规则',
-  LEVEL_CHANGED: '重新评估后等级变化', SCORE_CHANGED: '重新评估后风险分变化',
-  ENGINE_REVIEW: '推理引擎要求人工核验',
-}
 const orderReasons: Record<string, string> = {
   REVIEW: '等待人工核验', LEVEL: '风险等级触发整改', SCORE: '风险分达到整改线',
   FORCED: '现场指定整改', NONE: '未触发整改',
@@ -54,14 +45,11 @@ const policyNames: Record<string, string> = {
 const percent = (n?: number | null) => n == null ? '未记录' : Number((n * 100).toFixed(4)) + '%'
 
 function ReasonList({ data }: { data: InspectionEvidenceVO }) {
-  if (!data.original.reviewRequired) return null
-  const reasons = data.decision?.reviewReasons
-  return <div className="mt-2 rounded-lg bg-amber-500/10 p-2 text-amber-800 dark:text-amber-200">
-    <div className="font-semibold">触发人工复核的原因</div>
-    {reasons?.length ? <ul className="mt-1 list-disc space-y-0.5 pl-4">
-      {reasons.map((code, i) => <li key={i}>{reviewReasons[code] || '其他原因，请核对原单'}</li>)}
-    </ul> : data.original.ruleFallback ? '本地规则估分需人工核验。' : '未留存具体触发原因，请结合原始记录核查。'}
-  </div>
+  const d = data.decision
+  return <InspectionReasoning archived required={data.original.reviewRequired} level={data.original.level} advice={d?.reviewAdvice}
+    fallback={data.original.ruleFallback} confidence={data.original.confidence} reasons={d?.reviewReasons}
+    candidates={d?.predictionSet} floor={d?.policy.reviewConfidenceFloor} entropy={d?.uncertaintyEntropy}
+    thresholds={d?.reviewThresholds} probabilities={d?.classProbabilities} />
 }
 
 function DecisionDetails({ data }: { data: InspectionEvidenceVO }) {
