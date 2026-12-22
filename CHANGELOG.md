@@ -4,6 +4,14 @@
 
 按版本倒序记录已经实现的变化。日期来自验收记录或源码提交。早期多个版本共用一次提交，单独列出各自的功能和迁移脚本。
 
+## v2.5.3 · Spring Boot 4 升级
+
+2026-12-22 · [升级说明](docs/release-v2.5.3.md) · [隔离回归](docs/quality-v2.5.3.md)
+
+- Spring Boot 升至 4.2.1，同步迁移 MyBatis-Plus 分页、Spring MVC、AOP、OpenAPI、JWT 和测试依赖。
+- 推理和 OCR 使用 Spring RestClient。Redis 读取旧缓存时限制可反序列化的类型，保留原有登录计数和业务值格式。
+- 开发、持续集成和部署统一使用 Java 17。数据库、设备绑定和模型权重沿用 v2.5.2。
+
 ## v2.5.2 · 站主设备绑定与本机恢复
 
 2026-12-21 · [版本说明](docs/release-v2.5.2.md) · [质量验收](docs/quality-v2.5.2.md) · [站主绑定](docs/deployment.md#站主登录与升级)

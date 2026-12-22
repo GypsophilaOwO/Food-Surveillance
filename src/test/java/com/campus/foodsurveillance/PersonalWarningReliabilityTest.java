@@ -54,10 +54,10 @@ class PersonalWarningReliabilityTest {
         ReflectionTestUtils.setField(service, "baseMapper", history);
         when(users.selectById(10L)).thenReturn(User.builder().id(10L).username("test").build());
         when(profiles.getByUserId(10L)).thenReturn(UserHealthProfile.builder().userId(10L).allergens("花生").build());
-        when(dishes.selectBatchIds(anyList())).thenReturn(List.of(packaged));
+        when(dishes.selectByIds(anyList())).thenReturn(List.of(packaged));
         when(recipes.getByDishId(1L)).thenReturn(List.of(
                 DishIngredientRelation.builder().dishId(1L).ingredientId(11L).build()));
-        when(ingredients.selectBatchIds(anyList())).thenReturn(List.of(
+        when(ingredients.selectByIds(anyList())).thenReturn(List.of(
                 FoodIngredient.builder().id(11L).name("燕麦").build()));
         when(engine.predictDish(any(), any(), any(), any(), anyBoolean(), any(), any(), any(), any())).thenReturn(prediction);
         when(history.insert(any(PersonalWarningLog.class))).thenReturn(1);
@@ -82,7 +82,7 @@ class PersonalWarningReliabilityTest {
         assertEquals(1, result.getCheckedDishCount());
         assertNull(result.getMealNutritionSummary().get("totalKcal"));
         verify(recipes, never()).getByDishId(9L);
-        when(dishes.selectBatchIds(anyList())).thenReturn(List.of());
+        when(dishes.selectByIds(anyList())).thenReturn(List.of());
         assertThrows(ResourceNotFoundException.class, () -> service.evaluatePersonalWarning(request));
     }
 
@@ -94,7 +94,7 @@ class PersonalWarningReliabilityTest {
 
     @Test
     void missingRecipeOrDeletedIngredientNeedsReview() {
-        when(ingredients.selectBatchIds(anyList())).thenReturn(List.of());
+        when(ingredients.selectByIds(anyList())).thenReturn(List.of());
         var result = service.evaluatePersonalWarning(request);
         assertReview(result, "燕麦饼");
         assertEquals(0, result.getCheckedDishCount());
@@ -122,7 +122,7 @@ class PersonalWarningReliabilityTest {
     @Test
     void redFlagRemainsVisibleOnIncompleteMealAndFailedHistoryWrite() {
         request.setDishIds(List.of(1L, 9L));
-        when(ingredients.selectBatchIds(anyList())).thenReturn(List.of(
+        when(ingredients.selectByIds(anyList())).thenReturn(List.of(
                 FoodIngredient.builder().id(11L).name("花生").build()));
         when(history.insert(any(PersonalWarningLog.class))).thenThrow(new IllegalStateException("write failed"));
         var result = service.evaluatePersonalWarning(request);
@@ -157,7 +157,7 @@ class PersonalWarningReliabilityTest {
     @Test
     void partiallyUnknownNutrientDoesNotEraseKnownWarningsOrBecomeZero() {
         var other = FoodDish.builder().id(2L).dishName("汤").proteinG(BigDecimal.TEN).build();
-        when(dishes.selectBatchIds(anyList())).thenReturn(List.of(packaged, other));
+        when(dishes.selectByIds(anyList())).thenReturn(List.of(packaged, other));
         request.setDishIds(List.of(1L, 2L));
         request.setPortionGrams(Map.of(1L, BigDecimal.valueOf(200)));
         var result = service.evaluatePersonalWarning(request);

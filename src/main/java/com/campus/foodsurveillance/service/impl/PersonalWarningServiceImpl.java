@@ -1,7 +1,7 @@
 package com.campus.foodsurveillance.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.campus.foodsurveillance.dto.MultiDishCrossCheckDTO;
 import com.campus.foodsurveillance.dto.PersonalCheckDTO;
 import com.campus.foodsurveillance.exception.AccessDeniedException;
@@ -147,7 +147,7 @@ public class PersonalWarningServiceImpl extends ServiceImpl<PersonalWarningLogMa
                 g -> g == null || g.signum() <= 0 || g.scale() > 1 || g.compareTo(BigDecimal.valueOf(9999.9)) > 0)) {
             throw new IllegalArgumentException("请为餐盘内的菜品输入 0.1 至 9999.9 克，最多一位小数");
         }
-        List<FoodDish> dishes = requestedIds.isEmpty() ? Collections.emptyList() : dishMapper.selectBatchIds(requestedIds);
+        List<FoodDish> dishes = requestedIds.isEmpty() ? Collections.emptyList() : dishMapper.selectByIds(requestedIds);
         if (dishes == null || dishes.isEmpty()) {
             throw new ResourceNotFoundException("所选菜品档案不存在，请刷新菜单后重试");
         }
@@ -174,7 +174,7 @@ public class PersonalWarningServiceImpl extends ServiceImpl<PersonalWarningLogMa
                 }
             }
         }
-        List<FoodIngredient> ingredients = ingredientIds.isEmpty() ? Collections.emptyList() : ingredientMapper.selectBatchIds(new ArrayList<>(ingredientIds));
+        List<FoodIngredient> ingredients = ingredientIds.isEmpty() ? Collections.emptyList() : ingredientMapper.selectByIds(new ArrayList<>(ingredientIds));
         Set<Long> foundIngredients = ingredients.stream().map(FoodIngredient::getId).collect(Collectors.toSet());
         int checkedDishCount = 0;
         for (FoodDish dish : dishes) {

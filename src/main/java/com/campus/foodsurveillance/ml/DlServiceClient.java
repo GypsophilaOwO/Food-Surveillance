@@ -4,25 +4,21 @@ import com.campus.foodsurveillance.dto.StallInspectionCheckDTO;
 import com.campus.foodsurveillance.vo.MlPredictionResultVO;
 import com.campus.foodsurveillance.vo.ModelMetricsVO;
 import com.campus.foodsurveillance.vo.OcrScanResultVO;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.io.ByteArrayResource;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.client.ClientHttpRequestInterceptor;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.HttpStatusCodeException;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
@@ -48,8 +44,8 @@ public class DlServiceClient {
 
     private final boolean enabled;
     private final String baseUrl;
-    private final RestTemplate restTemplate;
-    private final RestTemplate ocrRestTemplate;
+    private final RestClient restClient;
+    private final RestClient ocrRestClient;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final Semaphore bulkhead = new Semaphore(MAX_CONCURRENT_INFERENCE);
 
@@ -63,30 +59,32 @@ public class DlServiceClient {
             @Value("${food-surveillance.dl.base-url:http://localhost:8000}") String baseUrl,
             @Value("${food-surveillance.dl.timeout-ms:2500}") int timeoutMs,
             @Value("${food-surveillance.dl.internal-token:}") String internalToken) {
-        this.enabled = enabled;
-        this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
-
-        HttpClient httpClient = HttpClient.newBuilder()
+        this(enabled, baseUrl, timeoutMs, internalToken, HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofMillis(timeoutMs))
-                .build();
-        JdkClientHttpRequestFactory fastFactory = new JdkClientHttpRequestFactory(httpClient);
-        fastFactory.setReadTimeout(Duration.ofMillis(Math.max(timeoutMs, 3500)));
-        this.restTemplate = new RestTemplate(fastFactory);
+                .build());
+    }
 
-        JdkClientHttpRequestFactory ocrFactory = new JdkClientHttpRequestFactory(httpClient);
-        ocrFactory.setReadTimeout(Duration.ofMillis(Math.max(timeoutMs, 30000)));
-        this.ocrRestTemplate = new RestTemplate(ocrFactory);
+    private DlServiceClient(boolean enabled, String baseUrl, int timeoutMs, String token, HttpClient shared) {
+        this(enabled, baseUrl, client(shared, Math.max(timeoutMs, 3500), token),
+                client(shared, Math.max(timeoutMs, 30000), token));
+    }
 
-        if (internalToken != null && !internalToken.isBlank()) {
-            String tokenValue = internalToken.trim();
-            ClientHttpRequestInterceptor tokenInterceptor = (request, body, execution) -> {
-                request.getHeaders().set("X-Internal-Token", tokenValue);
-                return execution.execute(request, body);
-            };
-            this.restTemplate.getInterceptors().add(tokenInterceptor);
-            this.ocrRestTemplate.getInterceptors().add(tokenInterceptor);
+    public DlServiceClient(boolean enabled, String baseUrl, RestClient fast, RestClient ocr) {
+        this.enabled = enabled;
+        this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+        this.restClient = fast;
+        this.ocrRestClient = ocr;
+    }
+
+    private static RestClient client(HttpClient shared, int readTimeout, String token) {
+        var factory = new JdkClientHttpRequestFactory(shared);
+        factory.setReadTimeout(Duration.ofMillis(readTimeout));
+        var builder = RestClient.builder().requestFactory(factory);
+        if (token != null && !token.isBlank()) {
+            builder.defaultHeader("X-Internal-Token", token.trim());
         }
+        return builder.build();
     }
 
     private static boolean inRange(Double value, double max) {
@@ -128,11 +126,8 @@ public class DlServiceClient {
             return Map.of("status", "DISABLED", "reason", "food-surveillance.dl.enabled=false");
         }
         try {
-            ResponseEntity<Map<String, Object>> resp = restTemplate.exchange(
-                    baseUrl + "/health",
-                    HttpMethod.GET,
-                    null,
-                    new ParameterizedTypeReference<Map<String, Object>>() {});
+            ResponseEntity<Map<String, Object>> resp = restClient.get().uri(baseUrl + "/health")
+                    .retrieve().toEntity(new ParameterizedTypeReference<>() {});
             if (resp.getStatusCode().is2xxSuccessful() && resp.getBody() != null) {
                 return resp.getBody();
             }
@@ -199,8 +194,8 @@ public class DlServiceClient {
                 payload.put("dataDomain", dataDomain.trim().toUpperCase(java.util.Locale.ROOT));
             }
 
-            ResponseEntity<MlPredictionResultVO> resp = restTemplate.postForEntity(
-                    baseUrl + "/predict/dish", payload, MlPredictionResultVO.class);
+            ResponseEntity<MlPredictionResultVO> resp = restClient.post().uri(baseUrl + "/predict/dish")
+                    .body(payload).retrieve().toEntity(MlPredictionResultVO.class);
             if (resp.getStatusCode().is2xxSuccessful() && resp.getBody() != null) {
                 MlPredictionResultVO vo = resp.getBody();
                 String domain = vo.getRoutedDomain();
@@ -224,8 +219,8 @@ public class DlServiceClient {
             return null;
         }
         try {
-            ResponseEntity<MlPredictionResultVO> resp = restTemplate.postForEntity(
-                    baseUrl + "/predict/inspection", dto, MlPredictionResultVO.class);
+            ResponseEntity<MlPredictionResultVO> resp = restClient.post().uri(baseUrl + "/predict/inspection")
+                    .body(dto).retrieve().toEntity(MlPredictionResultVO.class);
             if (resp.getStatusCode().is2xxSuccessful() && resp.getBody() != null) {
                 MlPredictionResultVO vo = resp.getBody();
                 if (validPrediction(vo)) {
@@ -246,9 +241,6 @@ public class DlServiceClient {
             return null;
         }
         try {
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.MULTIPART_FORM_DATA);
-
             String safeName = (filename != null && !filename.isBlank()) ? filename : "label.png";
             ByteArrayResource resource = new ByteArrayResource(imageBytes) {
                 @Override
@@ -260,9 +252,8 @@ public class DlServiceClient {
             MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
             body.add("file", resource);
 
-            HttpEntity<MultiValueMap<String, Object>> entity = new HttpEntity<>(body, headers);
-            ResponseEntity<OcrScanResultVO> resp = ocrRestTemplate.postForEntity(
-                    baseUrl + "/predict/ocr-label", entity, OcrScanResultVO.class);
+            ResponseEntity<OcrScanResultVO> resp = ocrRestClient.post().uri(baseUrl + "/predict/ocr-label")
+                    .contentType(MediaType.MULTIPART_FORM_DATA).body(body).retrieve().toEntity(OcrScanResultVO.class);
             if (resp.getStatusCode().is2xxSuccessful()) {
                 return resp.getBody();
             }
@@ -287,8 +278,8 @@ public class DlServiceClient {
         try {
             JsonNode node = objectMapper.readTree(body);
             JsonNode detail = node.get("detail");
-            if (detail != null && detail.isTextual() && !detail.asText().isBlank()) {
-                return detail.asText();
+            if (detail != null && detail.isString() && !detail.stringValue().isBlank()) {
+                return detail.stringValue();
             }
         } catch (Exception ignored) {
             // 非 JSON 错误体直接回退
@@ -301,8 +292,8 @@ public class DlServiceClient {
             return null;
         }
         try {
-            ResponseEntity<ModelMetricsVO> resp = restTemplate.getForEntity(
-                    baseUrl + "/metrics", ModelMetricsVO.class);
+            ResponseEntity<ModelMetricsVO> resp = restClient.get().uri(baseUrl + "/metrics")
+                    .retrieve().toEntity(ModelMetricsVO.class);
             if (resp.getStatusCode().is2xxSuccessful() && resp.getBody() != null) {
                 return resp.getBody();
             }

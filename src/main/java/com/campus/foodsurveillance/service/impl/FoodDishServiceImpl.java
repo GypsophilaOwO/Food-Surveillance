@@ -3,7 +3,7 @@ package com.campus.foodsurveillance.service.impl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.campus.foodsurveillance.vo.PageResultVO;
-import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.campus.foodsurveillance.common.Result;
 import com.campus.foodsurveillance.context.UserContext;
@@ -22,7 +22,7 @@ import com.campus.foodsurveillance.util.RedisUtil;
 import com.campus.foodsurveillance.vo.DishValidationResultVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.lang.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

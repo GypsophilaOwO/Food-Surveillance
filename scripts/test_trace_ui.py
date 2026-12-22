@@ -105,6 +105,13 @@ class BrowserTest(MySQLTest):
                         time.sleep(.5)
                 else:
                     self.fail('本地服务启动超时')
+                # Exercise springdoc's runtime model discovery on the isolated development server.
+                local = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                with local.open(f"http://127.0.0.1:{http_port}/api/v3/api-docs", timeout=30) as response:
+                    spec = json.load(response)
+                self.assertEqual(version, spec["info"]["version"])
+                self.assertIn("post", spec["paths"]["/auth/login"])
+                self.assertIn("get", spec["paths"]["/ml-inspection/overview-stats"])
                 browser_env = dict(os.environ, TRACE_HTTP_PORT=str(http_port),TRACE_UI_PASSWORD=self.passphrase)
                 browser_env["TRACE_UI_INSPECTION"] = self.reviewed_inspection(http_port, dl_port) if live else ""
                 subprocess.run([shutil.which('node'),'tests/trace.browser.cjs'],cwd=ROOT/'frontend',

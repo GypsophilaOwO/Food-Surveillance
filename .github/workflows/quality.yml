@@ -5,6 +5,21 @@ permissions:
   contents: read
 
 jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Package and run tests independent of databases and private model files
+        run: mvn -B -ntp -Dtest=CacheCompatibilityTest,DevicePasskeysTest,PublicAccountInterceptorTest,PredictionContractTest,PersonalWarningReliabilityTest,UpgradeSecurityAndFeaturesTest package
+
   source:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -17,13 +32,6 @@ jobs:
           python-version: '3.11'
       - name: Check release files and published evaluation results
         run: python -B -m unittest -v scripts.test_release
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-          cache: maven
-      - name: Package and run tests independent of databases and private model files
-        run: mvn -B -ntp -Dtest=DevicePasskeysTest,PublicAccountInterceptorTest,PredictionContractTest,PersonalWarningReliabilityTest,UpgradeSecurityAndFeaturesTest package
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

@@ -1,6 +1,6 @@
 package com.campus.foodsurveillance.trace;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -89,7 +89,7 @@ public class IncidentScope {
 
     Snapshot read(String json) {
         try { return store.mapper.readValue(json, Snapshot.class); }
-        catch (JsonProcessingException e) { throw new IllegalStateException("无法读取事件快照",e); }
+        catch (JacksonException e) { throw new IllegalStateException("无法读取事件快照",e); }
     }
 
     Snapshot build(String source,List<Long> lotIds) {
@@ -196,18 +196,20 @@ public class IncidentScope {
                 """,String.class,incident);
         if (json==null) return null;
         try { return store.mapper.readValue(json,InspectionLink.class); }
-        catch (JsonProcessingException e) { throw new IllegalStateException("无法读取立案巡检依据",e); }
+        catch (JacksonException e) { throw new IllegalStateException("无法读取立案巡检依据",e); }
     }
 
     void save(long incident,String src,int revision,Snapshot snapshot,long user) {
         // Keep the inventory digest compatible with older snapshots and independent of later work order decisions.
         store.db.update("INSERT INTO incident_scope(incident_id,revision,digest,snapshot,created_by) VALUES(?,?,?,?,?)",
                 incident,revision,digest(snapshot.scopeOnly()),store.encode(snapshot),user);
-        if(!snapshot.runs().isEmpty()) store.db.batchUpdate("""
-                INSERT INTO incident_scope_item(incident_id,revision,source,run_id,confirmed) VALUES(?,?,?,?,?)
-                """,snapshot.runs(),200,(ps,r)->{
-            ps.setLong(1,incident);ps.setInt(2,revision);ps.setString(3,src);
-            ps.setLong(4,r.runId());ps.setBoolean(5,r.confirmed());
-        });
+        var runs = snapshot.runs();
+        final int batchSize = 200;
+        for (int start = 0; start < runs.size(); start += batchSize) {
+            var batch = runs.subList(start, Math.min(start + batchSize, runs.size()));
+            store.db.batchUpdate("""
+                    INSERT INTO incident_scope_item(incident_id,revision,source,run_id,confirmed) VALUES(?,?,?,?,?)
+                    """, batch.stream().map(r -> new Object[]{incident, revision, src, r.runId(), r.confirmed()}).toList());
+        }
     }
 }

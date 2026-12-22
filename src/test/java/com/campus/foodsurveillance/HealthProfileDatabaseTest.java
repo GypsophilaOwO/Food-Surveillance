@@ -4,7 +4,7 @@ import com.campus.foodsurveillance.context.UserContext;
 import com.campus.foodsurveillance.controller.HealthProfileController;
 import com.campus.foodsurveillance.dto.HealthMemberDTO;
 import com.campus.foodsurveillance.dto.HealthProfileDTO;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;

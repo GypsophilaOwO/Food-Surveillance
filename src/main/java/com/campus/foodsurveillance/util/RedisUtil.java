@@ -8,6 +8,7 @@ import org.springframework.data.redis.serializer.StringRedisSerializer;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 import java.util.List;
 
@@ -29,7 +30,7 @@ public class RedisUtil {
     }
 
     public void revoke(String key, long ttl) {
-        redisTemplate.opsForValue().set(key, "1", ttl, TimeUnit.SECONDS);
+        redisTemplate.opsForValue().set(key, "1", Duration.ofSeconds(ttl));
     }
 
     public Object loginFailures(String key) {
@@ -60,7 +61,7 @@ public class RedisUtil {
 
     public void set(String key, Object value, long timeoutSeconds) {
         try {
-            redisTemplate.opsForValue().set(key, value, timeoutSeconds, TimeUnit.SECONDS);
+            redisTemplate.opsForValue().set(key, value, Duration.ofSeconds(timeoutSeconds));
         } catch (Exception e) {
             log.warn("Redis set(ttl) 降级跳过: key={}, reason={}", key, e.getMessage());
         }
@@ -95,7 +96,7 @@ public class RedisUtil {
 
     public Boolean expire(String key, long timeoutSeconds) {
         try {
-            return redisTemplate.expire(key, timeoutSeconds, TimeUnit.SECONDS);
+            return redisTemplate.expire(key, Duration.ofSeconds(timeoutSeconds));
         } catch (Exception e) {
             log.warn("Redis expire 降级跳过: key={}, reason={}", key, e.getMessage());
             return false;
@@ -118,7 +119,7 @@ public class RedisUtil {
         try {
             Long count = redisTemplate.opsForValue().increment(key);
             if (count != null && count == 1L && timeoutSeconds > 0) {
-                redisTemplate.expire(key, timeoutSeconds, TimeUnit.SECONDS);
+                redisTemplate.expire(key, Duration.ofSeconds(timeoutSeconds));
             }
             return count;
         } catch (Exception e) {

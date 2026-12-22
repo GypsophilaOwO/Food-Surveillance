@@ -5,7 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.campus.foodsurveillance.vo.PageResultVO;
 import org.springframework.context.ApplicationEventPublisher;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.campus.foodsurveillance.context.UserContext;
 import com.campus.foodsurveillance.dto.DishCheckDTO;
 import com.campus.foodsurveillance.dto.StallInspectionCheckDTO;
@@ -32,7 +32,7 @@ import com.campus.foodsurveillance.vo.MlPredictionResultVO;
 import com.campus.foodsurveillance.vo.ModelMetricsVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.lang.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 import org.springframework.transaction.annotation.Transactional;

@@ -8,6 +8,7 @@
 | 演示追溯与召回 | [七组模拟事件、真实公开案例与正式账本](trace-rehearsal-v2.5.md) |
 | 对比不同复核顺序 | [固定名额下的排序实验](review-priority-v2.5/README.md) · [离线看板](../frontend/public/review-priority-v2.5.html) |
 | 从源码开发 | [环境配置](development.md#环境与模型) · [数据库升级与新装](development.md#数据库升级与新装) · [启动服务](development.md#启动服务) · [自动化验证](development.md#自动化验证) |
+| 升级到稳定版 v2.5.3 | [Spring Boot 4 升级说明](release-v2.5.3.md) · [兼容性与回归验收](quality-v2.5.3.md) |
 | 核查数据与模型 | [v2.4 基础库的 37 张表](data-provenance-v2.4.md) · [公网账号、审计与站主安全表](deployment.md#账号与审计) · [离线数据审计](data-audit-v2.3.1.md) · [模型与性能评测](evaluation.md) |
 | 检查版本质量 | [v2.5.2 验收](quality-v2.5.2.md) · [通行密钥](release-v2.5.2.md) · [v2.5.1 验收](quality-v2.5.1.md) · [安全升级](release-v2.5.1.md) · [第四阶段架构及验收](engineering-v2.5.md) · [模型说明](model-card-v2.5.md) · [v2.5.0 验收](quality-v2.5.0.md) · [v2.5.0 说明](release-v2.5.0.md) · [复核工作台验收](review-workbench-v2.5.md) · [公网验收清单](field-check-v2.3.md) |
 

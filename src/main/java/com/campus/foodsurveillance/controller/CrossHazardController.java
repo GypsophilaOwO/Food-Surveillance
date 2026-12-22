@@ -29,7 +29,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.lang.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -96,7 +96,7 @@ public class CrossHazardController {
                 if (r.getIngredientBId() != null) ids.add(r.getIngredientBId());
             }
             if (!ids.isEmpty()) {
-                Map<Long, String> nameMap = foodIngredientMapper.selectBatchIds(ids).stream()
+                Map<Long, String> nameMap = foodIngredientMapper.selectByIds(ids).stream()
                         .collect(Collectors.toMap(FoodIngredient::getId, FoodIngredient::getName, (a, b) -> a));
                 for (CrossHazardRule r : rules) {
                     r.setIngredientAName(nameMap.getOrDefault(r.getIngredientAId(), "成分#" + r.getIngredientAId()));

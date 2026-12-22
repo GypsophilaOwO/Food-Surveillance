@@ -67,7 +67,7 @@ function Confirm-Engine {
 
 
 try {
-    Write-Host "FoodSurveillance v2.5.2  |  $site"
+    Write-Host "FoodSurveillance v2.5.3  |  $site"
     foreach ($name in @('public.env','config.yml','food.json')) {
         if (!(Test-Path -LiteralPath (Join-Path $env:FOOD_TUNNEL_DIR $name) -PathType Leaf)) {
             throw "当前 Windows 账户缺少站点配置 $name。请切回配置网站的账户。其他用户直接访问 $site"

@@ -18,7 +18,7 @@ import com.campus.foodsurveillance.model.FoodHazardControlGuide;
 import com.campus.foodsurveillance.model.FoodIngredient;
 import com.campus.foodsurveillance.vo.SearchSuggestionVO;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.lang.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;

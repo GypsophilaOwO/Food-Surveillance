@@ -1,6 +1,6 @@
 package com.campus.foodsurveillance.service.impl;
 
-import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.campus.foodsurveillance.dto.JobPositionCreateDTO;
 import com.campus.foodsurveillance.mapper.JobPositionMapper;
 import com.campus.foodsurveillance.model.JobPosition;

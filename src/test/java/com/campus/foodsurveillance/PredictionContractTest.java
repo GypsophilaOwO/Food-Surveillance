@@ -5,15 +5,19 @@ import com.campus.foodsurveillance.ml.DlServiceClient;
 import com.campus.foodsurveillance.ml.MlFeatureVector;
 import com.campus.foodsurveillance.ml.MlInferenceEngine;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withBadRequest;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServiceUnavailable;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class PredictionContractTest {
@@ -24,12 +28,27 @@ class PredictionContractTest {
              "classProbabilities":{"SAFE":0.1,"LOW_RISK":0.7001,"MEDIUM_RISK":0.1,"HIGH_HAZARD":0.1}}
             """.strip();
 
-    private final DlServiceClient client = new DlServiceClient(true, "http://unit.test", 500);
-    private final MockRestServiceServer server = MockRestServiceServer.bindTo(
-            (RestTemplate) ReflectionTestUtils.getField(client,"restTemplate")).build();
+    private final RestClient.Builder builder = RestClient.builder();
+    private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+    private final RestClient http = builder.build();
+    private final DlServiceClient client = new DlServiceClient(true, "http://unit.test", http, http);
 
     void respond(String path, String reply) {
         server.expect(requestTo("http://unit.test/predict/" + path)).andRespond(withSuccess(reply, MediaType.APPLICATION_JSON));
+    }
+
+    @Test void ocrDistinguishesRejectedImagesFromInferenceOutages() {
+        var url = "http://unit.test/predict/ocr-label";
+        server.expect(requestTo(url)).andExpect(method(HttpMethod.POST))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.MULTIPART_FORM_DATA))
+                .andRespond(withBadRequest().contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"detail\":\"配料表模糊\"}"));
+        server.expect(requestTo(url)).andRespond(withServiceUnavailable());
+        var error = assertThrows(IllegalArgumentException.class,
+                () -> client.scanLabelImage(new byte[]{1}, "label.png"));
+        assertEquals("配料表模糊", error.getMessage());
+        assertNull(client.scanLabelImage(new byte[]{1}, "label.png"));
+        server.verify();
     }
 
     @Test void fourDecimalRoundingAndMatchingFoodDomainAreAccepted() {

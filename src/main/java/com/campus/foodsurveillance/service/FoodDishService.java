@@ -1,6 +1,6 @@
 package com.campus.foodsurveillance.service;
 
-import com.baomidou.mybatisplus.extension.service.IService;
+import com.baomidou.mybatisplus.spring.service.IService;
 import com.campus.foodsurveillance.common.Result;
 import com.campus.foodsurveillance.dto.DishCreateDTO;
 import com.campus.foodsurveillance.model.FoodDish;

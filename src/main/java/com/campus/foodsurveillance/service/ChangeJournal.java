@@ -8,7 +8,7 @@ import com.campus.foodsurveillance.controller.SiteAdminController.Kick;
 import com.campus.foodsurveillance.dto.AiReviewSubmitDTO;
 import com.campus.foodsurveillance.dto.RectificationDTO;
 import com.campus.foodsurveillance.model.*;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -38,7 +38,7 @@ public class ChangeJournal {
 
     /** Undo only a latest change whose current row still matches the recorded post-image. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Result<Void> undo(long entry) throws java.io.IOException {
+    public Result<Void> undo(long entry) {
         var items = db.queryForList("""
                 SELECT action,target_id,CAST(before_state AS CHAR) previous FROM site_admin_change
                 WHERE id=? AND action IN ('STALL_STATUS','DISH_STATUS','DISH_EDIT') AND before_state IS NOT NULL
@@ -66,7 +66,7 @@ public class ChangeJournal {
         } else {
             if (!old.required("recipe").isArray()) throw new IllegalStateException("配方记录不完整");
             // Restore only the original business fields. Preserve the dish ID and all historical ledger references.
-            var data = json.convertValue(old, new com.fasterxml.jackson.core.type.TypeReference<Map<String,Object>>() {});
+            var data = json.convertValue(old, new tools.jackson.core.type.TypeReference<Map<String,Object>>() {});
             db.update("""
                     UPDATE food_dish SET stall_id=?,dish_name=?,category=?,price=?,cooking_method=?,shelf_life_hours=?,
                     storage_temp=?,status=?,data_domain=?,energy_kcal=?,protein_g=?,fat_g=?,sodium_mg=?,sugar_g=? WHERE id=?
@@ -76,7 +76,7 @@ public class ChangeJournal {
                     data.get("sodium_mg"),data.get("sugar_g"),id);
             db.update("DELETE FROM dish_ingredient_relation WHERE dish_id=?",id);
             for (var item : old.get("recipe")) {
-                var ingredient = json.convertValue(item, new com.fasterxml.jackson.core.type.TypeReference<Map<String,Object>>() {});
+                var ingredient = json.convertValue(item, new tools.jackson.core.type.TypeReference<Map<String,Object>>() {});
                 db.update("""
                         INSERT INTO dish_ingredient_relation(dish_id,ingredient_id,proportion,dosage_mg,is_raw)
                         VALUES(?,?,?,?,?)""", id,ingredient.get("ingredient_id"),ingredient.get("proportion"),
@@ -110,7 +110,7 @@ public class ChangeJournal {
         try {
             db.update("INSERT INTO site_admin_change(operator_id,action,target_id,after_state) VALUES(1,'DISH_CREATE',?,?)",
                     id, json.writeValueAsString(snapshot(Kind.DISH_CREATE, id)));
-        } catch (java.io.IOException ex) { throw new IllegalStateException("无法记录菜品变更",ex); }
+        } catch (tools.jackson.core.JacksonException ex) { throw new IllegalStateException("无法记录菜品变更",ex); }
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Throwable.class)

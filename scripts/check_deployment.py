@@ -4,7 +4,7 @@ import json
 import re
 from time import sleep
 
-VERSION = "2.5.2"
+VERSION = "2.5.3"
 # Frozen evaluation data have their own release cycle.
 EVALUATION_VERSION = "2.3.1"
 PRIORITY_PAGE = "review-priority-v2.5.html"

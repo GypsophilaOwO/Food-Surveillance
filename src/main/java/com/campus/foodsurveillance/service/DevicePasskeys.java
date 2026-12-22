@@ -1,7 +1,7 @@
 package com.campus.foodsurveillance.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.yubico.webauthn.*;
 import com.yubico.webauthn.data.*;
 import org.springframework.beans.factory.annotation.Value;
@@ -106,8 +106,8 @@ public class DevicePasskeys {
         require(saved != null && proof.credential() != null && proof.credential().isObject()
                 && proof.credential().toString().length() < 65536);
         var payload = proof.credential().path("response").path("clientDataJSON");
-        require(payload.isTextual());
-        JsonNode client = json.readTree(Base64.getUrlDecoder().decode(payload.textValue()));
+        require(payload.isString());
+        JsonNode client = json.readTree(Base64.getUrlDecoder().decode(payload.stringValue()));
         require(!client.path("crossOrigin").asBoolean(false) && !client.has("topOrigin"));
         return json.readValue(saved,Pending.class);
     }

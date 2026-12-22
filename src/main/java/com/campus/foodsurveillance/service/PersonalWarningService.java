@@ -1,6 +1,6 @@
 package com.campus.foodsurveillance.service;
 
-import com.baomidou.mybatisplus.extension.service.IService;
+import com.baomidou.mybatisplus.spring.service.IService;
 import com.campus.foodsurveillance.dto.PersonalCheckDTO;
 import com.campus.foodsurveillance.model.PersonalWarningLog;
 import com.campus.foodsurveillance.vo.PersonalWarningResultVO;

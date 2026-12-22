@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "c1f7b892-e421-4d32-9c9e-food-surveillance-2026",
     "name": "FoodSurveillance · 食安智能溯源与 AI 预警平台",
-    "description": "v2.5.2 覆盖认证、健康档案、菜品、风险巡检、OCR、AI 治理、进货验收、供餐追溯及事件范围预览。独立演示版请将 baseUrl 设为 http://127.0.0.1:18080/api。",
+    "description": "v2.5.3 覆盖认证、健康档案、菜品、风险巡检、OCR、AI 治理、进货验收、供餐追溯及事件范围预览。集合包含写入操作，请使用独立开发库，默认 baseUrl 为 http://localhost:8088/api。",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -1302,7 +1302,7 @@
         {
           "name": "13.6 AI 存疑复核队列真分页检索 (支持智能搜索与核验状态筛选)",
           "request": {
-            "description": "v2.5.2 预览。监管员可按 dataDomain、stallId 和 keyword 组合查询，商家仅能查看本店。summary 统计这个范围内的所有复核状态。total 和 records 进一步应用 reviewStatus。当前示例的 total 应等于 summary.reviewRequiredCount。modelReviewedCount 为零时，一致率无值。",
+            "description": "v2.5.3 预览。监管员可按 dataDomain、stallId 和 keyword 组合查询，商家仅能查看本店。summary 统计这个范围内的所有复核状态。total 和 records 进一步应用 reviewStatus。当前示例的 total 应等于 summary.reviewRequiredCount。modelReviewedCount 为零时，一致率无值。",
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}", "type": "text" }],
             "url": {

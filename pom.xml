@@ -5,19 +5,20 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.2.2</version>
+        <version>4.2.1</version>
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
     <groupId>com.campus</groupId>
     <artifactId>FoodSurveillance</artifactId>
-    <version>2.5.2</version>
+    <version>2.5.3</version>
     <name>FoodSurveillance</name>
     <description>食安智能溯源与 AI 预警平台</description>
     <properties>
         <java.version>17</java.version>
-        <mybatis-plus.version>3.5.5</mybatis-plus.version>
-        <springdoc.version>2.3.0</springdoc.version>
-        <jjwt.version>0.12.3</jjwt.version>
+        <argLine/>
+        <mybatis-plus.version>3.5.19</mybatis-plus.version>
+        <springdoc.version>3.3.0</springdoc.version>
+        <jjwt.version>0.13.0</jjwt.version>
     </properties>
     <!-- Pin WebAuthn's ranges to stable artifacts. Do not resolve pre-release CBOR builds. -->
     <dependencyManagement>
@@ -38,7 +39,7 @@
         <!-- Spring Boot Web -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-web</artifactId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>
 
         <!-- Bean Validation for request DTOs and controller parameters -->
@@ -50,7 +51,7 @@
         <!-- AOP-based role authorization -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-aop</artifactId>
+            <artifactId>spring-boot-starter-aspectj</artifactId>
         </dependency>
 
         <!-- Redis cache and connection pooling -->
@@ -89,11 +90,22 @@
             <version>${springdoc.version}</version>
         </dependency>
 
-        <!-- MyBatis-Plus Spring Boot 3 Starter -->
+        <!-- MyBatis-Plus splits the SQL parser used by pagination into a separate module. -->
         <dependency>
             <groupId>com.baomidou</groupId>
-            <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
+            <artifactId>mybatis-plus-spring-boot4-starter</artifactId>
             <version>${mybatis-plus.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-jsqlparser</artifactId>
+            <version>${mybatis-plus.version}</version>
+        </dependency>
+
+        <!-- Preserve the Jackson 2 representation used by persisted inspection snapshots. -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.datatype</groupId>
+            <artifactId>jackson-datatype-jsr310</artifactId>
         </dependency>
 
         <!-- MySQL 8.x / 9.x 官方驱动 -->
@@ -139,18 +151,35 @@
 
     <build>
         <plugins>
+            <!-- Resolve Mockito's test agent from Maven instead of attaching it dynamically at runtime. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>test-agent-path</id>
+                        <phase>process-test-classes</phase>
+                        <goals><goal>properties</goal></goals>
+                        <configuration><skip>${maven.test.skip}</skip></configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <argLine>@{argLine} -javaagent:"${org.mockito:mockito-core:jar}"</argLine>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.11.0</version>
                 <configuration>
-                    <source>17</source>
-                    <target>17</target>
                     <annotationProcessorPaths>
                         <path>
                             <groupId>org.projectlombok</groupId>
                             <artifactId>lombok</artifactId>
-                            <version>1.18.30</version>
+                            <version>${lombok.version}</version>
                         </path>
                     </annotationProcessorPaths>
                 </configuration>

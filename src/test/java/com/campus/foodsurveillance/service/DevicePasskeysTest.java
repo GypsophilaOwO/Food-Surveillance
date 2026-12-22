@@ -1,6 +1,6 @@
 package com.campus.foodsurveillance.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
@@ -37,10 +37,10 @@ class DevicePasskeysTest {
         when(redis.opsForValue()).thenReturn(ops);
         var create = web.registration(new byte[32],List.of(),0).publicKey();
         var login = web.assertion(new byte[32],DevicePasskeys.LOGIN,"",0,null).publicKey();
-        assertEquals("web.gypsophilaowo.cn",create.at("/rp/id").asText());
-        assertEquals("required",create.at("/authenticatorSelection/userVerification").asText());
-        assertEquals("required",create.at("/authenticatorSelection/residentKey").asText());
-        assertEquals("required",login.path("userVerification").asText());
+        assertEquals("web.gypsophilaowo.cn",create.at("/rp/id").stringValue());
+        assertEquals("required",create.at("/authenticatorSelection/userVerification").stringValue());
+        assertEquals("required",create.at("/authenticatorSelection/residentKey").stringValue());
+        assertEquals("required",login.path("userVerification").stringValue());
         assertNotEquals(create.get("challenge"),login.get("challenge"));
         assertFalse(login.hasNonNull("allowCredentials"));
     }

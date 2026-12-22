@@ -102,11 +102,20 @@ async function run() {
     await benchmarkDialog.getByText('0.00%',{exact:true}).waitFor()
     await page.keyboard.press('Escape')
     await page.unroute(metricsPath)
-    await page.route('**/api/ml-inspection/overview-stats', route=>route.abort(), {times:1})
+    // Both the admin sidebar and dashboard read this URL. Fail both until
+    // their independent retry controls render, regardless of request order.
+    const overviewPath = '**/api/ml-inspection/overview-stats'
+    const failOverview = route => route.abort()
+    await page.route(overviewPath, failOverview)
     await page.reload()
     const overviewError = page.getByRole('alert').filter({hasText:'总览统计加载失败'})
+    const retryTasks = btn('待办数暂不可用，点击重试')
+    await Promise.all([overviewError.waitFor(), retryTasks.waitFor()])
+    await page.unroute(overviewPath, failOverview)
     await overviewError.getByRole('button', {name:'重新加载', exact:true}).click()
     await overviewError.waitFor({state:'hidden'})
+    await retryTasks.click()
+    await retryTasks.waitFor({state:'hidden'})
     await page.locator('canvas').first().waitFor()
     // Switching between sites must not carry a description or apply late history to another site.
     await page.goto(base+'/inspections?tab=evaluate')

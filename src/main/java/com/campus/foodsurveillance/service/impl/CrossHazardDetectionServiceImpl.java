@@ -119,7 +119,7 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
         // 1. 获取所有成分与配方
         List<DishIngredientRelation> relations = relationService.getByDishId(dishId);
         List<Long> ingredientIds = relations.stream().map(DishIngredientRelation::getIngredientId).collect(Collectors.toList());
-        List<FoodIngredient> ingredients = ingredientIds.isEmpty() ? Collections.emptyList() : ingredientMapper.selectBatchIds(ingredientIds);
+        List<FoodIngredient> ingredients = ingredientIds.isEmpty() ? Collections.emptyList() : ingredientMapper.selectByIds(ingredientIds);
         Map<Long, FoodIngredient> ingredientMap = ingredients.stream().collect(Collectors.toMap(FoodIngredient::getId, i -> i));
 
         // 2. 统计成分属性
@@ -226,7 +226,7 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
         }
         List<DishIngredientRelation> relations = relationService.getByDishId(dishId);
         List<Long> ingIds = relations.stream().map(DishIngredientRelation::getIngredientId).collect(Collectors.toList());
-        List<FoodIngredient> ingredients = ingIds.isEmpty() ? Collections.emptyList() : ingredientMapper.selectBatchIds(ingIds);
+        List<FoodIngredient> ingredients = ingIds.isEmpty() ? Collections.emptyList() : ingredientMapper.selectByIds(ingIds);
         boolean containsRaw = relations.stream().anyMatch(r -> r.getIsRaw() != null && r.getIsRaw() == 1);
         return matchGuidesInternal(dish, ingredients, containsRaw);
     }
@@ -302,7 +302,7 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
 
         List<Long> idList = new ArrayList<>(allIngredientIds);
         List<CrossHazardRule> rules = findCrossRules(idList);
-        List<FoodIngredient> ingredients = idList.isEmpty() ? Collections.emptyList() : ingredientMapper.selectBatchIds(idList);
+        List<FoodIngredient> ingredients = idList.isEmpty() ? Collections.emptyList() : ingredientMapper.selectByIds(idList);
         Map<Long, FoodIngredient> ingredientMap = ingredients.stream().collect(Collectors.toMap(FoodIngredient::getId, i -> i));
 
         List<CrossHazardDetailVO> result = new ArrayList<>();
@@ -374,7 +374,7 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
         FoodDish dish = dishMapper.selectById(dishId);
         List<DishIngredientRelation> relations = relationService.getByDishId(dishId);
         List<Long> ingIds = relations.stream().map(DishIngredientRelation::getIngredientId).collect(Collectors.toList());
-        List<FoodIngredient> ingredients = ingIds.isEmpty() ? Collections.emptyList() : ingredientMapper.selectBatchIds(ingIds);
+        List<FoodIngredient> ingredients = ingIds.isEmpty() ? Collections.emptyList() : ingredientMapper.selectByIds(ingIds);
 
         // 1. 命中规则
         List<CrossHazardRule> hits = findCrossRules(ingIds);

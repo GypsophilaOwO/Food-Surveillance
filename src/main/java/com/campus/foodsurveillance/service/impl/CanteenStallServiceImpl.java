@@ -1,7 +1,7 @@
 package com.campus.foodsurveillance.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.campus.foodsurveillance.mapper.CanteenStallMapper;
 import com.campus.foodsurveillance.model.CanteenStall;
 import com.campus.foodsurveillance.search.SmartSearchService;
@@ -9,7 +9,7 @@ import com.campus.foodsurveillance.service.CanteenStallService;
 import com.campus.foodsurveillance.util.RedisUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.lang.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 import java.util.List;

@@ -106,7 +106,7 @@ public class MlInferenceEngine {
                     Map.entry("env_temp", "环境温度")
             );
             Map<String, Double> featAttns = new LinkedHashMap<>();
-            foodRoot.path("global_feature_attentions").fields().forEachRemaining(
+            foodRoot.path("global_feature_attentions").properties().forEach(
                     e -> featAttns.put(featZh.getOrDefault(e.getKey(), e.getKey()), e.getValue().asDouble())
             );
 
@@ -167,7 +167,7 @@ public class MlInferenceEngine {
             Map<String, Object> domainBreakdown = new LinkedHashMap<>();
             JsonNode domainNode = combined.path("domain_breakdown");
             if (domainNode.isObject()) {
-                domainNode.fields().forEachRemaining(entry -> {
+                domainNode.properties().forEach(entry -> {
                     JsonNode v = entry.getValue();
                     Map<String, Object> item = new LinkedHashMap<>();
                     item.put("samples", v.path("samples").asInt(0));
@@ -303,7 +303,7 @@ public class MlInferenceEngine {
         map.put("benchmarkComparisons", dBms);
 
         Map<String, Double> dFeats = new LinkedHashMap<>();
-        root.path("global_feature_attentions").fields().forEachRemaining(
+        root.path("global_feature_attentions").properties().forEach(
                 e -> dFeats.put(e.getKey(), e.getValue().asDouble())
         );
         map.put("featureImportances", dFeats);

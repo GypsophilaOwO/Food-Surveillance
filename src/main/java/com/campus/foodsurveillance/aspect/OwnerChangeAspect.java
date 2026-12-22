@@ -9,7 +9,7 @@ import com.campus.foodsurveillance.service.SiteAccounts;
 import com.campus.foodsurveillance.service.DevicePasskeys;
 import com.campus.foodsurveillance.service.OwnerDevices;
 import com.campus.foodsurveillance.util.JwtUtil;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.ServletResponse;
 import java.util.Arrays;
 import java.util.Base64;

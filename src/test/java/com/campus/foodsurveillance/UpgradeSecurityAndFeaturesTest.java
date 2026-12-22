@@ -140,11 +140,11 @@ class UpgradeSecurityAndFeaturesTest {
                 User.builder().id(2L).username("student_zhang").realName("张同学").role("STUDENT").build());
         Mockito.when(healthProfileService.getByUserId(2L)).thenReturn(
                 UserHealthProfile.builder().userId(2L).allergens("海鲜,花生").build());
-        Mockito.when(dishMapper.selectBatchIds(List.of(5L))).thenReturn(
+        Mockito.when(dishMapper.selectByIds(List.of(5L))).thenReturn(
                 List.of(FoodDish.builder().id(5L).dishName("海鲜基围虾砂锅粥").category("汤煲").build()));
         Mockito.when(relationService.getByDishId(5L)).thenReturn(
                 List.of(DishIngredientRelation.builder().dishId(5L).ingredientId(4L).isRaw(1).build()));
-        Mockito.when(ingredientMapper.selectBatchIds(List.of(4L))).thenReturn(
+        Mockito.when(ingredientMapper.selectByIds(List.of(4L))).thenReturn(
                 List.of(FoodIngredient.builder()
                         .id(4L).name("海虾").category("水产海鲜")
                         .hazardLevel(1).purineLevel("HIGH").glycemicIndex("LOW").commonAllergen(1)
@@ -861,11 +861,11 @@ class UpgradeSecurityAndFeaturesTest {
         Mockito.when(healthProfileService.getByUserId(2L)).thenReturn(
                 UserHealthProfile.builder().userId(2L).currentMedications("左氧氟沙星").build());
         Mockito.when(drugMapper.selectList(any())).thenReturn(List.of(levoConflict));
-        Mockito.when(dishMapper.selectBatchIds(List.of(10L))).thenReturn(
+        Mockito.when(dishMapper.selectByIds(List.of(10L))).thenReturn(
                 List.of(FoodDish.builder().id(10L).dishName("温热鲜奶杯").category("饮品").build()));
         Mockito.when(relationService.getByDishId(10L)).thenReturn(
                 List.of(DishIngredientRelation.builder().dishId(10L).ingredientId(10L).isRaw(0).build()));
-        Mockito.when(ingredientMapper.selectBatchIds(List.of(10L))).thenReturn(
+        Mockito.when(ingredientMapper.selectByIds(List.of(10L))).thenReturn(
                 List.of(FoodIngredient.builder().id(10L).name("鲜牛奶").category("乳制品")
                         .hazardLevel(0).purineLevel("LOW").glycemicIndex("LOW").commonAllergen(0).build()));
 
@@ -885,11 +885,11 @@ class UpgradeSecurityAndFeaturesTest {
         Mockito.when(healthProfileService.getByUserId(2L)).thenReturn(
                 UserHealthProfile.builder().userId(2L).currentMedications("华法林").build());
         Mockito.when(drugMapper.selectList(any())).thenReturn(List.of(warfarinConflict));
-        Mockito.when(dishMapper.selectBatchIds(List.of(11L))).thenReturn(
+        Mockito.when(dishMapper.selectByIds(List.of(11L))).thenReturn(
                 List.of(FoodDish.builder().id(11L).dishName("菠菜烧豆干").category("热炒").build()));
         Mockito.when(relationService.getByDishId(11L)).thenReturn(
                 List.of(DishIngredientRelation.builder().dishId(11L).ingredientId(11L).isRaw(0).build()));
-        Mockito.when(ingredientMapper.selectBatchIds(List.of(11L))).thenReturn(
+        Mockito.when(ingredientMapper.selectByIds(List.of(11L))).thenReturn(
                 List.of(FoodIngredient.builder().id(11L).name("菠菜").category("蔬菜")
                         .hazardLevel(0).purineLevel("LOW").glycemicIndex("LOW").commonAllergen(0).build()));
 
@@ -931,7 +931,7 @@ class UpgradeSecurityAndFeaturesTest {
                 CanteenStall.builder().id(1L).stallName("川湘家常热炒档").hygieneScore(BigDecimal.valueOf(92)).build());
         Mockito.when(relationService.getByDishId(4L)).thenReturn(
                 List.of(DishIngredientRelation.builder().dishId(4L).ingredientId(20L).isRaw(0).build()));
-        Mockito.when(ingredientMapper.selectBatchIds(List.of(20L))).thenReturn(
+        Mockito.when(ingredientMapper.selectByIds(List.of(20L))).thenReturn(
                 List.of(FoodIngredient.builder().id(20L).name("四季豆").category("蔬菜")
                         .hazardLevel(2).purineLevel("LOW").glycemicIndex("LOW").commonAllergen(0).build()));
         Mockito.when(crossRuleMapper.selectList(any())).thenReturn(Collections.emptyList());
@@ -992,12 +992,12 @@ class UpgradeSecurityAndFeaturesTest {
                         .chronicConditions("高血压")
                         .currentMedications("头孢克肟")
                         .build());
-        Mockito.when(dishMapper.selectBatchIds(List.of(20L))).thenReturn(
+        Mockito.when(dishMapper.selectByIds(List.of(20L))).thenReturn(
                 List.of(FoodDish.builder().id(20L).dishName("醉香巴旦木鸡丁").category("热炒").build()));
         Mockito.when(relationService.getByDishId(20L)).thenReturn(List.of(
                 DishIngredientRelation.builder().dishId(20L).ingredientId(101L).isRaw(0).build(),
                 DishIngredientRelation.builder().dishId(20L).ingredientId(102L).isRaw(0).build()));
-        Mockito.when(ingredientMapper.selectBatchIds(any())).thenReturn(List.of(
+        Mockito.when(ingredientMapper.selectByIds(any())).thenReturn(List.of(
                 FoodIngredient.builder()
                         .id(101L).name("巴旦木/扁桃仁").category("坚果谷物")
                         .commonAllergen(1).allergenCode("A08").clinicalTags("树坚果强致敏原,高脂")
@@ -1120,14 +1120,14 @@ class UpgradeSecurityAndFeaturesTest {
                 UserHealthMember.builder()
                         .id(10L).ownerUserId(2L).memberName("张爸爸").relation("父母")
                         .chronicConditions("高血压").currentMedications("华法林").build());
-        Mockito.when(dishMapper.selectBatchIds(List.of(2L))).thenReturn(List.of(
+        Mockito.when(dishMapper.selectByIds(List.of(2L))).thenReturn(List.of(
                 FoodDish.builder().id(2L).dishName("菠菜烧豆干").category("热炒").dataDomain("CN")
                         .energyKcal(BigDecimal.valueOf(112.0)).proteinG(BigDecimal.valueOf(8.4))
                         .fatG(BigDecimal.valueOf(5.6)).sodiumMg(BigDecimal.valueOf(680.0))
                         .sugarG(BigDecimal.valueOf(1.2)).build()));
         Mockito.when(relationService.getByDishId(2L)).thenReturn(
                 List.of(DishIngredientRelation.builder().dishId(2L).ingredientId(1L).isRaw(0).build()));
-        Mockito.when(ingredientMapper.selectBatchIds(List.of(1L))).thenReturn(
+        Mockito.when(ingredientMapper.selectByIds(List.of(1L))).thenReturn(
                 List.of(FoodIngredient.builder().id(1L).name("菠菜").category("原料蔬菜")
                         .hazardLevel(0).purineLevel("LOW").glycemicIndex("LOW")
                         .clinicalTags("高草酸,含维生素K,高钾").build()));
@@ -1230,11 +1230,11 @@ class UpgradeSecurityAndFeaturesTest {
         // 场景A：allergens="无" 搭配 "无蔗糖气泡柠檬茶" 不得把“无”当成过敏原误报
         Mockito.when(profileService.getByUserId(3L)).thenReturn(
                 UserHealthProfile.builder().userId(3L).allergens("无").build());
-        Mockito.when(dishMapper.selectBatchIds(List.of(677L))).thenReturn(
+        Mockito.when(dishMapper.selectByIds(List.of(677L))).thenReturn(
                 List.of(FoodDish.builder().id(677L).dishName("无蔗糖气泡柠檬茶").category("饮品").build()));
         Mockito.when(relationService.getByDishId(677L)).thenReturn(
                 List.of(DishIngredientRelation.builder().dishId(677L).ingredientId(100L).isRaw(0).build()));
-        Mockito.when(ingredientMapper.selectBatchIds(List.of(100L))).thenReturn(
+        Mockito.when(ingredientMapper.selectByIds(List.of(100L))).thenReturn(
                 List.of(FoodIngredient.builder().id(100L).name("柠檬/青柠").category("水果与饮品")
                         .hazardLevel(0).purineLevel("LOW").glycemicIndex("LOW").commonAllergen(0).build()));
 
@@ -1247,11 +1247,11 @@ class UpgradeSecurityAndFeaturesTest {
         // 场景B：自定义手输“对芒果过敏, 奇异果, 番茄”应清洗前后缀并按别名准确命中“芒果”和“西红柿”
         Mockito.when(profileService.getByUserId(3L)).thenReturn(
                 UserHealthProfile.builder().userId(3L).allergens("对芒果过敏, 奇异果, 番茄").build());
-        Mockito.when(dishMapper.selectBatchIds(List.of(676L))).thenReturn(
+        Mockito.when(dishMapper.selectByIds(List.of(676L))).thenReturn(
                 List.of(FoodDish.builder().id(676L).dishName("冰镇杨枝甘露果饮").category("饮品").build()));
         Mockito.when(relationService.getByDishId(676L)).thenReturn(
                 List.of(DishIngredientRelation.builder().dishId(676L).ingredientId(201L).isRaw(1).build()));
-        Mockito.when(ingredientMapper.selectBatchIds(List.of(201L))).thenReturn(
+        Mockito.when(ingredientMapper.selectByIds(List.of(201L))).thenReturn(
                 List.of(FoodIngredient.builder().id(201L).name("芒果").category("水果与饮品")
                         .hazardLevel(1).purineLevel("LOW").glycemicIndex("MEDIUM").commonAllergen(1).build()));
 
@@ -1527,7 +1527,7 @@ class UpgradeSecurityAndFeaturesTest {
         DishQualityValidator validator = new DishQualityValidator(stallMapper, dishMapper, ingMapper, guideMapper);
 
         // 1. 乱码菜名 + 仅选 1 项食用盐凑数 -> 必须被红线拦截
-        Mockito.when(ingMapper.selectBatchIds(any())).thenReturn(List.of(salt));
+        Mockito.when(ingMapper.selectByIds(any())).thenReturn(List.of(salt));
         DishCreateDTO junkDto = new DishCreateDTO();
         junkDto.setStallId(1L);
         junkDto.setDishName("asdfgh123");
@@ -1545,7 +1545,7 @@ class UpgradeSecurityAndFeaturesTest {
         assertTrue(junkRes.getHardErrors().size() >= 4, "乱码/凑数/离谱价格/无效工艺应全部触发红线拦截");
 
         // 2. 菜名含「花生」但配方未选花生 -> 红线拦截防止致敏原漏报
-        Mockito.when(ingMapper.selectBatchIds(any())).thenReturn(List.of(pork, salt));
+        Mockito.when(ingMapper.selectByIds(any())).thenReturn(List.of(pork, salt));
         DishCreateDTO missingAllergenDto = new DishCreateDTO();
         missingAllergenDto.setStallId(1L);
         missingAllergenDto.setDishName("宫保花生鸡丁");
@@ -1563,7 +1563,7 @@ class UpgradeSecurityAndFeaturesTest {
         assertTrue(missingRes.getHardErrors().stream().anyMatch(e -> e.contains("花生")));
 
         // 3. 传统菜名「鱼香肉丝」（不含鱼）应豁免不误杀
-        Mockito.when(ingMapper.selectBatchIds(any())).thenReturn(List.of(pork, carrot, salt));
+        Mockito.when(ingMapper.selectByIds(any())).thenReturn(List.of(pork, carrot, salt));
         DishCreateDTO yuxiangDto = new DishCreateDTO();
         yuxiangDto.setStallId(1L);
         yuxiangDto.setDishName("鱼香肉丝");
@@ -1580,7 +1580,7 @@ class UpgradeSecurityAndFeaturesTest {
         assertTrue(yuxiangRes.isValid(), "鱼香肉丝应走传统菜名豁免，不应要求含鱼");
 
         // 4. 同义词「西红柿炒蛋」搭配 番茄 + 鸡蛋 + 盐 -> 自动通过且估算 5 项定量营养值
-        Mockito.when(ingMapper.selectBatchIds(any())).thenReturn(List.of(tomato, egg, salt));
+        Mockito.when(ingMapper.selectByIds(any())).thenReturn(List.of(tomato, egg, salt));
         DishCreateDTO tomatoEggDto = new DishCreateDTO();
         tomatoEggDto.setStallId(1L);
         tomatoEggDto.setDishName("西红柿炒蛋");
@@ -1614,7 +1614,7 @@ class UpgradeSecurityAndFeaturesTest {
         DishCreateDTO.IngredientItem peanutRaw = new DishCreateDTO.IngredientItem();
         peanutRaw.setIngredientId(6L);
         peanutRaw.setIsRaw(1);
-        Mockito.when(ingMapper.selectBatchIds(any())).thenReturn(List.of(peanut, carrot));
+        Mockito.when(ingMapper.selectByIds(any())).thenReturn(List.of(peanut, carrot));
         rawHotDto.setIngredients(List.of(peanutRaw, carrotItem));
         DishValidationResultVO rawRes = validator.validateAndEstimate(rawHotDto, null);
         assertFalse(rawRes.isValid());
@@ -1639,7 +1639,7 @@ class UpgradeSecurityAndFeaturesTest {
                 CanteenStall.builder().id(1L).stallName("川湘家常热炒档").dataDomain("CN").build());
         Mockito.when(dishMapper.selectStallDomain(1L)).thenReturn("CN");
         Mockito.when(dishMapper.selectCount(any())).thenReturn(0L);
-        Mockito.when(ingMapper.selectBatchIds(any())).thenReturn(List.of(
+        Mockito.when(ingMapper.selectByIds(any())).thenReturn(List.of(
                 FoodIngredient.builder().id(2L).name("番茄").category("原料蔬菜").build(),
                 FoodIngredient.builder().id(3L).name("鸡蛋").category("蛋类").commonAllergen(1).allergenCode("A03").build()
         ));
@@ -1728,7 +1728,7 @@ class UpgradeSecurityAndFeaturesTest {
         Mockito.when(dishMapper.selectStallDomain(1L)).thenReturn("CN");
         Mockito.when(dishMapper.selectCount(any())).thenReturn(0L);
         Mockito.when(ingMapper.selectList(any())).thenReturn(List.of(salt, tomato, egg, nitrite));
-        Mockito.when(ingMapper.selectBatchIds(any())).thenAnswer(inv -> {
+        Mockito.when(ingMapper.selectByIds(any())).thenAnswer(inv -> {
             java.util.Collection<Long> ids = inv.getArgument(0);
             List<FoodIngredient> pool = List.of(salt, tomato, egg, nitrite);
             return pool.stream().filter(i -> ids.contains(i.getId())).toList();
@@ -1837,7 +1837,7 @@ class UpgradeSecurityAndFeaturesTest {
         Mockito.when(stallMapper.selectById(1L)).thenReturn(cnStall);
         Mockito.when(stallMapper.selectList(any())).thenReturn(List.of(cnStall));
         Mockito.when(ingMapper.selectList(any())).thenReturn(List.of(pork, salt));
-        Mockito.when(ingMapper.selectBatchIds(any())).thenReturn(List.of(pork, salt));
+        Mockito.when(ingMapper.selectByIds(any())).thenReturn(List.of(pork, salt));
         Mockito.when(dishMapper.selectList(any())).thenReturn(Collections.emptyList());
         Mockito.when(guideMapper.selectList(any())).thenReturn(Collections.emptyList());
 
@@ -1892,9 +1892,9 @@ class UpgradeSecurityAndFeaturesTest {
         DishIngredientRelation rel = DishIngredientRelation.builder().id(1L).dishId(88L).ingredientId(801L).isRaw(0).build();
         Mockito.when(userMapper.selectById(9L)).thenReturn(celiacUser);
         Mockito.when(profileService.getByUserId(9L)).thenReturn(celiacProfile);
-        Mockito.when(dishMapper.selectBatchIds(List.of(88L))).thenReturn(List.of(wheatDish));
+        Mockito.when(dishMapper.selectByIds(List.of(88L))).thenReturn(List.of(wheatDish));
         Mockito.when(relService.getByDishId(88L)).thenReturn(List.of(rel));
-        Mockito.when(ingMapper.selectBatchIds(any())).thenReturn(List.of(wheat));
+        Mockito.when(ingMapper.selectByIds(any())).thenReturn(List.of(wheat));
         Mockito.when(crossService.detectMultiDishCrossHazards(any())).thenReturn(Collections.emptyList());
 
         DrugFoodConflictMapper drugMapper = Mockito.mock(DrugFoodConflictMapper.class);

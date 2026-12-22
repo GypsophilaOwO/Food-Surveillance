@@ -475,7 +475,7 @@ public class SmartSearchMatcher {
             ObjectMapper om = new ObjectMapper();
             JsonNode root = om.readTree(Files.readString(dictPath));
             int added = 0;
-            Iterator<Map.Entry<String, JsonNode>> fields = root.fields();
+            Iterator<Map.Entry<String, JsonNode>> fields = root.properties().iterator();
             while (fields.hasNext()) {
                 Map.Entry<String, JsonNode> e = fields.next();
                 String cn = normalize(e.getKey());

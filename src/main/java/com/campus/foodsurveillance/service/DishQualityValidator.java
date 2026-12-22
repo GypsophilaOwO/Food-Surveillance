@@ -16,7 +16,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.lang.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import java.io.InputStream;
@@ -266,7 +266,7 @@ public class DishQualityValidator {
                 }
             }
             if (!reqIds.isEmpty()) {
-                List<FoodIngredient> dbIngredients = ingredientMapper.selectBatchIds(seenIngredientIds);
+                List<FoodIngredient> dbIngredients = ingredientMapper.selectByIds(seenIngredientIds);
                 if (dbIngredients != null) {
                     for (FoodIngredient fi : dbIngredients) {
                         matchedIngredientMap.put(fi.getId(), fi);
