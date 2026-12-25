@@ -1085,6 +1085,52 @@ class InspectionDatabaseTest {
     }
 
     @Test
+    void directChineseEvidenceHoldsConfidentLowScoreForReviewAndSurvivesReadback() {
+        var request = new StallInspectionWorkOrderDTO();
+        request.setStallId(1L);
+        request.setDishId(1L);
+        request.setViolationText("冷库内生熟食物放在一起");
+        var p = prediction("LOW_RISK", 32, .97);
+        var signal = new InspectionAdvice.HighRisk("inspection-guard-v2", .002, .004, .22,
+                List.of("CN_RAW_READY", "CONTAMINATION"));
+        p.setReviewAdvice(new InspectionAdvice("PRESENT", false, "LOW_RISK", .98, "LOW_RISK", .96,
+                "LOW_RISK", .97, .95, .15, false, "stack-nyc-v1", .844388, .986, signal));
+        when(engine.predictStallInspection(any())).thenReturn(p);
+        var before = score();
+        var notices = bulletins();
+        var detail = evidence.read((Long) inspections.createWorkOrderFromEvaluation(request).get("inspectionId"));
+        assertEquals("REVIEW_REQUIRED", detail.status());
+        assertEquals(List.of("CN_DIRECT_EVIDENCE"), detail.decision().reviewReasons());
+        assertEquals(signal, detail.decision().reviewAdvice().highRisk());
+        assertEquals(before, score());
+        assertEquals(notices, bulletins());
+    }
+
+    @Test
+    void exposureOnDifferentBatchesSurvivesReviewWithoutAutomaticAction() {
+        var request = new StallInspectionWorkOrderDTO();
+        request.setStallId(1L);
+        request.setDishId(1L);
+        request.setViolationText("一批回收油已清运，另一批回收油继续供餐");
+        var p = prediction("LOW_RISK", 32, .97);
+        var signal = new InspectionAdvice.HighRisk("inspection-guard-v1", .002, .004, .22, List.of());
+        var exposure = new InspectionAdvice.Exposure("cn-exposure-v1", List.of("REUSE"), null, List.of("REUSE"), null);
+        var chinese = new InspectionAdvice.ChineseEvidence("cn-evidence-v1", "a".repeat(64),
+                .41, .22, false, "MIXED", null, exposure);
+        p.setReviewAdvice(new InspectionAdvice("PRESENT", false, "LOW_RISK", .98, "LOW_RISK", .96,
+                "LOW_RISK", .97, .95, .15, false, "stack-nyc-v1", .844388, .986, signal, chinese));
+        when(engine.predictStallInspection(any())).thenReturn(p);
+        var before = score();
+        var notices = bulletins();
+        var detail = evidence.read((Long) inspections.createWorkOrderFromEvaluation(request).get("inspectionId"));
+        assertEquals("REVIEW_REQUIRED", detail.status());
+        assertEquals(List.of("CN_EXPOSURE_REVIEW"), detail.decision().reviewReasons());
+        assertEquals(exposure, detail.decision().reviewAdvice().chinese().exposure());
+        assertEquals(before, score());
+        assertEquals(notices, bulletins());
+    }
+
+    @Test
     void onSiteRecordsPreviewMismatchAndRejectsOversizedEvidenceWithoutPartialWrites() {
         var request = new StallInspectionWorkOrderDTO();
         request.setStallId(1L);

@@ -9,6 +9,10 @@ const explanations: Record<string, string> = {
   MODEL_DISAGREEMENT: '两个模型给出的首选等级不同。请优先核对支持较高等级的原始证据。',
   BRANCH_HIGH_TAIL: '两个模型首选一致，但有模型给高危档的概率达到复核线。请核对可能遗漏的高危证据。',
   COMPOUND_EVIDENCE: '原文同时出现多类风险线索。请分项核对现场事实和否定说明。',
+  CN_DIRECT_EVIDENCE: '模型初判偏低，现场描述仍有具体风险线索。请对照原文核实对象、时间和整改情况，置信度不代表现场安全。',
+  CN_SEMANTIC_EVIDENCE: '中文模型发现需核查的线索。请对照原文核实，尤其注意并列对象、否定和整改状态。',
+  CN_GRADE_CORRECTION: '中文分级模型和初判有分歧，暂列中风险。请确认问题是否仍然存在，再决定如何处理。',
+  CN_EXPOSURE_REVIEW: '请核实当前是否仍有风险。不同批次、地点或时间的记录需分别判断。',
   RESTRICTED_EVIDENCE: '原文涉及禁用物质。请核对原始记录、物质名称与检测依据。',
   CLOSE_GRADES: '前两档概率接近。请对照两个候选等级核实关键事实。',
   SAFETY_ADJUSTMENT: '风险保护规则调整了模型分布。请核对原文中的风险线索及否定表述。',
@@ -47,6 +51,40 @@ const grade = (key?: string | null) => key && Object.hasOwn(MODEL_GRADES, key) ?
 const topicLabels: Record<string, string> = {
   TEMPERATURE: '温控', CONTAMINATION: '污染', PESTS: '虫鼠痕迹', SANITATION: '清洁消毒',
   SOURCE: '原料来源', CHEMICAL: '化学品', PROHIBITED: '禁用物质',
+  CN_EXPIRED_FOOD: '食品保质期与在用状态', CN_RAW_READY: '生熟食品或用具是否分开',
+  CN_TABLEWARE: '餐具清洗消毒与残留物', CN_EXPOSURE: '食品遮盖与周边污染源',
+  CN_STORAGE: '开封状态、标签要求与实际贮存条件',
+  CN_CONTACT: '原料与鞋底、非食品容器或手部的直接接触',
+  CN_PROTECTION: '存放时的食品容器、密封与防护措施',
+  CN_SOURCE: '食品来源、包装标签及查验凭据',
+  CN_SPOILAGE: '食品霉变、腐烂或变质迹象',
+  CN_CREDENTIAL: '从业人员健康证明及有效期',
+  CN_FACILITY: '加工环境、设备运行与防虫防鼠设施',
+  CN_MATERIAL: '原料的实际成分、用途及是否重复供餐',
+}
+
+const correctionLabels: Record<string, string> = {
+  DATE: '食品效期', CONTACT: '食品接触与容器材质', SEPARATION: '生熟隔离', SPOILAGE: '腐败变质',
+  PESTS: '虫鼠活动', HYGIENE: '待用餐具卫生', REUSE: '原料用途与重复供餐', MATERIAL: '原料成分、替代与用途',
+}
+
+const states = [
+  ['active', '优先核实当前异常'],
+  ['contained', '有处置描述，待核实范围和凭据'],
+  ['denied', '原文否定或未观察到'],
+  ['unresolved', '时间、去向或证据待确认'],
+] as const
+
+function ExposureSummary({ scope }: { scope: NonNullable<NonNullable<InspectionAdvice['chinese']>['exposure']> }) {
+  const reuse = states.some(([key]) => scope[key]?.includes('REUSE'))
+  return <div className="space-y-1 rounded-lg bg-background/60 p-2">
+    {states.map(([key, label]) => scope[key]?.length ? <p key={key}>
+      <strong>{label}</strong>　{scope[key].map(t => Object.hasOwn(correctionLabels, t)
+        ? correctionLabels[t] : '其他线索').join('、')}
+    </p> : null)}
+    {reuse && <p>核对回收物来源、交接记录和最终用途，区分交给废弃物处理单位与重新供餐。</p>}
+    {!scope.active?.length && <p>模型分级保留供核查，以上描述不能单独证明风险仍在或已经消除。</p>}
+  </div>
 }
 
 function explain(code: string, p: Props) {
@@ -88,11 +126,19 @@ export function InspectionReasoning(p: Props) {
     <h4 className={'flex items-center gap-1.5 text-sm font-semibold ' + (required ? 'text-amber-800 dark:text-amber-200' : '')}>
       <Icon size={16} />{required ? '触发人工复核的原因' : '模型判断依据'}
     </h4>
+    {a?.chinese?.exposure && <ExposureSummary scope={a.chinese.exposure} />}
     {required && (reasons?.length ? <ul className="list-disc space-y-1 pl-4">
       {[...new Set(reasons)].map(code => <li key={code}>{explain(code, p)}</li>)}
     </ul> : <p>{p.fallback ? '本地规则估分需人工核验。' : '未留存具体触发原因，请结合原始记录核查。'}</p>)}
     {a && <>
-      {a.adjusted && <p>下方展示调整前的模型输出。{a.calibrationId === 'food-ensemble-v1'
+      {a.chinese && <p>中文现场描述 · 问题线索 {pct(a.chinese.problem)} · 优先核查 {pct(a.chinese.priority)}
+        {a.chinese.originalChinese && ' · 采用中文原文，省略英文关键词'}。两项估计仅供分流，不代表食品安全概率。</p>}
+      {!a.chinese?.exposure && a.chinese?.context === 'NEGATION' && <p>原文有否定表述。请核对哪些现象未发现、哪些问题仍存在。</p>}
+      {!a.chinese?.exposure && a.chinese?.context === 'DISPOSITION' && <p>原文涉及处置或使用状态。请核对处理范围、时间和复查凭据，系统不会自动销案。</p>}
+      {!a.chinese?.exposure && a.chinese?.context === 'MIXED' && <p>原文同时有否定或处置说明和异常线索。请逐项核对涉及的对象和当前状态。</p>}
+      {a.chinese?.correction && <p>待核对的现场事实　{a.chinese.correction.topics.map(t =>
+        Object.hasOwn(correctionLabels, t) ? correctionLabels[t] : '其他线索').join('、')}。下方保留调整前的投票，最终等级由人工核实。</p>}
+      {a.adjusted && !a.chinese?.correction && <p>下方展示调整前的模型输出。{a.calibrationId === 'food-ensemble-v1'
         ? '系统综合配方与储存等风险后' : '风险保护规则介入后'}，本次评估为<strong>{grade(p.level)}</strong>。</p>}
       <dl className="grid grid-cols-2 gap-2 tabular-nums">
         {([['FT', a.ftLevel, a.ftConfidence], ['XGBoost', a.treeLevel, a.treeConfidence]] as const)
@@ -103,7 +149,7 @@ export function InspectionReasoning(p: Props) {
             </dd>
           </div>)}
       </dl>
-      {a.highRisk && (reasons?.some(code => ['BRANCH_HIGH_TAIL', 'COMPOUND_EVIDENCE', 'RESTRICTED_EVIDENCE'].includes(code))) &&
+      {a.highRisk && (reasons?.some(code => ['BRANCH_HIGH_TAIL', 'COMPOUND_EVIDENCE', 'RESTRICTED_EVIDENCE', 'CN_DIRECT_EVIDENCE'].includes(code))) &&
         <div className="space-y-1 rounded-lg bg-background/70 p-2.5 tabular-nums">
           <p className="font-medium">高危档概率　FT {pct(a.highRisk.ftHigh)} · XGBoost {pct(a.highRisk.treeHigh)}</p>
           <p className="text-muted-foreground">单模型复核线 {pct(a.highRisk.floor)}。高危档概率与上方首选等级置信度分别计算。</p>

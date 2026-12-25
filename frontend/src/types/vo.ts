@@ -52,6 +52,16 @@ export interface MicrobialKineticsVO {
 }
 
 export interface InspectionAdvice {
+  chinese?: {
+    version: string
+    digest: string
+    problem: number
+    priority: number
+    originalChinese: boolean
+    context?: 'NEGATION' | 'DISPOSITION' | 'MIXED' | null
+    exposure?: { policy: string, active?: string[], denied?: string[], contained?: string[], unresolved?: string[] } | null
+    correction?: { version: string, digest: string, support: number, topics: string[] } | null
+  } | null
   highRisk?: {
     policy: string
     ftHigh: number

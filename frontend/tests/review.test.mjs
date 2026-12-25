@@ -18,6 +18,42 @@ before(async () => {
 })
 after(async () => { await server?.close() })
 
+test('复核队列兼容旧分页，拒绝丢行、重复工单和缺少编号的记录', async t => {
+  const { request } = await server.ssrLoadModule('/src/api/client.ts')
+  const { aiGovernanceApi: api } = await server.ssrLoadModule('/src/api/aiGovernance.ts')
+  const page = { total: 1, current: 1, size: 10, records: [{ inspectionId: 42 }] }
+  const get = t.mock.method(request, 'get', async () => page)
+  assert.deepEqual(await api.getReviewQueuePage(), { ...page, page: 1, pages: 1 })
+  for (const bad of [{ records: [] }, { records: [null] }, { records: [{}] }, { pages: 0 },
+    { total: 2, records: [...page.records, ...page.records] }]) {
+    get.mock.mockImplementation(async () => ({ ...page, ...bad }))
+    await assert.rejects(api.getReviewQueuePage(), /复核队列不完整/)
+  }
+  get.mock.mockImplementation(async () => ({ total: 0, page: 1, size: 10, pages: 0, records: [] }))
+  assert.equal((await api.getReviewQueuePage()).total, 0)
+})
+
+test('复核反馈区分有效空集、完整回放与缺失或冲突的计数', async t => {
+  const { request } = await server.ssrLoadModule('/src/api/client.ts')
+  const { aiGovernanceApi: api } = await server.ssrLoadModule('/src/api/aiGovernance.ts')
+  const empty = { scanned: 0, duplicates: 0, excluded: 0, exclusions: {}, limited: false, groups: [] }
+  const get = t.mock.method(request, 'get', async () => empty)
+  assert.deepEqual(await api.getReviewLearning(), empty)
+  const group = { version: 'sha256:' + 'a'.repeat(64), usable: 37, raisedToHigh: 7, alreadyFlagged: 2,
+    unflagged: 35, missed: 5, status: 'READY_FOR_REVIEW', candidate: .25,
+    training: { samples: 20, misses: 3, alerts: 3, captured: 3 },
+    validation: { samples: 10, misses: 2, alerts: 2, captured: 2 } }
+  const report = { ...empty, scanned: 40, duplicates: 1, excluded: 2, exclusions: { NO_NOTE: 2 }, groups: [group] }
+  get.mock.mockImplementation(async () => report)
+  assert.deepEqual(await api.getReviewLearning(), report)
+  for (const bad of [{ scanned: 39 }, { exclusions: {} }, { groups: [] },
+    { scanned: 77, groups: [group, group] }, { groups: [{ ...group, validation: null }] },
+    { groups: [{ ...group, validation: { ...group.validation, captured: 3 } }] }]) {
+    get.mock.mockImplementation(async () => ({ ...report, ...bad }))
+    await assert.rejects(api.getReviewLearning(), /复核反馈统计不完整/)
+  }
+})
+
 test('复核解释区分模型分歧、保护规则和历史证据，不向标签用户承诺派单', async () => {
   const { PredictionReasoning, InspectionReasoning } = await server.ssrLoadModule('/src/pages/inspection/InspectionReasoning.tsx')
   const text = (component, props) =>
@@ -50,6 +86,34 @@ test('同向判低提示显示分支高危档概率与原文核查项，脱离�
     highRisk:{ftHigh:.31, treeHigh:.03, floor:.22,topics:['PESTS','TEMPERATURE']}}
   const html = text({...prior,advice})
   for (const term of ['首选一致','FT 31%','XGBoost 3%','复核线 22%','虫鼠痕迹、温控']) assert.ok(html.includes(term))
+  const direct = text({required:true, reasons:['CN_DIRECT_EVIDENCE'],advice:{...advice,
+    highRisk:{ftHigh:.01,treeHigh:.01,floor:.22,topics:['CN_RAW_READY','CN_EXPIRED_FOOD','CN_EXPOSURE','CN_TABLEWARE','CN_STORAGE',
+      'CN_CONTACT','CN_PROTECTION','CN_SOURCE','CN_SPOILAGE','CN_MATERIAL']}}})
+  assert.match(direct,/重复供餐/)
+  for (const term of ['置信度不代表现场安全','生熟食品','食品保质期','食品遮盖','餐具清洗','实际贮存条件',
+    '直接接触','密封与防护','包装标签','变质迹象']) assert.ok(direct.includes(term))
+  assert.doesNotMatch(direct,/其他线索|同时出现多类风险线索|CN_/)
+  const native = text({required:true, reasons:['CN_SEMANTIC_EVIDENCE'], advice:{...advice,
+    chinese:{version:'cn-evidence-v1',digest:'a'.repeat(64),problem:.93,priority:.41,originalChinese:false}}})
+  for (const label of ['中文模型','问题线索 93%','优先核查 41%','不代表食品安全概率']) assert.ok(native.includes(label))
+  assert.doesNotMatch(native,/CN_SEMANTIC|aaaaaa|省略英文关键词/)
+  const corrected = text({required:true, reasons:['CN_GRADE_CORRECTION'],level:'MEDIUM_RISK',advice:{...advice,
+    adjusted:true,chinese:{problem:.93,priority:.41,originalChinese:false,context:'MIXED',
+      correction:{digest:'b'.repeat(64),support:.96,topics:['CONTACT','DATE']}}}})
+  for (const label of ['暂列中风险','食品接触与容器材质','食品效期','调整前的投票']) assert.ok(corrected.includes(label))
+  assert.doesNotMatch(corrected,/CN_GRADE|bbbbbb|风险保护规则介入后/)
+  assert.match(corrected,/当前状态/)
+  const scope = exposure => text({required:true, reasons:['CN_EXPOSURE_REVIEW'], advice:{...advice,
+    chinese:{problem:.86,priority:.41,context:'MIXED',exposure:{policy:'cn-exposure-v1',...exposure}}}})
+  const mixed = scope({active:['REUSE'],denied:['DATE'],contained:['PESTS'],unresolved:['CONTACT']})
+  for (const term of ['优先核实当前异常','原文否定','处置描述','去向或证据','重新供餐','食品效期','虫鼠活动','容器材质'])
+    assert.ok(mixed.includes(term))
+  assert.doesNotMatch(mixed,/CN_EXPOSURE|其他原因|cn-exposure|原文同时有/)
+  const disposed = scope({contained:['REUSE']})
+  assert.match(disposed,/模型分级保留供核查/)
+  assert.doesNotMatch(disposed,/优先核实当前异常/)
+  for (const [context,word] of [['NEGATION','否定表述'],['DISPOSITION','不会自动销案']])
+    assert.ok(text({required:true,advice:{...advice,chinese:{problem:.1,priority:.08,context}}}).includes(word))
   assert.doesNotMatch(text(prior),/31%|22%|温控/)
 })
 

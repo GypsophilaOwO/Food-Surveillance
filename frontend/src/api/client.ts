@@ -42,6 +42,20 @@ const isPortalRead = (config: AxiosRequestConfig) =>
 const isAuthSubmission = (config: AxiosRequestConfig) =>
   publicSite && config.method === 'post' && (config.url === '/auth/login' || config.url === '/auth/register')
 
+function completeAccount(value: unknown) {
+  if (!value || typeof value !== 'object') return false
+  const { id, username, role } = value as Record<string, unknown>
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 &&
+    typeof username === 'string' && !!username.trim() && typeof role === 'string' && !!role.trim()
+}
+
+function completeAuthResponse(path: string | undefined, data: unknown) {
+  if (path === '/auth/register' || path === '/auth/info') return completeAccount(data)
+  if (path !== '/auth/login') return true
+  if (!data || typeof data !== 'object' || !('token' in data) || !('user' in data)) return false
+  return typeof data.token === 'string' && !!data.token.trim() && completeAccount(data.user)
+}
+
 http.interceptors.request.use((config) => {
   const token = localStorage.getItem(TOKEN_STORAGE_KEY)
   if (token && !config.headers.has('Authorization')) {
@@ -75,7 +89,7 @@ http.interceptors.response.use(response => {
   if (typeof data?.code !== 'number' ||
       (data.code === 200 && ((data.data == null && !emptyResult) ||
         (emptyResult && typeof data.message !== 'string') ||
-        (config.url === '/auth/login' && (!data.data.token || !data.data.user))))) {
+        !completeAuthResponse(config.url, data.data)))) {
     throw new AxiosError('未收到完整响应', 'ERR_INCOMPLETE_RESPONSE', config)
   }
   return response
@@ -150,7 +164,8 @@ http.interceptors.response.use(
       return http.request({ ...config, retriedPublicRead: true })
     }
     const status = error.response?.status ?? 500
-    const backendMessage = error.response?.data?.message
+    const reply = error.response?.data
+    const backendMessage = typeof reply?.message === 'string' ? reply.message.trim() : ''
     const fallbackMessage =
       status === 429
         ? '当前请求较多，请稍后再试'
@@ -162,7 +177,9 @@ http.interceptors.response.use(
             ? '请求参数校验未通过'
             : '服务连接异常，请检查平台是否已启动，稍后重试'
 
-    const authUnconfirmed = config && isAuthSubmission(config) && transient
+    // A structured service refusal is conclusive. A gateway error or broken response is not.
+    const authRejected = config && isAuthSubmission(config) && status === 503 && reply?.code === 503 && !!backendMessage
+    const authUnconfirmed = config && isAuthSubmission(config) && transient && !authRejected
     const message = authUnconfirmed
       ? config.url === '/auth/register'
         ? '未收到注册结果。请先尝试登录，避免重复注册。'
@@ -173,6 +190,8 @@ http.interceptors.response.use(
       notify(
         authUnconfirmed
           ? '暂时无法确认结果'
+          : authRejected
+            ? '账号服务暂不可用'
           : status === 401
             ? '未登录或会话过期'
             : status === 403

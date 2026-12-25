@@ -119,6 +119,57 @@ async function check(browser) {
   assert.equal(await page.evaluate(() => localStorage.getItem('foodsec_token')), null)
   console.log('Mobile layout and single submission on lost login and truncated registration')
 
+  // An explicit rejection is different from a lost acknowledgement.
+  const registerPath = '**/api/auth/register'
+  const rejected = '暂时无法核实账号状态，请稍后重试'
+  await page.route(registerPath, route => route.fulfill({status:503, json:{code:503, message:rejected}}))
+  await submit.click()
+  await page.getByText(rejected, { exact:true }).waitFor()
+  await page.unroute(registerPath)
+  await page.route(registerPath, route => ok(route, {}))
+  const registration = page.waitForResponse(r => r.url().endsWith('/api/auth/register'))
+  await submit.click()
+  await registration
+  await page.getByText(/未收到注册结果/).first().waitFor()
+  assert.equal(await page.getByText(/注册成功，账号已填好/).count(), 0)
+  assert.equal(await secret.inputValue(), 'test-only-input')
+  await page.unroute(registerPath)
+  console.log('Explicit service rejection and incomplete registration kept separate')
+
+  await page.locator('#reg-realname').fill('测'.repeat(51))
+  await page.locator('#reg-dept').fill('测'.repeat(101))
+  await page.locator('#reg-email').fill('incomplete@')
+  await submit.click()
+  assert.equal(await page.locator('form [aria-invalid=true]').count(),3)
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'reg-realname')
+  assert.equal(calls['auth/register'],1)
+  await checkWidth()
+  await page.locator('#reg-realname').fill('')
+  await page.locator('#reg-dept').fill('')
+  await page.locator('#reg-email').fill('')
+  await phone.fill('139 0000 0000')
+  let submissions = 0
+  await page.route(registerPath, async route => {
+    submissions++
+    assert.equal(route.request().postDataJSON().phone, '13900000000')
+    await ok(route, {id:41,username:'network-test',role:'STUDENT'})
+  })
+  await page.locator('form').evaluate(f => {f.requestSubmit(); f.requestSubmit()})
+  await page.getByText(/注册成功，账号已填好/).waitFor()
+  assert.equal(submissions,1)
+  assert.equal(await username.inputValue(), 'network-test')
+  assert.equal(await page.locator('#auth-password').inputValue(), '')
+  await page.unroute(registerPath)
+  console.log('Optional fields, formatted mobile number and double submit passed')
+
+  await page.route('**/api/auth/login', route => ok(route, {token:'mock-session',user:{}}))
+  await page.locator('#auth-password').fill('test-only-input')
+  await submit.click()
+  await page.getByText(/未收到登录结果/).first().waitFor()
+  assert.equal(await page.evaluate(() => localStorage.getItem('foodsec_token')),null)
+  await page.unroute('**/api/auth/login')
+  console.log('No new session from an incomplete login')
+
   await page.setViewportSize({width: 1440, height: 900})
   await page.evaluate(() => localStorage.setItem('foodsec_token', 'test-session'))
   await page.goto(root)

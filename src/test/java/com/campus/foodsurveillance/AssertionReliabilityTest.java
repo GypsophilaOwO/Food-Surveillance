@@ -15,6 +15,9 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.util.List;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -106,6 +109,28 @@ class AssertionReliabilityTest {
         var report = new MlInferenceEngine().predictStallInspection(input);
         assertEquals("MEDIUM_RISK", report.getPredictedLevel());
         assertTrue(report.getNeedsHumanReview());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"png", "jpg", "gif"})
+    void imageDimensionsRespectTheSameLimitForStorageAndOcr(String format, @TempDir Path directory) throws Exception {
+        var storage = new FileStorageService(directory.toString());
+        for (int extra : new int[]{0, 1}) {
+            int width = FileStorageService.MAX_IMAGE_DIMENSION + extra;
+            var out = new ByteArrayOutputStream();
+            assertTrue(ImageIO.write(new BufferedImage(width, 1, BufferedImage.TYPE_INT_RGB), format, out));
+            var file = new MockMultipartFile("file", "label." + format, null, out.toByteArray());
+            if (extra == 0) {
+                assertArrayEquals(out.toByteArray(), storage.validateForAnalysis(file).bytes());
+            } else {
+                assertTrue(assertThrows(IllegalArgumentException.class, () -> storage.validateAndStoreImage(file))
+                        .getMessage().contains("分辨率"));
+                assertThrows(IllegalArgumentException.class, () -> storage.validateForAnalysis(file));
+            }
+        }
+        try (var files = Files.list(directory)) {
+            assertEquals(0, files.count());
+        }
     }
 
     @Test

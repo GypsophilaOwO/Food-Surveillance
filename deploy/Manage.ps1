@@ -11,6 +11,10 @@ Set-Location -LiteralPath $root
 $env:FOOD_TUNNEL_DIR = Join-Path $env:LOCALAPPDATA 'FoodSurveillance\tunnel'
 $settings = Join-Path $env:FOOD_TUNNEL_DIR 'public.env'
 $stack = @('compose','--env-file',$settings,'-p','fs-visitor','-f','docker-compose.yml')
+$env:FOOD_REVIEW_DIR = Join-Path $env:LOCALAPPDATA 'FoodSurveillance\review-v2.6.1'
+if (Test-Path -LiteralPath $env:FOOD_REVIEW_DIR -PathType Container) {
+    $stack += @('-f','deploy/chinese-review.yml')
+}
 $lock = $null
 $publishing = $false
 
@@ -67,7 +71,7 @@ function Confirm-Engine {
 
 
 try {
-    Write-Host "FoodSurveillance v2.6.0  |  $site"
+    Write-Host "FoodSurveillance v2.6.1  |  $site"
     foreach ($name in @('public.env','config.yml','food.json')) {
         if (!(Test-Path -LiteralPath (Join-Path $env:FOOD_TUNNEL_DIR $name) -PathType Leaf)) {
             throw "当前 Windows 账户缺少站点配置 $name。请切回配置网站的账户。其他用户直接访问 $site"

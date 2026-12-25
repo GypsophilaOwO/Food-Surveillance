@@ -62,8 +62,23 @@ async function checkReviewScope(page, detailRow, checkWidth, snap) {
   await page.setViewportSize({width:390, height:844})
   await checkWidth()
   await snap('review-mobile')
-  const learning = page.waitForResponse(r => r.url().endsWith('/ai-governance/review-learning') && r.ok())
+  // A truncated response must not turn the last page into an empty queue.
+  const incompleteQueue = '**/api/ai-governance/review-queue-page*'
+  await page.route(incompleteQueue, route => route.fulfill({json:{code:200,data:{
+    page:1, size:10, pages:1, total:3, records:[],
+  }}}), {times:1})
+  await controls.getByRole('button',{name:'抽查未提醒工单'}).click()
+  await controls.getByText(/复核队列加载失败/).waitFor()
+  await controls.getByRole('button',{name:'返回常规队列'}).click()
+  await queue.waitFor()
+  await page.route('**/api/ai-governance/review-learning', route => route.fulfill({json:{code:200,data:{
+    scanned:8,excluded:1,duplicates:0,limited:false,exclusions:{NO_NOTE:1},groups:[],
+  }}}), {times:1})
   await controls.getByRole('button',{name:'复核反馈学习'}).click()
+  await controls.getByText(/反馈学习加载失败/).waitFor()
+  assert.equal(await controls.getByText(/暂无可学习/).count(),0)
+  const learning = page.waitForResponse(r => r.url().endsWith('/ai-governance/review-learning') && r.ok())
+  await controls.getByRole('button',{name:'重新计算反馈'}).click()
   const learningResponse = await learning
   assert.match(learningResponse.headers()['cache-control'],/no-store/)
   assert.doesNotMatch(await learningResponse.text(),/inspectionId|descriptionHash|reviewer|dishName|stallId|reviewNote/)

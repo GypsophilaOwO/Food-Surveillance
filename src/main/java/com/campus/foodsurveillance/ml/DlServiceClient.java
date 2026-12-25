@@ -124,6 +124,8 @@ public class DlServiceClient {
         if (prediction.getReviewReasons() != null) reasons.addAll(prediction.getReviewReasons());
         reasons.remove(null);
         if (advice == null || !advice.valid()
+                || (advice.corrected() && (!"MEDIUM_RISK".equals(prediction.getPredictedLevel())
+                    || !prediction.getPredictionSet().contains(advice.ensembleLevel())))
                 || (!food && advice.ensembleLevel() != null && advice.highRisk() == null)
                 || (advice.ensembleLevel() != null && food != "food-ensemble-v1".equals(advice.calibrationId()))
                 || (Boolean.FALSE.equals(advice.adjusted())

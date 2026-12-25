@@ -3,13 +3,31 @@ import asyncio
 import io
 import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from fastapi import HTTPException, UploadFile
+from PIL import Image
 import app as service
+import ocr_analyzer
 from pydantic import ValidationError
 
 
 class RuntimeTest(unittest.IsolatedAsyncioTestCase):
+    def test_ocr_enforces_image_contract_before_decoding(self):
+        engine = Mock()
+        with patch.object(ocr_analyzer, "_OCR_ENGINE", engine):
+            for size, fmt, reason in [((8193, 1), "PNG", "分辨率"), ((1, 1), "BMP", "JPG/PNG/GIF")]:
+                raw = io.BytesIO()
+                Image.new("RGB", size).save(raw, format=fmt)
+                with self.assertRaisesRegex(ValueError, reason):
+                    ocr_analyzer.extract_ocr_with_layout(raw.getvalue())
+            with patch.object(ocr_analyzer.Image, "open") as opened:
+                source = opened.return_value.__enter__.return_value
+                source.size = (5000, 5001)
+                with self.assertRaisesRegex(ValueError, "分辨率"):
+                    ocr_analyzer.extract_ocr_with_layout(b"header")
+                source.convert.assert_not_called()
+            engine.assert_not_called()
+
     def test_missing_reports_do_not_invent_scores_or_borrow_another_domain(self):
         cn = {"domain_code": "CN", "flagship_model": {"accuracy": 0.0}}
         with patch.multiple(service.registry, food_us_metrics={}, food_cn_metrics=cn,

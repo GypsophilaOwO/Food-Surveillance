@@ -128,9 +128,14 @@ def exercise_review(base):
             assert facts["calibrationId"] == "stack-nyc-v1" and facts["ensembleConfidence"] == scored["confidence"]
         if path == "inspection":
             risk = facts["highRisk"]
-            assert risk["policy"] == "inspection-guard-v1" and risk["floor"] == .22
+            direct = "CN_DIRECT_EVIDENCE" in scored["reviewReasons"]
+            extended = set(risk["topics"]) & {"CN_CONTACT", "CN_PROTECTION", "CN_SPOILAGE", "CN_SOURCE",
+                                               "CN_CREDENTIAL", "CN_FACILITY", "CN_MATERIAL"}
+            assert risk["policy"] == ("inspection-guard-v3" if extended else "inspection-guard-v2" if direct else "inspection-guard-v1")
+            assert risk["floor"] == .22
+            assert direct == any(t.startswith("CN_") for t in risk["topics"])
             assert all(0 <= risk[k] <= 1 for k in ("ftHigh", "treeHigh"))
-        return facts, scored["reviewReasons"]
+        return facts, scored["reviewReasons"], scored["predictedLevel"]
 
     inputs = [("inspection", {"violationText": text}) for text in
               ("未知", "正常", "冷藏柜温度待核实，未见记录", "生肉和即食食品混放，冷藏温度为15度",
@@ -140,10 +145,17 @@ def exercise_review(base):
     reference = list(map(check, inputs))
     assert "LIMITED_EVIDENCE" in reference[1][1] and "UNCERTAIN_TEXT" in reference[2][1]
     assert "TRUNCATED_TEXT" in reference[5][1]
-    compound, reasons = check(("inspection", {"violationText": "现场发现鼠迹，生熟混放"}))
-    assert compound["highRisk"]["topics"] == ["CONTAMINATION", "PESTS"]
+    compound, reasons, served = check(("inspection", {"violationText": "现场发现鼠迹，生熟混放"}))
+    low = all(level in ("SAFE", "LOW_RISK") for level in (compound["ensembleLevel"], served))
+    assert compound["highRisk"]["topics"] == (["CN_RAW_READY"] if low else []) + ["CONTAMINATION", "PESTS"]
+    assert ("CN_DIRECT_EVIDENCE" in reasons) == low
     assert ("COMPOUND_EVIDENCE" in reasons) == (compound["ensembleLevel"] != "HIGH_HAZARD")
     assert any("MODEL_DISAGREEMENT" in pair[1] for pair in reference if pair)
+    for text, topic in (("工人用脚踩洗蔬菜", "CN_CONTACT"), ("未按规定对餐具和饮具进行清洗消毒", "CN_TABLEWARE"),
+                        ("顾客吃剩的饭菜回锅后再次上桌", "CN_MATERIAL"), ("洗碗机已损坏", "CN_FACILITY")):
+        advice, why, grade = check(("inspection", {"violationText": text}))
+        if grade in ("SAFE", "LOW_RISK") and advice["ensembleLevel"] in ("SAFE", "LOW_RISK"):
+            assert "CN_DIRECT_EVIDENCE" in why and topic in advice["highRisk"]["topics"]
     label = build_synthetic_label_png()
     def review_label():
         return post_multipart_image(base + "/predict/ocr-label/review", "label.png", label)["mlPrediction"]["reviewAdvice"]

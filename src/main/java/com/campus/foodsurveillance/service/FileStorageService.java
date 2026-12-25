@@ -6,7 +6,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import javax.imageio.ImageIO;
-import java.awt.image.BufferedImage;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -144,14 +144,24 @@ public class FileStorageService {
     }
 
     private void validateImageDimensions(byte[] bytes) {
-        try {
-            BufferedImage img = ImageIO.read(new ByteArrayInputStream(bytes));
-            if (img == null || img.getWidth() <= 0 || img.getHeight() <= 0) {
+        try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
+            var readers = ImageIO.getImageReaders(input);
+            if (!readers.hasNext()) {
                 throw new IllegalArgumentException("图片内容已损坏或无法解码为合法图像");
             }
-            long pixels = (long) img.getWidth() * img.getHeight();
-            if (img.getWidth() > MAX_IMAGE_DIMENSION || img.getHeight() > MAX_IMAGE_DIMENSION || pixels > MAX_IMAGE_PIXELS) {
-                throw new IllegalArgumentException("图片分辨率超过安全上限，请压缩后重新上传");
+            var reader = readers.next();
+            try {
+                // Check the header before allocating the decoded raster. Still decode accepted images.
+                reader.setInput(input, true, true);
+                int width = reader.getWidth(0), height = reader.getHeight(0);
+                if (width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION || (long) width * height > MAX_IMAGE_PIXELS) {
+                    throw new IllegalArgumentException("图片分辨率超过安全上限，请压缩后重新上传");
+                }
+                if (width <= 0 || height <= 0 || reader.read(0) == null) {
+                    throw new IllegalArgumentException("图片内容已损坏或无法解码为合法图像");
+                }
+            } finally {
+                reader.dispose();
             }
         } catch (IllegalArgumentException e) {
             throw e;

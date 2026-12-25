@@ -110,7 +110,12 @@ def extract_ocr_with_layout(image_bytes: bytes) -> Dict[str, Any]:
         raise RuntimeError(f"RapidOCR 初始化失败: {_OCR_ERROR}")
 
     try:
-        image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+        # Keep the same format and pixel limits as FileStorageService, before decoding.
+        with Image.open(io.BytesIO(image_bytes), formats=("JPEG", "PNG", "GIF")) as source:
+            width, height = source.size
+            if max(width, height) > 8192 or width * height > 25_000_000:
+                raise ValueError("图片分辨率超过安全上限，请压缩后重新上传")
+            image = source.convert("RGB")
     except Image.DecompressionBombError as exc:
         raise ValueError("图片分辨率超过安全上限，请压缩后重新上传") from exc
     except (UnidentifiedImageError, OSError) as exc:

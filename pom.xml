@@ -10,7 +10,7 @@
     </parent>
     <groupId>com.campus</groupId>
     <artifactId>FoodSurveillance</artifactId>
-    <version>2.6.0</version>
+    <version>2.6.1</version>
     <name>FoodSurveillance</name>
     <description>食安智能溯源与 AI 预警平台</description>
     <properties>

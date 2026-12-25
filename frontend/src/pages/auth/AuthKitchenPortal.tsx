@@ -32,15 +32,21 @@ type AuthMode = 'login' | 'register'
 
 const minimumLength = publicSite ? 10 : 6
 
-function registrationIssues({ username, password, phone }: { username: string; password: string; phone: string }) {
+const emptyRegistration = { username: '', password: '', realName: '', phone: '', email: '', department: '' }
+const normalizePhone = (value: string) => value.trim().replace(/[\s-]+/g, '')
+
+function registrationIssues({ username, password, realName, phone, email, department }: typeof emptyRegistration,
+  invalidEmail: boolean) {
   const name = username.trim()
-  const number = phone.trim()
   return {
     username: name.length < 3 || name.length > 50 ? '用户名需为 3 到 50 个字符' : '',
-    password: !password.trim() ? '密码不能全为空格'
+    password: !password ? '请设置登录密码' : !password.trim() ? '密码不能全为空格'
       : password.length < minimumLength ? `密码至少 ${minimumLength} 个字符，还差 ${minimumLength - password.length} 个`
       : publicSite && new TextEncoder().encode(password).length > 72 ? '密码超过 72 个 UTF-8 字节，请缩短' : '',
-    phone: number && !/^1[3-9]\d{9}$/.test(number) ? '请填写有效的 11 位手机号，或留空' : '',
+    realname: realName.trim().length > 50 ? '姓名或称呼最多 50 个字符' : '',
+    phone: phone.trim() && !/^1[3-9]\d{9}$/.test(normalizePhone(phone)) ? '请填写有效的 11 位手机号，或留空' : '',
+    email: email.trim().length > 100 ? '邮箱最多 100 个字符' : invalidEmail ? '请填写有效的邮箱，或留空' : '',
+    dept: department.trim().length > 100 ? '单位或部门最多 100 个字符' : '',
   }
 }
 
@@ -234,19 +240,14 @@ export function AuthKitchenPortal() {
   }, [activation, loginSubmitting])
 
   // 注册表单状态
-  const [regForm, setRegForm] = useState({
-    username: '',
-    password: '',
-    realName: '',
-    phone: '',
-    email: '',
-    department: '',
-  })
+  const [regForm, setRegForm] = useState(emptyRegistration)
+  const [invalidEmail, setInvalidEmail] = useState(false)
+  const registerBusy = useRef(false)
   const [showRegPwd, setShowRegPwd] = useState(false)
   const [regSubmitting, setRegSubmitting] = useState(false)
   const [regChecked, setRegChecked] = useState(false)
   const [created, setCreated] = useState(false)
-  const issues = regChecked ? registrationIssues(regForm) : null
+  const issues = regChecked ? registrationIssues(regForm, invalidEmail) : null
   const fieldHint = 'text-xs leading-5 text-red-800 dark:text-red-300'
 
   // 接口未就绪时保留缺省状态，避免把演示数据量当作当前库的统计。
@@ -685,20 +686,22 @@ export function AuthKitchenPortal() {
 
   const handleRegisterSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    if (loginSubmitting || regSubmitting) return
-    const invalid = Object.entries(registrationIssues(regForm)).find(([, message]) => message)
+    if (loginBusy.current || registerBusy.current) return
+    const invalid = Object.entries(registrationIssues(regForm, invalidEmail)).find(([, message]) => message)
     setRegChecked(true)
     if (invalid) {
       e.currentTarget.querySelector<HTMLInputElement>('#reg-' + invalid[0])?.focus()
       return
     }
+    registerBusy.current = true
     setRegSubmitting(true)
+    setShowRegPwd(false)
     try {
       await register({
         username: regForm.username.trim(),
         password: regForm.password,
         realName: regForm.realName.trim() || undefined,
-        phone: regForm.phone.trim() || undefined,
+        phone: normalizePhone(regForm.phone) || undefined,
         email: regForm.email.trim() || undefined,
         department: regForm.department.trim() || undefined,
       })
@@ -709,18 +712,13 @@ export function AuthKitchenPortal() {
       setShowLoginPwd(false)
       setUsername(createdUsername)
       setPassword('')
-      setRegForm({
-        username: '',
-        password: '',
-        realName: '',
-        phone: '',
-        email: '',
-        department: '',
-      })
+      setRegForm(emptyRegistration)
+      setInvalidEmail(false)
       navigate('/login', { replace: true })
     } catch {
       // 错误提示由 Axios 拦截器统一展示
     } finally {
+      registerBusy.current = false
       setRegSubmitting(false)
     }
   }
@@ -1211,6 +1209,7 @@ export function AuthKitchenPortal() {
                 /* ==================== 视图 2：原地融合注册表单 ==================== */
                 <form
                   key="register-form"
+                  noValidate
                   onSubmit={handleRegisterSubmit}
                   className="kitchen-form-enter space-y-2.5"
                 >
@@ -1275,12 +1274,16 @@ export function AuthKitchenPortal() {
                       </label>
                       <input
                         id="reg-realname"
+                        aria-invalid={!!issues?.realname}
+                        aria-describedby={issues?.realname ? 'reg-realname-error' : undefined}
+                        autoComplete="name"
                         type="text"
                         value={regForm.realName}
                         onChange={(e) => setRegForm({ ...regForm, realName: e.target.value })}
                         placeholder="选填"
                         className={cn(inputBaseClass, 'px-3 py-1.5')}
                       />
+                      {issues?.realname && <p id="reg-realname-error" className={fieldHint}>{issues.realname}</p>}
                     </div>
                     <div className="space-y-1">
                       <label className="block text-xs font-medium opacity-85" htmlFor="reg-phone">
@@ -1291,6 +1294,7 @@ export function AuthKitchenPortal() {
                         aria-invalid={!!issues?.phone}
                         aria-describedby={issues?.phone ? 'reg-phone-error' : undefined}
                         type="tel"
+                        autoComplete="tel-national"
                         value={regForm.phone}
                         onChange={(e) => setRegForm({ ...regForm, phone: e.target.value })}
                         placeholder="11 位手机号"
@@ -1307,12 +1311,19 @@ export function AuthKitchenPortal() {
                       </label>
                       <input
                         id="reg-email"
+                        aria-invalid={!!issues?.email}
+                        aria-describedby={issues?.email ? 'reg-email-error' : undefined}
+                        autoComplete="email"
                         type="email"
                         value={regForm.email}
-                        onChange={(e) => setRegForm({ ...regForm, email: e.target.value })}
+                        onChange={(e) => {
+                          setInvalidEmail(e.currentTarget.validity.typeMismatch)
+                          setRegForm({ ...regForm, email: e.currentTarget.value })
+                        }}
                         placeholder="选填"
                         className={cn(inputBaseClass, 'px-3 py-1.5')}
                       />
+                      {issues?.email && <p id="reg-email-error" className={fieldHint}>{issues.email}</p>}
                     </div>
                     <div className="space-y-1">
                       <label className="block text-xs font-medium opacity-85" htmlFor="reg-dept">
@@ -1320,12 +1331,16 @@ export function AuthKitchenPortal() {
                       </label>
                       <input
                         id="reg-dept"
+                        aria-invalid={!!issues?.dept}
+                        aria-describedby={issues?.dept ? 'reg-dept-error' : undefined}
+                        autoComplete="organization"
                         type="text"
                         value={regForm.department}
                         onChange={(e) => setRegForm({ ...regForm, department: e.target.value })}
                         placeholder="选填"
                         className={cn(inputBaseClass, 'px-3 py-1.5')}
                       />
+                      {issues?.dept && <p id="reg-dept-error" className={fieldHint}>{issues.dept}</p>}
                     </div>
                   </div>
 

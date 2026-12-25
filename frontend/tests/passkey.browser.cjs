@@ -37,6 +37,8 @@ async function main(browser) {
   await info(next,401)
   console.log('Browser enrollment, backup key, owner session rotation and replay checks passed')
 
+  // Let the account bucket refill between the enrollment and recovery scenarios.
+  await new Promise(resolve => setTimeout(resolve, 22000))
   const third = await device(browser)
   const recover = permit(true)
   const pending = await begin(recover)

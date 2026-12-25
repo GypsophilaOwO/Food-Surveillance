@@ -76,6 +76,27 @@ class ReleaseTests(unittest.TestCase):
         self.assertLess(start.index("$tag -notin $images"), start.index("if (($running -contains 'tunnel')"))
         self.assertIn("contents: read", read(".github/workflows/quality.yml"))
 
+    def test_chinese_review_mounts_only_the_four_read_only_files(self):
+        launcher = read("deploy/Manage.ps1")
+        config = read("deploy/chinese-review.yml")
+        self.assertIn("review-v" + VERSION, launcher)
+        self.assertIn("Test-Path -LiteralPath $env:FOOD_REVIEW_DIR -PathType Container", launcher)
+        self.assertIn("deploy/chinese-review.yml", launcher)
+        self.assertNotIn("FOOD_REVIEW_DIR", read("docker-compose.yml"))
+        files = {"native.npz", "boundary.npz", "config.json", "pytorch_model.bin"}
+        mounts = re.findall(r"source: \$\{FOOD_REVIEW_DIR:[^}]+\}/([^\s]+)", config)
+        self.assertCountEqual(mounts, files)
+        self.assertEqual(config.count("source:"), len(files))
+        self.assertEqual(config.count("read_only: true"), len(files))
+        self.assertEqual(config.count("create_host_path: false"), len(files))
+        for key, name in (("HEAD", "native.npz"), ("BOUNDARY", "boundary.npz")):
+            self.assertIn(f"FS_CN_{key}: /app/review/{name}", config)
+            self.assertIn(f"target: /app/review/{name}", config)
+            self.assertRegex(config, f'FS_CN_{key}_SHA256: "[a-f0-9]{{64}}"')
+        for name in ("config.json", "pytorch_model.bin"):
+            self.assertIn(f"target: /app/artifacts/pretrained_minilm/{name}", config)
+        self.assertNotIn("ports:", config)
+
     def test_project_versions(self):
         pom = ElementTree.parse(ROOT / "pom.xml").getroot()
         self.assertEqual(pom.findtext("{*}version"), VERSION)
@@ -218,6 +239,17 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("proxy_pass $backend;", proxy)
         self.assertIn("proxy_read_timeout 60s;", proxy)
         self.assertNotIn("non_idempotent", proxy)
+
+    def test_account_limit_uses_the_path_before_proxy_rewrite(self):
+        nginx = read("frontend/nginx.conf")
+        mapping = nginx.split("map $uri $auth_limit {", 1)[1].split("}", 1)[0]
+        for route in ("/food/api/auth/login", "/food/api/auth/register", "~^/food/api/auth/passkey/"):
+            self.assertIn(route + " $visitor;", mapping)
+        self.assertIn('default "";', mapping)
+        self.assertIn("limit_req_zone $account_key zone=accounts:", nginx)
+        proxy = nginx.split("location /food/api/ {", 1)[1].split("location /food/assets/", 1)[0]
+        self.assertLess(proxy.index("set $account_key $auth_limit;"), proxy.index("rewrite ^/food"))
+        self.assertIn("limit_req zone=accounts ", proxy)
 
     def test_dashboard_denominators_and_privacy(self):
         page = "frontend/public/inspection-compat-v" + EVALUATION_VERSION + ".html"

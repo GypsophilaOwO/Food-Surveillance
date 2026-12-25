@@ -53,7 +53,7 @@ final class ReviewLearning {
                 || d.reviewReasons() == null || d.policy() == null || d.policy().reviewConfidenceFloor() == null
                 || !Boolean.FALSE.equals(d.policy().forceRuleFallback())) return null;
         var a = d.reviewAdvice();
-        if (a == null || !a.valid() || a.highRisk() == null || !row.original().equals(a.ensembleLevel())
+        if (a == null || !a.valid() || a.chinese() != null || a.highRisk() == null || !row.original().equals(a.ensembleLevel())
                 || !"stack-nyc-v1".equals(a.calibrationId()) || !"PRESENT".equals(a.evidenceQuality())
                 || Boolean.TRUE.equals(a.truncated())) return null;
         var scores = d.classProbabilities();

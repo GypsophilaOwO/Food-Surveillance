@@ -80,7 +80,8 @@ async function enroll(page, code = permit()) {
   return page.evaluate(() => localStorage.getItem('foodsec_token'))
 }
 async function call(route, body, expected=200, source=origin, token) {
-  await delay(560)
+  // The disposable stack uses the same 12/minute account budget as the website.
+  await delay(route.startsWith('auth/passkey/') ? 5200 : 560)
   const headers={'Content-Type':'application/json', Origin:source}
   if (token) headers.Authorization='Bearer '+token
   const res=await fetch(root+'/api/'+route,{headers,method:body?'POST':'GET',body:body && JSON.stringify(body),redirect:'error'})

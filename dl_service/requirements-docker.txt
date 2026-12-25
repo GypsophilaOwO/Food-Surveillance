@@ -1,16 +1,16 @@
 # Linux amd64, Python 3.11. The public inference service requires CUDA.
-torch @ https://download-r2.pytorch.org/whl/cu126/torch-2.12.1%2Bcu126-cp311-cp311-manylinux_2_28_x86_64.whl#sha256=0a40c1d3f014d3d6ea3e9b4fd24ac9dcbdb19e4c1e778f9b50f62c0f345584dd
+torch @ https://download-r2.pytorch.org/whl/cu126/torch-2.13.0%2Bcu126-cp311-cp311-manylinux_2_28_x86_64.whl#sha256=0f4e49e334e24b552f694f6315e0676fb3f816fb0f727871b9c6d1f73784cc25
 xgboost-cpu==3.2.0
 fastapi==0.162.5
 uvicorn==0.41.0
-python-multipart==0.0.22
+python-multipart==0.0.37
 pandas==2.3.3
 numpy==2.3.5
 scipy==1.16.3
 scikit-learn==1.7.2
 pydantic==2.14.3
 joblib==1.5.2
-pillow==12.0.0
+pillow==13.0.0
 rapidocr-onnxruntime==1.2.3
 tokenizers==0.22.2
 onnxruntime==1.32.0

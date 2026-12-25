@@ -1,0 +1,29 @@
+# Optional read-only weights on the host. Do not mount the parent directory.
+services:
+  dl-service:
+    environment:
+      FS_CN_HEAD: /app/review/native.npz
+      FS_CN_HEAD_SHA256: "0efa265750fa916d72f564a32cd32081600a8de6e2002c544d44977c4ecd5f9b"
+      FS_CN_BOUNDARY: /app/review/boundary.npz
+      FS_CN_BOUNDARY_SHA256: "36f287f81fcf70417ce62b62541fdf75bdae5e712e61e3e288d1c03db529220e"
+    volumes:
+      - type: bind
+        source: ${FOOD_REVIEW_DIR:?Use the website launcher}/boundary.npz
+        target: /app/review/boundary.npz
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${FOOD_REVIEW_DIR:?Use the website launcher}/config.json
+        target: /app/artifacts/pretrained_minilm/config.json
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${FOOD_REVIEW_DIR:?Use the website launcher}/native.npz
+        target: /app/review/native.npz
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${FOOD_REVIEW_DIR:?Use the website launcher}/pytorch_model.bin
+        target: /app/artifacts/pretrained_minilm/pytorch_model.bin
+        read_only: true
+        bind: {create_host_path: false}

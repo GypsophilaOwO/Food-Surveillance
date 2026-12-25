@@ -17,7 +17,9 @@
 
 适用于社会餐厅、外卖快餐、社区助餐、企业团餐、中央厨房、商超及校园食堂。网站由项目维护者的电脑提供服务，开放时间取决于主机和网络。
 
-[稳定版 v2.6.0](docs/quality-v2.6.0.md)　·　[升级说明](docs/release-v2.6.0.md)　·　[系统架构](docs/engineering-v2.5.md)　·　[高风险复核评测](docs/review-feedback-v2.6/README.md)
+[稳定版 v2.6.1](https://github.com/GypsophilaOwO/Food-Surveillance/releases/tag/v2.6.1)　·　[升级说明](docs/release-v2.6.1.md)　·　[质量验收](docs/quality-v2.6.1.md)　·　[系统架构](docs/engineering-v2.5.md)　·　[高风险复核评测](docs/review-feedback-v2.6/README.md)
+
+**“回收后交给废油处理单位”和“回收后加入新锅继续供餐”有什么区别？** 中文巡检复核会标出去向、否定表述和整改范围，保留模型初评和人工核查。查看[语境对照和剩余误判](docs/chinese-inspection-v2.6.1-phase5.md)。
 
 ## 在线使用
 

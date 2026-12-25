@@ -119,6 +119,123 @@ class PredictionContractTest {
         server.verify();
     }
 
+    @Test void chineseEvidenceSurvivesOmittedReasonWithoutCountingTheSameObservationTwice() {
+        String response = """
+                {"reviewAdvice":{"ftLevel":"LOW_RISK","ftConfidence":0.99,"treeLevel":"LOW_RISK","treeConfidence":0.99,
+                "evidenceQuality":"PRESENT","truncated":false,"ensembleLevel":"LOW_RISK","ensembleConfidence":0.7001,
+                "calibrationId":"stack-nyc-v1","temperature":0.844388,"calibratedConfidence":0.97,
+                "highRisk":{"policy":"inspection-guard-v2","ftHigh":0.001,"treeHigh":0.004,"floor":0.22,
+                "topics":["CN_RAW_READY","CONTAMINATION"]},"margin":0.6001,"marginFloor":0.15,"adjusted":false},
+                """ + PREDICTION.substring(1);
+        respond("inspection/review", response);
+        String contact = response.replace("CN_RAW_READY", "CN_CONTACT");
+        respond("inspection/review", contact.replace("guard-v2", "guard-v3"));
+        respond("inspection/review", contact.replace("guard-v2", "guard-v3")
+                .replace("CN_CONTACT", "CN_MATERIAL"));
+        respond("inspection/review", contact);
+        respond("inspection/review", response.replace("guard-v2", "guard-v3"));
+        respond("inspection/review", response.replace("guard-v2", "guard-v1"));
+        respond("inspection/review", response.replace("CN_RAW_READY", "CN_UNKNOWN"));
+        respond("inspection/review", response.replace("CN_RAW_READY", "TEMPERATURE"));
+        respond("inspection/review", response.replace("CONTAMINATION", "CN_RAW_READY"));
+        var dto = new StallInspectionCheckDTO();
+        var scored = client.predictInspection(dto);
+        assertTrue(scored.getNeedsHumanReview());
+        assertEquals(List.of("CN_DIRECT_EVIDENCE"), scored.getReviewReasons());
+        assertEquals(34.2, scored.getRiskScore().doubleValue());
+        var extended = client.predictInspection(dto);
+        assertTrue(extended.getNeedsHumanReview());
+        assertEquals(List.of("CN_DIRECT_EVIDENCE"), extended.getReviewReasons());
+        assertEquals(34.2, extended.getRiskScore().doubleValue());
+        assertEquals(List.of("CN_DIRECT_EVIDENCE"), client.predictInspection(dto).getReviewReasons());
+        for (int i = 0; i < 6; i++) {
+            var invalid = client.predictInspection(dto);
+            assertTrue(invalid.getNeedsHumanReview());
+            assertNull(invalid.getReviewAdvice());
+            assertEquals(List.of("ADVICE_UNAVAILABLE"), invalid.getReviewReasons());
+        }
+        server.verify();
+    }
+
+    @Test void chineseClassifierIsValidatedAndCannotSilentlyDropItsReview() {
+        String response = """
+                {"reviewAdvice":{"ftLevel":"LOW_RISK","ftConfidence":0.91,"treeLevel":"LOW_RISK","treeConfidence":0.91,
+                "evidenceQuality":"PRESENT","truncated":false,"ensembleLevel":"LOW_RISK","ensembleConfidence":0.7001,
+                "calibrationId":"stack-nyc-v1","temperature":0.844388,"calibratedConfidence":0.78,
+                "highRisk":{"policy":"inspection-guard-v1","ftHigh":0.01,"treeHigh":0.02,"floor":0.22,"topics":[]},
+                "chinese":{"version":"cn-evidence-v1","digest":"%s","problem":0.8,"priority":0.12,"originalChinese":false},
+                "margin":0.6001,"marginFloor":0.15,"adjusted":false},
+                """.formatted("a".repeat(64)) + PREDICTION.substring(1);
+        respond("inspection/review", response);
+        respond("inspection/review", response.replace("0.8,", "0.5,").replace("0.12,", "0.35,"));
+        respond("inspection/review", response.replace("0.8,", "0.5,"));
+        respond("inspection/review", response.replace("0.12,", "0.95,"));
+        respond("inspection/review", response.replace("cn-evidence-v1", "unknown"));
+        respond("inspection/review", response.replace("a".repeat(64), "broken"));
+        respond("inspection/review", response.replace("originalChinese\":false", "originalChinese\":true"));
+        var dto = new StallInspectionCheckDTO();
+        for (int i = 0; i < 2; i++) {
+            var scored = client.predictInspection(dto);
+            assertEquals(List.of("CN_SEMANTIC_EVIDENCE"), scored.getReviewReasons());
+            assertTrue(scored.getNeedsHumanReview());
+            assertEquals(.7001, scored.getConfidence());
+        }
+        assertFalse(client.predictInspection(dto).getNeedsHumanReview());
+        for (int i = 0; i < 4; i++) {
+            var invalid = client.predictInspection(dto);
+            assertNull(invalid.getReviewAdvice());
+            assertEquals(List.of("ADVICE_UNAVAILABLE"), invalid.getReviewReasons());
+        }
+        server.verify();
+    }
+
+    @Test void correctedGradeRetainsOriginalVoteAndRequiresReview() {
+        String response = """
+                {"reviewAdvice":{"ftLevel":"LOW_RISK","ftConfidence":0.9,"treeLevel":"LOW_RISK","treeConfidence":0.8,
+                "evidenceQuality":"PRESENT","truncated":false,"ensembleLevel":"LOW_RISK","ensembleConfidence":0.91,
+                "highRisk":{"policy":"inspection-guard-v1","ftHigh":0.01,"treeHigh":0.02,"floor":0.22,"topics":[]},
+                "chinese":{"version":"cn-evidence-v1","digest":"%s","problem":0.93,"priority":0.67,"originalChinese":false,
+                "correction":{"version":"cn-boundary-v1","digest":"%s","support":0.95,"topics":["DATE"]}},
+                "margin":0.85,"marginFloor":0.15,"adjusted":true},
+                "predictedLevel":"MEDIUM_RISK","confidence":0.52,"riskScore":52,
+                "modelArchitecture":"model","modelVersion":"test","predictionSet":["MEDIUM_RISK","LOW_RISK"],
+                "needsHumanReview":true,
+                "classProbabilities":{"SAFE":0.01,"LOW_RISK":0.46,"MEDIUM_RISK":0.52,"HIGH_HAZARD":0.01}}
+                """.formatted("a".repeat(64), "b".repeat(64));
+        respond("inspection/review", response);
+        respond("inspection/review", response.replace("DATE", "bad"));
+        respond("inspection/review", response.replace("0.95", "0.1"));
+        respond("inspection/review", response.replace("0.67", "0.17"));
+        respond("inspection/review", response.replace("\"MEDIUM_RISK\",\"LOW_RISK\"", "\"MEDIUM_RISK\""));
+        respond("inspection/review", response.replace("PRESENT", "UNCERTAIN"));
+        String scoped = response.replace("\"correction\":", """
+                "exposure":{"policy":"cn-exposure-v1","active":["DATE"],"denied":["PESTS"]},"correction":
+                """);
+        respond("inspection/review", scoped);
+        respond("inspection/review", scoped.replace("cn-exposure-v1", "bad"));
+        respond("inspection/review", scoped.replace("\"active\":[\"DATE\"]", "\"active\":[\"REUSE\"]"));
+        respond("inspection/review", scoped.replace("[\"PESTS\"]", "[\"bad\"]"));
+        respond("inspection/review", scoped.replace("[\"PESTS\"]", "[\"DATE\",\"DATE\"]"));
+        var dto = new StallInspectionCheckDTO();
+        var corrected = client.predictInspection(dto);
+        assertTrue(corrected.getNeedsHumanReview());
+        assertTrue(corrected.getReviewAdvice().corrected());
+        assertTrue(corrected.getReviewReasons().contains("CN_GRADE_CORRECTION"));
+        for (int i = 0; i < 10; i++) {
+            if (i == 5) {
+                var mixed = client.predictInspection(dto);
+                assertTrue(mixed.getReviewReasons().contains("CN_EXPOSURE_REVIEW"));
+                assertEquals(List.of("PESTS"), mixed.getReviewAdvice().chinese().exposure().denied());
+                continue;
+            }
+            var invalid = client.predictInspection(dto);
+            assertTrue(invalid.getNeedsHumanReview());
+            assertNull(invalid.getReviewAdvice());
+            assertTrue(invalid.getReviewReasons().contains("ADVICE_UNAVAILABLE"));
+        }
+        server.verify();
+    }
+
     @Test void dishRouteIsNeverInferredFromTheRequestWhenReplyIsInvalid() {
         respond("dish/review", PREDICTION);
         respond("dish/review", PREDICTION.replaceFirst("\\{", "{\"routedDomain\":\"US\","));

@@ -9,6 +9,7 @@
 import json
 import os
 import re
+from contextvars import ContextVar
 from typing import Dict, List, Optional
 
 _AUTO_DICT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "cn_en_auto_dict.json")
@@ -604,13 +605,19 @@ def translate_food_text(dish_name: str, category: str, ingredients: List[str], e
 
 
 CLEAN_INSPECTION_TEXT = "No violations recorded during routine inspection."
+_original_chinese = ContextVar("original_chinese", default=False)
 
 
 def inspection_evidence(remark: str) -> tuple[str, bool]:
     """只消去有明确信息的合规片段。剩余的数值、事实和未知词必须交给模型或人工。"""
     from inspection_evidence import missing_description
+    from inspection_features import affirmative_features
     if missing_description(remark):
         return "", True
+    if affirmative_features(remark):
+        # Keep the observations for both branches. No synthetic "no violations"
+        # and no forced grade. Partial matches still go through evidence checks.
+        return remark, False
     # 先剥离明确否定/阴性检测短语（如“未发现异物”、“无鼠迹”、“大肠菌群未检出”），防止词典子串误译为阳性违规
     negated_zh_span_re = re.compile(
         r"(?:未发现|未检出|未见|零检出|无|不含)\s*(?:任何)?"
@@ -665,18 +672,26 @@ def translate_inspection_text(remark: str, dish_name: str = "", storage_temp: st
 
 
 def translate_inspection_evidence(evidence: str, dish_name: str, storage_temp: str) -> str:
+    from inspection_features import affirmative_features, inspection_terms
     source = " ".join([evidence, dish_name or "", storage_temp or ""]).strip()
-    ctx = analyze_context_assertions(source)
+    if _original_chinese.get() and evidence and not dish_name and not storage_temp:
+        # Neutral task context, never insert a clean verdict. Keep all Chinese observations.
+        return "routine food safety inspection evaluation " + source
+    positive = affirmative_features(evidence)
+    features, residual, covered = inspection_terms(evidence)
+    if positive:
+        features = ["Observed in compliance:", *positive]
+    dict_lookup_src = " ".join([residual, dish_name or "", storage_temp or ""]).strip()
+    ctx = analyze_context_assertions(dict_lookup_src)
     negated_zh_markers = set()
     for ev in ctx["events"]:
         if ev["status"] == "ABSENT_NEGATED":
             negated_zh_markers.add(str(ev["matchedText"]).lower())
             negated_zh_markers.add(str(ev["zh"]).lower())
 
-    dict_lookup_src = source
-    matched_en: List[str] = list(dict.fromkeys(ctx["contextTokens"]))
+    matched_en: List[str] = list(dict.fromkeys([*features, *ctx["contextTokens"]]))
     for zh, en in ZH_TO_EN_INSPECTION_DICT.items():
-        if zh in ("合格", "安全", "复核安全", "无违规"):
+        if zh in covered or zh in ("合格", "安全", "复核安全", "无违规"):
             continue
         if zh in dict_lookup_src:
             zh_l = zh.lower()
@@ -687,7 +702,7 @@ def translate_inspection_evidence(evidence: str, dish_name: str, storage_temp: s
             if not is_only_negated and en not in matched_en:
                 matched_en.append(en)
     for zh, en in ZH_TO_EN_FOOD_DICT.items():
-        if zh in evidence:
+        if zh in residual:
             zh_l = zh.lower()
             is_only_negated = any(neg in zh_l or zh_l in neg for neg in negated_zh_markers) and not any(
                 ev["status"] != "ABSENT_NEGATED" and zh_l in str(ev["matchedText"]).lower()

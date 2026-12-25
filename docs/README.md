@@ -11,8 +11,13 @@
 | 比较减少判低的方法 | [v2.6.0 第二阶段分歧融合、补读和复核排序](review-fusion-v2.6/README.md) |
 | 解释模型分歧和复核原因 | [v2.6.0 第三阶段置信度校准、复核依据与回放](review-calibration-v2.6/README.md) |
 | 核对高风险判低与人工改判 | [v2.6.0 第四阶段漏判回放、抽查与反馈学习](review-feedback-v2.6/README.md) |
+| 核查中文高置信度漏提醒 | [v2.6.1 第一阶段独立盲测（未通过）](chinese-inspection-v2.6.1.md) |
+| 比较中文原意、英文特征和复核量 | [v2.6.1 第二阶段两轮盲测与措辞复查（未通过）](chinese-inspection-v2.6.1-phase2.md) |
+| 核查中文分流和概率校准 | [v2.6.1 第三阶段独立盲测（通过本地验收，仍有高置信度判低）](chinese-inspection-v2.6.1-phase3.md) |
+| 查看中文巡检纠偏和剩余判低案例 | [v2.6.1 第四阶段独立盲测（通过本地验收，保留人工复核）](chinese-inspection-v2.6.1-phase4.md) |
+| 核查回收物去向、否定和整改 | [第五阶段对照实验](chinese-inspection-v2.6.1-phase5.md) · [质量验收](quality-v2.6.1.md) · [v2.6.1 稳定版说明](release-v2.6.1.md) |
 | 从源码开发 | [环境配置](development.md#环境与模型) · [数据库升级与新装](development.md#数据库升级与新装) · [启动服务](development.md#启动服务) · [自动化验证](development.md#自动化验证) |
-| 升级到稳定版 v2.6.0 | [版本说明](release-v2.6.0.md) · [验收记录](quality-v2.6.0.md) · [v2.5.3 依赖升级](release-v2.5.3.md) |
+| 查阅上一版本 v2.6.0 | [版本说明](release-v2.6.0.md) · [验收记录](quality-v2.6.0.md) · [v2.5.3 依赖升级](release-v2.5.3.md) |
 | 核查数据与模型 | [v2.4 基础库的 37 张表](data-provenance-v2.4.md) · [公网账号、审计与站主安全表](deployment.md#账号与审计) · [离线数据审计](data-audit-v2.3.1.md) · [模型与性能评测](evaluation.md) |
 | 检查版本质量 | [v2.5.2 验收](quality-v2.5.2.md) · [通行密钥](release-v2.5.2.md) · [v2.5.1 验收](quality-v2.5.1.md) · [安全升级](release-v2.5.1.md) · [第四阶段架构及验收](engineering-v2.5.md) · [模型说明](model-card-v2.5.md) · [v2.5.0 验收](quality-v2.5.0.md) · [v2.5.0 说明](release-v2.5.0.md) · [复核工作台验收](review-workbench-v2.5.md) · [公网验收清单](field-check-v2.3.md) |
 

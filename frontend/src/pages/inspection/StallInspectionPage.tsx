@@ -1252,6 +1252,11 @@ function InspectionWorkspace() {
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-background p-4">
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
+                          {stallPrediction.reviewAdvice?.chinese?.exposure && stallPrediction.needsHumanReview && (
+                            <Badge variant="warn">{stallPrediction.reviewAdvice.chinese.exposure.active?.length
+                              ? '优先核查当前异常' : '当前风险待核实'}</Badge>
+                          )}
+                          {stallPrediction.reviewAdvice?.chinese?.exposure && <span>模型初评</span>}
                           <RiskBadge level={stallPrediction.needsHumanReview && stallPrediction.predictedLevel === 'SAFE'
                             ? 'REVIEW_REQUIRED' : stallPrediction.predictedLevel} />
                           {stallPrediction.needsHumanReview && (
@@ -1264,7 +1269,7 @@ function InspectionWorkspace() {
                             <Badge variant="outline">未触发复核条件</Badge>
                             )}
                           {stallPrediction.criticalProbability != null && <span className="text-sm font-semibold">
-                            关键高危违规概率：
+                            模型高危信号：
                             <span className="ml-1 font-mono text-[#6366F1]">
                               {((stallPrediction.criticalProbability ?? 0) * 100).toFixed(1)}%
                             </span>

@@ -23,11 +23,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY requirements-docker.txt .
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install --timeout 120 --retries 5 -r requirements-docker.txt && pip check \
+    python -m pip install --timeout 120 --retries 5 --upgrade pip==26.3.1 setuptools==84.2.1 \
+    && python -m pip install --timeout 120 --retries 5 -r requirements-docker.txt && python -m pip check \
     && python -c "import torch; assert torch.version.cuda, 'A CUDA build of PyTorch is required'"
 
 COPY app.py bilingual_mapper.py calibration.py context_negation.py dl_models.py hazard_auditor.py inspection_evidence.py microbiology_kinetics.py ocr_analyzer.py ocr_kv_extractor.py semantic_encoder.py ./
-COPY inspection_api.py review_confidence.py review_guard.py review-calibration.json ./
+COPY inspection_api.py inspection_chinese.py inspection_features.py inspection_native.py inspection_boundary.py inspection_context.py cn-encoder.sha256 review_confidence.py review_guard.py review-calibration.json ./
 COPY data/cn_en_auto_dict.json ./data/cn_en_auto_dict.json
 COPY artifacts/*_metrics.json artifacts/external_audit_*.json ./artifacts/
 COPY --from=models /build/runtime/ ./artifacts/
