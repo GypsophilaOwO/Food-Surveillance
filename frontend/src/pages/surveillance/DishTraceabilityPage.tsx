@@ -45,6 +45,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useLatestQuery } from '@/hooks/useLatestQuery'
 import { QueryFailure } from '@/components/ui/query-failure'
 import { ServingSummary } from '@/pages/trace/TraceLinks'
+import { FoodTile } from '@/pages/discover/FoodTile'
 import { notify } from '@/lib/notify'
 import { formatDishPrice } from '@/lib/utils'
 import type {
@@ -57,7 +58,7 @@ import type {
   FoodIngredient,
 } from '@/types'
 
-interface GroupedDish {
+export interface GroupedDish {
   dishId: number
   dishName: string
   dishCategory?: string | null
@@ -170,6 +171,9 @@ export function DishTraceabilityPage() {
     return stalls.find(s => (s.dataDomain || 'CN').toUpperCase() === domain) ?? stalls[0]
   }
   const [expanded, setExpanded] = useState<Record<number, boolean>>({})
+  const [fullList, setFullList] = useState(false)
+  const [showFilters, setShowFilters] = useState(false)
+  const cards = !isStaffOrAdmin && !fullList
   // 缺省为待加载，null 为请求失败，只有空数组表示确认无匹配项。
   const [ccpGuidesByDish, setCcpGuidesByDish] = useState<Record<number, FoodHazardControlGuide[] | null>>({})
   const searchBoxWrapRef = useRef<HTMLDivElement | null>(null)
@@ -197,6 +201,7 @@ export function DishTraceabilityPage() {
     return raw === '0' || raw === '1' || raw === '2' ? raw : ''
   })
   const [page, setPage] = useState(1)
+  const activeFilters = [stallFilter, categoryFilter, rawFilter, statusFilter].filter(Boolean).length
   const [reloadToken, setReloadToken] = useState(0)
   // Local filter changes already update the form. Apply external links and browser history before querying.
   const [lastSearch, setLastSearch] = useState(searchParams.toString())
@@ -666,12 +671,12 @@ export function DishTraceabilityPage() {
 
   return (
     <div className="space-y-5">
-      {/* Filter Toolbar (Shadcn Admin style) */}
-      <Card>
+      <Card className="catalog-filters">
         <CardContent className="flex flex-col gap-3 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <DomainFilterBar
               allowAll
+              compact={!isStaffOrAdmin}
               value={dataDomain}
               onChange={(next) => {
                 setDataDomain(next)
@@ -679,20 +684,25 @@ export function DishTraceabilityPage() {
                 setPage(1)
               }}
             />
-            <span className="text-xs text-muted-foreground">
-              当前共匹配 <b className="tabular-nums text-foreground">{details?.total ?? '—'}</b> 项在管菜品 / 食品档案
-            </span>
+            {isStaffOrAdmin
+              ? <span className="text-xs text-muted-foreground">
+                  当前共匹配 <b className="tabular-nums text-foreground">{details?.total ?? '—'}</b> 项在管菜品 / 食品档案
+                </span>
+              : <button type="button" className="reader-filter-toggle" aria-expanded={showFilters}
+                  onClick={() => setShowFilters(v => !v)}>
+                  <Filter size={15} />{showFilters ? '收起' : '筛选'}{activeFilters > 0 && ' (' + activeFilters + ')'}
+                </button>}
           </div>
 
           {(clinicalTagFilter || ingredientIdFilter) && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
+            <div className="focus-filter flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
               <div className="flex flex-wrap items-center gap-2">
                 <Filter className="h-3.5 w-3.5 text-primary" />
-                <span className="font-semibold text-foreground">当前精准筛选：</span>
+                {isStaffOrAdmin && <span className="font-semibold text-foreground">当前精准筛选：</span>}
                 {clinicalTagFilter && (
                   <Badge variant="ai">
                     {CLINICAL_TAG_META[clinicalTagFilter]?.label || clinicalTagFilter}
-                    {CLINICAL_TAG_META[clinicalTagFilter]?.hint
+                    {isStaffOrAdmin && CLINICAL_TAG_META[clinicalTagFilter]?.hint
                       ? ` · ${CLINICAL_TAG_META[clinicalTagFilter].hint}`
                       : ''}
                   </Badge>
@@ -728,7 +738,7 @@ export function DishTraceabilityPage() {
             </div>
           )}
 
-          <div ref={searchBoxWrapRef} className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+          <div ref={searchBoxWrapRef} className={isStaffOrAdmin || showFilters ? 'grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5' : ''}>
             <SmartSearchInput
               scope="dish"
               dataDomain={dataDomain}
@@ -769,10 +779,12 @@ export function DishTraceabilityPage() {
                   setPage(1)
                 }
               }}
-              placeholder="搜菜品 / 原料 / 任意标签 / 拼音"
+              placeholder={isStaffOrAdmin ? '搜菜品 / 原料 / 任意标签 / 拼音' : '搜索菜品、食品或配料'}
             />
 
+            {(isStaffOrAdmin || showFilters) && <>
             <Select
+              aria-label="按档口筛选"
               value={stallFilter}
               onChange={(e) => {
                 setStallFilter(e.target.value)
@@ -790,6 +802,7 @@ export function DishTraceabilityPage() {
             </Select>
 
             <Select
+              aria-label="按食品分类筛选"
               value={categoryFilter}
               onChange={(e) => {
                 setCategoryFilter(e.target.value)
@@ -805,6 +818,7 @@ export function DishTraceabilityPage() {
             </Select>
 
             <Select
+              aria-label="按生熟筛选"
               value={rawFilter}
               onChange={(e) => {
                 setRawFilter(e.target.value)
@@ -817,6 +831,7 @@ export function DishTraceabilityPage() {
             </Select>
 
             <Select
+              aria-label="按上架状态筛选"
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value)
@@ -828,8 +843,17 @@ export function DishTraceabilityPage() {
               <option value="2">待监管审核</option>
               <option value="0">已下架整顿</option>
             </Select>
+            </>}
           </div>
 
+          {!isStaffOrAdmin && !showFilters && activeFilters > 0 && (
+            <button type="button" onClick={() => setShowFilters(true)} className="text-left text-xs text-muted-foreground">
+              {[stallFilter && (stalls.find(s => String(s.id) === stallFilter)?.stallName || '指定档口'), categoryFilter,
+                rawFilter && (rawFilter === '1' ? '含生鲜原料' : '纯熟化加工'),
+                statusFilter && DISH_STATUS_META[Number(statusFilter)]?.label].filter(Boolean).join(' · ')}　修改筛选
+            </button>
+          )}
+          {(isStaffOrAdmin || showFilters) && (
           <div className="flex flex-col gap-2.5 border-t border-border/60 pt-2.5 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="mr-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
@@ -935,7 +959,7 @@ export function DishTraceabilityPage() {
                 </>
               )}
             </div>
-          </div>
+          </div>)}
         </CardContent>
       </Card>
 
@@ -954,12 +978,18 @@ export function DishTraceabilityPage() {
       {/* Traceability List */}
       <Card>
         <CardHeader>
-          <CardTitle>菜品配料与风险溯源档案</CardTitle>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle>{isStaffOrAdmin ? '菜品配料与风险溯源档案' : '找到 ' + (details?.total ?? '—') + ' 项食品'}</CardTitle>
+            {!isStaffOrAdmin && <div role="group" aria-label="食品展示方式" className="catalog-mode">
+              <button type="button" aria-pressed={cards} onClick={() => setFullList(false)}>食品卡片</button>
+              <button type="button" aria-pressed={!cards} onClick={() => setFullList(true)}>完整配方</button>
+            </div>}
+          </div>
           <CardDescription>
-            完整查看每道餐品的来源档口、加工工艺、存储温控与全部原料成分明细
+            {isStaffOrAdmin ? '完整查看每道餐品的来源档口、加工工艺、存储温控与全部原料成分明细' : '配料以实际包装或门店信息为准。未标出过敏原不代表不含。'}
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent className={cards ? 'catalog-results' : 'space-y-3'}>
           {failedGuides.length > 0 && <QueryFailure name={`本页 ${failedGuides.length} 道菜品的防控指南`}
             retry={() => clearGuides(failedGuides.map(d => d.dishId))} />}
           {loading ? (
@@ -998,6 +1028,9 @@ export function DishTraceabilityPage() {
               const isOpen = expanded[dish.dishId] ?? true
               const hasRaw = dish.ingredients.some((i) => i.isRaw === 1)
               const dishGuides = ccpGuidesByDish[dish.dishId] || []
+              if (cards) return <FoodTile key={dish.dishId} dish={dish}
+                status={DISH_STATUS_META[dish.dishStatus ?? -1]?.label}
+                guides={ccpGuidesByDish[dish.dishId]} />
               return (
                 <div
                   key={dish.dishId}

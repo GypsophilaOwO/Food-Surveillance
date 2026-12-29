@@ -1,4 +1,6 @@
 import { EngineStatus } from './EngineStatus'
+import { ReaderNavigation, ReaderTitle } from './ReaderNavigation'
+import './reader.css'
 import { SidebarActions } from './SidebarActions'
 import { OwnerSecurity } from './OwnerSecurity'
 import { publicSite } from '@/lib/publicSite'
@@ -87,13 +89,17 @@ function subscribeWidth(update: () => void) {
 }
 
 export function AppShell() {
-  const { user, logout, isStaffOrAdmin } = useAuth()
+  const { user, logout, isAdmin, isStaffOrAdmin } = useAuth()
   const { theme, toggleTheme } = useTheme()
   const location = useLocation()
   const navigate = useNavigate()
   const desktop = useSyncExternalStore(subscribeWidth, isDesktop)
+  const personal = !isStaffOrAdmin
+  const home = location.pathname === '/'
+  const board = home && isAdmin
   const [desktopCollapsed, setCollapsed] = useState(false)
-  const collapsed = desktop && desktopCollapsed
+  const [boardExpanded, setBoardExpanded] = useState(false)
+  const collapsed = !personal && desktop && (board ? !boardExpanded : desktopCollapsed)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [dlHealth, setDlHealth] = useState<DlHealthStatus | null>(null)
@@ -144,7 +150,17 @@ export function AppShell() {
     }
   }, [userMenuOpen])
 
-  const currentNav = NAV_ITEMS.find((item) =>
+  useEffect(() => {
+    if (!mobileOpen) return
+    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') setMobileOpen(false) }
+    document.addEventListener('keydown', escape)
+    return () => document.removeEventListener('keydown', escape)
+  }, [mobileOpen])
+
+  const navItems = NAV_ITEMS.filter(item => !item.staffOnly || publicSite || isStaffOrAdmin)
+    .map(item => item.to !== '/' || isAdmin ? item : { ...item, label: personal ? '食品发现' : '本店经营看板' })
+  if (personal) navItems.push({ to: '/overview', label: '巡检与风险总览', icon: LayoutDashboard })
+  const currentNav = navItems.find((item) =>
     item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to),
   )
   const ledgerView = ['/trace','/incidents'].includes(location.pathname)
@@ -178,8 +194,8 @@ export function AppShell() {
             type="button"
             variant="ghost"
             size="icon"
-            className="hidden lg:inline-flex h-8 w-8"
-            onClick={() => setCollapsed((c) => !c)}
+            className={cn('hidden h-8 w-8', !personal && 'lg:inline-flex')}
+            onClick={() => board ? setBoardExpanded(!boardExpanded) : setCollapsed(!desktopCollapsed)}
             title={collapsed ? '展开侧边栏' : '收起侧边栏'}
           >
             {collapsed ? (
@@ -192,7 +208,7 @@ export function AppShell() {
             type="button"
             variant="ghost"
             size="icon"
-            className="lg:hidden h-8 w-8"
+            className={cn('h-8 w-8', !personal && 'lg:hidden')}
             aria-label="关闭导航"
             onClick={() => setMobileOpen(false)}
           >
@@ -202,7 +218,7 @@ export function AppShell() {
 
         {/* Navigation Links (Nutrigo mint/lime active pill) */}
         <nav className="space-y-1">
-          {NAV_ITEMS.filter(item => !item.staffOnly || publicSite || isStaffOrAdmin).map((item) => {
+          {navItems.map((item) => {
             const Icon = item.icon
             return (
               <NavLink
@@ -245,8 +261,8 @@ export function AppShell() {
   )
 
   return (
-    <div className="flex min-h-screen bg-background text-foreground">
-      {desktop ? <aside
+    <div className={cn('flex min-h-screen bg-background text-foreground', personal && 'reader', board && 'supervisor')}>
+      {desktop && !personal ? <aside
         className={cn(
           'hidden lg:block shrink-0 border-r border-border bg-card transition-all duration-200',
           collapsed ? 'w-[72px]' : 'w-[264px]',
@@ -254,7 +270,7 @@ export function AppShell() {
       >
         <div className="sticky top-0 h-screen">{SidebarInner}</div>
       </aside> : mobileOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div className="fixed inset-0 z-50 flex">
           <div
             className="fixed inset-0 bg-black/40"
             onClick={() => setMobileOpen(false)}
@@ -267,7 +283,9 @@ export function AppShell() {
 
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-card/85 px-2 backdrop-blur-md sm:px-4 lg:px-6">
+        <header className={cn('sticky top-0 z-30 flex items-center justify-between', personal
+          ? 'reader-bar' : 'h-14 border-b border-border bg-card/85 px-2 backdrop-blur-md sm:px-4 lg:px-6')}>
+          {personal ? <ReaderNavigation openMenu={() => setMobileOpen(true)} /> :
           <div className="flex min-w-0 items-center gap-1 sm:gap-3">
             <Button
               type="button"
@@ -281,10 +299,10 @@ export function AppShell() {
             </Button>
             <div className="min-w-0">
               <h1 className="text-[13px] font-semibold leading-tight text-foreground sm:text-base">
-                {currentNav?.label ?? '食安智能监控台'}
+                {location.pathname === '/overview' ? '食安总览工作台' : currentNav?.label ?? '食安智能监控台'}
               </h1>
             </div>
-          </div>
+          </div>}
 
           <div className="flex shrink-0 items-center gap-0.5 sm:gap-3">
             <EngineStatus dlHealth={dlHealth} />
@@ -318,6 +336,7 @@ export function AppShell() {
                 <button
                   type="button"
                   onClick={() => setUserMenuOpen((prev) => !prev)}
+                  aria-label={'账号菜单 · ' + (user.realName || user.username)}
                   aria-expanded={userMenuOpen}
                   aria-haspopup="menu"
                   className="flex items-center gap-2 rounded-full border border-border bg-background px-1.5 py-1 text-left sm:px-2.5 transition hover:border-primary/50 hover:bg-muted/50"
@@ -410,7 +429,9 @@ export function AppShell() {
         </header>
         {publicSite && user?.role === 'ADMIN' && <OwnerSecurity />}
 
-        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">
+        <main className={cn('mx-auto w-full flex-1', board ? 'board-main' : personal && home
+          ? 'reader-home' : 'max-w-[1440px] p-4 sm:p-6')}>
+          {personal && !home && <ReaderTitle title={currentNav?.label} />}
           <PageBoundary key={location.pathname}>
             <Suspense fallback={<p role="status" className="p-6 text-sm text-muted-foreground">正在加载页面…</p>}>
               <Outlet context={dlHealth} />

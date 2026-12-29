@@ -1,7 +1,8 @@
 import { useLatestQuery } from '@/hooks/useLatestQuery'
 import { publicSite } from '@/lib/publicSite'
 import { useCallback, useMemo, useState } from 'react'
-import { useNavigate, useOutletContext } from 'react-router-dom'
+import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
+import { RegulatorBoard } from './RegulatorBoard'
 import {
   AlertTriangle,
   ArrowRight,
@@ -62,14 +63,24 @@ interface ClinicalCardMeta {
   secondaryPath: string
 }
 
-export function OverviewPage() {
+export function OverviewPage({ board = false }: { board?: boolean }) {
   const navigate = useNavigate()
   const { isAdmin, isStaffOrAdmin } = useAuth()
-  const [domainFilter, setDomainFilter] = useState<DataDomainFilter>('')
-  const [demoChoice, setDemoChoice] = useState<boolean | null>(null)
+  const [params, setParams] = useSearchParams()
+  const domain = params.get('domain')
+  const domainFilter: DataDomainFilter = domain === 'CN' || domain === 'US' ? domain : ''
+  const source = params.get('source')
+  const demoChoice = source === 'FIELD' ? false : source === 'DEMO' ? true : null
+  function setFilter(key: string, value: string) {
+    const next = new URLSearchParams(params)
+    next.set(key, value)
+    setParams(next, { replace: true })
+  }
+  const setDomainFilter = (value: DataDomainFilter) => setFilter('domain', value || 'ALL')
+  const setDemoChoice = (value: boolean) => setFilter('source', value ? 'DEMO' : 'FIELD')
   const [stallPanelTab, setStallPanelTab] = useState<'risk' | 'ccp'>('risk')
   const notices = useLatestQuery(bulletinApi.getActive)
-  const benchmarks = useLatestQuery(mlInspectionApi.getModelMetrics)
+  const benchmarks = useLatestQuery(board ? null : mlInspectionApi.getModelMetrics)
   const bulletins = notices.data
   const metrics = benchmarks.data ?? null
   const dlHealth = useOutletContext<DlHealthStatus | null>()
@@ -83,11 +94,12 @@ export function OverviewPage() {
     mlInspectionApi.getOverviewStats(domainFilter || undefined, signal), [domainFilter]))
   const report = useLatestQuery(useCallback((signal: AbortSignal) =>
     aiGovernanceApi.getAnalytics(domainFilter || undefined, signal), [domainFilter]))
-  const partial = [
+  const queries = [
     { name: '档口目录', query: directory }, { name: '总览统计', query: overview },
     { name: '风险分析', query: report }, { name: '预警通告', query: notices },
     { name: '模型评测', query: benchmarks },
-  ].filter(item => item.query.error)
+  ]
+  const partial = queries.filter(item => item.query.error)
   const overviewStats = overview.data
   const analytics = report.data
   const stalls = useMemo(() => directory.data ?? [], [directory.data])
@@ -290,8 +302,23 @@ export function OverviewPage() {
     return Math.max(1, ...items.slice(0, 6).map((i) => Number(i.dishCount ?? 0)))
   }, [analytics?.topRiskIngredients])
 
+  if (board && isAdmin) {
+    return <RegulatorBoard
+      domain={domainFilter} setDomain={setDomainFilter} demo={demo} setDemo={setDemoChoice}
+      ledger={ledger} funnel={funnel} classified={classified} levels={distribution ? riskItems : undefined}
+      totalStalls={totalStalls} excellentStalls={excellentStalls} totalDishes={overviewStats?.totalDishes}
+      formalCount={totalInspections} demoCount={sample?.rectificationFunnel.totalInspections}
+      rankings={funnel ? rankings : undefined} pending={demo ? sample?.priorityRows : overviewStats?.recentPending}
+      ingredients={analytics?.topRiskIngredients} notice={urgentBulletin}
+      loading={queries.some(item => item.query.loading)}
+      failed={partial.map(item => item.name)}
+      reload={() => queries.forEach(item => item.query.reload())}
+    />
+  }
   return (
     <div className="space-y-5">
+      {isStaffOrAdmin && <Link className="inline-flex items-center gap-2 text-sm font-semibold text-primary"
+        to={isAdmin ? '/?' + params : '/'}>← 返回{isAdmin ? '监管大屏' : '本店经营看板'}</Link>}
       {isStaffOrAdmin && <TraceOverview/>}
       {publicSite && !isStaffOrAdmin && (
         <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card px-5 py-4">

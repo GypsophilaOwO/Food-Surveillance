@@ -18,7 +18,7 @@ export function ToastViewport() {
   if (items.length === 0) return null
 
   return (
-    <div className="fixed bottom-4 right-4 z-[100] flex w-[360px] max-w-[92vw] flex-col gap-2">
+    <div className="toast-viewport fixed bottom-4 right-4 z-[100] flex w-[360px] max-w-[92vw] flex-col gap-2">
       {items.map((item) => {
         const Icon =
           item.variant === 'success'

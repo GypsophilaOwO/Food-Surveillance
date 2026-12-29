@@ -472,22 +472,22 @@ export function CrossHazardPlaygroundPage() {
       className="space-y-5"
     >
       <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        <TabsList className="flex-nowrap overflow-x-auto w-fit max-w-full shrink-0">
+        <TabsList className="detection-modes flex-nowrap overflow-x-auto w-fit max-w-full shrink-0">
           <TabsTrigger value="single" className="shrink-0 gap-1.5">
             <Activity className="h-3.5 w-3.5" />
-            食材存放与变质推演
+            {isStaffOrAdmin ? '食材存放与变质推演' : '存放风险'}
           </TabsTrigger>
           <TabsTrigger value="ocr" className="shrink-0 gap-1.5">
             <ScanSearch className="h-3.5 w-3.5" />
-            配料表拍照识图
+            {isStaffOrAdmin ? '配料表拍照识图' : '配料识图'}
           </TabsTrigger>
           <TabsTrigger value="multi" className="shrink-0 gap-1.5">
             <Flame className="h-3.5 w-3.5" />
-            同餐搭配禁忌排查
+            {isStaffOrAdmin ? '同餐搭配禁忌排查' : '同餐搭配'}
           </TabsTrigger>
           <TabsTrigger value="rules" className="shrink-0 gap-1.5">
             <ShieldCheck className="h-3.5 w-3.5" />
-            权威食安知识库 (
+            {isStaffOrAdmin ? '权威食安知识库' : '知识库'} (
             <span className="tabular-nums">
               {knowledgeSummary?.hazardGuideCount != null
                 ? knowledgeSummary.crossRuleCount + knowledgeSummary.hazardGuideCount +
@@ -519,7 +519,7 @@ export function CrossHazardPlaygroundPage() {
 
       {/* Mode 1: Single Dish Storage & Spoilage Assessment */}
       <TabsContent value="single">
-        <div className="grid gap-6 lg:grid-cols-12">
+        <div className="detection-workspace grid gap-6 lg:grid-cols-12">
           {/* Left Viewport (8 cols) */}
           <div
             aria-busy={!menuReady || dragging || Boolean(activeDish && !matchesInputs && !previewFailed)}
@@ -592,7 +592,7 @@ export function CrossHazardPlaygroundPage() {
                 )}
 
                 {singleReport?.mlPrediction && (
-                  <div className="grid gap-4 md:grid-cols-2">
+                  <div className="detection-charts grid gap-4 md:grid-cols-2">
                     <div className="rounded-2xl border border-border bg-background/60 p-4">
                       <RiskGaugeChart
                         score={singleReport.mlPrediction.riskScore}

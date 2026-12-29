@@ -65,6 +65,8 @@ async function run() {
   }
   try {
     await login('trace_tester')
+    await page.getByRole('heading', {name:'食品安全监管中心'}).waitFor()
+    await page.getByRole('link', {name:'详细分析'}).click()
     await page.locator('canvas').first().waitFor()
     // 主页面使用本机报告。缺失分区测试只替换报告响应，保留真实登录和其他数据。
     await btn('模型评测报告').click()

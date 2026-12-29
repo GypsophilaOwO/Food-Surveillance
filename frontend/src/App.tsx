@@ -8,6 +8,8 @@ import { ThemeProvider } from '@/context/ThemeProvider'
 import { AuthKitchenPortal } from '@/pages/auth/AuthKitchenPortal'
 
 const OverviewPage = lazy(() => import('@/pages/dashboard/OverviewPage').then(m => ({ default: m.OverviewPage })))
+const DiscoverPage = lazy(() => import('@/pages/discover/DiscoverPage'))
+const MerchantHome = lazy(() => import('@/pages/dashboard/MerchantHome'))
 const StallInspectionPage = lazy(() => import('@/pages/inspection/StallInspectionPage').then(m => ({ default: m.StallInspectionPage })))
 const OperationsManagementPage = lazy(() => import('@/pages/management/OperationsManagementPage').then(m => ({ default: m.OperationsManagementPage })))
 const CrossHazardPlaygroundPage = lazy(() => import('@/pages/surveillance/CrossHazardPlaygroundPage').then(m => ({ default: m.CrossHazardPlaygroundPage })))
@@ -15,6 +17,13 @@ const DishTraceabilityPage = lazy(() => import('@/pages/surveillance/DishTraceab
 const PersonalWarningPage = lazy(() => import('@/pages/warning/PersonalWarningPage').then(m => ({ default: m.PersonalWarningPage })))
 const TracePage = lazy(() => import('@/pages/trace/TracePage').then(m => ({ default: m.TracePage })))
 const IncidentsPage = lazy(() => import('@/pages/incidents/IncidentsPage'))
+
+function RoleHome() {
+  const { user } = useAuth()
+  if (user?.role === 'ADMIN') return <OverviewPage board />
+  if (user?.role === 'STALL_STAFF') return <MerchantHome stallId={user.stallId} />
+  return <DiscoverPage />
+}
 
 function ProtectedShell() {
   const { isAuthenticated, loading } = useAuth()
@@ -44,7 +53,8 @@ export function App() {
             <Route path="/register" element={<AuthKitchenPortal />} />
 
             <Route element={<ProtectedShell />}>
-              <Route path="/" element={<OverviewPage />} />
+              <Route path="/" element={<RoleHome />} />
+              <Route path="/overview" element={<OverviewPage />} />
               <Route path="/personal-warning" element={<PersonalWarningPage />} />
               <Route path="/dishes" element={<DishTraceabilityPage />} />
               <Route path="/trace" element={<TracePage />} />

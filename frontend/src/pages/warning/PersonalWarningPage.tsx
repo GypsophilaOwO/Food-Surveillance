@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useLatestQuery } from '@/hooks/useLatestQuery'
 import { QueryFailure } from '@/components/ui/query-failure'
 import {
   AlertOctagon,
+  ArrowDown,
+  ArrowUp,
   Check,
   ChevronDown,
   History,
@@ -81,13 +84,23 @@ export function PersonalWarningPage() {
 }
 
 function ProfileWorkspace({ targetUserId }: { targetUserId: number }) {
-  const { user, isAdmin } = useAuth()
+  const { user, isAdmin, isStaffOrAdmin } = useAuth()
   const [members, setMembers] = useState<UserHealthMember[]>([])
   // null: 当前用户本人主档案; >0: 选中家庭成员档案 ID; -1: 正在新建家庭成员档案
   const [activeMemberId, setActiveMemberId] = useState<number | null>(null)
   const [memberMeta, setMemberMeta] = useState({ memberName: '', relation: '父母' })
   const [hasSavedPrimaryProfile, setHasSavedPrimaryProfile] = useState(false)
-  const [activeTab, setActiveTab] = useState<'evaluate' | 'profile' | 'history'>('evaluate')
+  const [params, setParams] = useSearchParams()
+  const [staffTab, setStaffTab] = useState('evaluate')
+  const tab = params.get('tab')
+  const activeTab = isStaffOrAdmin ? staffTab : tab === 'profile' || tab === 'history' ? tab : 'evaluate'
+  function setActiveTab(next: string) {
+    if (isStaffOrAdmin) return setStaffTab(next)
+    const updated = new URLSearchParams(params)
+    if (next === 'evaluate') updated.delete('tab')
+    else updated.set('tab', next)
+    setParams(updated, { replace: true })
+  }
   const [diseaseDetailOpen, setDiseaseDetailOpen] = useState(false)
 
   const [dishCache, setDishCache] = useState<Record<number, FoodDish>>({})
@@ -97,6 +110,12 @@ function ProfileWorkspace({ targetUserId }: { targetUserId: number }) {
   const [dishCategoryFilter, setDishCategoryFilter] = useState('')
   const [dishStallFilter, setDishStallFilter] = useState('')
   const [selectedDishIds, setSelectedDishIds] = useState<number[]>([])
+  const picker = useRef<HTMLDivElement>(null)
+  const tray = useRef<HTMLDivElement>(null)
+  function jumpToSection(section: HTMLDivElement | null) {
+    section?.focus({ preventScroll: true })
+    section?.scrollIntoView({ block: 'start' })
+  }
   const [portionInputs, setPortionInputs] = useState<Record<number, string>>({})
   const [evaluating, setEvaluating] = useState(false)
   const [report, setResult] = useState<PersonalWarningResultVO | null>(null)
@@ -304,7 +323,7 @@ function ProfileWorkspace({ targetUserId }: { targetUserId: number }) {
       return
     }
     if (selectedDishIds.length === 0) {
-      notify('请先在左侧选择至少 1 道菜品', { variant: 'warning' })
+      notify(isStaffOrAdmin ? '请先在左侧选择至少 1 道菜品' : '请先选择至少 1 道菜品', { variant: 'warning' })
       return
     }
     const portionGrams: Record<number, number> = {}
@@ -545,7 +564,7 @@ function ProfileWorkspace({ targetUserId }: { targetUserId: number }) {
       {allergens.error && <QueryFailure name="过敏原指南" retry={allergens.reload} />}
       {diseases.error && <QueryFailure name="疾病目录" retry={diseases.reload} />}
       {/* User Health Context Switcher + Same-Account Family Members Bar */}
-      <Card className="no-print">
+      <Card className="no-print family-context">
         <CardContent className="space-y-3 p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3">
@@ -559,7 +578,7 @@ function ProfileWorkspace({ targetUserId }: { targetUserId: number }) {
                       ? '正在新建家庭成员健康档案'
                       : activeMemberId && activeMemberId > 0
                         ? `当前成员档案 · ${memberMeta.memberName} (${memberMeta.relation})`
-                        : `当前档案视角 · 用户 ID #${targetUserId} (本人主档案)`}
+                        : isStaffOrAdmin ? `当前档案视角 · 用户 ID #${targetUserId} (本人主档案)` : '我的健康档案'}
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -645,9 +664,9 @@ function ProfileWorkspace({ targetUserId }: { targetUserId: number }) {
 
       <Tabs
         value={activeTab}
-        onValueChange={(v) => setActiveTab(v as 'evaluate' | 'profile' | 'history')}
+        onValueChange={setActiveTab}
       >
-        <TabsList className="flex-nowrap overflow-x-auto w-fit max-w-full no-print">
+        <TabsList className="family-tabs flex-nowrap overflow-x-auto w-fit max-w-full no-print">
           <TabsTrigger value="evaluate" className="shrink-0 gap-1.5">
             <HeartPulse className="h-4 w-4" />
             点餐组合实时预警
@@ -666,12 +685,12 @@ function ProfileWorkspace({ targetUserId }: { targetUserId: number }) {
         <TabsContent value="evaluate">
           <div className="grid gap-6 lg:grid-cols-12">
             {/* Dish Cards Picker (7 cols) */}
-            <div className="space-y-4 lg:col-span-7 no-print">
+            <div ref={picker} tabIndex={isStaffOrAdmin ? undefined : -1} className="scroll-mt-20 space-y-4 lg:col-span-7 no-print">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-semibold">今日备选餐品库</h2>
                   <p className="text-xs text-muted-foreground">
-                    点击卡片加入右侧餐盘，自由搭配现烹中餐与进口包装食品
+                    {isStaffOrAdmin ? '点击卡片加入右侧餐盘，自由搭配现烹中餐与进口包装食品' : '点选食品加入餐盘，再次点选即可移除。'}
                   </p>
                 </div>
                 <Badge variant="outline">已选 {selectedDishIds.length} 项</Badge>
@@ -792,6 +811,7 @@ function ProfileWorkspace({ targetUserId }: { targetUserId: number }) {
                     <button
                       key={id}
                       type="button"
+                      aria-pressed={selected}
                       onClick={() => toggleDish(id)}
                       className={cn(
                         'group relative flex flex-col justify-between rounded-2xl border p-4 text-left transition-all',
@@ -860,10 +880,22 @@ function ProfileWorkspace({ targetUserId }: { targetUserId: number }) {
                 total={dishQuery.data.total}
                 onPageChange={setDishPage}
               />}
+              {!isStaffOrAdmin && selectedDishIds.length > 0 && (
+                <button type="button" onClick={() => jumpToSection(tray.current)}
+                  className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-10 mx-auto flex items-center gap-2 rounded-full bg-emerald-800 px-5 py-3 text-sm font-semibold text-white shadow-lg lg:hidden">
+                  查看餐盘 · 已选 {selectedDishIds.length} 项 <ArrowDown size={16} />
+                </button>
+              )}
             </div>
 
             {/* Sticky Nutrigo Result Panel (5 cols) */}
-            <div className="space-y-4 lg:col-span-5 lg:col-start-8 print:col-span-12 print:space-y-2.5">
+            <div ref={tray} tabIndex={isStaffOrAdmin ? undefined : -1} className="scroll-mt-20 space-y-4 lg:col-span-5 lg:col-start-8 print:col-span-12 print:space-y-2.5">
+              {!isStaffOrAdmin && (
+                <button type="button" onClick={() => jumpToSection(picker.current)}
+                  className="no-print flex items-center gap-1.5 py-2 text-sm font-semibold text-primary lg:hidden">
+                  <ArrowUp size={16} /> 继续选餐
+                </button>
+              )}
               <div className="hidden print-only-block mb-2 border-b border-gray-300 pb-2">
                 <h1 className="text-lg font-bold">FoodSurveillance 个人餐饮安全与避雷评估报告</h1>
                 <p className="text-xs text-gray-600">
@@ -876,7 +908,7 @@ function ProfileWorkspace({ targetUserId }: { targetUserId: number }) {
               </div>
               <Card className="sticky top-20 print-card print:static">
                 <CardHeader className="pb-3 print:px-4 print:pt-3 print:pb-2">
-                  <div className="flex items-center justify-between">
+                  <div className={cn('flex items-center justify-between', !isStaffOrAdmin && 'flex-wrap gap-2')}>
                     <div>
                       <CardTitle>今日待测餐盘</CardTitle>
                       <CardDescription>红 / 橙 / 黄 / 绿四级食安即时响应</CardDescription>
@@ -925,12 +957,12 @@ function ProfileWorkspace({ targetUserId }: { targetUserId: number }) {
                           const name = dishCache[id]?.dishName || `菜品 #${id}`
                           const grams = result?.mealNutritionSummary?.portionGrams?.[id]
                           return (
-                            <div key={id} className="flex items-center gap-2">
+                            <div key={id} className={cn('flex items-center gap-2', !isStaffOrAdmin && 'max-sm:flex-wrap')}>
                               <span className="min-w-0 flex-1 break-words font-medium">{name}</span>
                               <span className="text-muted-foreground">
                                 {grams != null ? `${portionInputs[id] ? '已填' : '默认'} ${grams} g` : result ? '未核查' : ''}
                               </span>
-                              <div className="flex items-center gap-1 no-print">
+                              <div className={cn('flex items-center gap-1 no-print', !isStaffOrAdmin && 'max-sm:basis-full')}>
                                 <Input
                                   type="number"
                                   className="h-8 w-24 text-right text-xs"

@@ -1,0 +1,60 @@
+.shop-home { display: flex; flex-direction: column; gap: 20px; }
+.shop-sign {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px;
+  align-items: center;
+  justify-content: space-between;
+  overflow: hidden;
+  background: linear-gradient(112deg, #164b3e, #106354 68%, #167965);
+  color: #fff;
+  padding: clamp(22px, 3.1vw, 44px);
+  border-radius: 24px;
+}
+.shop-sign span, .shop-actions, .shop-actions a, .shop-heading, .shop-heading > :last-child, .shop-counters span,
+.shop-lists section > a { display: flex; gap: 8px; align-items: center; }
+.shop-sign span { color: #cef3dc; font-size: 14px; }
+.shop-sign b { border-radius: 20px; color: #1c4032; background: #e5f5a5; padding: 3px 10px; font-size: 12px; }
+.shop-sign h2 { font-size: clamp(25px, 3vw, 36px); font-weight: 750; margin: 10px 0; overflow-wrap: anywhere; }
+.shop-sign p { font-size: 14px; color: #e3f4ee; }
+.shop-mark { position: absolute; width: 290px; height: 290px; left: 48%; transform: rotate(-19deg); stroke-width: 1; opacity: .08; z-index: -1; }
+.shop-actions { flex-wrap: wrap; }
+.shop-actions a { padding: 12px 18px; border-radius: 12px; font-weight: 600; font-size: 14px; border: 1px solid #ffffff70; }
+.shop-actions a:first-child { color: #174234; background: #fffbed; }
+.shop-actions a:hover { box-shadow: 0 0 0 2px #ffffff60; }
+.shop-heading { justify-content: space-between; flex-wrap: wrap; }
+.shop-heading h2 { font-size: 18px; font-weight: 700; }
+.shop-heading small { font-size: 12px; margin-left: 7px; color: hsl(var(--muted-foreground)); font-weight: 400; }
+.shop-heading > :last-child { font-size: 13px; font-weight: 600; color: hsl(var(--primary)); }
+.shop-counters, .shop-lists { display: grid; gap: 16px; grid-template-columns: repeat(4,minmax(0,1fr)); }
+.shop-lists { grid-template-columns: 1.25fr 1fr; }
+.shop-counters a, .shop-lists section { min-width: 0; border: 1px solid hsl(var(--border)); background: hsl(var(--card)); border-radius: 18px; padding: 22px; }
+.shop-counters a { position: relative; }
+.shop-counters a:hover, .shop-lists section > a:hover { background: hsl(var(--muted)); }
+.shop-counters a > svg { position: absolute; bottom: 27px; right: 16px; opacity: .5; }
+.shop-counters span { color: hsl(var(--muted-foreground)); font-size: 14px; }
+.shop-counters span svg { color: hsl(var(--primary)); }
+.shop-counters a:nth-child(2) span svg { color: #db851c; }
+.shop-counters a:nth-child(3) span svg { color: #ec6740; }
+.shop-counters a:nth-child(4) span svg { color: #6093ea; }
+.shop-counters b { display: block; font-size: 33px; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.shop-lists section > a { font-size: 14px; padding: 13px 4px; border-top: 1px solid hsl(var(--border)); }
+.shop-lists section > a div { margin-right: auto; overflow-wrap: anywhere; }
+.shop-lists section > a span, .shop-lists section > a svg { flex-shrink: 0; }
+.shop-lists section small { color: hsl(var(--muted-foreground)); display: block; margin-top: 2px; }
+.shop-lists .shop-heading { margin-bottom: 16px; }
+.shop-lists section > p { padding: 60px 0; text-align: center; color: hsl(var(--muted-foreground)); font-size: 14px; }
+.shop-lists [role=group] { display: flex; gap: 2px; flex-wrap: wrap; margin-bottom: 14px; font-size: 13px; }
+.shop-lists [role=group] button { padding: 7px 12px; border-radius: 20px; }
+.shop-lists [aria-pressed=true] { background: hsl(var(--secondary)); color: hsl(var(--secondary-foreground)); font-weight: bold; }
+@media(max-width: 900px) {
+  .shop-counters { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+  .shop-lists { grid-template-columns: minmax(0,1fr); }
+  .shop-counters a, .shop-lists section { padding: 15px; }
+  .shop-actions a { padding: 11px 12px; }
+  .shop-counters b { font-size: 26px; }
+  .shop-counters span { font-size: 13px; }
+  .shop-lists [role=group] button { padding: 8px; font-size: 12px; }
+}

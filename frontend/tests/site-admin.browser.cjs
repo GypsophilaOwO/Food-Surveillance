@@ -6,7 +6,7 @@ const path = require('node:path')
 const { chromium } = require('playwright')
 
 const { device, enroll, header, origin, root } = require('./owner-device.cjs')
-const { checkNavigation } = require('./site-navigation.cjs')
+const { checkNavigation, checkRoleHome } = require('./site-navigation.cjs')
 const qa = fs.realpathSync(path.resolve(__dirname, '../../target/qa252/lab'))
 let authenticator, ownerToken
 const username = 'test_' + crypto.randomBytes(6).toString('hex')
@@ -39,6 +39,7 @@ async function render(browser, token, role) {
   if (!admin) page.on('request', r => {
     if (r.url().includes('/api/admin/site/')) privateReads.push(r.method())
   })
+  await checkRoleHome(page, role)
   await page.goto(root + '/management?tab=site&view=events', { waitUntil: 'domcontentloaded' })
   await page.getByRole('tab', { name: /档口档案/ }).waitFor()
   const tab = page.getByRole('tab', { name: '账号与审计' })
