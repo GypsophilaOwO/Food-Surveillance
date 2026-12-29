@@ -51,6 +51,12 @@ class ReleaseTests(unittest.TestCase):
                     source_files()
                 self.assertNotIn("--others", query.call_args.args)
 
+    def test_unreviewed_images_stay_out_of_source_archives(self):
+        with patch.object(archiver, "git", return_value="frontend/src/assets/personal-screenshot.webp\0"), \
+                patch.object(Path, "is_file", return_value=True):
+            with self.assertRaisesRegex(ValueError, "Review new source"):
+                source_files()
+
     def test_release_files_exclude_local_research(self):
         with tempfile.TemporaryDirectory() as directory:
             stage = Path(directory)
@@ -141,6 +147,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_archive_and_launchers(self):
         sources = set(source_files())
+        self.assertIn("frontend/src/assets/discover-bowl.webp", sources)
         self.assertTrue(TOP.issubset(sources))
         for path in ("启动网站.cmd", "停止网站.cmd", "deploy/Manage.ps1"):
             self.assertIn(path, sources)
