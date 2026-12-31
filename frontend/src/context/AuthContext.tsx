@@ -13,6 +13,7 @@ interface AuthContextValue {
   login: (dto: LoginDTO) => Promise<User>
   register: (dto: RegisterDTO) => Promise<User>
   logout: () => void
+  clearSession: () => boolean
   refreshProfile: () => Promise<void>
 }
 

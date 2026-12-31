@@ -33,6 +33,10 @@ public class RedisUtil {
         redisTemplate.opsForValue().set(key, "1", Duration.ofSeconds(ttl));
     }
 
+    public void clearFailures(String key) {
+        if (redisTemplate.delete(key) == null) throw new DataAccessResourceFailureException("未能清除失败计数");
+    }
+
     public Object loginFailures(String key) {
         return redisTemplate.opsForValue().get(key);
     }

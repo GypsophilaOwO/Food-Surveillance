@@ -7,6 +7,7 @@ import com.campus.foodsurveillance.dto.RegisterDTO;
 import com.campus.foodsurveillance.interceptor.JwtInterceptor;
 import com.campus.foodsurveillance.mapper.UserMapper;
 import com.campus.foodsurveillance.model.User;
+import com.campus.foodsurveillance.service.AccountPasswords;
 import com.campus.foodsurveillance.service.SiteAccounts;
 import com.campus.foodsurveillance.service.SiteAccounts.Action;
 import com.campus.foodsurveillance.service.UserService;
@@ -50,8 +51,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
 
         dto.setUsername(dto.getUsername().trim());
         if (publicSite && (dto.getUsername().length() < 3 || dto.getUsername().chars().anyMatch(Character::isISOControl)
-                || dto.getPassword().length() < 10
-                || dto.getPassword().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72)) {
+                || !AccountPasswords.acceptable(dto.getPassword()))) {
             throw new IllegalArgumentException("用户名至少 3 个字符，密码至少 10 个字符且最多 72 个 UTF-8 字节");
         }
         long count = count(new LambdaQueryWrapper<User>().eq(User::getUsername, dto.getUsername()));

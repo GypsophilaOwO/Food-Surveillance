@@ -49,7 +49,15 @@ function completeAccount(value: unknown) {
     typeof username === 'string' && !!username.trim() && typeof role === 'string' && !!role.trim()
 }
 
+const passwordAction = (path?: string) => path === '/admin/site/recovery' || path?.startsWith('/auth/password/')
+
 function completeAuthResponse(path: string | undefined, data: unknown) {
+  if (passwordAction(path)) {
+    if (!data || typeof data !== 'object') return false
+    const { username, recoveryCode } = data as Record<string, unknown>
+    return typeof username === 'string' && !!username.trim() && typeof recoveryCode === 'string' &&
+      /^[0-9A-F]{4}(-[0-9A-F]{4}){7}$/.test(recoveryCode)
+  }
   if (path === '/auth/register' || path === '/auth/info') return completeAccount(data)
   if (path !== '/auth/login') return true
   if (!data || typeof data !== 'object' || !('token' in data) || !('user' in data)) return false
@@ -84,7 +92,7 @@ http.interceptors.response.use(response => {
   const emptyResult = config.url === '/admin/site/status' || config.url === '/auth/logout' ||
     config.url === '/admin/site/force-logout' || /^\/admin\/site\/(alerts|archived-jobs|changes)\/\d+\/(ack|restore|undo)$/.test(config.url ?? '')
   const siteAction = publicSite && config.method === 'post' &&
-    (emptyResult || ['/auth/merchant/lookup', '/auth/merchant/assign'].includes(config.url ?? ''))
+    (emptyResult || passwordAction(config.url) || ['/auth/merchant/lookup', '/auth/merchant/assign'].includes(config.url ?? ''))
   if (!isPortalRead(config) && !isAuthSubmission(config) && !siteAction) return response
   if (typeof data?.code !== 'number' ||
       (data.code === 200 && ((data.data == null && !emptyResult) ||
@@ -180,7 +188,11 @@ http.interceptors.response.use(
     // A structured service refusal is conclusive. A gateway error or broken response is not.
     const authRejected = config && isAuthSubmission(config) && status === 503 && reply?.code === 503 && !!backendMessage
     const authUnconfirmed = config && isAuthSubmission(config) && transient && !authRejected
-    const message = authUnconfirmed
+    const message = config && passwordAction(config.url) && transient
+      ? config.url === '/admin/site/recovery' || config.url === '/auth/password/recovery-code'
+        ? '未收到完整恢复码。请核对账号后重新生成，旧码可能已失效。'
+        : '未收到完整结果。请先尝试用新密码登录，成功后再生成恢复码。'
+      : authUnconfirmed
       ? config.url === '/auth/register'
         ? '未收到注册结果。请先尝试登录，避免重复注册。'
         : '未收到登录结果。请检查网络后重新登录。'

@@ -4,6 +4,7 @@ import { ReaderNavigation, ReaderTitle } from './ReaderNavigation'
 import './reader.css'
 import { SidebarActions } from './SidebarActions'
 import { OwnerSecurity } from './OwnerSecurity'
+import { usePasswords } from '@/context/PasswordContext'
 import { publicSite } from '@/lib/publicSite'
 import { Component, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
@@ -14,6 +15,7 @@ import {
   Database,
   FlaskConical,
   HeartPulse,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -100,6 +102,7 @@ function LabelReturnProvider({ children }: { children: ReactNode }) {
 }
 
 export function AppShell() {
+  const passwords = usePasswords()
   const { user, logout, isAdmin, isStaffOrAdmin } = useAuth()
   const { theme, toggleTheme } = useTheme()
   const location = useLocation()
@@ -401,6 +404,17 @@ export function AppShell() {
                         <span>个人健康与点餐档案</span>
                       </button>
 
+                      {publicSite && user.id > 6 && ['STUDENT', 'TEACHER', 'STALL_STAFF'].includes(user.role) && (
+                        <button type="button" role="menuitem"
+                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs text-foreground transition hover:bg-muted/70"
+                          onClick={() => {
+                            setUserMenuOpen(false)
+                            passwords('change', user.username)
+                          }}>
+                          <KeyRound className="size-3.5 text-primary" />
+                          <span>密码与恢复码</span>
+                        </button>
+                      )}
                       {user.role === 'ADMIN' && (
                         <button
                           type="button"

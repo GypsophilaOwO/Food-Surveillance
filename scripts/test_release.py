@@ -182,6 +182,10 @@ class ReleaseTests(unittest.TestCase):
         self.assertNotIn("site_admin", docker)
         self.assertNotIn("site_otp", docker)
         self.assertIn("upgrade_public_passkeys.sql", read("deploy/mysql/Dockerfile"))
+        self.assertIn("upgrade_public_recovery.sql", read("deploy/mysql/Dockerfile"))
+        recovery = read("deploy/Upgrade-Recovery.ps1")
+        self.assertLess(recovery.index("'Backup.ps1'"), recovery.index("Invoke-RecoverySql $ddl"))
+        self.assertIn("~^/food/api/auth/password/ $visitor", read("frontend/nginx.conf"))
         self.assertNotIn("site-admin.txt", read("deploy/Manage.ps1"))
         self.assertIn("profiles: [publish]", docker)
         self.assertNotIn("123456", read("frontend/src/pages/auth/AuthKitchenPortal.tsx"))
@@ -204,7 +208,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("-WorkingDirectory $dest", schedule)
         self.assertLess(schedule.index("Assert-PrivatePath $dest"), schedule.index("Set-ScheduledTask -TaskName"))
         self.assertIn("Get-AuthenticodeSignature", read("deploy/Docker-Local.ps1"))
-        for name in ("Backup", "Manage", "Upgrade-Security"):
+        for name in ("Backup", "Manage", "Upgrade-Security", "Upgrade-Recovery"):
             self.assertIn("Get-FoodLocalDocker", read("deploy/" + name + ".ps1"))
 
     def test_tunnel_retries_without_republishing_after_manual_stop(self):

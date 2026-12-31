@@ -27,7 +27,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         if (publicSite) {
             String[] anonymous = {"/auth/passkey/start", "/auth/passkey/enroll", "/auth/passkey/prove",
-                    "/auth/passkey/finish", "/ready", "/auth/login", "/auth/register", "/ml-inspection/dl-health",
+                    "/auth/passkey/finish", "/auth/password/reset", "/ready", "/auth/login", "/auth/register", "/ml-inspection/dl-health",
                     "/ml-inspection/overview-stats", "/cross-hazard/knowledge-summary", "/bulletin/active"};
             registry.addInterceptor(jwtInterceptor).order(0).addPathPatterns("/**").excludePathPatterns(anonymous);
             registry.addInterceptor(new PublicAccountInterceptor(users)).order(1)

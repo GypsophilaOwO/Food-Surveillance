@@ -33,18 +33,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loadProfile = useCallback((signal: AbortSignal) => authApi.getCurrentInfo(signal, token), [token])
   const profile = useLatestQuery(token && !local ? loadProfile : null)
   const user = local ?? profile.data ?? null
-  const logout = useCallback(() => {
-    if (token !== readToken()) return
+  const clearSession = useCallback(() => {
+    if (token !== readToken()) return false
     localStorage.removeItem(TOKEN_STORAGE_KEY)
     localStorage.removeItem(USER_STORAGE_KEY)
     setSession(null)
     window.dispatchEvent(new Event(sessionChanged))
-    if (token) void authApi.logout(token).catch(error => {
+    return true
+  }, [token])
+  const logout = useCallback(() => {
+    if (clearSession() && token) void authApi.logout(token).catch(error => {
       if (!readToken() && !(error instanceof ApiError && error.code === 401)) {
         notify('已清除本机登录信息', { description: '未能确认服务器已注销这次登录。', variant: 'warning' })
       }
     })
-  }, [token])
+  }, [token, clearSession])
 
   const accept = useCallback((response: LoginVO) => {
     localStorage.setItem(TOKEN_STORAGE_KEY, response.token)
@@ -71,9 +74,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: Boolean(token && user),
       isAdmin: role === 'ADMIN',
       isStaffOrAdmin: role === 'ADMIN' || role === 'STALL_STAFF',
-      login, loginOwner, register: authApi.register, logout, refreshProfile,
+      login, loginOwner, register: authApi.register, logout, clearSession, refreshProfile,
     }
-  }, [user, token, profile.loading, login, loginOwner, logout, refreshProfile])
+  }, [user, token, profile.loading, login, loginOwner, logout, clearSession, refreshProfile])
 
   if (profile.error) {
     return <main className="flex min-h-screen flex-col items-center justify-center gap-4 text-sm">

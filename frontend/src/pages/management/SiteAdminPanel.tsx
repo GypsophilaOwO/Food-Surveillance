@@ -2,7 +2,9 @@ import { useCallback, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ChangeHistory } from './ChangeHistory'
 import { History, Search, Users, X } from 'lucide-react'
-import { request } from '@/api/client'
+import { ApiError, request, TOKEN_STORAGE_KEY } from '@/api/client'
+import { CodeReceipt, type Receipt } from '@/pages/auth/PasswordCenter'
+import { useAuth } from '@/context/AuthContext'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -16,6 +18,8 @@ import { SiteMonitor } from './SiteMonitor'
 
 const roles = { STUDENT: '个人', STALL_STAFF: '店家', ADMIN: '管理员', TEACHER: '教师' }
 const actions = {
+  PASSWORD_CHANGED: '修改密码', PASSWORD_RESET: '找回密码', PASSWORD_CHECK_FAILED: '当前密码核验失败',
+  RECOVERY_CREATED: '生成个人恢复码', RECOVERY_ASSIST: '签发临时恢复码',
   REGISTER: '注册成功', LOGIN_SUCCESS: '登录成功', LOGIN_FAILED: '登录失败', LOGIN_LOCKED: '登录被锁定',
   LOGIN_DISABLED: '停用后尝试登录', LOGOUT: '主动退出', ASSIGN: '绑定门店', UNASSIGN: '解除绑定',
   SUSPEND: '停用账号', RESTORE: '恢复账号', FORCE_LOGOUT: '强制下线', ALERT_ACK: '提醒已读',
@@ -49,6 +53,30 @@ function Accounts({ revision, refresh, inspect, stalls, retryStalls }: Stores & 
   const [saving, setSaving] = useState(false)
   const query = useLatestQuery(useCallback((signal: AbortSignal) =>
     readPage<Account>('accounts', filter, signal), [filter]), filter.keyword ? 220 : 0, revision)
+
+  const { token } = useAuth()
+  const [assist, setAssist] = useState<Account>()
+  const [receipt, setReceipt] = useState<Receipt>()
+  const [verified, setVerified] = useState(false)
+
+  async function issueTemporaryCode(user: Account) {
+    if (saving || !verified || !token || token !== localStorage.getItem(TOKEN_STORAGE_KEY)) return
+    setSaving(true)
+    setAssist(undefined)
+    setVerified(false)
+    try {
+      const result = await request.post<Receipt>('/admin/site/recovery', {
+        id: user.id, accessVersion: user.accessVersion,
+      }, { silentError: true })
+      if (token === localStorage.getItem(TOKEN_STORAGE_KEY)) setReceipt(result)
+    } catch (error) {
+      notify('未取得临时恢复码', { description: error instanceof ApiError ? error.message : '请刷新账号信息后再试。',
+        variant: 'warning' })
+    } finally {
+      refresh()
+      setSaving(false)
+    }
+  }
 
   async function revoke(user: Account) {
     if (saving) return
@@ -115,6 +143,9 @@ function Accounts({ revision, refresh, inspect, stalls, retryStalls }: Stores & 
               </dl>
               <div className="flex flex-wrap items-center justify-start gap-1 lg:justify-end">
                 <Button variant="outline" size="sm" onClick={() => inspect(user)}>查看记录</Button>
+                {!user.suspended && user.id > 6 && (editable || user.role === 'TEACHER') &&
+                  <Button variant="outline" size="sm" disabled={saving}
+                    onClick={() => { setVerified(false); setAssist(user) }}>协助找回</Button>}
                 {(editable || user.id === 1) && <Button variant="ghost" size="sm" disabled={saving}
                   onClick={() => void revoke(user)}>{user.id === 1 ? '全部设备退出' : '强制下线'}</Button>}
                 {editable ? <>
@@ -130,6 +161,23 @@ function Accounts({ revision, refresh, inspect, stalls, retryStalls }: Stores & 
         <PaginationBar page={filter.page} pageSize={size} total={query.data.total}
           onPageChange={page => setFilter({ ...filter, page })} />
       </>}
+    {receipt && <CodeReceipt mode="assist" receipt={receipt} close={() => setReceipt(undefined)} />}
+    <Dialog open={!!assist} onOpenChange={open => { if (!open) setAssist(undefined) }}>
+      {assist && <DialogContent className="max-w-md grid-cols-[minmax(0,1fr)]">
+        <DialogHeader>
+          <DialogTitle className="break-all pr-6 leading-6">协助找回 · {assist.username}（#{assist.id}）</DialogTitle>
+          <DialogDescription className="text-sm leading-6">
+            请先通过可信渠道核实本人。仅凭用户名、登记的手机号或邮箱无法证明身份。无法核实时请取消。
+          </DialogDescription>
+        </DialogHeader>
+        <p className="text-sm leading-6">用站主通行密钥确认后会显示一次临时恢复码。持码人可在 10 分钟内重设密码，之前的临时码随即失效。</p>
+        <label className="flex items-start gap-2 text-sm leading-5">
+          <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={verified}
+            onChange={event => setVerified(event.target.checked)} />已核实是账号本人，并确认接收渠道安全
+        </label>
+        <Button disabled={saving || !verified} onClick={() => void issueTemporaryCode(assist)}>用通行密钥确认签发</Button>
+      </DialogContent>}
+    </Dialog>
     <Dialog open={!!edit} onOpenChange={open => { if (!open && !saving) setEdit(undefined) }}>
       {edit && <DialogContent>
         <DialogHeader>

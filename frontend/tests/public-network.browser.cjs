@@ -27,7 +27,7 @@ async function check(browser) {
     const file = url.pathname.slice('/food/'.length)
     if (file.endsWith('.css')) await css.promise
     if (file.endsWith('.jpg')) return route.abort()
-    if (file.startsWith('assets/OverviewPage-')) return route.abort()
+    if (file.startsWith('assets/DiscoverPage-') && file.endsWith('.js')) return route.abort()
     if (!file.startsWith('api/')) {
       return route.fulfill({path: file.startsWith('assets/') ? path.join(dist, file) : index})
     }
@@ -41,11 +41,12 @@ async function check(browser) {
         await knowledge.promise
         return ok(route, {crossRuleCount: 81, additiveCount: 5})
       case 'bulletin/active': return route.fulfill({status: 429})
+      case 'auth/password/reset': return ok(route, { username: 'network-test' }) // missing receipt
       case 'auth/login': return route.abort()
       case 'auth/register': return route.fulfill({contentType: 'application/json', body: '{"code":200,'})
       case 'auth/info':
         if (calls[api] === 1) return route.fulfill({status: 503})
-        return ok(route, {username: 'network-test', role: 'STUDENT', id: 1})
+        return ok(route, {username: 'network-test', role: 'STUDENT', id: 41})
       default: return ok(route, [])
     }
   })
@@ -81,6 +82,24 @@ async function check(browser) {
   await checkWidth()
   await page.getByRole('button', {name: '切换暮光深色主题'}).click()
   await page.getByRole('button', {name: '切换晨光浅色主题'}).click()
+  await page.getByRole('button', {name: '忘记密码？'}).click()
+  const dialog = page.getByRole('dialog')
+  assert.equal(await dialog.getByLabel('用户名', {exact:true}).inputValue(), 'network-test')
+  await dialog.getByLabel('恢复码', {exact:true}).fill('A'.repeat(32))
+  await dialog.getByLabel('新密码', {exact:true}).fill('test-only-input')
+  await dialog.getByLabel('确认新密码').fill('mock-mismatch')
+  await dialog.getByRole('button', {name:'重设密码'}).click()
+  await dialog.getByText(/两次输入/).waitFor()
+  assert.equal(calls['auth/password/reset'] || 0, 0)
+  await dialog.getByLabel('确认新密码').fill('test-only-input')
+  await dialog.locator('form').evaluate(f => { f.requestSubmit(); f.requestSubmit() })
+  await dialog.getByText(/未收到完整结果/).waitFor()
+  assert.equal(calls['auth/password/reset'], 1)
+  assert.equal(await dialog.locator('code').count(), 0)
+  await checkWidth()
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({state:'hidden'})
+  console.log('Password mismatch prevented submission, incomplete receipt was not retried or reported as success')
   await page.getByRole('button', {name: '注册食安档案'}).click()
   await page.getByPlaceholder('3-50位字符').fill('network-test')
   await page.getByPlaceholder('至少 10 个字符').fill('test-only-input')
@@ -175,7 +194,7 @@ async function check(browser) {
   await page.goto(root)
   await page.getByText('页面未能加载').waitFor()
   assert.equal(calls['auth/info'], 2)
-  await page.getByRole('link', {name: '基础档案与风控策略'}).click()
+  await page.getByRole('navigation', {name:'饮食导航'}).getByRole('link', {name: '食品库'}).click()
   await page.getByText('页面未能加载').waitFor({state: 'detached'})
   await page.locator('main').getByText('正在加载页面…').waitFor({state: 'detached'})
   assert((await page.locator('main').innerText()).length > 20)

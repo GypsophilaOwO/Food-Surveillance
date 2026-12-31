@@ -1,3 +1,4 @@
+import { usePasswords } from '@/context/PasswordContext'
 import { publicSite } from '@/lib/publicSite'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
@@ -203,6 +204,7 @@ function createDustMotes(): DustMote[] {
 const brandLine = '用心看清每一味食材 · 温柔守护全家三餐'
 
 export function AuthKitchenPortal() {
+  const passwords = usePasswords()
   const { isAuthenticated, loading, login, loginOwner, register } = useAuth()
   const { theme, toggleTheme } = useTheme()
   const location = useLocation()
@@ -1092,6 +1094,7 @@ export function AuthKitchenPortal() {
                 >
                   {created && <p role="status" className="rounded-lg bg-emerald-500/10 px-3 py-2 text-sm">
                     注册成功，账号已填好。请输入刚设置的密码登录。
+                    {publicSite && '登录后，可点右上角头像，在「密码与恢复码」中生成恢复码。'}
                   </p>}
                   <div className="space-y-1">
                     <label className="block text-xs font-medium opacity-85" htmlFor="auth-username">
@@ -1161,9 +1164,15 @@ export function AuthKitchenPortal() {
                     </button>
                   </div> : (
                     <div className="space-y-1">
-                      <label className="block text-xs font-medium opacity-85" htmlFor="auth-password">
-                        登录密码
-                      </label>
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="block text-xs font-medium opacity-85" htmlFor="auth-password">登录密码</label>
+                        {publicSite && <button type="button" className="py-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
+                          disabled={loading || loginSubmitting} onClick={() => {
+                            setPassword('')
+                            setShowLoginPwd(false)
+                            passwords('reset', username.trim())
+                          }}>忘记密码？</button>}
+                      </div>
                       <div className="relative">
                         <input
                           id="auth-password"

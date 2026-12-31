@@ -51,6 +51,7 @@ Java 服务使用 `SPRING_DATASOURCE_URL`、`SPRING_DATASOURCE_USERNAME`、`SPRI
 7. 仅公网实例需要 [upgrade_public_accounts.sql](../src/main/resources/db/upgrade_public_accounts.sql)。先完成[公网库备份验证](deployment.md#站主登录与升级)。
 8. 已有公网账号表后，备份并验证，执行 [upgrade_public_security.sql](../src/main/resources/db/upgrade_public_security.sql) 添加站主验证、变更历史和岗位归档表。
 9. 站点具备 v2.5.1 的五张公网表后，使用[升级脚本](../deploy/Upgrade-Security.ps1)验证备份、添加设备授权与公钥表。按[部署说明](deployment.md#站主登录与升级)切换服务、检查备份任务并由站主绑定设备。
+10. 主分支的公网密码服务需要 [upgrade_public_recovery.sql](../src/main/resources/db/upgrade_public_recovery.sql)。升级已有通行密钥站点时，按[部署说明](deployment.md#升级密码服务)先运行带备份校验的脚本，再切换新服务。
 
 升级后核对原表行数与新结构，同步更新前端、Java 和推理服务，确认 `/api/ready` 返回 `UP`。如需恢复备份，先核对升级后新增的记录。旧客户端缺少操作号和版本时无法终审，见[复核接口和重试](inspection-evidence-v2.4.md#复核接口和重试)。
 
@@ -63,7 +64,7 @@ Java 服务使用 `SPRING_DATASOURCE_URL`、`SPRING_DATASOURCE_USERNAME`、`SPRI
 3. [upgrade_practical_enhancements.sql](../src/main/resources/db/upgrade_practical_enhancements.sql)
 4. [upgrade_v2_1_0.sql](../src/main/resources/db/upgrade_v2_1_0.sql)
 5. [upgrade_v2_3_0.sql](../src/main/resources/db/upgrade_v2_3_0.sql)
-6. 公网配置的全新实例按顺序执行 [upgrade_public_accounts.sql](../src/main/resources/db/upgrade_public_accounts.sql) 和 [upgrade_public_security.sql](../src/main/resources/db/upgrade_public_security.sql)。
+6. 公网配置的全新实例按顺序执行 [upgrade_public_accounts.sql](../src/main/resources/db/upgrade_public_accounts.sql)、[upgrade_public_security.sql](../src/main/resources/db/upgrade_public_security.sql)、[upgrade_public_passkeys.sql](../src/main/resources/db/upgrade_public_passkeys.sql) 和 [upgrade_public_recovery.sql](../src/main/resources/db/upgrade_public_recovery.sql)。
 
 需要演示记录时，在项目根目录执行下列命令。按本机设置指定 `--host`、`--port`、`--user` 和 `--mysql-bin`，用 MySQL 客户端配置传入凭据。
 

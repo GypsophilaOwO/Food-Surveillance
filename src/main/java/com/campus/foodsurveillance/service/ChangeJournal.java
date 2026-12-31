@@ -172,7 +172,7 @@ public class ChangeJournal {
                 """);
         if (id == null) return null;
         String sql = switch (kind) {
-            case ACCOUNT_STATUS, ASSIGN_STALL, FORCE_LOGOUT -> """
+            case ACCOUNT_STATUS, ASSIGN_STALL, FORCE_LOGOUT, RECOVERY_ASSIST -> """
                     SELECT u.role,u.stall_id,IFNULL(a.suspended,0) suspended,IFNULL(a.access_version,0) version
                     FROM sys_user u LEFT JOIN site_account_state a ON a.user_id=u.id WHERE u.id=?""";
             case STALL_CREATE, STALL_STATUS -> "SELECT stall_name,status FROM canteen_stall WHERE id=?";

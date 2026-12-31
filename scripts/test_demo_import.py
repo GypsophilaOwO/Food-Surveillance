@@ -207,7 +207,8 @@ class MySQLTest(unittest.TestCase):
         query("INSERT INTO hazard_inspection_log (dish_id,stall_id,rectification_remark) VALUES (1,1,'legacy-row');")
         for _ in range(2):
             for file in ("upgrade_v2_0_1.sql", "upgrade_inspection_v201.sql", "upgrade_v2_0_2.sql",
-                         "upgrade_v2_1_0.sql", "upgrade_v2_3_0.sql", "upgrade_v2_4_0.sql"):
+                         "upgrade_v2_1_0.sql", "upgrade_v2_3_0.sql", "upgrade_v2_4_0.sql",
+                         "upgrade_public_accounts.sql", "upgrade_public_recovery.sql"):
                 query((DB / file).read_text(encoding="utf-8"))
         self.assertEqual(query("SELECT COUNT(*) FROM incident_gate; SELECT COUNT(*) FROM incident;"), "2\n0")
         for table in ("inspection_request_receipt", "inspection_accounting", "inspection_review_history", "inspection_review_receipt"):

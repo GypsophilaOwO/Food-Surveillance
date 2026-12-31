@@ -5,6 +5,7 @@ import { ToastViewport } from '@/components/ui/toast-viewport'
 import { AuthProvider } from '@/context/AuthProvider'
 import { useAuth } from '@/context/AuthContext'
 import { ThemeProvider } from '@/context/ThemeProvider'
+import { PasswordCenter } from '@/pages/auth/PasswordCenter'
 import { AuthKitchenPortal } from '@/pages/auth/AuthKitchenPortal'
 
 const OverviewPage = lazy(() => import('@/pages/dashboard/OverviewPage').then(m => ({ default: m.OverviewPage })))
@@ -48,25 +49,27 @@ export function App() {
     <ThemeProvider>
       <AuthProvider>
         <BrowserRouter basename={import.meta.env.BASE_URL}>
-          <Routes>
-            <Route path="/login" element={<AuthKitchenPortal />} />
-            <Route path="/register" element={<AuthKitchenPortal />} />
+          <PasswordCenter>
+            <Routes>
+              <Route path="/login" element={<AuthKitchenPortal />} />
+              <Route path="/register" element={<AuthKitchenPortal />} />
 
-            <Route element={<ProtectedShell />}>
-              <Route path="/" element={<RoleHome />} />
-              <Route path="/overview" element={<OverviewPage />} />
-              <Route path="/personal-warning" element={<PersonalWarningPage />} />
-              <Route path="/dishes" element={<DishTraceabilityPage />} />
-              <Route path="/trace" element={<TracePage />} />
-              <Route path="/incidents" element={<IncidentsPage />} />
-              <Route path="/cross-hazard" element={<CrossHazardPlaygroundPage />} />
-              <Route path="/inspections" element={<StallInspectionPage />} />
-              <Route path="/model-lab" element={<Navigate to="/" replace />} />
-              <Route path="/management" element={<OperationsManagementPage />} />
-            </Route>
+              <Route element={<ProtectedShell />}>
+                <Route path="/" element={<RoleHome />} />
+                <Route path="/overview" element={<OverviewPage />} />
+                <Route path="/personal-warning" element={<PersonalWarningPage />} />
+                <Route path="/dishes" element={<DishTraceabilityPage />} />
+                <Route path="/trace" element={<TracePage />} />
+                <Route path="/incidents" element={<IncidentsPage />} />
+                <Route path="/cross-hazard" element={<CrossHazardPlaygroundPage />} />
+                <Route path="/inspections" element={<StallInspectionPage />} />
+                <Route path="/model-lab" element={<Navigate to="/" replace />} />
+                <Route path="/management" element={<OperationsManagementPage />} />
+              </Route>
 
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </PasswordCenter>
         </BrowserRouter>
         <ToastViewport />
       </AuthProvider>

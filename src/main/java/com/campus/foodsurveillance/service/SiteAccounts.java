@@ -34,7 +34,7 @@ public class SiteAccounts {
         }
     }
 
-    private void invalidate(long id) {
+    void invalidate(long id) {
         db.update("""
                 INSERT INTO site_account_state(user_id,access_version) VALUES(?,1)
                 ON DUPLICATE KEY UPDATE access_version=access_version+1,last_active_at=NULL
@@ -47,8 +47,13 @@ public class SiteAccounts {
         write(Action.FORCE_LOGOUT, id, Objects.requireNonNull(UserContext.getCurrentUserId()), null, null);
     }
 
+    void assistedRecovery(long subject) {
+        write(Action.RECOVERY_ASSIST, subject, 1L, null, null);
+    }
+
     public enum Action {
         REGISTER, LOGIN_SUCCESS, LOGIN_FAILED, LOGIN_LOCKED, LOGIN_DISABLED, LOGOUT,
+        PASSWORD_CHANGED, PASSWORD_RESET, RECOVERY_CREATED, PASSWORD_CHECK_FAILED, RECOVERY_ASSIST,
         SUSPEND, RESTORE, ASSIGN, UNASSIGN, MFA_FAILED, CONFIRM_FAILED, FORCE_LOGOUT, ALERT_ACK, KEY_BOUND, KEY_RECOVERY, KEY_FAILED
     }
 
