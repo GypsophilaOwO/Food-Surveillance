@@ -6,6 +6,7 @@ import com.campus.foodsurveillance.util.JwtUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Objects;
@@ -45,6 +46,18 @@ public class SiteAccounts {
     public void forceOut(long id) {
         invalidate(id);
         write(Action.FORCE_LOGOUT, id, Objects.requireNonNull(UserContext.getCurrentUserId()), null, null);
+    }
+
+    /** Only called for a newly inserted public registration, before its first session. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public String registerPersonalAccount(User user) {
+        long id = user.getId();
+        if (id <= 6 || !"STUDENT".equals(user.getRole()) || "admin".equalsIgnoreCase(user.getUsername()))
+            throw new IllegalStateException("注册账号无效");
+        record(Action.REGISTER, id);
+        String code = RecoveryCodes.insert(db, id, 0, false);
+        record(Action.RECOVERY_CREATED, id);
+        return code;
     }
 
     void assistedRecovery(long subject) {

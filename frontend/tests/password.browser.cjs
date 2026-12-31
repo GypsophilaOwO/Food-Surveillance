@@ -21,7 +21,7 @@ async function send(path, token, body, proof) {
     method: body ? 'POST' : 'GET', headers, body: body && JSON.stringify(body), redirect: 'error',
   })
   const result = await res.json().catch(() => ({ code: res.status }))
-  if (result.data?.recoveryCode) assert.equal(res.headers.get('cache-control'), 'no-store')
+  if (result.data?.recoveryCode) assert.ok(res.headers.get('cache-control')?.split(/,\s*/).includes('no-store'))
   return result
 }
 async function api(path, token, body, expected = 200, proof) {
@@ -57,7 +57,34 @@ async function run(browser) {
     const challenge = await api(path, admin, payload, 428)
     return api(path, admin, payload, status, await header(owner, challenge))
   }
-  const user = await api('auth/register', null, { username, password: initial })
+  await pause(5100)
+  const signup = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  signup.setDefaultTimeout(12000)
+  await signup.goto(root + '/register')
+  await signup.fill('#reg-username', username)
+  await signup.fill('#reg-password', secret())
+  const returned = signup.waitForResponse(r => r.url().endsWith('/api/auth/register'))
+  await signup.locator('form button[type=submit]').click()
+  const response = await returned
+  assert.ok(response.headers()['cache-control']?.split(/,\s*/).includes('no-store'))
+  const user = (await response.json()).data
+  assert.deepEqual(Object.keys(user).sort(), ['id','recoveryCode','role','username'])
+  assert.equal(user.role, 'STUDENT')
+  const code = await receipt(signup)
+  assert.ok(user.recoveryCode === code)
+  assert.ok(signup.url().endsWith('/register'))
+  assert.ok(await signup.evaluate(() => !localStorage.getItem('foodsec_token')))
+  await button(signup, '已保存，返回登录').click()
+  await signup.waitForURL(root + '/login')
+  assert.equal(await signup.inputValue('#auth-username'), username)
+  assert.ok(!(await signup.inputValue('#auth-password')))
+  assert.equal(await modal(signup).count(), 0)
+  await signup.close()
+  await api('auth/register', null, { username, password: secret() }, 400)
+  const firstReset = await api(endpoint + 'reset', null, { username, recoveryCode: code, newPassword: initial })
+  assert.ok(firstReset.recoveryCode !== code)
+  await api(endpoint + 'reset', null, { username, recoveryCode: code, newPassword: secret() }, 400)
+  console.log('Registration returned a single-use code, duplicate registration preserved it, reset before first login passed')
   const login = (password, status) => api('auth/login', null, { username, password }, status)
   const first = await login(initial)
   const account = async () => (await api('admin/site/accounts?keyword=' + username, admin)).records[0]
@@ -65,6 +92,8 @@ async function run(browser) {
   const reset = (recoveryCode, newPassword, status, name = username) =>
     api(endpoint + 'reset', null, { username: name, recoveryCode, newPassword }, status)
   assert.equal(first.user.role, 'STUDENT')
+  assert.ok(!('recoveryCode' in first.user) && !('recoveryCode' in first))
+  assert.ok(!('recoveryCode' in await api('auth/info', first.token)))
   stage = 'mobile credentials'
   const mobile = await browser.newPage({ viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true })
   mobile.setDefaultTimeout(11000)
@@ -165,7 +194,7 @@ async function run(browser) {
   for (const event of ['PASSWORD_RESET', 'PASSWORD_CHANGED', 'RECOVERY_ASSIST', 'RECOVERY_CREATED', 'PASSWORD_CHECK_FAILED'])
     assert.ok(audit.records.some(item => item.action === event))
   const auditText = JSON.stringify(audit)
-  for (const value of [personal, rotated, saved, temporary, initial, changed, recovered, merchant])
+  for (const value of [code, firstReset.recoveryCode, personal, rotated, saved, temporary, initial, changed, recovered, merchant])
     assert.ok(!auditText.includes(value))
   console.log('Two simultaneous uses produced one success. Credential-free audit events present.')
 }

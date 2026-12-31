@@ -15,8 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.SecureRandom;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -28,7 +26,6 @@ import java.util.Set;
 public class AccountPasswords {
     private static final Set<String> ROLES = Set.of("STUDENT", "TEACHER", "STALL_STAFF");
     private static final String REJECTED = "账号或恢复码无效。请核对后再试，连续失败请等 5 分钟。";
-    private static final SecureRandom RANDOM = new SecureRandom();
     private final JdbcTemplate db;
     private final SiteAccounts accounts;
     private final PasswordEncoder passwords;
@@ -68,22 +65,11 @@ public class AccountPasswords {
         return JwtUtil.sha256Hex(name.toLowerCase(Locale.ROOT));
     }
 
-    private static String digest(long id, String code) {
-        return JwtUtil.sha256Hex("account-recovery:" + id + ":" + code);
-    }
-
     // Keep the personal recovery code valid when a short-lived support code is issued.
     private Receipt issue(Account user, long version, boolean assisted) {
-        byte[] random = new byte[16];
-        RANDOM.nextBytes(random);
-        String code = HexFormat.of().withUpperCase().formatHex(random);
         String purpose = assisted ? "ASSISTED" : "SAVED";
         db.update("DELETE FROM site_password_recovery WHERE user_id=? AND purpose=?", user.id(), purpose);
-        db.update("""
-                INSERT INTO site_password_recovery(user_id,purpose,code_hash,access_version,expires_at)
-                VALUES(?,?,?,?,IF(?,NOW(3) + INTERVAL 10 MINUTE,NULL))
-                """, user.id(), purpose, digest(user.id(),code), version, assisted);
-        return new Receipt(user.name(), code.replaceAll("(.{4})(?!$)", "$1-"));
+        return new Receipt(user.name(), RecoveryCodes.insert(db, user.id(), version, assisted));
     }
 
     /** A missing new password must never turn a change request into a code request. */
@@ -141,7 +127,7 @@ public class AccountPasswords {
                 WHERE user_id=? AND access_version=? AND
                  (purpose='SAVED' OR (purpose='ASSISTED' AND expires_at>NOW(3))) FOR UPDATE
                 """, String.class,id,access.version());
-        byte[] candidate = digest(id,code).getBytes(StandardCharsets.US_ASCII);
+        byte[] candidate = RecoveryCodes.digest(id, code).getBytes(StandardCharsets.US_ASCII);
         boolean matched = false;
         for (String hash : hashes) matched |= MessageDigest.isEqual(candidate,hash.getBytes(StandardCharsets.US_ASCII));
         if (user == null || access.suspended() || !matched) return Result.error(400, REJECTED);

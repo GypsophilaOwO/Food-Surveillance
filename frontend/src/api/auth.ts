@@ -1,9 +1,9 @@
 import { request } from './client'
-import type { LoginDTO, LoginVO, RegisterDTO, User } from '@/types'
+import type { LoginDTO, LoginVO, RegisterDTO, RegisterVO, User } from '@/types'
 
 export const authApi = {
   login: (dto: LoginDTO) => request.post<LoginVO>('/auth/login', dto),
-  register: (dto: RegisterDTO) => request.post<User>('/auth/register', dto),
+  register: (dto: RegisterDTO) => request.post<RegisterVO>('/auth/register', dto),
   logout: (token?: string) =>
     request.post<void>('/auth/logout', undefined, {
       silentError: true,

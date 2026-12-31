@@ -14,6 +14,7 @@ import com.campus.foodsurveillance.service.UserService;
 import com.campus.foodsurveillance.util.RedisUtil;
 import com.campus.foodsurveillance.util.JwtUtil;
 import com.campus.foodsurveillance.vo.LoginVO;
+import com.campus.foodsurveillance.vo.RegisterVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -41,7 +42,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
 
     @Override
     @Transactional
-    public User register(RegisterDTO dto) {
+    public RegisterVO register(RegisterDTO dto) {
         log.info("用户注册请求");
         if (dto == null || dto.getUsername() == null || dto.getUsername().isBlank()
                 || dto.getPassword() == null || dto.getPassword().isBlank()) {
@@ -71,10 +72,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
                 .department(dto.getDepartment())
                 .createTime(LocalDateTime.now())
                 .build();
-        save(user);
-        if (publicSite) siteAccounts.record(Action.REGISTER, user.getId());
+        if (!save(user) || user.getId() == null) throw new IllegalStateException("未能创建账号");
+        String recoveryCode = publicSite ? siteAccounts.registerPersonalAccount(user) : null;
         log.info("用户注册成功: userId={}", user.getId());
-        return user;
+        return new RegisterVO(user.getId(), user.getUsername(), user.getRole(), recoveryCode);
     }
 
     @Override

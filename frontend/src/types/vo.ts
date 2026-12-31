@@ -13,6 +13,10 @@ import type {
   User,
 } from './models'
 
+export interface RegisterVO extends Pick<User, 'id' | 'username' | 'role'> {
+  recoveryCode?: string
+}
+
 export interface LoginVO {
   token: string
   user: User

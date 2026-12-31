@@ -7,6 +7,7 @@ import com.campus.foodsurveillance.dto.RegisterDTO;
 import com.campus.foodsurveillance.model.User;
 import com.campus.foodsurveillance.service.UserService;
 import com.campus.foodsurveillance.vo.LoginVO;
+import com.campus.foodsurveillance.vo.RegisterVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -29,11 +30,10 @@ public class AuthController {
 
     @Operation(summary = "用户注册", description = "新消费者或商户人员注册开户，密码采用 BCrypt 强哈希加密存储")
     @PostMapping("/register")
-    public Result<User> register(@Valid @RequestBody RegisterDTO dto) {
+    public Result<RegisterVO> register(@Valid @RequestBody RegisterDTO dto, jakarta.servlet.http.HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
         try {
-            User user = userService.register(dto);
-            user.setPassword(null); // 脱敏
-            return Result.success("注册成功", user);
+            return Result.success("注册成功", userService.register(dto));
         } catch (IllegalArgumentException invalid) {
             throw invalid; // 与 @Valid 的输入错误统一由全局处理器返回 HTTP 400。
         } catch (org.springframework.dao.DuplicateKeyException duplicate) {

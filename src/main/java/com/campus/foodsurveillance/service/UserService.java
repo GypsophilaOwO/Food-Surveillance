@@ -5,9 +5,10 @@ import com.campus.foodsurveillance.dto.LoginDTO;
 import com.campus.foodsurveillance.dto.RegisterDTO;
 import com.campus.foodsurveillance.model.User;
 import com.campus.foodsurveillance.vo.LoginVO;
+import com.campus.foodsurveillance.vo.RegisterVO;
 
 public interface UserService extends IService<User> {
-    User register(RegisterDTO dto);
+    RegisterVO register(RegisterDTO dto);
     LoginVO login(LoginDTO dto);
     void logout(String token);
     User getByUsername(String username);

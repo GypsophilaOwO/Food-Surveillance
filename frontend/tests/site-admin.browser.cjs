@@ -151,7 +151,7 @@ async function main(browser) {
 
   const history = await api('admin/site/events?size=50&subjectId=' + id, admin)
   assert.deepEqual(history.records.map(e => e.action).reverse(), [
-    'REGISTER', 'LOGIN_FAILED', 'LOGIN_SUCCESS', 'SUSPEND', 'LOGIN_DISABLED', 'RESTORE',
+    'REGISTER', 'RECOVERY_CREATED', 'LOGIN_FAILED', 'LOGIN_SUCCESS', 'SUSPEND', 'LOGIN_DISABLED', 'RESTORE',
     'LOGIN_SUCCESS', 'ASSIGN', 'LOGIN_SUCCESS', 'UNASSIGN', 'LOGIN_SUCCESS', 'LOGOUT',
   ])
   assert.equal(history.records.filter(row => row.operatorName === 'admin').length, 4)

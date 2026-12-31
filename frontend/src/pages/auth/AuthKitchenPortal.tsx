@@ -1,3 +1,4 @@
+import { CodeReceipt, type Receipt } from './PasswordCenter'
 import { usePasswords } from '@/context/PasswordContext'
 import { publicSite } from '@/lib/publicSite'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
@@ -249,6 +250,7 @@ export function AuthKitchenPortal() {
   const [regSubmitting, setRegSubmitting] = useState(false)
   const [regChecked, setRegChecked] = useState(false)
   const [created, setCreated] = useState(false)
+  const [registrationReceipt, setRegistrationReceipt] = useState<Receipt>()
   const issues = regChecked ? registrationIssues(regForm, invalidEmail) : null
   const fieldHint = 'text-xs leading-5 text-red-800 dark:text-red-300'
 
@@ -686,9 +688,15 @@ export function AuthKitchenPortal() {
     }
   }
 
+  function returnToLogin() {
+    setRegistrationReceipt(undefined)
+    setCreated(true)
+    navigate('/login', { replace: true })
+  }
+
   const handleRegisterSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    if (loginBusy.current || registerBusy.current) return
+    if (loginBusy.current || registerBusy.current || registrationReceipt) return
     const invalid = Object.entries(registrationIssues(regForm, invalidEmail)).find(([, message]) => message)
     setRegChecked(true)
     if (invalid) {
@@ -699,7 +707,7 @@ export function AuthKitchenPortal() {
     setRegSubmitting(true)
     setShowRegPwd(false)
     try {
-      await register({
+      const account = await register({
         username: regForm.username.trim(),
         password: regForm.password,
         realName: regForm.realName.trim() || undefined,
@@ -707,16 +715,18 @@ export function AuthKitchenPortal() {
         email: regForm.email.trim() || undefined,
         department: regForm.department.trim() || undefined,
       })
-      const createdUsername = regForm.username.trim()
-      setCreated(true)
       setRegChecked(false)
       setShowRegPwd(false)
       setShowLoginPwd(false)
-      setUsername(createdUsername)
+      setUsername(account.username)
       setPassword('')
       setRegForm(emptyRegistration)
       setInvalidEmail(false)
-      navigate('/login', { replace: true })
+      if (publicSite && account.recoveryCode) {
+        setRegistrationReceipt({ username: account.username, recoveryCode: account.recoveryCode })
+      } else {
+        returnToLogin()
+      }
     } catch {
       // 错误提示由 Axios 拦截器统一展示
     } finally {
@@ -1094,7 +1104,6 @@ export function AuthKitchenPortal() {
                 >
                   {created && <p role="status" className="rounded-lg bg-emerald-500/10 px-3 py-2 text-sm">
                     注册成功，账号已填好。请输入刚设置的密码登录。
-                    {publicSite && '登录后，可点右上角头像，在「密码与恢复码」中生成恢复码。'}
                   </p>}
                   <div className="space-y-1">
                     <label className="block text-xs font-medium opacity-85" htmlFor="auth-username">
@@ -1379,6 +1388,8 @@ export function AuthKitchenPortal() {
                 </form>
               )}
             </div>
+
+            {registrationReceipt && <CodeReceipt receipt={registrationReceipt} mode="register" close={returnToLogin} />}
 
             {/* 右下角安全健康整句标语 */}
             <div

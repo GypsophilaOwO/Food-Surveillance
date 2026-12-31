@@ -12,12 +12,18 @@ type Mode = 'change' | 'recovery-code' | 'reset'
 export type Receipt = { username: string; recoveryCode: string }
 // Keep codes in this dialog only. Never put a receipt in a route, toast or browser storage.
 export function CodeReceipt({ receipt, mode, close }: {
-  receipt: Receipt; mode: Mode | 'assist'; close: () => void
+  receipt: Receipt; mode: Mode | 'assist' | 'register'; close: () => void
 }) {
   const [message, setMessage] = useState('')
+  const [confirmClose, setConfirmClose] = useState(false)
+  const registered = mode === 'register'
   const assisted = mode === 'assist'
-  const changed = !assisted && mode !== 'recovery-code'
-  const title = assisted ? '临时恢复码已生成' : changed ? '密码已更新' : '个人恢复码已生成'
+  const changed = mode === 'change' || mode === 'reset'
+  const title = registered ? '注册成功，请保存恢复码' : assisted ? '临时恢复码已生成' : changed ? '密码已更新' : '个人恢复码已生成'
+  function dismiss() {
+    if (registered) setConfirmClose(true)
+    else close()
+  }
   async function copy() {
     try {
       await navigator.clipboard.writeText(receipt.recoveryCode)
@@ -26,12 +32,12 @@ export function CodeReceipt({ receipt, mode, close }: {
       setMessage('无法自动复制，请长按或选中上面的恢复码手动复制。')
     }
   }
-  return <Dialog open onOpenChange={open => { if (!open) close() }}>
+  return <Dialog open onOpenChange={open => { if (!open) dismiss() }}>
     <DialogContent className="max-w-md grid-cols-[minmax(0,1fr)] p-5 sm:p-6" onInteractOutside={e => e.preventDefault()}>
       <DialogHeader>
-        <DialogTitle className="flex items-center gap-2 pr-5"><ShieldCheck className="size-5 text-primary" />{title}</DialogTitle>
+        <DialogTitle className="flex items-center gap-2 pr-5 leading-6"><ShieldCheck className="size-5 shrink-0 text-primary" />{title}</DialogTitle>
         <DialogDescription className="break-all pt-1 text-sm leading-6">
-          账号「{receipt.username}」{changed ? '的所有设备已退出。请保存新恢复码，再用新密码登录。' :
+          账号「{receipt.username}」{registered ? '已创建。请将恢复码存到密码管理器或其他安全的地方。' : changed ? '的所有设备已退出。请保存新恢复码，再用新密码登录。' :
             assisted ? '的临时码自签发起 10 分钟内有效，只能使用一次。' : '的旧恢复码已失效。请把新码保存在安全的地方。'}
         </DialogDescription>
       </DialogHeader>
@@ -44,7 +50,11 @@ export function CodeReceipt({ receipt, mode, close }: {
       <p className="text-sm leading-6 text-muted-foreground">{assisted
         ? '只通过已核实的私密渠道交给本人。请对方在登录页点「忘记密码？」自行设置新密码。'
         : '忘记密码时，凭用户名和恢复码可重设密码。请勿向任何人透露，站主也不需要你的个人恢复码。'}</p>
-      <Button type="button" size="lg" onClick={close}><Check className="size-4" />{assisted ? '关闭' : changed ? '已保存，返回登录' : '我已保存'}</Button>
+      {confirmClose && <div className="rounded-xl bg-muted p-3 text-sm leading-6">
+        <p role="alert">关闭后无法再次查看这份恢复码。如果现在不方便保存，登录后可从头像进入「密码与恢复码」重新生成。</p>
+        <button type="button" onClick={close} className="mt-1 underline underline-offset-4">暂不保存，返回登录</button>
+      </div>}
+      <Button type="button" size="lg" onClick={close}><Check className="size-4" />{assisted ? '关闭' : registered || changed ? '已保存，返回登录' : '我已保存'}</Button>
     </DialogContent>
   </Dialog>
 }

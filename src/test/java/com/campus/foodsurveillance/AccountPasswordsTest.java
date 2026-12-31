@@ -1,6 +1,11 @@
 package com.campus.foodsurveillance;
 
 import com.campus.foodsurveillance.context.UserContext;
+import com.campus.foodsurveillance.dto.RegisterDTO;
+import com.campus.foodsurveillance.mapper.UserMapper;
+import com.campus.foodsurveillance.service.impl.UserServiceImpl;
+import com.campus.foodsurveillance.util.JwtUtil;
+import org.springframework.test.util.ReflectionTestUtils;
 import com.campus.foodsurveillance.service.AccountPasswords;
 import com.campus.foodsurveillance.service.SiteAccounts;
 import com.campus.foodsurveillance.util.RedisUtil;
@@ -27,6 +32,7 @@ import static org.mockito.Mockito.*;
 class AccountPasswordsTest {
     @Autowired JdbcTemplate db;
     @Autowired SiteAccounts accounts;
+    @Autowired UserMapper users;
     @Autowired PasswordEncoder encoder;
     private final RedisUtil redis = mock(RedisUtil.class);
     private final String name = "qa_" + UUID.randomUUID();
@@ -47,6 +53,30 @@ class AccountPasswordsTest {
     }
 
     @AfterEach void clear() { UserContext.clear(); }
+
+    @Test void registrationCreatesOneRedeemableCodeWithoutLoggingInOrReplacingItOnRetry() {
+        // Use the public registration branch inside this test's already isolated transaction.
+        var service = new UserServiceImpl(encoder, mock(JwtUtil.class), redis, accounts);
+        ReflectionTestUtils.setField(service, "baseMapper", users);
+        ReflectionTestUtils.setField(service, "publicSite", true);
+        var form = new RegisterDTO();
+        form.setUsername("new_" + name);
+        form.setPassword(current);
+        form.setRole("ADMIN");
+        var result = service.register(form);
+        assertEquals("STUDENT", result.role());
+        assertFalse(result.toString().contains(result.recoveryCode()));
+        assertTrue(result.recoveryCode().matches("[A-F0-9]{4}(-[A-F0-9]{4}){7}"));
+        assertEquals(1, db.queryForObject("""
+                SELECT COUNT(*) FROM site_password_recovery WHERE user_id=? AND access_version=0
+                AND purpose='SAVED' AND expires_at IS NULL AND CHAR_LENGTH(code_hash)=64
+                """, Integer.class, result.id()));
+        assertEquals(java.util.List.of("REGISTER", "RECOVERY_CREATED"), db.queryForList(
+                "SELECT action FROM site_auth_event WHERE subject_id=? ORDER BY id", String.class, result.id()));
+        assertThrows(IllegalArgumentException.class, () -> service.register(form));
+        assertEquals(200, passwords.reset(result.username(), result.recoveryCode(), replacement).getCode());
+        assertEquals(400, passwords.reset(result.username(), result.recoveryCode(), current).getCode());
+    }
 
     private void owner() {
         UserContext.setCurrentUserId(1L);
