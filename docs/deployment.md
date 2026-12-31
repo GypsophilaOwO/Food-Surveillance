@@ -93,13 +93,14 @@ powershell.exe -NoProfile -File "$env:LOCALAPPDATA\FoodSurveillance\Owner\Backup
 
 在已完成站点配置的 Windows 账户操作。主机需要联网、保持唤醒和登录，运行支持 NVIDIA GPU 的 Docker Desktop 与 Linux 容器。使用浏览器的其他人无需安装开发工具。
 
-- 双击 [启动网站.cmd](../启动网站.cmd)。脚本启动 Docker，确认数据库、缓存、GPU 推理、后端与前端就绪，再连接 Cloudflare 并打开网页。首次构建需要下载镜像和依赖。平时启动复用镜像和数据卷。
+- 双击 [启动网站.cmd](../启动网站.cmd)。脚本启动 Docker，确认数据库、缓存、商品查询网关、GPU 推理、后端与前端就绪，再连接 Cloudflare 并打开网页。首次构建需要下载镜像和依赖。平时启动复用镜像和数据卷。
+- 独立的 `catalog` 容器只向 Open Food Facts 查询有效条码，使用 HTTPS 和应用标识，不映射主机端口。外部商品库不可用时仍能[核对实物配料表](package-check.md)。从相同版本号的旧构建更新源码时，运行 `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\deploy\Manage.ps1 -Action Start -Rebuild` 重建镜像。
 - 双击 [停止网站.cmd](../停止网站.cmd)。先停隧道，再停本项目的容器。已有账号、上传和业务数据保留。关机、断网、退出 Docker 或电脑休眠期间无法访问。关闭浏览器不会停服。
 - [打开食安平台.url](../打开食安平台.url)只在浏览器打开网址，不改变服务状态。
 
 ### 访客看到 1033
 
-[Cloudflare 1033](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1033/) 表示 Cloudflare 找不到可用的隧道连接。主机上其余五项服务可以同时正常运行。请在主机检查 `fs-visitor` 下的 `tunnel-1`，访客无需安装 Docker。
+[Cloudflare 1033](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1033/) 表示 Cloudflare 找不到可用的隧道连接。主机上其余六项服务可以同时正常运行。请在主机检查 `fs-visitor` 下的 `tunnel-1`，访客无需安装 Docker。
 
 - 如果已经停服或刚重启 Docker Desktop，请双击 [启动网站.cmd](../启动网站.cmd)。等待提示网站与隧道已就绪，再从其他设备打开 [公网入口](https://web.gypsophilaowo.cn/)。
 - 启动时，应用和 GPU 检查通过后，脚本最多等待隧道就绪 60 秒。超时会给出提示，连接器继续在后台尝试。手动运行 [停止网站.cmd](../停止网站.cmd) 会取消连接。主机断网、休眠或关机时无法对外服务。

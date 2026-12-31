@@ -166,7 +166,17 @@ class ReleaseTests(unittest.TestCase):
         versions = re.findall(r"image:\s+foodsurveillance/[\w-]+:([\w.-]+)", docker)
         self.assertEqual(versions, [VERSION] * 4)
         self.assertNotIn("ports:", docker)
-        self.assertEqual(docker.count("internal: true"), 2)
+        self.assertEqual(docker.count("internal: true"), 3)
+        self.assertIn("networks: [private, lookup]", docker)
+        self.assertIn("networks: [lookup, catalog_out]", docker)
+        gateway = read("deploy/catalog.conf")
+        self.assertIn('User-Agent "FoodSurveillance/' + VERSION + ' (https://github.com/GypsophilaOwO/Food-Surveillance)"', gateway)
+        for rule in ("proxy_pass_request_headers off;", "proxy_pass_request_body off;", "proxy_ssl_verify on;",
+                     "limit_req zone=products", "server world.openfoodfacts.org:443 resolve",
+                     "rate=40r/m", "proxy_next_upstream_tries 2;",
+                     "https://off_api/api/v2/product/$barcode.json"):
+            self.assertIn(rule, gateway)
+        self.assertNotIn("openfoodfacts.org", read("frontend/nginx.conf"))
         self.assertIn("capabilities: [gpu]", docker)
         self.assertIn('DL_REQUIRE_CUDA: "1"', docker)
         self.assertNotIn("site_admin", docker)

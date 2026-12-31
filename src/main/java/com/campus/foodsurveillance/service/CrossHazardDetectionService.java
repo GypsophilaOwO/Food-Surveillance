@@ -39,4 +39,6 @@ public interface CrossHazardDetectionService {
     MlFeatureVector extractFeatures(Long dishId, Double currentStorageHours, Double currentEnvTemp);
 
     OcrScanResultVO scanLabelImage(MultipartFile file);
+
+    OcrScanResultVO scanLabelText(String text);
 }

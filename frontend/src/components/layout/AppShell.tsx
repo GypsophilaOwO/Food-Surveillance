@@ -1,4 +1,5 @@
 import { EngineStatus } from './EngineStatus'
+import { LabelReturn } from '@/context/LabelReturn'
 import { ReaderNavigation, ReaderTitle } from './ReaderNavigation'
 import './reader.css'
 import { SidebarActions } from './SidebarActions'
@@ -86,6 +87,16 @@ function subscribeWidth(update: () => void) {
   const media = window.matchMedia(desktopQuery)
   media.addEventListener('change', update)
   return () => media.removeEventListener('change', update)
+}
+
+function LabelReturnProvider({ children }: { children: ReactNode }) {
+  const [text, keep] = useState('')
+  const { pathname, search } = useLocation()
+  const tab = new URLSearchParams(search).get('tab')
+  const reviewing = (pathname === '/personal-warning' && tab === 'profile')
+    || (pathname === '/cross-hazard' && tab === 'ocr')
+  if (text && !reviewing) keep('')
+  return <LabelReturn.Provider value={{ text, keep }}>{children}</LabelReturn.Provider>
 }
 
 export function AppShell() {
@@ -432,11 +443,13 @@ export function AppShell() {
         <main className={cn('mx-auto w-full flex-1', board ? 'board-main' : personal && home
           ? 'reader-home' : 'max-w-[1440px] p-4 sm:p-6')}>
           {personal && !home && <ReaderTitle title={currentNav?.label} />}
-          <PageBoundary key={location.pathname}>
-            <Suspense fallback={<p role="status" className="p-6 text-sm text-muted-foreground">正在加载页面…</p>}>
-              <Outlet context={dlHealth} />
-            </Suspense>
-          </PageBoundary>
+          <LabelReturnProvider key={user?.id}>
+            <PageBoundary key={location.pathname}>
+              <Suspense fallback={<p role="status" className="p-6 text-sm text-muted-foreground">正在加载页面…</p>}>
+                <Outlet context={dlHealth} />
+              </Suspense>
+            </PageBoundary>
+          </LabelReturnProvider>
         </main>
       </div>
     </div>

@@ -30,6 +30,7 @@ const fixture = {
       aiGovernanceApi.getPolicy = async () => ({ reviewConfidenceFloor: 0.78, pendingOrderThreshold: 55, autoBulletinThreshold: 80, policyMode: 'BALANCED' })
       export { act, crossHazardApi, dishApi }
       export { domainReport, metricPercent, caseCount, sampleLabel } from '@/lib/modelMetrics'
+      export { retailCode, lookupPackage } from '@/pages/surveillance/packageReference'
       export function mount(url) {
         const root = createRoot(document.getElementById('root'))
         root.render(<React.StrictMode><MemoryRouter initialEntries={[url]}><CrossHazardPlaygroundPage /></MemoryRouter></React.StrictMode>)
@@ -124,6 +125,26 @@ test('旧账号的业务和 HTTP 401 均不影响新登录，当前账号过期�
 })
 
 const act = async fn => app.act(async () => { await fn() })
+
+test('包装条码保留前导零和校验位，公开库不得串号或补造配料', async t => {
+  for (const code of ['96385074', '036000291452', '4006381333931']) assert.equal(app.retailCode(code), code)
+  assert.equal(app.retailCode('0 36000-29145 2'), '036000291452')
+  for (const invalid of ['03600029145', '00000000', '96385071', '4006381333932', '4006381333931/']) {
+    assert.equal(app.retailCode(invalid), null)
+  }
+  const signal = new AbortController().signal
+  const fake = t.mock.method(app.http, 'get', async () => ({
+    data: { code: 200, data: { code:'036000291452', name:'中文样品', brand:'', quantity:'', ingredients:'' } },
+  }))
+  await assert.rejects(app.lookupPackage('123',signal))
+  assert.equal(fake.mock.callCount(),0)
+  const result = await app.lookupPackage('036000291452', signal)
+  assert.equal(result.name, '中文样品')
+  assert.equal(result.ingredients, '')
+  assert.equal(fake.mock.calls[0].arguments[0],'/cross-hazard/package/036000291452')
+  assert.equal(fake.mock.calls[0].arguments[1].signal,signal)
+  await assert.rejects(app.lookupPackage('4006381333931',signal), /Unverified product/)
+})
 const wait = ms => act(() => new Promise(done => setTimeout(done, ms)))
 const button = word => [...document.querySelectorAll('button')].find(b => b.textContent.includes(word))
 const click = word => act(() => button(word).click())

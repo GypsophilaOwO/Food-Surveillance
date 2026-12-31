@@ -5,6 +5,7 @@
 | 我想做什么 | 从这里开始 |
 | --- | --- |
 | 访问网站 | [在线平台](https://web.gypsophilaowo.cn/food/) · [主机与隧道管理](deployment.md) |
+| 试用包装食品核对 | [本地验证结果与手机实物测试清单](package-check.md) |
 | 演示追溯与召回 | [七组模拟事件、真实公开案例与正式账本](trace-rehearsal-v2.5.md) |
 | 对比不同复核顺序 | [固定名额下的排序实验](review-priority-v2.5/README.md) · [离线看板](../frontend/public/review-priority-v2.5.html) |
 | 定位漏判和证据不足 | [v2.6.0 第一阶段诊断与盲审](review-evaluation-v2.6/README.md) · [独立评测预案](review-evaluation-v2.6/protocol.md) |

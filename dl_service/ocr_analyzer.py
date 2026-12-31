@@ -92,6 +92,13 @@ def _score_ocr_boxes(raw_boxes: List[Any]) -> float:
     return anchor_hits * 28.0 + min(total_chars, 600) * 0.4 + valid_n * 2.5 + avg_conf * 10.0
 
 
+def _has_recipe(boxes: List[Any]) -> bool:
+    # Prefer a view with a readable ingredient section to one that only has
+    # more nutrition numbers. Never splice words from conflicting OCR passes.
+    text = "\n".join(item[1] for item in boxes if len(item) > 1 and isinstance(item[1], str))
+    return bool(re.search(r"[a-zA-Z\u4e00-\u9fff]", _ingredient_section(text)))
+
+
 def _enhance_image_for_ocr(image: Image.Image) -> Image.Image:
     """对低对比度、反光、微暗或小尺寸包装图执行自适应拉伸 + 轻锐化增强。"""
     img = image
@@ -127,6 +134,7 @@ def extract_ocr_with_layout(image_bytes: bytes) -> Dict[str, Any]:
     )
     rot = detect_needs_rotation(raw_boxes)
     best_rank = (
+        _has_recipe(raw_boxes),
         len(nutrition_kv.get("fieldsMatched", [])),
         1 if rot is None else 0,
         _score_ocr_boxes(raw_boxes),
@@ -143,6 +151,7 @@ def extract_ocr_with_layout(image_bytes: bytes) -> Dict[str, Any]:
                 cand_boxes, img_width=img_rot.width, img_height=img_rot.height
             )
             cand_rank = (
+                _has_recipe(cand_boxes),
                 len(cand_kv.get("fieldsMatched", [])),
                 1 if detect_needs_rotation(cand_boxes) is None else 0,
                 _score_ocr_boxes(cand_boxes),
@@ -152,16 +161,22 @@ def extract_ocr_with_layout(image_bytes: bytes) -> Dict[str, Any]:
 
     # 若原图识别行数偏少、未检出营养字段，或营养表字段不完整（<5项，如小字“脂肪”/单字“钠”漏检），执行自适应增强复扫
     matched_n = len(nutrition_kv.get("fieldsMatched", []))
-    if len(raw_boxes) < 4 or matched_n < 5:
-        enh_img = _enhance_image_for_ocr(image)
+    if not best_rank[0] or len(raw_boxes) < 4 or matched_n < 5:
+        # For large photos with no readable header, use a different scale in
+        # the existing retry. Keep the upload and inference budgets unchanged.
+        retry = image
+        if not best_rank[0] and max(image.size) > 1400:
+            retry = image.copy()
+            retry.thumbnail((1100, 1100), Image.Resampling.LANCZOS)
+        enh_img = _enhance_image_for_ocr(retry)
         res_enh, _ = _OCR_ENGINE(np.array(enh_img))
         enh_boxes = res_enh or []
         enh_kv = extract_nutrition_kv_from_boxes(
             enh_boxes, img_width=enh_img.width, img_height=enh_img.height
         )
         enh_matched_n = len(enh_kv.get("fieldsMatched", []))
-        if enh_matched_n > matched_n or (
-            enh_matched_n == matched_n and _score_ocr_boxes(enh_boxes) > best_rank[2] * 1.08
+        if (_has_recipe(enh_boxes), enh_matched_n, _score_ocr_boxes(enh_boxes)) > (
+            best_rank[0], matched_n, best_rank[-1] * 1.08
         ):
             image, raw_boxes, nutrition_kv = enh_img, enh_boxes, enh_kv
 
@@ -183,12 +198,13 @@ def extract_ocr_lines(image_bytes: bytes) -> List[str]:
 
 # 先限定配料区，防止把品名、包装参数、营养表标题等当成配料。
 _INGREDIENT_HEADER = re.compile(
-    r"(?:配\s*料(?:表|清单)?(?!豁免|说明)|主要原料|原料表|(?<!营养)成分\s*[:：]|"
-    r"\bingredients?\b)\s*[:：]?\s*", re.I,
+    r"(?:配\s*料(?!(?:表|清单)?(?:豁免|说明))(?:表|清单)?|主要原料|原料表|(?<!营养)成分\s*[:：]|"
+    r"\bingr[eé]dients?\b)\s*[:：]?\s*", re.I,
 )
 _END_SECTION = re.compile(
     r"营养成分表?|nutrition\s*facts|valeurs\s*nutritionnelles|净含量|保质期|贮存条件|储存条件|"
-    r"生产日期|生产地址|生产厂商|产品标准号|(?:^|\n)\s*(?:每\s*100\s*(?:g|克|ml|毫升)|能量\s*[\d:：])",
+    r"生产日期|生产地址|生产厂商|产品标准号|生产许可证|生产商|制造商|委托方|产地[:：]|"
+    r"(?:^|\n)\s*(?:每\s*100\s*(?:g|克|ml|毫升)|能量\s*[\d:：])",
     re.I,
 )
 # 先匹配“与 X 共用”形式，避免只截取尾部的“共用生产线”，遗留 X 为确定配料。
@@ -199,8 +215,9 @@ _TRACE_CLAIM = re.compile(
     r"(?:生产线|产线|生产设备|设备|车间)(?:也|还|同时|亦)(?:加工|生产|处理)|"
     r"同一生产线|同一车间|产线共用|共用生产线|共线加工|交叉接触)|"
     r"may contain|traces of|trace amounts of|shared equipment|shared facility|"
+    r"\bpeut\s+contenir\b|\btraces\s+(?:de\b|d['’])|"
     r"(?:made|manufactured|processed) (?:on|in) (?:a |the )?(?:facility|equipment|shared))"
-    r".*?(?=[。；;！!?.]|但含|另含|(?:本品|本产品)含有|(?:营养成分表?|配料表?|ingredients?|nutrition facts|contains)\s*[:：]|$)",
+    r".*?(?=[。；;！!?.]|但含|另含|(?:本品|本产品)含有|(?:营养成分表?|配料表?|ingr[eé]dients?|nutrition facts|contains|contient)\s*[:：]|$)",
     re.I | re.S,
 )
 
@@ -209,7 +226,27 @@ def _ingredient_section(text: str) -> str:
     header = _INGREDIENT_HEADER.search(text)
     if not header:
         return ""
-    return _END_SECTION.split(text[header.end():], maxsplit=1)[0].strip()
+    section = _END_SECTION.split(text[header.end():], maxsplit=1)[0].strip()
+    if re.match(r"(?:详?见(?:包装|瓶|袋|背|外|标签|下|配料)|参见|未提供|不详|未知|缺失|暂无|无数据|待补|豁免|省略)", section):
+        return ""
+    return section
+
+
+def _label_assertions(text: str) -> Dict[str, Any]:
+    # 包装常将过敏原简写为“乳、蛋”。只展开独立项，避免把乳化剂、豆乳或植物蛋白当成乳和蛋。
+    expanded = re.sub(
+        r"(^|[，,、；;：:\s（(]|含有|含|以及|和|及)([乳蛋])(?=制品|及其|[，,、；;。.\s）)和及]|$)",
+        lambda m: m[1] + ("牛奶" if m[2] == "乳" else "鸡蛋"), text,
+    )
+    return analyze_context_assertions(expanded)
+
+
+def _separate_lactose_claim(text: str) -> str:
+    # “无乳糖牛奶”仍明确含乳。只在紧接乳制品原料时隔开乳糖声明，保留原文供人工核对。
+    return re.sub(
+        r"(?:无|零|0|不含|未添加|不添加)\s*乳糖\s*(?=(?:全脂|脱脂|低脂|鲜|生|纯)?(?:牛奶|牛乳|乳粉|奶粉|酸奶))",
+        "，", text,
+    )
 
 
 def parse_label_lines(
@@ -230,8 +267,17 @@ def parse_label_lines(
     # 1. Harkema (2009) ConText 四态否定作用域解析 (PRESENT / MAY_CONTAIN / ABSENT_NEGATED)
     # 将“可能含有”整段从配方中分离，避免切词或跨行后丢掉修饰词。
     trace_claims = list(dict.fromkeys(m.group().strip(" \n，,") for m in _TRACE_CLAIM.finditer(full_text)))
-    declared_text = _TRACE_CLAIM.sub("，", _ingredient_section(full_text))
-    ctx = analyze_context_assertions(declared_text)
+    declared_text = _separate_lactose_claim(_TRACE_CLAIM.sub("，", _ingredient_section(full_text)))
+    # A separate allergen declaration can follow the nutrition table. It contributes
+    # evidence, never an ingredient list on its own or ingredients for staff import.
+    additional = [
+        m.group() for m in re.finditer(
+            r"(?:致敏(?:物质|原)|过敏原)(?:信息|提示|声明)?\s*[:：]?\s*[^\n。；;]+|"
+            r"(?:本产品|本品)含有?[^\n。；;]+|(?:^|\n)\s*(?:contains|contient)\s*:[^\n.]+",
+            full_text, re.I,
+        ) if m.group() not in declared_text
+    ]
+    ctx = _label_assertions("\n".join([declared_text, *(_TRACE_CLAIM.sub("，", t) for t in additional)]))
     negated_claims: List[str] = list(ctx["negatedClaims"])
     present_high: List[str] = list(ctx["presentHighAdditives"])
     present_general: List[str] = list(ctx["presentGeneralAdditives"])
@@ -239,7 +285,7 @@ def parse_label_lines(
     may_contain_allergens: List[str] = list(ctx["mayContainAllergens"])
 
     for claim in trace_claims:
-        for event in analyze_context_assertions(claim)["events"]:
+        for event in _label_assertions(_separate_lactose_claim(claim))["events"]:
             group = event.get("allergenGroup")
             if group and event["status"] != "ABSENT_NEGATED" and group not in present_allergens and group not in may_contain_allergens:
                 may_contain_allergens.append(group)
@@ -248,8 +294,8 @@ def parse_label_lines(
     ingredient_segment = declared_text
     # 不要删除整条否定证据。例如“鲜牛奶、白砂糖、不含花生”仍有两种明确配料。
     ingredient_segment = re.sub(
-        r"(?:不含|未添加|无添加|零添加|0添加|不添加|free\s+of|without)\s*"
-        r"[^，,。.;；\n]*?(?=但含|另含|[，,。.;；\n]|$)", "，", ingredient_segment, flags=re.I,
+        r"(?:不含|未添加|无添加|零添加|0添加|不添加|free\s+of|without|\bsans\b|\bne contient pas\b)\s*"
+        r"[^，,。.;；\n]*?(?=但含|另含|\bmais\b|\bbut\b|[，,。.;；\n]|$)", "，", ingredient_segment, flags=re.I,
     )
     ingredient_segment = re.sub(
         r"(?:食品添加剂|营养强化剂|致敏原信息?|致敏物质提示?|过敏原提示?|本产品(?:可能)?含有|本品(?:可能)?含有|可能含有|含有少量)\s*[:：]?",

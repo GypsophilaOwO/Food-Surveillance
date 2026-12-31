@@ -37,6 +37,20 @@ class PredictionContractTest {
         server.expect(requestTo("http://unit.test/predict/" + path)).andRespond(withSuccess(reply, MediaType.APPLICATION_JSON));
     }
 
+    @Test void editedLabelSendsOnlyPackagingTextAndRejectsIncompletePredictions() {
+        String url = "http://unit.test/predict/label-text/review";
+        server.expect(requestTo(url)).andExpect(method(HttpMethod.POST))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(content().string("{\"text\":\"配料：黄豆\"}"))
+                .andRespond(withSuccess("{\"mlPrediction\":" + PREDICTION + "}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url)).andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url)).andRespond(withServiceUnavailable());
+        assertNotNull(client.scanLabelText("配料：黄豆"));
+        assertNull(client.scanLabelText("配料：黄豆"));
+        assertNull(client.scanLabelText("配料：黄豆"));
+        server.verify();
+    }
+
     @Test void ocrDistinguishesRejectedImagesFromInferenceOutages() {
         var url = "http://unit.test/predict/ocr-label/review";
         server.expect(requestTo(url)).andExpect(method(HttpMethod.POST))

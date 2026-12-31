@@ -27,6 +27,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.jspecify.annotations.Nullable;
@@ -355,6 +357,21 @@ public class CrossHazardController {
         }
         List<CrossHazardDetailVO> details = crossHazardDetectionService.detectMultiDishCrossHazards(dto);
         return Result.success("跨菜品成分碰撞检测完成", details);
+    }
+
+    public record LabelText(@NotBlank(message = "请填写配料表")
+                            @Size(max = 2000, message = "包装文字最多 2000 个字符") String text) {}
+
+    @Operation(summary = "核对手动填写或校正的包装配料表")
+    @PostMapping(value = "/scan-label-text", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public Result<OcrScanResultVO> scanLabelText(@Valid @RequestBody LabelText input) {
+        try {
+            return Result.success("配料核对完成", crossHazardDetectionService.scanLabelText(input.text()));
+        } catch (IllegalArgumentException e) {
+            return Result.error(400, e.getMessage());
+        } catch (Exception e) {
+            return Result.error(503, "暂时无法核对标签，请稍后重试");
+        }
     }
 
     @Operation(summary = "配料表/食品包装拍照 OCR 一键扫雷", description = "上传配料表图片后离线 OCR 提取配料并送入 PyTorch 评估风险、致敏原与 NOVA 分级")

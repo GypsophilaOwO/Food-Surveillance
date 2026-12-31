@@ -46,6 +46,8 @@ export const crossHazardApi = {
     request.post<DishSafetyReportVO>('/cross-hazard/inspect-dish', dto, { signal }),
   detectMultiDish: (dto: MultiDishCrossCheckDTO) =>
     request.post<CrossHazardDetailVO[]>('/cross-hazard/detect-multi-dish', dto),
+  scanLabelText: (text: string) =>
+    request.post<OcrScanResultVO>('/cross-hazard/scan-label-text', { text }, { timeout: 40000 }),
   scanLabelImage: (file: File) => {
     const formData = new FormData()
     formData.append('file', file)

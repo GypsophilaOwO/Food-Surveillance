@@ -4,6 +4,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, Dia
 import { ServingSummary } from '@/pages/trace/TraceLinks'
 import type { GroupedDish } from '@/pages/surveillance/DishTraceabilityPage'
 import type { FoodHazardControlGuide } from '@/types'
+import { FoodEmblem } from './FoodEmblem'
 
 interface Props {
   dish: GroupedDish
@@ -40,10 +41,23 @@ export function FoodTile({ dish, status, guides }: Props) {
       <div className="food-tile-meta"><Icon size={18} />{dish.dishCategory || (packaged ? '进口包装' : '现烹中餐')}
         <span>{status ?? '状态待核实'}</span>
       </div>
-      <h3>{dish.dishName}</h3>
-      <small><Store size={14} />{dish.stallName || '档口未注明'}</small>
+      <div className="food-tile-heading">
+        <FoodEmblem kind={packaged ? 'carton' : 'bowl'} />
+        <div>
+          <h3>{dish.dishName}</h3>
+          <small><Store size={14} />{dish.stallName || '档口未注明'}</small>
+        </div>
+      </div>
+      <div className="food-facts">
+        {dish.energyKcal != null || dish.sodiumMg != null ? <>
+          <span>每 100 g</span>
+          {dish.energyKcal != null && <b>{dish.energyKcal} kcal</b>}
+          {dish.sodiumMg != null && <b>钠 {dish.sodiumMg} mg</b>}
+        </> : <span>暂无能量和钠含量数据</span>}
+      </div>
       <p>{names.length ? names.slice(0, 4).join('、') + (names.length > 4 ? ' 等' + names.length + ' 种配料' : '') : '暂无已登记配料'}</p>
-      {allergens.length > 0 && <strong>留意过敏原 · {allergens.join('、')}</strong>}
+      {allergens.length > 0 ? <strong>留意过敏原 · {allergens.join('、')}</strong> :
+        <small className="mt-3">未标出过敏原，请核对实际配料。</small>}
       {warning && <strong>{warning}</strong>}
     </div>
     <footer>

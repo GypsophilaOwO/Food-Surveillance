@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { LabelReturn } from '@/context/LabelReturn'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import type { EChartsCoreOption } from 'echarts/core'
 import {
   Activity,
@@ -23,6 +24,8 @@ import { QueryFailure } from '@/components/ui/query-failure'
 import { PredictionReasoning } from '@/pages/inspection/InspectionReasoning'
 import { MODEL_GRADES } from '@/pages/inspection/inspectionLabels'
 import { AuthorityKnowledgeBasePanel } from './AuthorityKnowledgeBasePanel'
+import { PackageLookup } from './PackageLookup'
+import { prepareLabelPhoto } from './labelPhoto'
 import { EChartBox } from '@/components/charts/EChartBox'
 import { ProbabilityBars } from '@/components/charts/ProbabilityBars'
 import { RiskGaugeChart } from '@/components/charts/RiskGaugeChart'
@@ -75,6 +78,7 @@ function parseSingleDomainParam(raw: string | null): DataDomainFilter {
 export function CrossHazardPlaygroundPage() {
   const { user, isAdmin, isStaffOrAdmin } = useAuth()
   const isStallStaff = user?.role === 'STALL_STAFF'
+  const { state, key: locationKey } = useLocation()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const urlDishIdParam = searchParams.get('dishId')
@@ -136,6 +140,21 @@ export function CrossHazardPlaygroundPage() {
   const [ocrScanning, setOcrScanning] = useState(false)
   const [ocrPreviewUrl, setOcrPreviewUrl] = useState<string | null>(null)
   const [ocrResult, setOcrResult] = useState<OcrScanResultVO | null>(null)
+  const labelReturn = useContext(LabelReturn)
+  const [fromProfile] = useState(() => activeTab === 'ocr' ? labelReturn : null)
+  const [labelText, setLabelText] = useState(fromProfile?.text || '')
+  const packageStart = useRef<HTMLDivElement>(null)
+  const labelEditor = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    if (fromProfile?.text) {
+      fromProfile.keep('')
+      labelEditor.current?.scrollIntoView?.({ block: 'center' })
+    }
+  }, [fromProfile])
+  const [labelProblem, setLabelProblem] = useState('')
+  const [smallPhoto, setSmallPhoto] = useState(false)
+  const [labelSource, setLabelSource] = useState<'photo' | 'text'>('photo')
+  const labelReport = useRef<HTMLDivElement>(null)
   const [importingFromOcr, setImportingFromOcr] = useState(false)
   const saveInspection = useInspectionWrite(mlInspectionApi.run)
   const ocrSeq = useRef(0)
@@ -324,36 +343,74 @@ export function CrossHazardPlaygroundPage() {
     }
   }, [ocrPreviewUrl])
 
-  const runOcrFile = async (file: File) => {
-    if (file.size > 5 * 1024 * 1024) {
-      notify('图片体积超过 5MB 上限，请压缩或裁剪配料表区域后重试', { variant: 'warning' })
-      return
-    }
+  const resetLabel = () => {
+    ocrSeq.current++
+    matchSeq.current++
+    setOcrScanning(false)
+    setOcrResult(null)
+    setSmallPhoto(false)
+    setLabelProblem('')
+    setLabelText('')
+    setOcrPreviewUrl(null)
+  }
+
+  // A history entry can seed a different barcode without remounting this page.
+  const labelLocation = useRef(locationKey)
+  useEffect(() => {
+    if (!isStaffOrAdmin && labelLocation.current !== locationKey) resetLabel()
+    labelLocation.current = locationKey
+  }, [isStaffOrAdmin, locationKey])
+
+  const runLabel = async (input: File | string) => {
+    const manual = typeof input === 'string'
+    if (!manual) resetLabel()
     const seq = ++ocrSeq.current
     matchSeq.current++
     setOcrResult(null)
+    setLabelSource(manual ? 'text' : 'photo')
+    setLabelProblem('')
     setOcrScanning(true)
-    const localPreview = URL.createObjectURL(file)
-    setOcrPreviewUrl(localPreview)
     try {
-      const res = await crossHazardApi.scanLabelImage(file)
+      let res: OcrScanResultVO
+      if (manual) {
+        res = await crossHazardApi.scanLabelText(input.trim())
+      } else {
+        let photo: File
+        try {
+          const prepared = await prepareLabelPhoto(input)
+          if (seq !== ocrSeq.current) return
+          setSmallPhoto(prepared.small)
+          photo = prepared.photo
+        } catch {
+          if (seq === ocrSeq.current) setLabelProblem('照片无法读取或体积过大，请裁剪为清晰的 JPG、PNG，或直接填写配料表。')
+          return
+        }
+        setOcrPreviewUrl(URL.createObjectURL(photo))
+        res = await crossHazardApi.scanLabelImage(photo)
+      }
       if (seq !== ocrSeq.current) return
+      if (!manual) setLabelText(res.extractedText || '')
       if (!res.hasIngredientList || !res.detectedIngredients?.length) {
-        notify('未识别到完整配料表，请补拍配料区域', { variant: 'warning' })
+        setLabelProblem('未识别到完整配料表，请补拍或填写包装原文。')
         return
       }
       setOcrResult(res)
-      notify('配料表 OCR 识图评估完成', {
-        description: `识别成分 ${res.detectedIngredients.length} 项` +
-          (res.mlPrediction?.needsHumanReview ? '，请人工核对原始包装' : ''),
-        variant: res.mlPrediction?.needsHumanReview ? 'warning' : 'success',
-      })
     } catch {
-      // client interceptor already notifies the user on API errors
+      if (seq === ocrSeq.current) setLabelProblem(manual
+        ? '本次未能完成核对。请保留配料表标题和完整原文，检查后重试。'
+        : '本次未能完成识别。请换一张清晰照片，或直接填写配料表。')
     } finally {
       if (seq === ocrSeq.current) setOcrScanning(false)
     }
   }
+
+  const runOcrFile = (file: File) => runLabel(file)
+
+  useEffect(() => {
+    if (ocrResult && !isStaffOrAdmin && window.matchMedia?.('(max-width: 1023px)').matches) {
+      labelReport.current?.scrollIntoView?.({ block: 'start' })
+    }
+  }, [ocrResult, isStaffOrAdmin])
 
   const runDemoLabelScan = async (variant: 'hazard' | 'negated' = 'hazard') => {
     const canvas = document.createElement('canvas')
@@ -479,7 +536,7 @@ export function CrossHazardPlaygroundPage() {
           </TabsTrigger>
           <TabsTrigger value="ocr" className="shrink-0 gap-1.5">
             <ScanSearch className="h-3.5 w-3.5" />
-            {isStaffOrAdmin ? '配料表拍照识图' : '配料识图'}
+            {isStaffOrAdmin ? '配料表拍照识图' : '查包装食品'}
           </TabsTrigger>
           <TabsTrigger value="multi" className="shrink-0 gap-1.5">
             <Flame className="h-3.5 w-3.5" />
@@ -498,10 +555,10 @@ export function CrossHazardPlaygroundPage() {
           </TabsTrigger>
         </TabsList>
         <div className="flex flex-wrap items-center gap-2">
-          {singleReport?.mlPrediction?.routedDomain && (
+          {activeTab === 'single' && singleReport?.mlPrediction?.routedDomain && (
             <DomainTag domain={singleReport.mlPrediction.routedDomain} />
           )}
-          {singleReport?.mlPrediction?.modelArchitecture && (
+          {activeTab === 'single' && singleReport?.mlPrediction?.modelArchitecture && (
             <ModelInfoTip
               label={
                 singleReport.mlPrediction.routedDomain === 'US'
@@ -1211,39 +1268,44 @@ export function CrossHazardPlaygroundPage() {
 
       {/* Mode 4: Packaging Label RapidOCR + PyTorch Scanner */}
       <TabsContent value="ocr">
-        <div className="grid gap-6 lg:grid-cols-12">
-          <div className="space-y-4 lg:col-span-5">
-            <Card>
+        <div ref={packageStart} className={cn('grid scroll-mt-24 gap-6 lg:grid-cols-12',
+          !isStaffOrAdmin && 'reader-package', !ocrResult && !isStaffOrAdmin && 'awaiting-label')}>
+          <div className="min-w-0 space-y-4 lg:col-span-5">
+            {!isStaffOrAdmin && <PackageLookup key={locationKey} initialCode={typeof state?.barcode === 'string' ? state.barcode : ''}
+              onChangeProduct={resetLabel} />}
+            <Card className={isStaffOrAdmin ? undefined : 'label-input'}>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
                   <ScanSearch className="h-4 w-4 text-primary" />
-                  上传包装配料表图片
+                  {isStaffOrAdmin ? '上传包装配料表图片' : '核对手里的配料表'}
                 </CardTitle>
                 <CardDescription>
-                  {publicSite ? '图片会发往服务器即时识别，不保存到平台相册。请裁剪到配料表区域，避免包含人脸、地址等个人信息。' :
-                    '离线识别中英文包装文字，自动排查食品添加剂、致敏原与高加工风险'}
+                  {isStaffOrAdmin ? '靠近包装，避开反光，拍全配料表标题、配料和过敏原提示。照片或文字会发到本站分析，请避开个人信息。' :
+                    '拍全配料表和过敏原提示，也可手动填写。照片或文字将提交本站分析，请避开个人信息。'}
+                  {publicSite && '照片不会保存到平台相册。'}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-muted/30 p-6 text-center transition hover:border-primary/60">
-                  <ImagePlus className="h-7 w-7 text-primary" />
-                  <span className="text-xs font-medium text-foreground">
-                    {ocrScanning ? '正在智能识图分析中...' : '点击选择食品包装配料表照片 (JPG / PNG ≤ 5MB)'}
-                  </span>
-                  <input
-                    type="file"
-                    accept=".jpg,.jpeg,.png,.gif,image/jpeg,image/png,image/gif"
-                    className="hidden"
-                    disabled={ocrScanning}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0]
-                      if (f) void runOcrFile(f)
-                      e.target.value = ''
-                    }}
-                  />
-                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {(['camera', 'album'] as const).map(mode =>
+                    <label key={mode} className={cn('flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border px-2 py-3 text-center text-sm font-medium focus-within:ring-2 focus-within:ring-ring',
+                      mode === 'camera' ? 'border-primary bg-primary text-primary-foreground' : 'border-border hover:bg-muted/60')}>
+                      <ImagePlus className="h-4 w-4 shrink-0" />
+                      {mode === 'camera' ? '拍配料表' : '从相册选择'}
+                      <input type="file" accept="image/*" className="sr-only"
+                        capture={mode === 'camera' ? 'environment' : undefined}
+                        onChange={event => {
+                          const file = event.target.files?.[0]
+                          if (file) void runOcrFile(file)
+                          event.target.value = ''
+                        }} />
+                    </label>)}
+                </div>
+                {ocrScanning && <p role="status" className="text-sm">正在核对配料和本人档案…</p>}
+                {smallPhoto && <p className="rounded-xl bg-muted p-3 text-sm">照片分辨率较低，容易漏字。请尽量选择相机原图，避免使用缩略图。</p>}
+                {labelProblem && <p role="alert" className="text-sm text-destructive">{labelProblem}</p>}
 
-                <div className="grid gap-2 sm:grid-cols-2">
+                {isStaffOrAdmin && <div className="grid gap-2 sm:grid-cols-2">
                   <Button
                     type="button"
                     variant="outline"
@@ -1264,7 +1326,7 @@ export function CrossHazardPlaygroundPage() {
                     <ShieldCheck className="h-3.5 w-3.5 text-[#059669]" />
                     示例 2：“不含花生”豁免测试
                   </Button>
-                </div>
+                </div>}
 
                 {ocrPreviewUrl && (
                   <div className="overflow-hidden rounded-xl border border-border bg-background p-2">
@@ -1276,7 +1338,32 @@ export function CrossHazardPlaygroundPage() {
                   </div>
                 )}
 
-                {ocrResult?.extractedText && (
+                {!isStaffOrAdmin && <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <label className="text-sm font-medium" htmlFor="label-text">
+                      {ocrPreviewUrl ? '对照包装，校正识别文字' : '也可以手动填写配料表'}
+                    </label>
+                    <span className="text-xs text-muted-foreground">{labelText.length}/2000</span>
+                  </div>
+                  <textarea ref={labelEditor} id="label-text" rows={5} value={labelText}
+                    aria-describedby="label-hint" disabled={ocrScanning} autoComplete="off" spellCheck={false}
+                    className="block w-full resize-y rounded-xl border border-border bg-background px-3 py-2 text-base leading-relaxed focus:ring-2 focus:ring-ring"
+                    placeholder={'配料表：小麦粉、白砂糖、乳粉。\n过敏原提示：可能含有花生。'}
+                    onChange={event => {
+                      setOcrResult(null)
+                      setLabelProblem('')
+                      setLabelText(event.target.value)
+                    }} />
+                  <p id="label-hint" className="text-xs leading-relaxed text-muted-foreground">
+                    从“配料表”或“Ingredients”开始，保留“不含”“可能含有”和共用产线等原文。可另起一行填写营养表和计量单位。
+                  </p>
+                  <Button className="h-11 w-full" type="button" disabled={ocrScanning || !labelText.trim() || labelText.length > 2000}
+                    onClick={() => void runLabel(labelText)}>
+                    {ocrScanning ? '核对中…' : '按填写的文字核对'}
+                  </Button>
+                  {labelText.length > 2000 && <p role="alert" className="text-xs text-destructive">文字过长，请删去与配料、致敏提示和营养无关的部分。</p>}
+                </div>}
+                {isStaffOrAdmin && ocrResult?.extractedText && (
                   <div className="space-y-1.5 rounded-xl border border-border bg-background p-3 text-xs">
                     <div className="font-semibold text-foreground">识别出的包装文字原文</div>
                     <pre className="whitespace-pre-wrap font-sans text-muted-foreground">
@@ -1288,26 +1375,30 @@ export function CrossHazardPlaygroundPage() {
             </Card>
           </div>
 
-          <div className="space-y-4 lg:col-span-7">
+          <div ref={labelReport} className="label-report min-w-0 scroll-mt-24 space-y-4 lg:col-span-7 [overflow-wrap:anywhere] [&_.rounded-full]:max-w-full [&_.rounded-full]:whitespace-normal">
             <Card>
               <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <CardTitle>配料表智能解析与风险报告</CardTitle>
-                    <CardDescription>无需手动录入，拍照即可自动核查高关注成分与致敏原</CardDescription>
+                    <CardTitle>{ocrResult ? '包装核对结果' : '配料和过敏原核对'}</CardTitle>
+                    <CardDescription className="mt-2 leading-relaxed">
+                      {ocrResult ? (labelSource === 'photo' ? '依据本次照片识别的文字。' : '依据你填写的包装文字。') : '提交实物配料表后，将结合本人档案核对。'}
+                      {smallPhoto && labelSource === 'photo' && '照片分辨率较低，请逐项核对原文。'}
+                      识别可能遗漏，未匹配到风险也不能保证安全。严重过敏时，信息不全请先暂停食用并向厂商核实。
+                    </CardDescription>
                   </div>
                   {ocrResult?.mlPrediction?.predictedLevel && (
                     <div className="flex flex-wrap items-center gap-2">
-                      <RiskBadge level={ocrResult.mlPrediction.needsHumanReview && ocrResult.mlPrediction.predictedLevel === 'SAFE'
-                        ? 'REVIEW_REQUIRED' : ocrResult.mlPrediction.predictedLevel} />
-                      {ocrResult.mlPrediction.novaProcessingLevel && (
+                      {(ocrResult.mlPrediction.predictedLevel === 'HIGH_HAZARD' || ocrResult.mlPrediction.predictedLevel === 'MEDIUM_RISK') &&
+                        <RiskBadge level={ocrResult.mlPrediction.predictedLevel} />}
+                      {isStaffOrAdmin && ocrResult.mlPrediction.novaProcessingLevel && (
                         <Badge variant="outline">
                           加工度 Lv.{ocrResult.mlPrediction.novaProcessingLevel}
                         </Badge>
                       )}
                       {ocrResult.mlPrediction.externalHazardProb != null && ocrResult.mlPrediction.externalHazardProb >= 0.6 && (
                         <Badge variant="danger">
-                          跨语种语义召回相似: {ocrResult.mlPrediction.externalHazardCategoryZh || ocrResult.mlPrediction.externalHazardCategory} (
+                          {isStaffOrAdmin ? '跨语种相似案例' : '与召回案例的文字相似，不代表本品被召回'} · {ocrResult.mlPrediction.externalHazardCategoryZh || ocrResult.mlPrediction.externalHazardCategory} (
                           {(ocrResult.mlPrediction.externalHazardProb * 100).toFixed(0)}%)
                         </Badge>
                       )}
@@ -1315,7 +1406,20 @@ export function CrossHazardPlaygroundPage() {
                     </div>
                   )}
                 </div>
-                {ocrResult?.mlPrediction && <PredictionReasoning prediction={ocrResult.mlPrediction} mode="ocr" />}
+                {!isStaffOrAdmin && ocrResult && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <Button type="button" variant="outline" className="h-10 flex-1" onClick={() => {
+                      labelEditor.current?.focus({ preventScroll: true })
+                      labelEditor.current?.scrollIntoView({ block: 'center' })
+                    }}>校对原文</Button>
+                    <Button type="button" variant="outline" className="h-10 flex-1" onClick={() => {
+                      resetLabel()
+                      navigate('/cross-hazard?tab=ocr', { replace: true, state: null })
+                      packageStart.current?.scrollIntoView({ block: 'start' })
+                    }}>查下一件</Button>
+                  </div>
+                )}
+                {isStaffOrAdmin && ocrResult?.mlPrediction && <PredictionReasoning prediction={ocrResult.mlPrediction} mode="ocr" />}
                 {ocrResult?.hasIngredientList && isStaffOrAdmin && (
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
                     <span className="text-muted-foreground">
@@ -1336,11 +1440,12 @@ export function CrossHazardPlaygroundPage() {
               <CardContent className="space-y-4">
                 {!ocrResult ? (
                   <div className="rounded-2xl border border-dashed border-border bg-muted/20 py-14 text-center text-xs text-muted-foreground">
-                    上传配料表照片或点击左侧示例按钮，即可快速识别成分风险与安全声明
+                    {ocrScanning ? '正在核对包装…' : '请提交包装上的配料表。条码仅用于查找商品资料。'}
                   </div>
                 ) : (
                   <>
                     {/* [P0-2] Personal Health Profile Verdict Banner */}
+                    {!ocrResult.personalHealthCheck && <p className="text-sm">本次未能核对本人档案，请按包装原文逐项确认。</p>}
                     {ocrResult.personalHealthCheck && (
                       <div
                         className={cn(
@@ -1349,15 +1454,13 @@ export function CrossHazardPlaygroundPage() {
                             ? 'border-red-300 bg-red-50/80 text-red-900 dark:border-red-800 dark:bg-red-950/50 dark:text-red-100'
                             : ocrResult.personalHealthCheck.verdict === 'CAUTION'
                               ? 'border-amber-300 bg-amber-50/80 text-amber-900 dark:border-amber-800 dark:bg-amber-950/45 dark:text-amber-100'
-                              : ocrResult.personalHealthCheck.verdict === 'SAFE'
-                                ? 'border-emerald-300 bg-emerald-50/75 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100'
-                                : 'border-border bg-muted/40 text-muted-foreground',
+                              : 'border-border bg-muted/40 text-foreground',
                         )}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="flex items-center gap-1.5 font-semibold">
                             <HeartPulse className="h-4 w-4" />
-                            个人健康档案实时避雷核查
+                            本人档案核对
                           </span>
                           <Badge
                             variant={
@@ -1365,9 +1468,7 @@ export function CrossHazardPlaygroundPage() {
                                 ? 'danger'
                                 : ocrResult.personalHealthCheck.verdict === 'CAUTION'
                                   ? 'warn'
-                                  : ocrResult.personalHealthCheck.verdict === 'SAFE'
-                                    ? 'safe'
-                                    : 'outline'
+                                  : 'outline'
                             }
                           >
                             {ocrResult.personalHealthCheck.verdict === 'AVOID'
@@ -1376,19 +1477,24 @@ export function CrossHazardPlaygroundPage() {
                                   ? '请核对风险提示'
                                 : ocrResult.personalHealthCheck.verdict === 'SAFE'
                                   ? '未发现已登记的直接冲突'
-                                  : '尚未建档'}
+                                  : ocrResult.personalHealthCheck.verdict === 'NO_PROFILE'
+                                    ? '尚未建档'
+                                    : '暂无可核对项'}
                           </Badge>
                         </div>
                         <p>{ocrResult.personalHealthCheck.summary}</p>
-                        {!ocrResult.personalHealthCheck.hasProfile && (
+                        {(!ocrResult.personalHealthCheck.hasProfile || ocrResult.personalHealthCheck.verdict === 'NO_RISK_ITEMS') && (
                           <Button
                             type="button"
                             variant="outline"
                             size="sm"
                             className="h-7 text-xs"
-                            onClick={() => navigate('/personal-warning')}
+                            onClick={() => {
+                              if (!isStaffOrAdmin) labelReturn?.keep(labelText)
+                              navigate('/personal-warning?tab=profile')
+                            }}
                           >
-                            前往建立个人健康档案 &rarr;
+                            {ocrResult.personalHealthCheck.hasProfile ? '补充本人档案' : '前往建立个人健康档案'} &rarr;
                           </Button>
                         )}
                         {(ocrResult.personalHealthCheck.matchedUserAllergens?.length ?? 0) > 0 && (
@@ -1459,7 +1565,7 @@ export function CrossHazardPlaygroundPage() {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-semibold text-foreground">高关注添加剂：</span>
                         {ocrResult.highConcernAdditives.length === 0 ? (
-                          <span className="text-muted-foreground">未检出高关注合成添加剂</span>
+                          <span className="text-muted-foreground">本次文字中未识别到高关注添加剂</span>
                         ) : (
                           ocrResult.highConcernAdditives.map((a) => (
                             <Badge key={a} variant="danger">
@@ -1471,7 +1577,7 @@ export function CrossHazardPlaygroundPage() {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-semibold text-foreground">致敏物质提示：</span>
                         {ocrResult.matchedAllergenHints.length === 0 ? (
-                          <span className="text-muted-foreground">无常见致敏提示</span>
+                          <span className="text-muted-foreground">文字中未识别到明确项，请核对包装</span>
                         ) : (
                           ocrResult.matchedAllergenHints.map((h) => (
                             <Badge key={h} variant="warn">
@@ -1483,10 +1589,10 @@ export function CrossHazardPlaygroundPage() {
                       <div className="flex flex-wrap items-center gap-1.5 pt-1">
                         <span className="font-semibold text-foreground">包装否定声明</span>
                         {(ocrResult.negatedClaims?.length ?? 0) === 0 ? (
-                          <span className="text-muted-foreground">未检测到否定/零添加豁免声明</span>
+                          <span className="text-muted-foreground">未识别到“不含”或“零添加”等声明</span>
                         ) : (
                           ocrResult.negatedClaims?.map((c, idx) => (
-                            <Badge key={`${c}-${idx}`} variant="safe">
+                            <Badge key={`${c}-${idx}`} variant="outline">
                               {c}
                             </Badge>
                           ))
@@ -1496,7 +1602,7 @@ export function CrossHazardPlaygroundPage() {
                         <div className="space-y-1.5 rounded-lg bg-amber-50 p-3 text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
                           <p className="font-semibold">可能含有或共用产线 · 请核对原包装</p>
                           <p>{(ocrResult.mayContainClaims?.length ? ocrResult.mayContainClaims : ocrResult.mayContainAllergens)?.join('、')}</p>
-                          <p>这些提示单独保留，不自动作为配方导入。</p>
+                          {isStaffOrAdmin && <p>这些提示单独保留，不自动作为配方导入。</p>}
                         </div>
                       )}
                       <div className="flex flex-wrap items-center gap-1.5 pt-1">
@@ -1570,7 +1676,7 @@ export function CrossHazardPlaygroundPage() {
                       <div className="space-y-2 rounded-xl border border-rose-200/70 bg-rose-50/35 p-3.5 text-xs dark:border-rose-900/60 dark:bg-rose-950/20">
                         <div className="flex items-center gap-1.5 font-semibold text-foreground">
                           <ShieldAlert className="h-4 w-4 text-rose-500" />
-                          命中高危成分与 GB 7718 致敏防控提示 ({ocrResult.matchedHazardGuides!.length})
+                          {isStaffOrAdmin ? '命中高危成分与 GB 7718 致敏防控提示' : '相关成分与过敏原说明'} ({ocrResult.matchedHazardGuides!.length})
                         </div>
                         <div className="grid gap-2 sm:grid-cols-2">
                           {ocrResult.matchedHazardGuides!.map((g) => (
@@ -1645,7 +1751,9 @@ export function CrossHazardPlaygroundPage() {
                     })()}
 
                     {ocrResult.mlPrediction && (
-                      <>
+                      <details open={isStaffOrAdmin}>
+                        <summary className="mb-3 cursor-pointer text-sm font-medium">模型分析详情</summary>
+                        {!isStaffOrAdmin && <PredictionReasoning prediction={ocrResult.mlPrediction} mode="ocr" />}
                         <div className="grid gap-4 md:grid-cols-2">
                           <div className="rounded-2xl border border-border bg-background/60 p-3">
                             <RiskGaugeChart
@@ -1671,7 +1779,7 @@ export function CrossHazardPlaygroundPage() {
                           <div className="mb-2 text-xs font-semibold">8 类潜在致敏原预测分布</div>
                           <ProbabilityBars items={ocrResult.mlPrediction.predictedAllergens} maxItems={6} />
                         </div>
-                      </>
+                      </details>
                     )}
                   </>
                 )}

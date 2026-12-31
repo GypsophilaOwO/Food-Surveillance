@@ -35,6 +35,7 @@ import java.util.stream.Collectors;
 @Slf4j
 @Service
 public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionService {
+    private static final Set<String> EMPTY_PROFILE_ITEMS = Set.of("无", "没有", "暂无", "none", "null");
     @org.springframework.beans.factory.annotation.Value("${food.public-site:false}")
     private boolean publicSite;
 
@@ -455,21 +456,29 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
     }
 
     @Override
+    public OcrScanResultVO scanLabelText(String text) {
+        return checkedLabel(mlInferenceEngine.scanFoodLabelText(text), null);
+    }
+
+    private OcrScanResultVO checkedLabel(OcrScanResultVO result, String imageUrl) {
+        if (result == null) {
+            throw new RuntimeException("配料分析服务暂未连接，请稍后重试");
+        }
+        if (!Boolean.TRUE.equals(result.getHasIngredientList()) || result.getDetectedIngredients() == null
+                || result.getDetectedIngredients().isEmpty()) {
+            throw new IllegalArgumentException("未确认配料表，请提供配料标题和完整配料");
+        }
+        result.setImageUrl(imageUrl);
+        enrichOcrWithAuthorityAndPersonalProfile(result);
+        return result;
+    }
+
+    @Override
     public OcrScanResultVO scanLabelImage(MultipartFile file) {
         FileStorageService.StoredImage saved = publicSite
                 ? fileStorageService.validateForAnalysis(file) : fileStorageService.validateAndStoreImage(file);
         try {
-            OcrScanResultVO ocrResult = mlInferenceEngine.scanFoodLabelImage(saved.bytes(), saved.filename());
-            if (ocrResult == null) {
-                throw new RuntimeException("智能识图分析服务暂未连接，请稍后重试或联系管理员检查服务状态");
-            }
-            if (!Boolean.TRUE.equals(ocrResult.getHasIngredientList()) || ocrResult.getDetectedIngredients() == null
-                    || ocrResult.getDetectedIngredients().isEmpty()) {
-                throw new IllegalArgumentException("未确认配料表区域，请补拍完整配料表并确认识图服务已更新");
-            }
-            ocrResult.setImageUrl(saved.url());
-            enrichOcrWithAuthorityAndPersonalProfile(ocrResult);
-            return ocrResult;
+            return checkedLabel(mlInferenceEngine.scanFoodLabelImage(saved.bytes(), saved.filename()), saved.url());
         } catch (RuntimeException failure) {
             try {
                 fileStorageService.discard(saved);
@@ -605,13 +614,17 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
             return;
         }
         UserHealthProfile profile = userHealthProfileService.getByUserId(currentUserId);
-        if (profile == null || java.util.stream.Stream.of(profile.getAllergens(), profile.getChronicConditions(),
-                profile.getMetabolicTraits(), profile.getCurrentMedications()).noneMatch(v -> v != null && !v.isBlank())) {
-            Map<String, Object> noProfile = new LinkedHashMap<>();
-            noProfile.put("hasProfile", false);
-            noProfile.put("verdict", "NO_PROFILE");
-            noProfile.put("summary", "尚未配置个人健康档案，前往「个人健康与点餐预警」建档后即可拍照自动核查个人忌口与药食冲突。");
-            ocrResult.setPersonalHealthCheck(noProfile);
+        if (profile == null) {
+            ocrResult.setPersonalHealthCheck(Map.of("hasProfile", false, "verdict", "NO_PROFILE",
+                    "summary", "还没有本人档案。可先查看下方的包装信息，建档后再核对个人风险。"));
+            return;
+        }
+        if (java.util.stream.Stream.of(profile.getAllergens(), profile.getChronicConditions(),
+                profile.getMetabolicTraits(), profile.getCurrentMedications()).filter(Objects::nonNull)
+                .flatMap(v -> Arrays.stream(v.split("[,，、;；\\s]+")))
+                .noneMatch(v -> !v.isBlank() && !EMPTY_PROFILE_ITEMS.contains(v.toLowerCase(Locale.ROOT)))) {
+            ocrResult.setPersonalHealthCheck(Map.of("hasProfile", true, "verdict", "NO_RISK_ITEMS",
+                    "summary", "本人档案已保存，暂无过敏原、慢病、代谢特质或用药可供核对。饮食偏好不参与本次判断。"));
             return;
         }
 
@@ -630,7 +643,7 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
                         .replaceAll("^(对|忌吃|忌食|忌|不吃|不能吃|严禁|禁止)+", "")
                         .replaceAll("(过敏源|致敏原|过敏|不耐受|禁忌)+$", "")
                         .trim();
-                if (ua.isEmpty() || Set.of("无", "没有", "暂无", "none", "null").contains(ua.toLowerCase(Locale.ROOT))) {
+                if (ua.isEmpty() || EMPTY_PROFILE_ITEMS.contains(ua.toLowerCase(Locale.ROOT))) {
                     continue;
                 }
                 List<String> expandedAllergens = expandOcrAllergenKeywords(ua);
@@ -642,7 +655,7 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
                 // 兼容旧版 OCR 把同一微量成分同时放入配方与提示列表的响应。
                 boolean hitPresent = hints.stream().anyMatch(h -> h != null && !h.isBlank()
                         && !h.contains("微量/共线")
-                        && expandedAllergens.stream().anyMatch(k -> h.toLowerCase(Locale.ROOT).contains(k) || k.contains(h.toLowerCase(Locale.ROOT))))
+                        && expandedAllergens.stream().anyMatch(k -> h.toLowerCase(Locale.ROOT).contains(k)))
                         || (!excluded && !possible
                         && expandedAllergens.stream().anyMatch(presentBlobLower::contains));
                 if (hitPresent) {
@@ -660,21 +673,29 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
         double sodium100g = nut != null && nut.get("sodium100g") instanceof Number n ? n.doubleValue() : 0.0;
         double sugars100g = nut != null && nut.get("sugars100g") instanceof Number n ? n.doubleValue() : 0.0;
 
-        if ((chronic.contains("血压") || chronic.contains("肾") || chronic.contains("心衰"))
-                && (sodium100g >= 0.6 || presentBlob.contains("食用盐") || presentBlob.contains("亚硝酸钠") || presentBlob.contains("酱油"))) {
-            userChronicHits.add("本品含钠偏高，高血压/限钠人群建议控制摄入份量");
+        if (chronic.contains("血压") || chronic.contains("肾") || chronic.contains("心衰") || chronic.contains("限钠")) {
+            if (sodium100g >= 0.6) {
+                userChronicHits.add("识别的钠含量偏高，请核对营养表中的钠含量和实际食用份量");
+            } else if (presentBlob.contains("食用盐") || presentBlob.contains("食盐") || presentBlob.contains("亚硝酸钠") || presentBlob.contains("酱油")) {
+                userChronicHits.add("配料中有含钠成分，请核对营养表中的钠含量和食用份量");
+            } else if (nut == null || !(nut.get("sodium100g") instanceof Number)) {
+                userChronicHits.add("缺少钠含量，无法核对限钠需求，请查看营养成分表");
+            }
         }
-        if (chronic.contains("糖")
-                && (sugars100g >= 10.0 || presentBlob.contains("白砂糖") || presentBlob.contains("果糖") || presentBlob.contains("糖浆"))) {
-            userChronicHits.add("本品含添加糖或精制糖浆，控糖及糖尿病人群慎选");
+        if (chronic.contains("糖尿病") || chronic.contains("控糖") || chronic.contains("血糖") || chronic.contains("限糖")) {
+            if (sugars100g >= 10.0 || presentBlob.contains("白砂糖") || presentBlob.contains("果糖") || presentBlob.contains("糖浆")) {
+                userChronicHits.add("识别到糖含量偏高或含糖配料，请核对营养表和实际食用份量");
+            } else if (nut == null || !(nut.get("sugars100g") instanceof Number)) {
+                userChronicHits.add("缺少糖含量，无法核对控糖需求，不能把碳水化合物含量直接当成糖含量");
+            }
         }
         if ((chronic.contains("痛风") || chronic.contains("尿酸"))
                 && (presentBlob.contains("果糖") || presentBlob.contains("海鲜") || presentBlob.contains("虾")
                     || presentBlob.contains("贝") || presentBlob.contains("核苷酸") || presentBlob.contains("啤酒"))) {
             userChronicHits.add("本品含高嘌呤或高果糖负荷成分，高尿酸/痛风人群建议回避");
         }
-        if (chronic.contains("乳糖") && (presentBlob.contains("牛奶") || presentBlob.contains("乳粉") || presentBlob.contains("乳清") || presentBlob.contains("奶油"))) {
-            userChronicHits.add("本品含乳制品成分，乳糖不耐受人群易引起腹胀不适");
+        if (chronic.contains("乳糖") && (presentBlob.contains("牛奶") || presentBlob.contains("牛乳") || presentBlob.contains("乳粉") || presentBlob.contains("乳清") || presentBlob.contains("奶油"))) {
+            userChronicHits.add("发现乳制品成分，请另行核对乳糖含量，乳糖不耐受与牛奶过敏需要分别判断");
         }
         if ((chronic.contains("苯丙酮") || chronic.toUpperCase(Locale.ROOT).contains("PKU")) && presentBlob.contains("阿斯巴甜")) {
             userChronicHits.add("【极高危】本品含阿斯巴甜，苯丙酮尿症(PKU)患者严禁食用");
@@ -734,6 +755,10 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
         } else if (!userChronicHits.isEmpty() || !userDrugHits.isEmpty() || !userMayContainHits.isEmpty()) {
             verdict = "CAUTION";
             summary = "发现需要核对的个人风险提示，请查看下方证据并比对包装原文。";
+        } else if (!presentBlob.isBlank() && presentBlob.codePoints()
+                .noneMatch(c -> Character.UnicodeScript.of(c) == Character.UnicodeScript.HAN)) {
+            verdict = "CAUTION";
+            summary = "未识别到中文配料，外文词汇覆盖有限。请对照实物中文标签或向厂商核实过敏原。";
         } else if (Boolean.FALSE.equals(ocrResult.getHasIngredientList()) || presentTokens.isEmpty()
                 || (ocrResult.getHasIngredientList() == null && ocrResult.getExtractedText() != null
                     && ocrResult.getExtractedText().matches("(?s).*(食品名称|产品名称|净含量|营养成分表|保质期).*"))
@@ -767,8 +792,8 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
         if (low.contains("海鲜") || low.contains("水产")) {
             return List.of("海鲜", "水产", "海虾", "虾", "蟹", "鱼", "贝", "牡蛎", "生蚝", "鱿鱼", "三文鱼");
         }
-        if (low.contains("奶") || low.contains("乳")) {
-            return List.of("牛奶", "鲜牛奶", "乳制品", "乳粉", "奶粉", "奶油", "黄油", "奶酪", "芝士", "乳清", "炼乳", "酸奶");
+        if (low.contains("奶") || low.contains("乳") || low.contains("酪蛋白") || low.equals("milk")) {
+            return List.of("牛奶", "牛乳", "乳制品", "乳粉", "乳蛋白", "乳固体", "酪蛋白", "奶粉", "稀奶油", "黄油", "奶酪", "芝士", "乳清", "炼乳", "酸奶");
         }
         if (low.contains("小麦") || low.contains("麸质")) {
             return List.of("小麦", "麸质", "面粉", "麦芽", "大麦", "燕麦");
@@ -779,8 +804,9 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
         if (low.contains("大豆") || low.contains("黄豆")) {
             return List.of("大豆", "黄豆", "豆腐", "豆浆", "豆干", "腐竹", "大豆卵磷脂", "酱油");
         }
-        if (low.contains("蛋")) {
-            return List.of("蛋类", "鸡蛋", "鸭蛋", "蛋黄", "蛋白", "蛋液", "蛋黄酱");
+        if (low.equals("蛋") || low.contains("鸡蛋") || low.contains("鸭蛋") || low.contains("蛋类")
+                || low.contains("蛋清") || low.contains("蛋黄") || low.equals("egg")) {
+            return List.of("蛋类", "鸡蛋", "鸭蛋", "蛋黄", "蛋清", "全蛋粉", "蛋液");
         }
         if (low.contains("花生")) {
             return List.of("花生", "花生碎", "花生酱", "花生油");

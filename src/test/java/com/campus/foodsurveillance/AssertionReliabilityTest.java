@@ -60,12 +60,43 @@ class AssertionReliabilityTest {
     }
 
     private Map<String, Object> evaluate(OcrScanResultVO ocr) {
+        return evaluate(ocr, UserHealthProfile.builder().allergens("花生").build());
+    }
+
+    private Map<String, Object> evaluate(OcrScanResultVO ocr, UserHealthProfile profile) {
         UserContext.setCurrentUserId(1L);
         var profiles = mock(UserHealthProfileService.class);
-        when(profiles.getByUserId(1L)).thenReturn(UserHealthProfile.builder().allergens("花生").build());
+        when(profiles.getByUserId(1L)).thenReturn(profile);
         var service = new CrossHazardDetectionServiceImpl(null, null, null, null, null, null, null, null, null, profiles, null);
         service.enrichOcrWithAuthorityAndPersonalProfile(ocr);
         return ocr.getPersonalHealthCheck();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"生牛乳", "脱脂乳粉", "酪蛋白酸钠", "乳清蛋白"})
+    void milkProteinsAreNotEggs(String ingredient) {
+        var data = OcrScanResultVO.builder().hasIngredientList(true)
+                .detectedIngredients(List.of(ingredient, "大豆蛋白", "乳化剂")).build();
+        var check = evaluate(data, UserHealthProfile.builder().allergens("牛奶,鸡蛋").build());
+        assertEquals("AVOID", check.get("verdict"));
+        var hits = (List<?>) check.get("matchedUserAllergens");
+        assertEquals(1, hits.size());
+        assertTrue(hits.get(0).toString().contains("牛奶"));
+    }
+
+    @Test
+    void missingSugarAndSodiumAreNotZerosAndSaltIsNotAQuantity() {
+        var profile = UserHealthProfile.builder().chronicConditions("高血压,糖尿病").build();
+        var data = OcrScanResultVO.builder().hasIngredientList(true).detectedIngredients(List.of("水"))
+                .extractedNutrition(Map.of("carbohydrates100g", 30.0)).build();
+        var check = evaluate(data, profile);
+        assertEquals("CAUTION", check.get("verdict"));
+        assertEquals(2, ((List<?>)check.get("matchedUserChronicRisks")).size());
+        data.setExtractedNutrition(Map.of("sodium100g", 0.0, "sugars100g", 0.0));
+        assertEquals(List.of(), evaluate(data, profile).get("matchedUserChronicRisks"));
+        data.setDetectedIngredients(List.of("水", "食用盐"));
+        data.setExtractedNutrition(null);
+        assertFalse(evaluate(data, profile).get("matchedUserChronicRisks").toString().contains("偏高"));
     }
 
     @Test
@@ -83,6 +114,26 @@ class AssertionReliabilityTest {
         ocr.setNegatedAllergens(List.of("花生"));
         ocr.setMayContainClaims(List.of("生产线也加工花生"));
         assertEquals("CAUTION", evaluate(ocr).get("verdict"));
+    }
+
+    @Test
+    void aPreferenceAloneDoesNotGrantClearanceOrAskForDuplicateEnrollment() {
+        var label = OcrScanResultVO.builder().hasIngredientList(true).detectedIngredients(List.of("花生")).build();
+        assertEquals("NO_PROFILE", evaluate(label, null).get("verdict"));
+        var saved = UserHealthProfile.builder().dietaryPreference("少油").allergens("无").currentMedications("NONE").build();
+        var result = evaluate(label, saved);
+        assertEquals(true, result.get("hasProfile"));
+        assertEquals("NO_RISK_ITEMS", result.get("verdict"));
+        saved.setAllergens("无，花生");
+        assertEquals("AVOID", evaluate(label, saved).get("verdict"));
+    }
+
+    @Test
+    void foreignLanguageWithoutMatchesStillRequiresLabelReview() {
+        var ocr = OcrScanResultVO.builder().hasIngredientList(true)
+                .detectedIngredients(List.of("eau", "sucre")).build();
+        assertEquals("CAUTION", evaluate(ocr).get("verdict"));
+        assertTrue(evaluate(ocr).get("summary").toString().contains("外文"));
     }
 
     @Test

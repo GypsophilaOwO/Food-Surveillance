@@ -263,23 +263,28 @@ public class DlServiceClient {
     }
 
     public OcrScanResultVO scanLabelImage(byte[] imageBytes, String filename) {
+        String safeName = (filename != null && !filename.isBlank()) ? filename : "label.png";
+        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+        body.add("file", new ByteArrayResource(imageBytes) {
+            @Override
+            public String getFilename() {
+                return safeName;
+            }
+        });
+        return reviewLabel("ocr-label", MediaType.MULTIPART_FORM_DATA, body);
+    }
+
+    public OcrScanResultVO scanLabelText(String text) {
+        return reviewLabel("label-text", MediaType.APPLICATION_JSON, Map.of("text", text));
+    }
+
+    private OcrScanResultVO reviewLabel(String path, MediaType type, Object body) {
         if (!enabled || !bulkhead.tryAcquire()) {
             return null;
         }
         try {
-            String safeName = (filename != null && !filename.isBlank()) ? filename : "label.png";
-            ByteArrayResource resource = new ByteArrayResource(imageBytes) {
-                @Override
-                public String getFilename() {
-                    return safeName;
-                }
-            };
-
-            MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
-            body.add("file", resource);
-
-            ResponseEntity<OcrScanResultVO> resp = ocrRestClient.post().uri(baseUrl + "/predict/ocr-label/review")
-                    .contentType(MediaType.MULTIPART_FORM_DATA).body(body).retrieve().toEntity(OcrScanResultVO.class);
+            ResponseEntity<OcrScanResultVO> resp = ocrRestClient.post().uri(baseUrl + "/predict/" + path + "/review")
+                    .contentType(type).body(body).retrieve().toEntity(OcrScanResultVO.class);
             if (resp.getStatusCode().is2xxSuccessful()) {
                 var scan = resp.getBody();
                 if (scan == null || scan.getMlPrediction() == null || !validPrediction(scan.getMlPrediction())) {
@@ -292,13 +297,12 @@ public class DlServiceClient {
         } catch (HttpStatusCodeException e) {
             int code = e.getStatusCode().value();
             String detail = extractFastApiDetail(e.getResponseBodyAsString());
-            if (code >= 400 && code < 500) {
-                log.warn("PyTorch /predict/ocr-label 校验拒收 ({}): {}", code, detail);
-                throw new IllegalArgumentException(detail != null ? detail : "图片中未识别到清晰的配料文字，请更换更清晰的图片");
+            if (code == 400 || code == 413 || code == 422) {
+                throw new IllegalArgumentException(detail != null ? detail : "请核对完整的配料表后重试");
             }
-            log.warn("PyTorch /predict/ocr-label 服务端异常 ({}): {}", code, detail != null ? detail : e.getMessage());
+            log.warn("包装核对服务 {} 响应异常 ({})", path, code);
         } catch (Exception e) {
-            log.warn("PyTorch /predict/ocr-label 识图分析失败: {}", e.getMessage());
+            log.warn("包装核对服务 {} 调用失败 ({})", path, e.getClass().getSimpleName());
         } finally {
             bulkhead.release();
         }

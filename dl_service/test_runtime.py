@@ -12,6 +12,20 @@ from pydantic import ValidationError
 
 
 class RuntimeTest(unittest.IsolatedAsyncioTestCase):
+    def test_ingredient_view_takes_priority_over_more_nutrition_fields(self):
+        raw = io.BytesIO()
+        Image.new("RGB", (720, 210)).save(raw, format="PNG")
+        ingredient = ([[[0, 0], [230, 0], [230, 28], [0, 28]], "配料表：生牛乳", .95],)
+        numbers = ([[[0, 0], [230, 0], [230, 28], [0, 28]], "营养成分表", .95],)
+        for order in ((ingredient, numbers), (numbers, ingredient)):
+            fields = [{"fieldsMatched": [] if x == ingredient else ["sodium100g"]} for x in order]
+            with patch.object(ocr_analyzer, "_OCR_ENGINE", side_effect=[(x, None) for x in order]), \
+                    patch.object(ocr_analyzer, "extract_nutrition_kv_from_boxes", side_effect=fields), \
+                    patch.object(ocr_analyzer, "detect_needs_rotation", return_value=None):
+                result = ocr_analyzer.extract_ocr_with_layout(raw.getvalue())
+            self.assertEqual(result["lines"], ["配料表：生牛乳"])
+            self.assertEqual(result["nutritionKv"]["fieldsMatched"], [])
+
     def test_ocr_enforces_image_contract_before_decoding(self):
         engine = Mock()
         with patch.object(ocr_analyzer, "_OCR_ENGINE", engine):

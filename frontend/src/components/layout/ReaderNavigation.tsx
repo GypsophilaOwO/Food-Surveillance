@@ -6,7 +6,7 @@ const destinations = [
   { to: '/', name: '发现', icon: Compass },
   { to: '/dishes?domain=ALL', name: '食品库', icon: Soup },
   { to: '/personal-warning', name: '饮食档案', icon: HeartPulse },
-  { to: '/cross-hazard', name: '智能检测', icon: ScanLine },
+  { to: '/cross-hazard?tab=ocr', name: '智能检测', icon: ScanLine },
 ]
 
 export function ReaderNavigation({ openMenu }: { openMenu: () => void }) {
@@ -34,10 +34,15 @@ const headings: Record<string, [string, string]> = {
 }
 
 export function ReaderTitle({ title }: { title?: string }) {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
+  const packaging = pathname === '/cross-hazard' && new URLSearchParams(search).get('tab') === 'ocr'
   const [heading, text] = headings[pathname] ?? [title, '']
   return <div className="reader-title">
-    <h1>{heading}</h1>
-    {text && <p>{text}</p>}
+    <div>
+      <h1>{packaging ? '读懂食品包装' : heading}</h1>
+      {text && <p>{packaging ? '条码查商品，实物配料表核对个人饮食风险。' : text}</p>}
+    </div>
+    {(pathname === '/dishes' || pathname === '/personal-warning') &&
+      <Link to="/cross-hazard?tab=ocr"><ScanLine size={18} />查包装食品</Link>}
   </div>
 }

@@ -462,6 +462,10 @@ public class MlInferenceEngine {
         return raw;
     }
 
+    public OcrScanResultVO scanFoodLabelText(String text) {
+        return dlServiceClient == null ? null : dlServiceClient.scanLabelText(text);
+    }
+
     public OcrScanResultVO scanFoodLabelImage(byte[] imageBytes, String filename) {
         if (dlServiceClient != null) {
             OcrScanResultVO live = dlServiceClient.scanLabelImage(imageBytes, filename);

@@ -1,6 +1,7 @@
 """可选浏览器联调。构建 Jar 与前端后执行 python -m scripts.test_trace_ui。
 需要 TEST_MYSQL_BIN、bcrypt、本机 Chrome 和可由 Node 加载的 playwright。复用一次性数据库。
 TEST_LIVE_MODELS=1 时在断开推理服务前额外建立一条现场模型工单。
+单独验收包装食品时，先用 VITE_FOOD_PUBLIC=true 构建前端，再设置 TEST_PACKAGE_UI=1。
 """
 import os
 import json
@@ -94,7 +95,8 @@ class BrowserTest(MySQLTest):
                    FILE_UPLOAD_PATH=str(datadir.parent/'uploads'))
         live = os.getenv("TEST_LIVE_MODELS") == "1"
         dl_port = ephemeral_port()
-        if live:
+        package_ui = os.getenv("TEST_PACKAGE_UI") == "1"
+        if live or package_ui:
             env.update(DL_ENABLED="true", DL_BASE_URL=f"http://127.0.0.1:{dl_port}")
         with (datadir.parent/'spring.log').open('wb') as log:
             app = subprocess.Popen([shutil.which('java'),'-jar',str(jar)],env=env,cwd=ROOT,
@@ -120,6 +122,11 @@ class BrowserTest(MySQLTest):
                 self.assertIn("post", spec["paths"]["/auth/login"])
                 self.assertIn("get", spec["paths"]["/ml-inspection/overview-stats"])
                 browser_env = dict(os.environ, TRACE_HTTP_PORT=str(http_port),TRACE_UI_PASSWORD=self.passphrase)
+                if package_ui:
+                    with self.live_models(dl_port):
+                        subprocess.run([shutil.which('node'), 'tests/package.browser.cjs'], cwd=ROOT/'frontend',
+                                       env=browser_env, check=True, timeout=180)
+                    return
                 browser_env["TRACE_UI_INSPECTION"] = self.reviewed_inspection(http_port, dl_port) if live else ""
                 subprocess.run([shutil.which('node'),'tests/trace.browser.cjs'],cwd=ROOT/'frontend',
                                env=browser_env,check=True,timeout=210)

@@ -5,7 +5,10 @@ import json
 from pathlib import Path
 
 import numpy as np
-from fastapi import APIRouter, File, UploadFile
+from anyio import to_thread
+from fastapi import APIRouter, File, HTTPException, UploadFile
+from pydantic import BaseModel, Field
+from ocr_analyzer import parse_label_lines
 
 from app import (CLASS_NAMES, DishPredictRequest, InspectionPredictRequest, app, predict_dish,
                  predict_inspection, predict_ocr_label, registry)
@@ -162,6 +165,37 @@ async def review_label(file: UploadFile = File(...)):
         result["mlPrediction"] = explain(result["mlPrediction"], observation, None,
                                          result["detectedIngredients"], CLASS_NAMES)
         return result
+
+
+class LabelText(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+
+
+def _review_label_text(text: str) -> dict:
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if not lines or len(lines) > 80:
+        raise HTTPException(422, "请填写完整配料表，最多 80 行")
+    parsed = parse_label_lines(lines)
+    if not parsed["hasIngredientList"]:
+        raise HTTPException(422, "请保留配料表标题并填写完整配料，只有品名或营养表无法核对")
+    # Keep the same public evidence fields as the image route. In particular, never
+    # expose estimated model inputs as nutrition numbers printed on the package.
+    result = {key: parsed[key] for key in (
+        "ocrLines", "extractedText", "hasIngredientList", "detectedIngredients",
+        "highConcernAdditives", "matchedAllergenHints", "negatedClaims", "negatedAllergens",
+        "negatedAdditives", "mayContainAllergens", "mayContainClaims",
+        "presentIllegalSubstances", "extractedNutrition",
+    )}
+    with capture(_food) as observation:
+        prediction = predict_dish(DishPredictRequest(**parsed["predictPayload"]))
+        result["mlPrediction"] = explain(prediction, observation, None,
+                                         result["detectedIngredients"], CLASS_NAMES)
+    return result
+
+
+@router.post("/predict/label-text/review")
+async def review_label_text(req: LabelText):
+    return await to_thread.run_sync(_review_label_text, req.text, limiter=app.state.ocr_limiter)
 
 
 app.include_router(router)

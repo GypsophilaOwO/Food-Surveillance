@@ -543,7 +543,7 @@ export interface ExtractedNutritionVO {
 
 export interface OcrPersonalHealthCheckVO {
   hasProfile: boolean
-  verdict: 'SAFE' | 'CAUTION' | 'AVOID' | 'NO_PROFILE' | string
+  verdict: 'SAFE' | 'CAUTION' | 'AVOID' | 'NO_PROFILE' | 'NO_RISK_ITEMS' | string
   summary: string
   matchedUserAllergens?: string[]
   matchedMayContainAllergens?: string[]

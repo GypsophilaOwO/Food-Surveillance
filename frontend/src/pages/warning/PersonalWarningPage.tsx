@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { LabelReturn } from '@/context/LabelReturn'
 import { useLatestQuery } from '@/hooks/useLatestQuery'
 import { QueryFailure } from '@/components/ui/query-failure'
 import {
@@ -85,13 +86,15 @@ export function PersonalWarningPage() {
 
 function ProfileWorkspace({ targetUserId }: { targetUserId: number }) {
   const { user, isAdmin, isStaffOrAdmin } = useAuth()
+  const returnToLabel = useContext(LabelReturn)
+  const navigate = useNavigate()
   const [members, setMembers] = useState<UserHealthMember[]>([])
   // null: 当前用户本人主档案; >0: 选中家庭成员档案 ID; -1: 正在新建家庭成员档案
   const [activeMemberId, setActiveMemberId] = useState<number | null>(null)
   const [memberMeta, setMemberMeta] = useState({ memberName: '', relation: '父母' })
   const [hasSavedPrimaryProfile, setHasSavedPrimaryProfile] = useState(false)
   const [params, setParams] = useSearchParams()
-  const [staffTab, setStaffTab] = useState('evaluate')
+  const [staffTab, setStaffTab] = useState(params.get('tab') === 'profile' ? 'profile' : 'evaluate')
   const tab = params.get('tab')
   const activeTab = isStaffOrAdmin ? staffTab : tab === 'profile' || tab === 'history' ? tab : 'evaluate'
   function setActiveTab(next: string) {
@@ -478,6 +481,10 @@ function ProfileWorkspace({ targetUserId }: { targetUserId: number }) {
           description: '点餐预警与拍照识图将实时应用最新过敏原、慢病及用药规则',
           variant: 'success',
         })
+        if (returnToLabel?.text && activeTab === 'profile') {
+          navigate('/cross-hazard?tab=ocr', { replace: true })
+          return
+        }
         await loadHealthProfiles(targetUserId, null)
       } else {
         const savedMember = await healthProfileApi.saveMember({
@@ -1230,6 +1237,11 @@ function ProfileWorkspace({ targetUserId }: { targetUserId: number }) {
 
         {/* Tab 2: Health Profile Editor */}
         <TabsContent value="profile">
+          {returnToLabel?.text && activeMemberId === null && (
+            <p className="mb-3 rounded-xl bg-muted p-3 text-sm">
+              已在本页暂存包装文字。保存本人档案后会带你返回核对，刷新页面将清除暂存内容。
+            </p>
+          )}
           <Card>
             <CardHeader>
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1525,6 +1537,11 @@ function ProfileWorkspace({ targetUserId }: { targetUserId: number }) {
                     }
                     placeholder="如：低嘌呤, 低盐, 避开生鲜冷食"
                   />
+                  {returnToLabel?.text && activeMemberId === null && (
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      包装核对会读取过敏原、慢病、代谢特质和常用药。请把过敏原填在对应栏目，仅填饮食偏好无法匹配。
+                    </p>
+                  )}
                 </div>
 
                 {/* Collapsible NMPA Current Medications Picker */}
@@ -1670,7 +1687,7 @@ function ProfileWorkspace({ targetUserId }: { targetUserId: number }) {
                       ? '创建成员健康档案'
                       : activeMemberId && activeMemberId > 0
                         ? '保存成员健康档案'
-                        : '保存个人健康档案'}
+                        : returnToLabel?.text ? '保存本人档案并返回核对' : '保存个人健康档案'}
                 </Button>
               </form>
             </CardContent>

@@ -1,4 +1,4 @@
-# Public web service. No host bindings. Only the connector can reach the edge.
+# Only the connector receives public traffic. Catalog lookups have a separate egress.
 name: fs-visitor
 x-local: &local
   TZ: Asia/Shanghai
@@ -57,7 +57,7 @@ services:
     image: foodsurveillance/public-backend:2.6.1
     pull_policy: never
     build: .
-    networks: [private]
+    networks: [private, lookup]
     depends_on:
       dl-service:
         condition: service_healthy
@@ -83,11 +83,30 @@ services:
       SERVER_ERROR_INCLUDE_STACKTRACE: never
       DL_ENABLED: "true"
       DL_BASE_URL: http://dl-service:8000
+      FOOD_CATALOG_BASE: http://catalog:8080
       DL_INTERNAL_TOKEN: ${DL_INTERNAL_TOKEN:?Use the website launcher}
       JWT_SECRET: ${FS_JWT_SECRET:?Use the website launcher}
       FILE_UPLOAD_PATH: /app/uploads/
     volumes:
       - upload_data:/app/uploads
+
+  catalog:
+    image: nginx:1.28-alpine
+    entrypoint: ["nginx", "-g", "daemon off;"]
+    user: nginx
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=16m,noexec,nosuid,nodev"]
+    networks: [lookup, catalog_out]
+    configs:
+      - source: catalog_config
+        target: /etc/nginx/nginx.conf
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/ready | grep -qx UP"]
+      interval: 12s
+      timeout: 4s
+      retries: 4
 
   frontend:
     image: foodsurveillance/public-frontend:2.6.1
@@ -157,7 +176,13 @@ networks:
     internal: true
   gateway:
     internal: true
+  lookup:
+    internal: true
+  catalog_out: {}
   web: {}
+configs:
+  catalog_config:
+    file: ./deploy/catalog.conf
 volumes:
   mysql_data:
   redis_data:

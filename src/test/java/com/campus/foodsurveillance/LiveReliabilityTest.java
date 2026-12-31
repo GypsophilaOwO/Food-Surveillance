@@ -92,6 +92,34 @@ class LiveReliabilityTest {
     }
 
     @Test
+    void consumerCanCheckEditedPackageTextWithoutCreatingAnImage() {
+        UserContext.setCurrentUserRole("STUDENT");
+        UserContext.setCurrentUserId(2L);
+        var scanned = detection.scanLabelText("配料表：无乳糖牛奶、白砂糖。可能含有花生。");
+        assertNull(scanned.getImageUrl());
+        assertTrue(scanned.getMatchedAllergenHints().contains("牛奶/乳制品"));
+        assertTrue(scanned.getMayContainAllergens().contains("花生"));
+        assertEquals("food-ensemble-v1", scanned.getMlPrediction().getReviewAdvice().calibrationId());
+        assertFalse(((List<?>) scanned.getPersonalHealthCheck().get("matchedMayContainAllergens")).isEmpty());
+        var corrected = detection.scanLabelText("配料表：水、花生。");
+        assertEquals("AVOID", corrected.getPersonalHealthCheck().get("verdict"));
+        assertThrows(IllegalArgumentException.class, () -> detection.scanLabelText("食品名称：牛奶"));
+    }
+
+    @Test
+    void importedLabelDistinguishesListedAndTracePeanuts() {
+        UserContext.setCurrentUserRole("STUDENT");
+        UserContext.setCurrentUserId(2L);
+        var listed = detection.scanLabelText("Ingredients : Huile de soja, navet assaisonne, piment, cacahuete.");
+        assertTrue(listed.getMatchedAllergenHints().containsAll(List.of("大豆制品", "花生")));
+        assertEquals("AVOID", listed.getPersonalHealthCheck().get("verdict"));
+        var trace = detection.scanLabelText("Ingrédients : sucre. Peut contenir des arachides.");
+        assertEquals("CAUTION", trace.getPersonalHealthCheck().get("verdict"));
+        assertEquals(List.of(), trace.getPersonalHealthCheck().get("matchedUserAllergens"));
+        assertFalse(((List<?>) trace.getPersonalHealthCheck().get("matchedMayContainAllergens")).isEmpty());
+    }
+
+    @Test
     void labelImageKeepsSharedEquipmentOutOfRecipeAndRequiresIngredients() throws Exception {
         UserContext.setCurrentUserRole("STUDENT");
         UserContext.setCurrentUserId(2L);

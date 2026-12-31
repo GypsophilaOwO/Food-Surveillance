@@ -32,7 +32,7 @@ PSEUDO_TRIGGERS: Tuple[str, ...] = (
 PRE_NEG_TRIGGERS: Tuple[str, ...] = (
     "does not contain", "do not contain", "contains no", "free of", "free from",
     "no added", "without added", "without any", "without", "absent of", "excluded",
-    "non-dairy", "non dairy", "not contain",
+    "non-dairy", "non dairy", "not contain", "sans", "ne contient pas",
     "不含有", "不包含", "未包含", "均不含", "不含任何", "不含", "零添加", "0添加", "无添加", "未添加", "不添加",
     "未加入", "未含", "未检出", "未发现", "零检出", "已去除", "已剔除", "脱除", "去除", "忌用", "免除",
     "未见", "无致敏",
@@ -54,7 +54,7 @@ POST_NEG_TRIGGERS: Tuple[str, ...] = (
 )
 
 UNCERTAIN_TRIGGERS: Tuple[str, ...] = (
-    "may contain traces of", "may contain", "traces of", "trace amounts of",
+    "may contain traces of", "may contain", "traces of", "trace amounts of", "peut contenir", "traces de",
     "manufactured in a facility", "shared equipment", "shared facility", "cross contact",
     "本产品可能含有", "本品可能含有", "可能含有", "微量", "痕量", "痕迹", "少量", "或含有", "或含",
     "产线共用", "同一生产线", "同一车间", "交叉接触",
@@ -62,7 +62,7 @@ UNCERTAIN_TRIGGERS: Tuple[str, ...] = (
 
 TERMINATION_TERMS: Tuple[str, ...] = (
     "但是", "然而", "不过", "除外", "除了", "除此以外", "但含有", "但含", "但", "惟", "而是", "同时含有", "另含",
-    "except for", "except", "excluding", "however", "nevertheless", "although", "whereas", "but", "yet",
+    "except for", "except", "excluding", "however", "nevertheless", "although", "whereas", "but", "yet", "mais",
 )
 
 CLAUSE_SPLIT_RE = re.compile(r"([,，。.;；!！?？\n()（）\[\]]+)")
@@ -73,19 +73,20 @@ CLAUSE_SPLIT_RE = re.compile(r"([,，。.;；!！?？\n()（）\[\]]+)")
 ENTITY_SPECS: List[Dict[str, object]] = [
     # 8 大致敏原
     {"canonical": "peanuts", "zh": "花生", "kind": "allergen", "allergen_group": "花生",
-     "kws": ("花生碎", "花生酱", "花生油", "花生", "peanuts", "peanut")},
+     "kws": ("花生碎", "花生酱", "花生油", "花生", "peanuts", "peanut", "arachide", "arachides",
+             "cacahuète", "cacahuètes", "cacahuete", "cacahuetes")},
     {"canonical": "milk", "zh": "牛奶/乳制品", "kind": "allergen", "allergen_group": "牛奶/乳制品",
-     "kws": ("鲜牛奶", "全脂乳", "脱脂乳", "乳制品", "稀奶油", "乳清", "酪蛋白", "牛奶", "奶粉", "奶酪", "黄油", "炼乳", "dairy", "milk", "whey", "casein", "cream", "cheese", "lactose")},
+     "kws": ("鲜牛奶", "牛乳", "全脂乳", "脱脂乳", "乳制品", "乳粉", "乳蛋白", "乳固体", "稀奶油", "乳清", "酪蛋白", "牛奶", "奶粉", "奶酪", "黄油", "炼乳", "酸奶", "芝士", "dairy", "milk", "whey", "casein", "cream", "cheese", "lactose")},
     {"canonical": "gluten", "zh": "小麦/麸质", "kind": "allergen", "allergen_group": "小麦/麸质",
      "kws": ("高筋面粉", "小麦粉", "全麦", "小麦", "面粉", "大麦", "燕麦", "麸质", "麦芽", "gluten", "wheat", "flour", "barley")},
     {"canonical": "soybeans", "zh": "大豆制品", "kind": "allergen", "allergen_group": "大豆制品",
-     "kws": ("大豆卵磷脂", "大豆磷脂", "豆制品", "豆瓣酱", "大豆", "黄豆", "豆腐", "豆干", "豆浆", "酱油", "生抽", "老抽", "soybeans", "soybean", "soy lecithin", "soy", "tofu")},
+     "kws": ("大豆卵磷脂", "大豆磷脂", "豆制品", "豆瓣酱", "大豆", "黄豆", "豆腐", "豆干", "豆浆", "酱油", "生抽", "老抽", "soybeans", "soybean", "soy lecithin", "soy", "soja", "soya", "tofu")},
     {"canonical": "nuts", "zh": "坚果类", "kind": "allergen", "allergen_group": "坚果类",
      "kws": ("树坚果", "坚果", "核桃", "杏仁", "扁桃仁", "腰果", "榛子", "开心果", "松子", "巴旦木", "碧根果", "夏威夷果",
              "tree nuts", "tree nut", "nuts", "almond", "almonds", "walnut", "walnuts", "cashew", "cashews",
              "hazelnut", "hazelnuts", "pistachio", "pistachios", "pecan", "pecans", "macadamia", "macadamias")},
     {"canonical": "eggs", "zh": "蛋类", "kind": "allergen", "allergen_group": "蛋类",
-     "kws": ("全蛋粉", "鸡蛋清", "蛋清", "蛋黄", "鸡蛋", "鸭蛋", "eggs", "egg")},
+     "kws": ("全蛋粉", "鸡蛋清", "蛋清", "蛋黄", "鸡蛋", "鸭蛋", "蛋液", "eggs", "egg")},
     {"canonical": "seafood", "zh": "海鲜/水产", "kind": "allergen", "allergen_group": "海鲜/水产",
      "kws": ("三文鱼", "基围虾", "水产", "海鲜", "海虾", "刺身", "生蚝", "牡蛎", "虾", "蟹", "鱼", "蛤", "贝", "鱿鱼", "鱼露", "蚝油", "shellfish", "crustaceans", "seafood", "shrimp", "salmon", "oyster", "fish")},
     {"canonical": "sesame", "zh": "芝麻", "kind": "allergen", "allergen_group": "芝麻",

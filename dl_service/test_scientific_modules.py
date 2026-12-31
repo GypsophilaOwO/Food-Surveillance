@@ -298,6 +298,34 @@ def test_gb28050_and_cn_canteen_calibration():
 
 
 def test_label_assertion_boundaries():
+    # Export stickers can lose accents during OCR. Keep the observed text on screen.
+    line = "Ingredients : Huile de soja, navet assaisonne, piment, cacahuete."
+    exported = parse_label_lines([line], nutrition_kv={})
+    assert exported["extractedText"] == line and exported["hasIngredientList"]
+    assert set(exported["matchedAllergenHints"]) == {"花生", "大豆制品"}
+    for claim in ("Peut contenir des cacahuètes", "Traces d’arachides"):
+        trace = parse_label_lines(["Ingrédients : eau, sans soja.", claim], nutrition_kv={})
+        assert trace["detectedIngredients"] == ["eau"]
+        assert trace["mayContainAllergens"] == ["花生"] and not trace["matchedAllergenHints"]
+        assert trace["negatedAllergens"] == ["大豆制品"]
+    denied = parse_label_lines(["Ingrédients : sucre. Ne contient pas d'arachides."], nutrition_kv={})
+    assert denied["negatedAllergens"] == ["花生"] and denied["detectedIngredients"] == ["sucre"]
+    for name in ("生牛乳", "脱脂乳粉", "乳清蛋白", "酪蛋白酸钠", "无乳糖牛奶", "零乳糖纯牛奶"):
+        text = "配料表：" + name + "。"
+        data = parse_label_lines([text], nutrition_kv={})
+        assert data["hasIngredientList"] and data["extractedText"] == text
+        assert data["matchedAllergenHints"] == ["牛奶/乳制品"], name
+    without_egg = parse_label_lines(["配料：黄豆、大豆蛋白、小麦粉、乳化剂、芝麻。不含鸡蛋。"], nutrition_kv={})
+    assert set(without_egg["matchedAllergenHints"]) == {"大豆制品", "小麦/麸质", "芝麻"}
+    assert without_egg["negatedAllergens"] == ["蛋类"]
+    after_table = parse_label_lines(["配料：水、白砂糖", "营养成分表", "蛋白质 6g", "致敏原信息：含乳、蛋，可能含有花生。"], nutrition_kv={})
+    assert after_table["detectedIngredients"] == ["水", "白砂糖"]
+    assert set(after_table["matchedAllergenHints"]) == {"牛奶/乳制品", "蛋类"}
+    assert after_table["mayContainAllergens"] == ["花生"]
+    assert "sugars100g" not in after_table["extractedNutrition"]
+    traces = parse_label_lines(["配料表：水、盐。可能含乳、蛋。"], nutrition_kv={})
+    assert not traces["matchedAllergenHints"]
+    assert set(traces["mayContainAllergens"]) == {"牛奶/乳制品", "蛋类"}
     for lines in [
         ["配料：燕麦、蜂蜜。可能含有花生。"],
         ["配料：燕麦、蜂蜜。与花生共用生产线。"],
@@ -322,7 +350,8 @@ def test_label_assertion_boundaries():
     assert negated["detectedIngredients"] == ["鲜牛奶", "白砂糖"]
     for label in ["食品名称：燕麦饼干\n净含量：100克", "营养成分表\n每100克\n蛋白质 8g\n钠 100mg",
                   "净含量：100克", "配料表：\n营养成分表\n每100克", "产品名称：纯净水\n保质期：12个月",
-                  "Ingredients: May contain peanuts.", "配料：与花生共用生产线。"]:
+                  "Ingredients: May contain peanuts.", "配料：与花生共用生产线。",
+                  "配料表：详见外包装", "配料表：暂无", "配料表说明：请参考实物"]:
         empty = parse_label_lines(label.splitlines(), nutrition_kv={})
         assert not empty["hasIngredientList"] and not empty["detectedIngredients"], label
     annotated = parse_label_lines(["配料：燕麦、蜂蜜。与花生共用生产线。"], nutrition_kv={})

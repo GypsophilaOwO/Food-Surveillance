@@ -119,7 +119,7 @@ try {
         $publishing = $true
         $running = @(Invoke-SiteCompose --profile publish ps --status running --services)
         $changed = $false
-        foreach ($service in @('frontend','backend','dl-service','mysql','redis')) {
+        foreach ($service in @('frontend','backend','dl-service','mysql','redis','catalog')) {
             if ($service -notin $running) { continue }
             $id = Invoke-SiteCompose ps --quiet $service
             $tag = & $dockerExe inspect --format '{{.Config.Image}}' $id
@@ -129,7 +129,7 @@ try {
             $expected = & $dockerExe image inspect --format '{{.Id}}' $tag
             if ($expected -ne $active) { $changed = $true; break }
         }
-        if (($running -contains 'tunnel') -and ($needBuild -or $changed -or $running.Count -ne 6)) {
+        if (($running -contains 'tunnel') -and ($needBuild -or $changed -or $running.Count -ne 7)) {
             Invoke-SiteCompose --profile publish stop --timeout 10 tunnel
         }
         Write-Host '正在启动数据服务、网站和 GPU 模型…'

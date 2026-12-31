@@ -1,8 +1,8 @@
 import { useCallback, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  ArrowRight, BookHeart, Camera, ChevronDown, ChevronRight, CookingPot, Leaf, Megaphone,
-  ScanLine, Search, ShoppingBag, Soup, Utensils,
+  ArrowRight, BookHeart, ChevronDown, ChevronRight, CookingPot, Leaf, Megaphone,
+  ScanLine, Search, ShoppingBag, Soup, Utensils, LibraryBig,
 } from 'lucide-react'
 import { bulletinApi, dishApi } from '@/api'
 import { useLatestQuery } from '@/hooks/useLatestQuery'
@@ -20,7 +20,7 @@ const filters = [
 ] as const
 
 const tools = [
-  { title: '拍照读配料', description: '上传包装照片，识别配料表', to: '/cross-hazard?tab=ocr', icon: Camera },
+  { title: '食安知识库', description: '查添加剂、搭配和存放指南', to: '/cross-hazard?tab=rules', icon: LibraryBig },
   { title: '点餐前查一查', description: '搭配一餐，核对饮食提醒', to: '/personal-warning', icon: Utensils },
   { title: '家庭饮食档案', description: '为家人记录过敏原和偏好', to: '/personal-warning?tab=profile', icon: BookHeart },
 ]
@@ -60,6 +60,10 @@ export default function DiscoverPage() {
   const notices = useLatestQuery(bulletinApi.getActive)
   const notice = notices.data?.find(n => n.level === 'URGENT') ?? notices.data?.[0]
   function search(query: string) {
+    if (/^(?:\d{8}|\d{12,13})$/.test(query.trim().replace(/[\s-]/g, ''))) {
+      navigate('/cross-hazard?tab=ocr', { state: { barcode: query.trim().replace(/[\s-]/g, '') } })
+      return
+    }
     const params = new URLSearchParams({ domain })
     if (query.trim()) params.set('keyword', query.trim())
     navigate('/dishes?' + params)
@@ -70,8 +74,8 @@ export default function DiscoverPage() {
       <div className="discover-wrap hero-inner">
         <div className="hero-copy">
           <div className="hero-kicker"><Leaf size={16} /> 食品发现</div>
-          <h1>今天，<span>吃点什么</span>？</h1>
-          <p>搜一道菜或一款食品，看看配料、营养和过敏原。</p>
+          <h1>这款食品，<span>适合我吗</span>？</h1>
+          <p>搜菜品、看营养，或拍下包装核对自己的过敏原。</p>
         </div>
         <img src={bowl} width="1080" height="720" fetchPriority="high" alt="" />
         <div className="hero-lookup">
@@ -84,15 +88,18 @@ export default function DiscoverPage() {
               </select>
               <ChevronDown aria-hidden size={16} />
             </label>
-            <input aria-label="食品关键词" type="search" placeholder="搜索菜品、食品或配料" value={keyword}
+            <input aria-label="食品关键词" type="search" placeholder="菜名、配料或条码" value={keyword}
               onChange={event => setKeyword(event.target.value)} />
             <button type="submit" aria-label="搜索"><Search size={21} /><span>搜索</span></button>
           </form>
+          <div className="hero-actions">
+            <Link to="/cross-hazard?tab=ocr"><ScanLine size={21} />扫条码 · 查配料</Link>
+            <Link to="/personal-warning?tab=profile"><BookHeart size={18} />我的饮食档案</Link>
+          </div>
           <div className="hero-suggestions">
             <span>试试</span>
             {(domain === 'US' ? ['牛奶', '巧克力', '燕麦'] : ['鸡蛋', '牛肉', '花生']).map(word =>
               <button key={word} onClick={() => search(word)}>{word}</button>)}
-            <Link to="/cross-hazard?tab=ocr"><ScanLine size={17} />识别配料表</Link>
           </div>
         </div>
       </div>
@@ -103,10 +110,10 @@ export default function DiscoverPage() {
     <div className="discover-wrap discover-content">
       <section className="discover-section" aria-labelledby="filter-title">
         <div className="discover-heading">
-          <h2 id="filter-title">按成分与标签查找</h2>
+          <h2 id="filter-title">按饮食关注点查找</h2>
           <Link to="/dishes?domain=ALL">全部食品<ArrowRight size={16} /></Link>
         </div>
-        <p>查看带有下列标签的食品，选餐时留意相关成分。</p>
+        <p>选择标签，查看含有相关成分的食品。</p>
         <div className="discover-tags">
           {filters.map(([code, label, icon]) => (
             <Link key={code} to={'/dishes?domain=ALL&clinicalTag=' + code}>
