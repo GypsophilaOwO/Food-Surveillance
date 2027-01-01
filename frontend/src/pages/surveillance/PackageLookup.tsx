@@ -72,7 +72,7 @@ export function PackageLookup({ initialCode, onChangeProduct }: Props) {
       const result = await lookupPackage(code, controller.signal)
       if (controller.signal.aborted) return
       setProduct(result)
-      setMessage(result ? '' : '公开库暂未收录这个条码，可以直接拍配料表或粘贴原文。')
+      setMessage(result ? '' : '公开库暂未收录这个条码。数字无误就不用重扫，点下方「拍配料表」继续核对。')
     } catch (error) {
       if (controller === request.current) setMessage(error instanceof ApiError && error.code === 429
         ? '查询繁忙，请稍后再试，或直接拍配料表。'

@@ -82,3 +82,6 @@ frontend/dist/
 frontend/node_modules/
 /docs/demo-v*.md
 /private-notes/
+
+# Downloaded DINOv2 backbone (pinned in package_vision/assets.py)
+dl_service/artifacts/*.pth

@@ -4,7 +4,7 @@ import json
 import re
 from time import sleep
 
-VERSION = "2.6.1"
+VERSION = "2.7.0"
 # Frozen evaluation data have their own release cycle.
 EVALUATION_VERSION = "2.3.1"
 PRIORITY_PAGE = "review-priority-v2.5.html"
@@ -65,7 +65,7 @@ def check(direct=False, qa_port=None):
     require(state["status"] == "UP" and state["device"].startswith("cuda")
             and state["cudaAvailable"] and not state.get("forceRuleFallback"), "GPU inference")
     require(all(state.get(k) for k in ("cnFoodModelLoaded", "usFoodModelLoaded", "inspectionModelLoaded",
-                "semanticEncoderLoaded", "hazardDetectorLoaded", "xgbLoaded", "ocrLoaded")), "Incomplete models")
+                "semanticEncoderLoaded", "hazardDetectorLoaded", "xgbLoaded", "ocrLoaded", "packageVisionLoaded")), "Incomplete models")
     print("Site", VERSION, state["device"])
     audit = request(f"inspection-compat-v{EVALUATION_VERSION}.html").decode()
     match = re.search(r'<script type="application/json" id="snapshot">(.*?)</script>', audit, re.S)

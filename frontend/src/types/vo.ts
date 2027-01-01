@@ -556,7 +556,17 @@ export interface OcrPersonalHealthCheckVO {
   medicalDisclaimer?: string | null
 }
 
+export interface PackageVision {
+  version: string
+  view: 'front' | 'label'
+  category?: string | null
+  review: boolean
+  markers: { kind: 'ingredients' | 'nutrition' | 'warning' | 'zoom', source: 'ocr' | 'visual', x: number, y: number }[]
+  guidance: string[]
+}
+
 export interface OcrScanResultVO {
+  packageVision?: PackageVision | null
   hasIngredientList?: boolean
   imageUrl?: string | null
   ocrLines: string[]

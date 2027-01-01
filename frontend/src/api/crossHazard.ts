@@ -51,6 +51,7 @@ export const crossHazardApi = {
   scanLabelImage: (file: File) => {
     const formData = new FormData()
     formData.append('file', file)
+    formData.append('includeGuidance', 'true')
     return request.post<OcrScanResultVO>('/cross-hazard/scan-label-image', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
       timeout: 40000,

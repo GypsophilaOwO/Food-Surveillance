@@ -466,7 +466,7 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
         }
         if (!Boolean.TRUE.equals(result.getHasIngredientList()) || result.getDetectedIngredients() == null
                 || result.getDetectedIngredients().isEmpty()) {
-            throw new IllegalArgumentException("未确认配料表，请提供配料标题和完整配料");
+            throw new IllegalArgumentException("未确认配料表，请补拍配料标题和完整配料");
         }
         result.setImageUrl(imageUrl);
         enrichOcrWithAuthorityAndPersonalProfile(result);
@@ -475,10 +475,24 @@ public class CrossHazardDetectionServiceImpl implements CrossHazardDetectionServ
 
     @Override
     public OcrScanResultVO scanLabelImage(MultipartFile file) {
+        return scanImage(file, false);
+    }
+
+    @Override
+    public OcrScanResultVO scanPackagePhoto(MultipartFile file) {
+        return scanImage(file, true);
+    }
+
+    private OcrScanResultVO scanImage(MultipartFile file, boolean allowGuidance) {
         FileStorageService.StoredImage saved = publicSite
                 ? fileStorageService.validateForAnalysis(file) : fileStorageService.validateAndStoreImage(file);
         try {
-            return checkedLabel(mlInferenceEngine.scanFoodLabelImage(saved.bytes(), saved.filename()), saved.url());
+            OcrScanResultVO scan = mlInferenceEngine.scanFoodLabelImage(saved.bytes(), saved.filename());
+            if (allowGuidance && scan != null && Boolean.FALSE.equals(scan.getHasIngredientList()) && scan.getPackageVision() != null) {
+                fileStorageService.discard(saved);
+                return scan;
+            }
+            return checkedLabel(scan, saved.url());
         } catch (RuntimeException failure) {
             try {
                 fileStorageService.discard(saved);

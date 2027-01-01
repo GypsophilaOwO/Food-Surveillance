@@ -40,5 +40,8 @@ public interface CrossHazardDetectionService {
 
     OcrScanResultVO scanLabelImage(MultipartFile file);
 
+    /** Only the packaging UI accepts guidance without a food assessment. */
+    OcrScanResultVO scanPackagePhoto(MultipartFile file);
+
     OcrScanResultVO scanLabelText(String text);
 }

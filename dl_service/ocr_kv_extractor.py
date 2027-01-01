@@ -24,6 +24,7 @@ import json
 import os
 import re
 from collections import Counter
+from statistics import median
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -241,11 +242,17 @@ def _clean_line_parse_kv(row_text: str) -> Dict[str, float]:
                 out[key] = round(val, 2)
 
     # 3. 钠 (mg/g) 与食盐 Salt (g -> Na)
-    m_na = re.search(r"(?<![a-z])(?:钠|sodium|natrium)\b[^0-9\n]{0,18}?(\d+(?:[.,]\d+)?)\s*(mg|毫克|g|克)?(?!\s*%)", s, re.I)
+    # Do not cross another field name or read an NRV percentage as mass.
+    m_na = re.search(
+        r"(?<![a-z])(?:钠|sodium|natrium)[\s:：/]*"
+        r"(?:[（(]?(mg|毫克|g|克)[）)]?[\s:：/]*)?"
+        r"(\d+(?:[.,]\d+)?)(?!\d|[.,]\d|\s*%)\s*(mg|毫克|g|克)?", s, re.I)
+    if m_na and re.search(r"[钙铁锌钾镁磷硒铜锰]\s*$", s[:m_na.start()]):
+        m_na = None  # two adjacent headings, no row geometry to separate them
     if m_na:
-        v = float(m_na.group(1).replace(",", "."))
-        u = (m_na.group(2) or ("mg" if "钠" in s and v >= 10 else "g")).lower()
-        na_g = v / 1000.0 if u in ("mg", "毫克") or (u == "" and v >= 15) else v
+        v = float(m_na.group(2).replace(",", "."))
+        u = (m_na.group(3) or m_na.group(1) or ("mg" if "钠" in s and v >= 10 else "g")).lower()
+        na_g = v / 1000.0 if u in ("mg", "毫克") else v
         if 0.0 <= na_g <= 40.0:
             out["sodium100g"] = round(na_g, 3)
             out["sodiumMg100g"] = round(na_g * 1000.0, 1)
@@ -262,6 +269,49 @@ def _clean_line_parse_kv(row_text: str) -> Dict[str, float]:
                 out["sodiumMg100g"] = round(na_g * 1000.0, 1)
 
     return out
+
+
+def _table_slope(boxes: List[Any]) -> float:
+    """Estimate the table baseline from nutrient headings, not side-panel text."""
+    slopes = []
+    for entry in boxes:
+        if len(entry) < 2 or not entry[0] or len(entry[0]) != 4:
+            continue
+        text = _clean_ocr_numeric_noise(str(entry[1]))
+        if not any(pattern.fullmatch(text) for _, pattern in _BARE_LABEL_PATTERNS):
+            continue
+        a, b, c, d = [(float(p[0]), float(p[1])) for p in entry[0]]
+        dx = (b[0] - a[0]) + (c[0] - d[0])
+        if dx > 0:
+            slope = ((b[1] - a[1]) + (c[1] - d[1])) / dx
+            if abs(slope) <= 0.35:
+                slopes.append(slope)
+    if len(slopes) < 3:
+        return 0.0
+    center = median(slopes)
+    return center if median(abs(v - center) for v in slopes) <= 0.04 else 0.0
+
+
+def _split_mineral_labels(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Split a tall two-mineral box only with two aligned, unit-bearing values."""
+    values = [c for c in items if re.fullmatch(r"\d+(?:[.,]\d+)?\s*(?:mg|毫克)", c["text"], re.I)]
+    result = []
+    for label in items:
+        text = re.sub(r"\s+", "", label["text"])
+        h = label["h"]
+        if h > 1.3 * label["w"] and re.fullmatch(r"钠[钙铁锌钾镁磷]|[钙铁锌钾镁磷]钠", text):
+            nearby = sorted((v for v in values if label["x2"] < v["cx"] < label["x2"] + 5 * h
+                             and abs(v["cy"] - label["cy"]) < h / 2), key=lambda v: v["cy"])
+            if len(nearby) == 2:
+                top, bottom = nearby
+                if (abs(top["cx"] - bottom["cx"]) <= h / 3 and
+                        top["cy"] < label["cy"] - h / 10 and bottom["cy"] > label["cy"] + h / 10 and
+                        0.3 * h < bottom["cy"] - top["cy"] < 0.8 * h):
+                    for name, value in zip(text, nearby):
+                        result.append({**label, "text": name, "cy": value["cy"], "h": h / 2})
+                    continue
+        result.append(label)
+    return result
 
 
 def cluster_ocr_rows(raw_ocr_boxes: List[Any]) -> List[Dict[str, Any]]:
@@ -289,6 +339,12 @@ def cluster_ocr_rows(raw_ocr_boxes: List[Any]) -> List[Dict[str, Any]]:
     if not items:
         return []
 
+    # Project row centres onto the vertical axis of the table. Keep the raw
+    # coordinates unchanged for column selection and the layout model.
+    slope = _table_slope(raw_ocr_boxes)
+    for item in items:
+        item["cy"] -= slope * item["cx"]
+    items = _split_mineral_labels(items)
     items.sort(key=lambda r: (r["cy"], r["x1"]))
     rows: List[Dict[str, Any]] = []
     for it in items:
@@ -621,7 +677,8 @@ def extract_nutrition_kv_from_boxes(
         if not parsed_row and idx + 1 < len(rows):
             cleaned_cur = _clean_ocr_numeric_noise(row_txt)
             next_txt = _clean_ocr_numeric_noise(_select_preferred_row_text(rows[idx + 1], meta["col_100_x"], meta["col_serv_x"]))
-            if any(pat.match(cleaned_cur) for _, pat in _BARE_LABEL_PATTERNS) and re.search(r"\d", next_txt):
+            if (any(pat.match(cleaned_cur) for _, pat in _BARE_LABEL_PATTERNS)
+                    and re.match(r"^\d+(?:[.,]\d+)?\s*(?:mg|毫克|g|克|kj|千焦|kcal|千卡)(?![a-z])", next_txt, re.I)):
                 paired = _clean_line_parse_kv(f"{cleaned_cur} {next_txt}")
                 for k, v in paired.items():
                     if k not in kv:
@@ -629,29 +686,26 @@ def extract_nutrition_kv_from_boxes(
                         row_keys.add(k)
         row_matched_keys.append(row_keys)
 
-    # 1c. GB 28050 “1+4” 缺字恢复：真实包装中单字标签“钠”极易因字幅过小/反光被 OCR 检测漏框；
-    #     当已确认检出 >=2 项中文核心营养素且无其他矿物质/维生素关键词时，按 GB 28050 唯一 mg 单位约束安全恢复“钠”
+    # 1c. 仅在整表没有其他矿物质且只有一个无标签毫克值时尝试补齐缺失的钠标签。
     cjk_chars = sum(1 for ch in full_text if "\u4e00" <= ch <= "\u9fff")
-    is_cn_dominant = cjk_chars >= 6 or ("营养成分表" in full_text) or ("毫克" in full_text) or ("千焦" in full_text)
+    # A tight crop can contain just one or two Chinese headings. The western
+    # layout model otherwise fills missing fields from neighbouring numbers.
+    is_cn_dominant = cjk_chars >= 6 or bool(re.search(
+        r"营养成分|能量|蛋白质|脂肪|碳水|毫克|千焦|[钠钙铁锌钾镁磷硒铜锰]", full_text,
+    ))
     if is_cn_dominant and sum(1 for k in ("energyKcal100g", "proteins100g", "fat100g", "carbohydrates100g") if k in kv) >= 2:
-        if "sodium100g" not in kv:
-            non_sodium_mg_re = re.compile(
-                r"(?:钙|铁|锌|钾|镁|磷|硒|铜|锰|维生素|维他命|胆固醇|烟酸|叶酸|泛酸|牛磺酸|咖啡因|calcium|iron|potassium|vitamin|cholesterol)",
-                re.I,
-            )
-            for idx, row in enumerate(rows):
-                if row_matched_keys[idx]:
-                    continue
-                row_txt = _clean_ocr_numeric_noise(_select_preferred_row_text(row, meta["col_100_x"], meta["col_serv_x"]))
-                if non_sodium_mg_re.search(row_txt):
-                    continue
-                m_mg = re.search(r"(?<![a-z0-9.])(\d+(?:[.,]\d+)?)\s*(?:mg|毫克)(?!\s*%)", row_txt, re.I)
-                if m_mg:
-                    v_mg = float(m_mg.group(1).replace(",", "."))
-                    if 0.0 <= v_mg <= 15000.0:
-                        kv["sodium100g"] = round(v_mg / 1000.0, 3)
-                        kv["sodiumMg100g"] = round(v_mg, 1)
-                        break
+        if "sodium100g" not in kv and not re.search(
+            r"[钠钙铁锌钾镁磷硒铜锰]|维生素|维他命|胆固醇|烟酸|叶酸|泛酸|牛磺酸|咖啡因|"
+            r"sodium|calcium|iron|potassium|vitamin|cholesterol", full_text, re.I,
+        ):
+            matches = re.findall(r"(\d+(?:[.,]\d+)?)\s*(?:mg|毫克)", full_text, re.I)
+            if len(matches) == 1 and re.search(
+                r"(?m)^[ \t]*\d+(?:[.,]\d+)?\s*(?:mg|毫克)(?:[ \t]+\d+(?:[.,]\d+)?\s*%)?[ \t]*$", full_text, re.I,
+            ):
+                v_mg = float(matches[0].replace(",", "."))
+                if 0.0 <= v_mg <= 15000.0:
+                    kv["sodium100g"] = round(v_mg / 1000.0, 3)
+                    kv["sodiumMg100g"] = round(v_mg, 1)
 
         # 若“脂肪”2字被小图漏检，但已匹配蛋白质与碳水化合物且其间存在未匹配克数行且满足 GB 28050 NRV(60g) 一致性校验
         if "fat100g" not in kv and "proteins100g" in kv and "carbohydrates100g" in kv:
@@ -680,7 +734,7 @@ def extract_nutrition_kv_from_boxes(
 
     # 2. 对多列紧凑英文/欧标包装运行 trained BiGRU Layout Tagger 补充缺失字段
     tagger_kv: Dict[str, float] = {}
-    if not is_cn_dominant:
+    if not is_cn_dominant and re.search(r"[a-zA-ZÀ-ž]{4,}", full_text):
         tokens: List[str] = []
         bboxes_1000: List[List[int]] = []
         w_norm = max(1.0, float(img_width))

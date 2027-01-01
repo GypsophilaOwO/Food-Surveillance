@@ -376,9 +376,13 @@ public class CrossHazardController {
 
     @Operation(summary = "配料表/食品包装拍照 OCR 一键扫雷", description = "上传配料表图片后离线 OCR 提取配料并送入 PyTorch 评估风险、致敏原与 NOVA 分级")
     @PostMapping(value = "/scan-label-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public Result<OcrScanResultVO> scanLabelImage(@RequestPart("file") MultipartFile file) {
+    public Result<OcrScanResultVO> scanLabelImage(@RequestPart("file") MultipartFile file,
+            @RequestParam(defaultValue = "false") boolean includeGuidance) {
         try {
-            return Result.success("配料表 OCR 识图风险研判完成", crossHazardDetectionService.scanLabelImage(file));
+            OcrScanResultVO scan = includeGuidance ? crossHazardDetectionService.scanPackagePhoto(file)
+                    : crossHazardDetectionService.scanLabelImage(file);
+            return Result.success(Boolean.TRUE.equals(scan.getHasIngredientList())
+                    ? "配料表 OCR 识图风险研判完成" : "请补拍配料表，尚未评估风险", scan);
         } catch (IllegalStateException e) {
             return Result.error(413, e.getMessage());
         } catch (IllegalArgumentException e) {

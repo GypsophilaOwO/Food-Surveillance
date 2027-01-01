@@ -8,7 +8,72 @@ from fastapi import HTTPException, UploadFile
 from PIL import Image
 import app as service
 import ocr_analyzer
+from ocr_kv_extractor import extract_nutrition_kv_from_boxes
 from pydantic import ValidationError
+
+
+class LabelLayoutTest(unittest.TestCase):
+    def test_ingredient_boundary_keeps_separate_trace_claims(self):
+        lines = ["配料：生牛乳", "新街路 7号", "产品种类：全脂灭菌纯牛乳", "某乳业公司", "可能含有花生。"]
+        label = ocr_analyzer.parse_label_lines(lines)
+        self.assertEqual(label["detectedIngredients"], ["生牛乳"])
+        self.assertIn("牛奶/乳制品", label["matchedAllergenHints"])
+        self.assertIn("花生", "".join(label["mayContainAllergens"]))
+        self.assertEqual(label["extractedText"], "\n".join(lines))
+        self.assertFalse(ocr_analyzer.parse_label_lines(["纯牛奶", "净含量180mL"])["hasIngredientList"])
+        label = ocr_analyzer.parse_label_lines(["配料表：水、", "白砂糖", "食品名称：牛奶味饮料"])
+        self.assertEqual(label["detectedIngredients"], ["水", "白砂糖"])
+        self.assertFalse(label["matchedAllergenHints"])
+
+    def test_marketing_and_net_weight_are_not_ingredient_headers(self):
+        for name in ("净含量 120 克（面饼+配料）", "面饼 ＋ 配料）", "配料只有生牛乳和菌种",
+                     "配料仅含牛奶", "配料表更干净", "配料说明"):
+            with self.subTest(name=name):
+                lines = [name, "油炸方便面", "高蛋白 10g"]
+                self.assertFalse(ocr_analyzer.parse_label_lines(lines)["hasIngredientList"])
+                label = ocr_analyzer.parse_label_lines([*lines, "配料表：小麦粉、食用盐"])
+                self.assertEqual(label["detectedIngredients"], ["小麦粉", "食用盐"])
+
+    @staticmethod
+    def nutrition(slope, minerals, masses):
+        def box(x, y, text, width, height=20):
+            return ([[u, y + dy + slope * u] for u, dy in (
+                (x, -height / 2), (x + width, -height / 2),
+                (x + width, height / 2), (x, height / 2),
+            )], text, .98)
+
+        boxes = [box(170, 20, "每100mL", 80)]
+        for i, (name, value) in enumerate([
+            ("能量", "241kJ"), ("蛋白质", "2.8g"), ("脂肪", "3.4g"), ("碳水化合物", "4.0g")
+        ]):
+            y = 50 + 30 * i
+            boxes.extend([box(20, y, name, 78), box(190, y, value, 52)])
+        boxes.append(box(20, 185, minerals, 22, 54))
+        for i, mass in enumerate(masses):
+            boxes.extend([box(190, 170 + i * 30, mass, 56), box(295, 170 + i * 30, "5%", 30)])
+        return extract_nutrition_kv_from_boxes(boxes)
+
+    def test_slanted_rows_and_stacked_mineral_labels(self):
+        for slope in (0, .12, -.12):
+            for names, values in (("钠钙", ["42mg", "170mg"]), ("钙 钠", ["170毫克", "42毫克"])):
+                with self.subTest(slope=slope, names=names):
+                    kv = self.nutrition(slope, names, values)
+                    self.assertEqual(kv["nutritionBasis"], "每100mL")
+                    self.assertEqual(kv["proteins100g"], 2.8)
+                    self.assertEqual(kv["fat100g"], 3.4)
+                    self.assertEqual(kv["sodiumMg100g"], 42)
+
+    def test_unresolved_minerals_do_not_supply_sodium(self):
+        for names in ("钠钙", "钙钠"):
+            self.assertNotIn("sodiumMg100g", self.nutrition(.1, names, ["170mg"]))
+        self.assertFalse(ocr_analyzer.parse_label_lines(["42mg", "170mg"])["extractedNutrition"]["fieldsMatched"])
+        for lines in (["钠", "钙 170mg"], ["钠钙", "42mg", "170mg"], ["钙 钠 170mg"],
+                      ["42mg", "170mg"], ["钠 12%"], ["钠 2.5%"], ["钙", "170mg"]):
+            with self.subTest(lines=lines):
+                result = ocr_analyzer.parse_label_lines(["蛋白质 2g", "脂肪 3g", *lines])
+                self.assertNotIn("sodiumMg100g", result["extractedNutrition"])
+        for line in ("钠（mg） 5", "钠5毫克", "Sodium 0.005g"):
+            self.assertEqual(ocr_analyzer.parse_label_lines([line])["extractedNutrition"]["sodiumMg100g"], 5)
 
 
 class RuntimeTest(unittest.IsolatedAsyncioTestCase):

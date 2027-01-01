@@ -3,6 +3,8 @@ WORKDIR /build
 COPY runtime_models.py runtime-models.sha256 ./
 COPY artifacts ./artifacts
 RUN python -u runtime_models.py
+COPY package_vision/ ./package_vision/
+RUN python -m package_vision.assets --prepare
 
 FROM python:3.11-slim AS runtime
 
@@ -32,6 +34,10 @@ COPY inspection_api.py inspection_chinese.py inspection_features.py inspection_n
 COPY data/cn_en_auto_dict.json ./data/cn_en_auto_dict.json
 COPY artifacts/*_metrics.json artifacts/external_audit_*.json ./artifacts/
 COPY --from=models /build/runtime/ ./artifacts/
+
+COPY --from=models /build/artifacts/dinov2_vits14_pretrain.pth ./artifacts/
+COPY --from=models /build/package_vision/ ./package_vision/
+ENV DL_PACKAGE_VISION=required
 
 EXPOSE 8000
 

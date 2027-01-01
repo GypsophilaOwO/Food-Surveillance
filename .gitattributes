@@ -25,3 +25,7 @@ docs/review-calibration-v2.6/* text eol=lf
 dl_service/review_guard.py text eol=lf
 scripts/review_guard_eval.py text eol=lf
 docs/review-feedback-v2.6/* text eol=lf
+
+dl_service/package_vision/models/*.pt binary
+dl_service/package_vision/models/*.json text eol=lf
+dl_service/package_vision/models.sha256 text eol=lf

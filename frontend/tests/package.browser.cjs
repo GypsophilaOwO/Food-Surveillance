@@ -14,7 +14,15 @@ async function image(page, barcode) {
     ctx.fillStyle = '#fff'
     ctx.fillRect(0, 0, canvas.width, canvas.height)
     ctx.fillStyle = '#111'
-    if (barcode) {
+    if (barcode === 'front') {
+      ctx.fillStyle = '#178359'
+      ctx.fillRect(0, 0, 840, 265)
+      ctx.fillStyle = '#fff'
+      ctx.font = 'bold 60px "Microsoft YaHei"'
+      ctx.fillText('纯牛奶', 325, 140)
+      ctx.font = '26px "Microsoft YaHei"'
+      ctx.fillText('净含量 250 mL', 322, 204)
+    } else if (barcode) {
       // 4006381333931. Leading 4 selects LGLLGG parity on the left.
       const left = ['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011']
       const invert = s => [...s].map(v => v === '1' ? '0' : '1').join('')
@@ -102,6 +110,7 @@ async function run() {
     assert.equal(await page.getByText('包装测试样品').count(),0)
     await button('查询').click()
     await see('暂未收录')
+    await see('不用重扫')
     await button('查询').click()
     await see('暂时无法核实条码资料')
     const edit = page.locator('#label-text')
@@ -146,6 +155,15 @@ async function run() {
     const scanned = page.waitForResponse(r => r.url().endsWith('/scan-label-image'), {timeout:45000})
     await page.getByLabel('从相册选择',{exact:true}).setInputFiles(await image(page,false))
     const data = (await (await scanned).json()).data
+    if (process.env.DL_PACKAGE_VISION === 'required') {
+      assert.equal(data.packageVision.version, '2.7.0')
+      assert.equal(data.packageVision.view, 'label')
+      const panel = page.getByRole('region', { name:'包装定位' })
+      const first = panel.getByRole('button').first()
+      await first.click()
+      await panel.getByRole('button', { name:'查看全图' }).click()
+      await width()
+    }
     assert.equal(data.personalHealthCheck.verdict,'AVOID')
     await see('过敏原【牛奶】匹配')
     await see('可能含有【花生】')
@@ -174,6 +192,60 @@ async function run() {
     assert.equal(await edit.inputValue(),'')
     assert.equal(await page.getByText('过敏原【花生】匹配',{exact:false}).count(),0)
     assert.equal(requests,3)
+    if (process.env.DL_PACKAGE_VISION === 'required') {
+      const response = page.waitForResponse(r => r.url().endsWith('/scan-label-image'), { timeout:45000 })
+      await page.getByLabel('从相册选择',{exact:true}).setInputFiles(await image(page,'front'))
+      const front = (await (await response).json()).data
+      assert.equal(front.hasIngredientList,false)
+      assert.equal(front.packageVision.version,'2.7.0')
+      assert.ok(!front.personalHealthCheck && !front.mlPrediction)
+      await see('尚未评估风险')
+      assert.equal(await edit.inputValue(),'')
+      await width()
+      await shot('photo-guidance')
+    }
+    // Optional local photo replay. Keep the sample and its images outside the repository.
+    if (process.env.TEST_PACKAGE_SAMPLE) {
+      const sample = JSON.parse(process.env.TEST_PACKAGE_SAMPLE)
+      const endpoint = '**/food/api/cross-hazard/package/' + sample.code
+      await page.route(endpoint, route => route.fulfill({json:{code:200,data:null}}))
+      await page.getByLabel('条码照片',{exact:true}).setInputFiles(sample.barcodePhoto)
+      await see('请比对包装上的数字')
+      assert.equal(await code.inputValue(), sample.code)
+      await button('查询').click()
+      await see('暂未收录')
+      await page.unroute(endpoint)
+      for (const photo of sample.labels) {
+        const [reply] = await Promise.all([
+          page.waitForResponse(r => r.url().endsWith('/scan-label-image'), {timeout:45000}),
+          page.getByLabel('从相册选择',{exact:true}).setInputFiles(photo),
+        ])
+        const payload = await reply.json()
+        assert.equal(payload.code, 200)
+        assert.deepEqual(payload.data.detectedIngredients, sample.ingredients)
+        assert.equal(payload.data.personalHealthCheck.verdict, sample.verdict)
+        for (const [field, value] of Object.entries(sample.nutrition ?? {})) {
+          assert.equal(payload.data.extractedNutrition[field], value, field)
+        }
+        await see(sample.message)
+        await width()
+        await button('查下一件').click()
+        assert.equal(await edit.inputValue(),'')
+      }
+      if (sample.frontOnly) {
+        await page.getByLabel('从相册选择',{exact:true}).setInputFiles(sample.frontOnly)
+        await page.getByRole('alert').filter({hasText:'把标题和全部配料拍在一起'}).waitFor({timeout:45000})
+        assert.equal(await page.getByText(sample.message,{exact:false}).count(),0)
+        await width()
+        if (sample.transcription) {
+          const checked = await submit(sample.transcription)
+          assert.equal(checked.data.personalHealthCheck.verdict, sample.verdict)
+          await see(sample.message)
+          await button('查下一件').click()
+        }
+      }
+      console.log('Local photo replay passed:',sample.labels.length)
+    }
     if (process.env.FOOD_CATALOG_BASE) {
       await code.fill('6921168509256')
       for (let i = 0; i < 3; i++) {

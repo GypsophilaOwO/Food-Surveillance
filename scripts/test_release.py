@@ -82,6 +82,37 @@ class ReleaseTests(unittest.TestCase):
         self.assertLess(start.index("$tag -notin $images"), start.index("if (($running -contains 'tunnel')"))
         self.assertIn("contents: read", read(".github/workflows/quality.yml"))
 
+    def test_photo_report_counts_missing_results_and_never_credits_zoom(self):
+        from scripts.package_vision_report import report
+        sample = [{"id": "a", "sha256": "1", "food": "C"},
+                  {"id": "b", "sha256": "2", "boxes": [[], [], [[0, 0, 1, 1]]]}]
+        result = {"b": {"code": 200, "vision": {"markers": [{"kind": "zoom", "x": 0.5, "y": 0.5}]}}}
+        summary = report(sample, result)
+        self.assertEqual(summary["overall"]["missing"], 1)
+        self.assertEqual(summary["overall"]["front"], 1)
+        self.assertEqual(summary["markers"]["warning"]["hit"], 0)
+        self.assertEqual(summary["markers"]["warning"]["zoomOnly"], 1)
+        with self.assertRaises(ValueError):
+            report(sample + [sample[0]], result)
+
+    def test_package_vision_runtime_is_complete(self):
+        from hashlib import sha256
+        directory = ROOT / "dl_service/package_vision"
+        expected = {Path(path).name for path in archiver.VISION_WEIGHTS}
+        expected.update({"fields.json", "capture.json", "classes.json"})
+        rows = [line.split() for line in read("dl_service/package_vision/models.sha256").splitlines()]
+        self.assertEqual(sorted(expected), sorted(name for _, name in rows))
+        for digest, name in rows:
+            self.assertEqual(sha256((directory / "models" / name).read_bytes()).hexdigest(), digest, name)
+        dockerfile = read("dl_service/Dockerfile")
+        self.assertIn("python -m package_vision.assets --prepare", dockerfile)
+        self.assertIn("COPY --from=models /build/package_vision/", dockerfile)
+        self.assertIn("DL_PACKAGE_VISION=required", dockerfile)
+        for path in ("deploy/Manage.ps1", "scripts/check_deployment.py", "dl_service/inspection_api.py"):
+            self.assertIn("packageVisionLoaded", read(path))
+        self.assertIn("http://127.0.0.1:8000/health/complete", read("deploy/Manage.ps1"))
+        self.assertIn("!artifacts/dinov2_vits14_pretrain.pth", read("dl_service/.dockerignore"))
+
     def test_chinese_review_mounts_only_the_four_read_only_files(self):
         launcher = read("deploy/Manage.ps1")
         config = read("deploy/chinese-review.yml")

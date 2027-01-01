@@ -29,7 +29,24 @@ from ocr_kv_extractor import (
 
 try:
     from rapidocr_onnxruntime import RapidOCR
-    _OCR_ENGINE = RapidOCR()
+    import rapidocr_onnxruntime.utils as _rapid_utils
+    from onnxruntime import SessionOptions
+
+    # RapidOCR 1.2.3 has no thread argument. Scope this factory to construction
+    # before serving requests, so each crop does not fan out to every CPU.
+    def _ocr_options():
+        options = SessionOptions()
+        options.intra_op_num_threads = 2
+        options.inter_op_num_threads = 1
+        return options
+
+    _original_factory = _rapid_utils.SessionOptions
+    try:
+        _rapid_utils.SessionOptions = _ocr_options
+        _OCR_ENGINE = RapidOCR()
+        _PACKAGE_READER = RapidOCR(det_model_path=None, det_limit_side_len=1024, det_limit_type="max")
+    finally:
+        _rapid_utils.SessionOptions = _original_factory
     _OCR_ERROR = None
 except Exception as exc:  # pragma: no cover
     _OCR_ENGINE = None
@@ -122,7 +139,9 @@ def extract_ocr_with_layout(image_bytes: bytes) -> Dict[str, Any]:
             width, height = source.size
             if max(width, height) > 8192 or width * height > 25_000_000:
                 raise ValueError("图片分辨率超过安全上限，请压缩后重新上传")
-            image = source.convert("RGB")
+            if min(width, height) < 32 or max(width, height) > min(width, height) * 9:
+                raise ValueError("请拍摄完整包装或标签，避免过窄的裁切")
+            image = ImageOps.exif_transpose(source).convert("RGB")
     except Image.DecompressionBombError as exc:
         raise ValueError("图片分辨率超过安全上限，请压缩后重新上传") from exc
     except (UnidentifiedImageError, OSError) as exc:
@@ -197,13 +216,17 @@ def extract_ocr_lines(image_bytes: bytes) -> List[str]:
 
 
 # 先限定配料区，防止把品名、包装参数、营养表标题等当成配料。
+# Net-content breakdowns such as “面饼＋配料” and front-of-pack slogans
+# are not recipes. Keep searching for a later, actual ingredient heading.
 _INGREDIENT_HEADER = re.compile(
-    r"(?:配\s*料(?!(?:表|清单)?(?:豁免|说明))(?:表|清单)?|主要原料|原料表|(?<!营养)成分\s*[:：]|"
+    r"(?:(?<![+＋])配\s*料(?![ \t]*(?:表|清单)?[ \t]*(?:豁免|说明|只有|仅有|仅含|只含|仅用|仅需|如图|更简单|更干净|[）)\]】+＋]))"
+    r"(?:表|清单)?|主要原料|原料表|(?<!营养)成分\s*[:：]|"
     r"\bingr[eé]dients?\b)\s*[:：]?\s*", re.I,
 )
 _END_SECTION = re.compile(
     r"营养成分表?|nutrition\s*facts|valeurs\s*nutritionnelles|净含量|保质期|贮存条件|储存条件|"
-    r"生产日期|生产地址|生产厂商|产品标准号|生产许可证|生产商|制造商|委托方|产地[:：]|"
+    r"(?:产品|食品)\s*(?:种类|类型|类别|分类|名称|标准(?:代号|号))|"
+    r"生产日期|生产地址|生产厂商|生产许可证|生产商|制造商|委托方|产地[:：]|"
     r"(?:^|\n)\s*(?:每\s*100\s*(?:g|克|ml|毫升)|能量\s*[\d:：])",
     re.I,
 )
@@ -227,6 +250,10 @@ def _ingredient_section(text: str) -> str:
     if not header:
         return ""
     section = _END_SECTION.split(text[header.end():], maxsplit=1)[0].strip()
+    # A neighbouring address column may wrap into the ingredient block in OCR
+    # reading order. Drop only a standalone street number, not a recipe line.
+    section = re.sub(r"(?m)^[ \t]*[\u4e00-\u9fff]{1,18}(?:街|路|巷|大道|弄)[ \t]*\d+号[ \t]*$",
+                     "", section).strip()
     if re.match(r"(?:详?见(?:包装|瓶|袋|背|外|标签|下|配料)|参见|未提供|不详|未知|缺失|暂无|无数据|待补|豁免|省略)", section):
         return ""
     return section

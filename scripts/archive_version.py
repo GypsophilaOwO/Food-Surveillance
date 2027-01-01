@@ -21,6 +21,8 @@ TOP = {".github/workflows/quality.yml", ".dockerignore", ".gitattributes", ".git
        "启动网站.cmd", "停止网站.cmd", "打开食安平台.url", "docker-compose.yml"}
 EXT = {".cjs", ".cmd", ".conf", ".css", ".html", ".in", ".java", ".js", ".json", ".md", ".mjs",
        ".ps1", ".py", ".sha256", ".sql", ".svg", ".ts", ".tsx", ".txt", ".xml", ".yml"}
+VISION_WEIGHTS = {"dl_service/package_vision/models/" + name for name in (
+    "anchors-v1.pt", "packaging-v1.pt", "vision-v3.pt", "refine.pt", "focus-v4.pt", "food-v4.pt")}
 FRONTEND_IMAGES = {"frontend/src/assets/sunlit-kitchen-hero.jpg", "frontend/src/assets/discover-bowl.webp"}
 
 
@@ -56,7 +58,7 @@ def source_files():
         require(not set(p.parts).intersection({"uploads", "logs", ".foodsurveillance", ".git", "target",
                                              "node_modules", "dist", "__pycache__"}), "Unexpected path " + name)
         require(not p.name.startswith(".env") and (p.suffix in EXT or p.name in {
-            ".dockerignore", ".gitignore", "Dockerfile"} or name in FRONTEND_IMAGES
+            ".dockerignore", ".gitignore", "Dockerfile"} or name in FRONTEND_IMAGES or name in VISION_WEIGHTS
                 or (p.parent == Path("scripts/demo") and p.suffix == ".csv")), "Review new source " + name)
         keep.add(name)
     require(TOP.issubset(keep), "Missing launch files")

@@ -132,6 +132,14 @@ class LiveReliabilityTest {
         assertEquals(List.of(), scan.getPersonalHealthCheck().get("matchedUserAllergens"));
         assertFalse(((List<?>) scan.getPersonalHealthCheck().get("matchedMayContainAllergens")).isEmpty());
         var missing = label("食品名称：燕麦饼干", "净含量：100克");
+        if ("required".equals(System.getenv("DL_PACKAGE_VISION"))) {
+            assertEquals("2.7.0", scan.getPackageVision().get("version"));
+            var front = detection.scanPackagePhoto(missing);
+            assertFalse(front.getHasIngredientList());
+            assertNotNull(front.getPackageVision());
+            assertNull(front.getMlPrediction());
+            assertNull(front.getPersonalHealthCheck());
+        }
         var error = assertThrows(IllegalArgumentException.class, () -> detection.scanLabelImage(missing));
         assertTrue(error.getMessage().contains("补拍"), error.getMessage());
     }

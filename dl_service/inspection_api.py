@@ -2,6 +2,7 @@
 from contextlib import asynccontextmanager, contextmanager, ExitStack
 from contextvars import ContextVar
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -11,7 +12,8 @@ from pydantic import BaseModel, Field
 from ocr_analyzer import parse_label_lines
 
 from app import (CLASS_NAMES, DishPredictRequest, InspectionPredictRequest, app, predict_dish,
-                 predict_inspection, predict_ocr_label, registry)
+                 predict_inspection, _scan_label, health, registry, MAX_OCR_IMAGE_BYTES)
+from package_vision import assets, runtime
 from calibration import softmax_np
 from inspection_chinese import defer_low_prediction
 from inspection_native import annotate, configured_head, prefer_original_chinese, verify_encoder
@@ -20,7 +22,7 @@ from bilingual_mapper import _original_chinese, inspection_evidence
 from review_confidence import explain
 
 # Keep the original scorer in app.py byte-identical to the independent study lock.
-app.version = "2.6.1"
+app.version = "2.7.0"
 
 # Only the synchronous worker handling a review request has a collector. Never store
 # user input or request data on the shared classifier or install per-request hooks.
@@ -99,6 +101,9 @@ def observe_bundle(bundle, collector):
 
 @asynccontextmanager
 async def observe_branches(_app):
+    _app.state.package_vision = None
+    if os.getenv("DL_PACKAGE_VISION") == "required" or assets.W.is_file():
+        _app.state.package_vision = runtime.load()
     if _native is not None:
         # Fail before readiness even when the main classifier itself is on CUDA.
         verify_encoder(registry.semantic_encoder)
@@ -158,10 +163,35 @@ def review_dish(req: DishPredictRequest):
         return explain(predict_dish(req), observation, None, req.ingredients, CLASS_NAMES)
 
 
+@router.get("/health/complete")
+def complete_health():
+    return {**health(), "packageVisionLoaded": getattr(app.state, "package_vision", None) is not None}
+
+
+def review_photo(stream):
+    # Keep the original scoring path locked. Only the two known no-recipe
+    # outcomes can be turned into guidance. All upload validation still applies.
+    vision = app.state.package_vision
+    try:
+        result = _scan_label(stream)
+    except HTTPException as exc:
+        unreadable = exc.status_code == 400 and str(exc.detail).startswith("未能在图片中识别")
+        if vision is None or not (unreadable or exc.status_code == 422):
+            raise
+        result = {"hasIngredientList": False, "detectedIngredients": [], "ocrLines": [], "extractedText": ""}
+    if vision is not None:
+        stream.seek(0)
+        result["packageVision"] = runtime.analyze(
+            vision, stream.read(MAX_OCR_IMAGE_BYTES + 1), result["hasIngredientList"])
+    return result
+
+
 @router.post("/predict/ocr-label/review")
 async def review_label(file: UploadFile = File(...)):
     with capture(_food) as observation:
-        result = await predict_ocr_label(file)
+        result = await to_thread.run_sync(review_photo, file.file, limiter=app.state.ocr_limiter)
+        if not result["hasIngredientList"]:
+            return result
         result["mlPrediction"] = explain(result["mlPrediction"], observation, None,
                                          result["detectedIngredients"], CLASS_NAMES)
         return result

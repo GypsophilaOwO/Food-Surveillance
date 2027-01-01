@@ -4,6 +4,20 @@
 
 从 v2.5.3 或 [v2.6.0](release-v2.6.0.md) 升级至 [v2.6.1](release-v2.6.1.md) 时沿用原有数据库和设备记录，无需重跑安全升级脚本。启动脚本会按当前目录的版本检查并构建镜像。维护前先确认所选版本并验证备份。推理服务入口为 `inspection_api:app`，先检查 GPU 与新复核路由，再切换后端和前端。
 
+## v2.7.0 包装识别
+
+升级前验证备份。已使用恢复码的主分支实例没有新的数据库迁移。从较早版本升级时，仍需按下文检查恢复码及账号安全升级。中文巡检复核文件可沿用已有目录。
+
+GPU 镜像构建时会验证六个视觉权重和三份参数文件，并从官方地址获取和校验 DINOv2 ViT-S/14。可先在项目目录执行下列命令准备主干，已存在且校验通过的文件可以复用。
+
+```powershell
+Push-Location dl_service
+python -m package_vision.assets --prepare
+Pop-Location
+```
+
+首次构建需要访问依赖源或准备好本地依赖与模型。构建后，包装识别使用镜像内的文件，运行时无需挂载训练盘，也不会在识图时下载模型。启动时会校验模型并预热推理，模型加载失败会阻止新版就绪。通过原有网站启动脚本启动。使用 `python -B -m scripts.check_deployment --direct` 检查公网版本、CUDA 和 `packageVisionLoaded`。详见[模型来源与使用限制](quality-v2.7.0.md)。
+
 ## 使用平台
 
 浏览器打开 [食安平台](https://web.gypsophilaowo.cn/food/)，进入「注册食安档案」。用户名 3 至 50 个字符，密码至少 10 个字符且不超过 72 个 UTF-8 字节。手机号可留空。注册成功后先保存弹窗中的个人恢复码，点「已保存，返回登录」，再用刚设置的密码登录。连续 5 次失败请等待 5 分钟再试。手机和电脑使用同一地址。请用虚构资料体验，避免填写真实身份、病史、联系方式和经营记录。
@@ -102,7 +116,7 @@ powershell.exe -NoProfile -File "$env:LOCALAPPDATA\FoodSurveillance\Owner\Backup
 
 ## 中文巡检复核
 
-网站启动脚本在本机查找 `%LOCALAPPDATA%\FoodSurveillance\review-v2.6.1`。仅在此目录存在时追加 [中文复核配置](../deploy/chinese-review.yml)，逐个只读挂载以下模型文件。未配置目录的部署使用原有巡检流程，无需创建空目录。
+网站启动脚本优先查找 `%LOCALAPPDATA%\FoodSurveillance\review-v2.7.0`，缺少该目录时沿用 `%LOCALAPPDATA%\FoodSurveillance\review-v2.6.1`。仅在此目录存在时追加 [中文复核配置](../deploy/chinese-review.yml)，逐个只读挂载以下模型文件。未配置目录的部署使用原有巡检流程，无需创建空目录。
 
 - `native.npz` 与 `boundary.npz` 来自同一次验收的配对权重，摘要固定在复核配置中。
 - `config.json` 与 `pytorch_model.bin` 来自同一版 MiniLM 编码器。镜像已有 `tokenizer.json`，三项均须符合[编码器摘要](../dl_service/cn-encoder.sha256)。

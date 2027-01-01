@@ -21,6 +21,9 @@ public class OcrScanResultVO {
     @Schema(description = "本地图片静态访问路径")
     private String imageUrl;
 
+    @Schema(description = "包装图像的类别候选、拍摄引导与归一化标记，仅用于人工核对")
+    private Map<String, Object> packageVision;
+
     @Schema(description = "RapidOCR 提取出的原始文本行")
     private List<String> ocrLines;
 

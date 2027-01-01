@@ -10,7 +10,7 @@ export async function prepareLabelPhoto(file: File) {
   }
   const image = await createImageBitmap(file)
   try {
-    const scale = Math.min(1, 2400 / Math.max(image.width, image.height))
+    const scale = Math.min(1, 2800 / Math.max(image.width, image.height))
     const canvas = document.createElement('canvas')
     canvas.width = Math.max(1, Math.round(image.width * scale))
     canvas.height = Math.max(1, Math.round(image.height * scale))
@@ -19,7 +19,13 @@ export async function prepareLabelPhoto(file: File) {
     ctx.fillStyle = '#fff'
     ctx.fillRect(0, 0, canvas.width, canvas.height)
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
-    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.92))
+    // Keep fine print legible after a second JPEG encoding. For large originals
+    // lower JPEG quality before rejecting the photo. Always remove camera metadata.
+    let blob: Blob | null = null
+    for (const quality of [0.96, 0.92, 0.82]) {
+      blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality))
+      if (blob && blob.size <= limit) break
+    }
     if (!blob || blob.size > limit) throw new Error('Photo too large')
     return {
       photo: new File([blob], 'label.jpg', { type: blob.type }),

@@ -12,6 +12,8 @@ $env:FOOD_TUNNEL_DIR = Join-Path $env:LOCALAPPDATA 'FoodSurveillance\tunnel'
 $settings = Join-Path $env:FOOD_TUNNEL_DIR 'public.env'
 $stack = @('compose','--env-file',$settings,'-p','fs-visitor','-f','docker-compose.yml')
 $env:FOOD_REVIEW_DIR = Join-Path $env:LOCALAPPDATA 'FoodSurveillance\review-v2.6.1'
+$newReview = Join-Path $env:LOCALAPPDATA 'FoodSurveillance\review-v2.7.0'
+if (Test-Path -LiteralPath $newReview -PathType Container) { $env:FOOD_REVIEW_DIR = $newReview }
 if (Test-Path -LiteralPath $env:FOOD_REVIEW_DIR -PathType Container) {
     $stack += @('-f','deploy/chinese-review.yml')
 }
@@ -57,13 +59,13 @@ function Confirm-Engine {
     $state = ($body | ConvertFrom-Json).data
     if ($state.forceRuleFallback) {
         # Admin override may outlive a restart. Verify the actual accelerator independently.
-        $raw = Invoke-SiteCompose exec -T dl-service python -c "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8000/ready',timeout=5).read().decode())"
+        $raw = Invoke-SiteCompose exec -T dl-service python -c "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8000/health/complete',timeout=5).read().decode())"
         $state = $raw | ConvertFrom-Json
         Write-Warning '管理员已手动启用规则模式，可在风控策略中恢复 AI 优先。'
     }
     if ($state.status -ne 'UP' -or !$state.cudaAvailable -or $state.device -notmatch '^cuda(:\d+)?$' -or
         !$state.cnFoodModelLoaded -or !$state.usFoodModelLoaded -or
-        !$state.inspectionModelLoaded -or !$state.ocrLoaded) {
+        !$state.inspectionModelLoaded -or !$state.ocrLoaded -or !$state.packageVisionLoaded) {
         throw 'GPU 或模型未就绪。请检查 NVIDIA 驱动、Docker GPU 支持、模型和规则开关。'
     }
     Write-Host ('服务端推理已就绪 · ' + $state.gpuName) -ForegroundColor Green
@@ -71,7 +73,7 @@ function Confirm-Engine {
 
 
 try {
-    Write-Host "FoodSurveillance v2.6.1  |  $site"
+    Write-Host "FoodSurveillance v2.7.0  |  $site"
     foreach ($name in @('public.env','config.yml','food.json')) {
         if (!(Test-Path -LiteralPath (Join-Path $env:FOOD_TUNNEL_DIR $name) -PathType Leaf)) {
             throw "当前 Windows 账户缺少站点配置 $name。请切回配置网站的账户。其他用户直接访问 $site"

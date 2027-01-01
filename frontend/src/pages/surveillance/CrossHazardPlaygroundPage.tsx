@@ -25,6 +25,7 @@ import { PredictionReasoning } from '@/pages/inspection/InspectionReasoning'
 import { MODEL_GRADES } from '@/pages/inspection/inspectionLabels'
 import { AuthorityKnowledgeBasePanel } from './AuthorityKnowledgeBasePanel'
 import { PackageLookup } from './PackageLookup'
+import { PackagePreview } from './PackagePreview'
 import { prepareLabelPhoto } from './labelPhoto'
 import { EChartBox } from '@/components/charts/EChartBox'
 import { ProbabilityBars } from '@/components/charts/ProbabilityBars'
@@ -138,6 +139,7 @@ export function CrossHazardPlaygroundPage() {
   const multiHazards = lastMulti?.ids === multiIds ? lastMulti.hazards : null
 
   const [ocrScanning, setOcrScanning] = useState(false)
+  const [vision, setVision] = useState<OcrScanResultVO['packageVision']>()
   const [ocrPreviewUrl, setOcrPreviewUrl] = useState<string | null>(null)
   const [ocrResult, setOcrResult] = useState<OcrScanResultVO | null>(null)
   const labelReturn = useContext(LabelReturn)
@@ -352,6 +354,7 @@ export function CrossHazardPlaygroundPage() {
     setLabelProblem('')
     setLabelText('')
     setOcrPreviewUrl(null)
+    setVision(undefined)
   }
 
   // A history entry can seed a different barcode without remounting this page.
@@ -389,16 +392,21 @@ export function CrossHazardPlaygroundPage() {
         res = await crossHazardApi.scanLabelImage(photo)
       }
       if (seq !== ocrSeq.current) return
-      if (!manual) setLabelText(res.extractedText || '')
+      if (!manual) {
+        setVision(res.packageVision)
+        setLabelText(res.extractedText || '')
+      }
       if (!res.hasIngredientList || !res.detectedIngredients?.length) {
-        setLabelProblem('未识别到完整配料表，请补拍或填写包装原文。')
+        setLabelProblem(res.packageVision
+          ? '尚未评估风险。请把标题和全部配料拍在一起，或手动填写原文。'
+          : '未识别到完整配料表，请补拍或填写包装原文。')
         return
       }
       setOcrResult(res)
     } catch {
       if (seq === ocrSeq.current) setLabelProblem(manual
         ? '本次未能完成核对。请保留配料表标题和完整原文，检查后重试。'
-        : '本次未能完成识别。请换一张清晰照片，或直接填写配料表。')
+        : '本次未能完成识别。请找到包装上的「配料」或「配料表」，把标题和全部配料拍在一起，也可直接填写原文。')
     } finally {
       if (seq === ocrSeq.current) setOcrScanning(false)
     }
@@ -1281,7 +1289,7 @@ export function CrossHazardPlaygroundPage() {
                 </CardTitle>
                 <CardDescription>
                   {isStaffOrAdmin ? '靠近包装，避开反光，拍全配料表标题、配料和过敏原提示。照片或文字会发到本站分析，请避开个人信息。' :
-                    '拍全配料表和过敏原提示，也可手动填写。照片或文字将提交本站分析，请避开个人信息。'}
+                    '拍正面可初步识别食品类别。要核对过敏原，请拍清背面的配料表和致敏提示。照片或文字将提交本站分析，请避开个人信息。'}
                   {publicSite && '照片不会保存到平台相册。'}
                 </CardDescription>
               </CardHeader>
@@ -1291,7 +1299,7 @@ export function CrossHazardPlaygroundPage() {
                     <label key={mode} className={cn('flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border px-2 py-3 text-center text-sm font-medium focus-within:ring-2 focus-within:ring-ring',
                       mode === 'camera' ? 'border-primary bg-primary text-primary-foreground' : 'border-border hover:bg-muted/60')}>
                       <ImagePlus className="h-4 w-4 shrink-0" />
-                      {mode === 'camera' ? '拍配料表' : '从相册选择'}
+                      {mode === 'camera' ? '拍包装或配料表' : '从相册选择'}
                       <input type="file" accept="image/*" className="sr-only"
                         capture={mode === 'camera' ? 'environment' : undefined}
                         onChange={event => {
@@ -1301,7 +1309,7 @@ export function CrossHazardPlaygroundPage() {
                         }} />
                     </label>)}
                 </div>
-                {ocrScanning && <p role="status" className="text-sm">正在核对配料和本人档案…</p>}
+                {ocrScanning && <p role="status" className="text-sm">正在识别包装、检查画质和核对配料…</p>}
                 {smallPhoto && <p className="rounded-xl bg-muted p-3 text-sm">照片分辨率较低，容易漏字。请尽量选择相机原图，避免使用缩略图。</p>}
                 {labelProblem && <p role="alert" className="text-sm text-destructive">{labelProblem}</p>}
 
@@ -1328,15 +1336,7 @@ export function CrossHazardPlaygroundPage() {
                   </Button>
                 </div>}
 
-                {ocrPreviewUrl && (
-                  <div className="overflow-hidden rounded-xl border border-border bg-background p-2">
-                    <img
-                      src={ocrPreviewUrl}
-                      alt="配料表预览"
-                      className="max-h-56 w-full object-contain"
-                    />
-                  </div>
-                )}
+                {ocrPreviewUrl && <PackagePreview key={ocrPreviewUrl} src={ocrPreviewUrl} vision={vision ?? undefined} />}
 
                 {!isStaffOrAdmin && <div className="space-y-2">
                   <div className="flex items-center justify-between gap-3">
@@ -1384,6 +1384,10 @@ export function CrossHazardPlaygroundPage() {
                     <CardDescription className="mt-2 leading-relaxed">
                       {ocrResult ? (labelSource === 'photo' ? '依据本次照片识别的文字。' : '依据你填写的包装文字。') : '提交实物配料表后，将结合本人档案核对。'}
                       {smallPhoto && labelSource === 'photo' && '照片分辨率较低，请逐项核对原文。'}
+                      {labelSource === 'photo' && vision && (vision.markers.some(p => p.kind === 'warning')
+                        ? '发现疑似致敏提示，请放大照片核对原文。'
+                        : '未定位到致敏提示，请检查包装其他位置。')}
+                      {labelSource === 'photo' && vision?.guidance.length ? '画质可能影响识别，建议按照片下方提示补拍。' : ''}
                       识别可能遗漏，未匹配到风险也不能保证安全。严重过敏时，信息不全请先暂停食用并向厂商核实。
                     </CardDescription>
                   </div>

@@ -13,3 +13,10 @@
 !artifacts/pretrained_minilm/tokenizer.json
 !artifacts/pretrained_minilm/onnx/model_quint8_avx2.onnx
 !artifacts/foodsurveillance-dl-models-v2.0.zip
+
+!package_vision/*.py
+!package_vision/LICENSE-dinov2.txt
+!package_vision/models.sha256
+!package_vision/models/*.json
+!package_vision/models/*.pt
+!artifacts/dinov2_vits14_pretrain.pth

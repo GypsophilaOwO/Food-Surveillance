@@ -150,7 +150,7 @@ public class DlServiceClient {
             return Map.of("status", "DISABLED", "reason", "food-surveillance.dl.enabled=false");
         }
         try {
-            ResponseEntity<Map<String, Object>> resp = restClient.get().uri(baseUrl + "/health")
+            ResponseEntity<Map<String, Object>> resp = restClient.get().uri(baseUrl + "/health/complete")
                     .retrieve().toEntity(new ParameterizedTypeReference<>() {});
             if (resp.getStatusCode().is2xxSuccessful() && resp.getBody() != null) {
                 return resp.getBody();
@@ -287,6 +287,13 @@ public class DlServiceClient {
                     .contentType(type).body(body).retrieve().toEntity(OcrScanResultVO.class);
             if (resp.getStatusCode().is2xxSuccessful()) {
                 var scan = resp.getBody();
+                // Front-only images carry guidance, never a partial risk assessment.
+                if ("ocr-label".equals(path) && scan != null && Boolean.FALSE.equals(scan.getHasIngredientList())
+                        && scan.getPackageVision() != null && scan.getMlPrediction() == null
+                        && (scan.getDetectedIngredients() == null || scan.getDetectedIngredients().isEmpty())) {
+                    return OcrScanResultVO.builder().hasIngredientList(false).packageVision(scan.getPackageVision())
+                            .detectedIngredients(List.of()).extractedText("").ocrLines(List.of()).build();
+                }
                 if (scan == null || scan.getMlPrediction() == null || !validPrediction(scan.getMlPrediction())) {
                     log.warn("OCR 返回的模型结果不完整，未采纳该次评估");
                     return null;

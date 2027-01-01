@@ -51,6 +51,24 @@ class PredictionContractTest {
         server.verify();
     }
 
+    @Test void frontPhotoReturnsGuidanceOnlyAndCannotBecomeAHealthVerdict() {
+        respond("ocr-label/review", """
+            {"hasIngredientList":false,"packageVision":{"view":"front","category":"调味与酱料"},
+             "personalHealthCheck":{"verdict":"SAFE"}}
+            """);
+        respond("label-text/review", """
+            {"hasIngredientList":false,"packageVision":{"view":"label"}}
+            """);
+        var front = client.scanLabelImage(new byte[]{1}, "front.jpg");
+        assertFalse(front.getHasIngredientList());
+        assertEquals("调味与酱料", front.getPackageVision().get("category"));
+        assertTrue(front.getDetectedIngredients().isEmpty());
+        assertNull(front.getMlPrediction());
+        assertNull(front.getPersonalHealthCheck());
+        assertNull(client.scanLabelText("调味与酱料"));
+        server.verify();
+    }
+
     @Test void ocrDistinguishesRejectedImagesFromInferenceOutages() {
         var url = "http://unit.test/predict/ocr-label/review";
         server.expect(requestTo(url)).andExpect(method(HttpMethod.POST))
