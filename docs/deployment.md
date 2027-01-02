@@ -154,7 +154,7 @@ powershell.exe -NoProfile -File .\deploy\Manage.ps1 -Action Check
 
 ## 主机迁移和恢复
 
-站点使用独立的 Compose 项目 `fs-visitor`。此历史项目名用于保留卷，站点现已要求登录。项目不映射宿主端口。切勿指向个人开发库或把数据库、推理服务和容器管理接口暴露到公网。
+站点使用独立的 Compose 项目 `fs-visitor`。此历史项目名用于保留卷，站点现已要求登录。默认配置不映射宿主端口。可按下节选择仅供本机使用的 Redis 连接。切勿指向个人开发库或把数据库、推理服务和容器管理接口暴露到公网。
 
 本机配置位于 `%LOCALAPPDATA%\FoodSurveillance\tunnel`，不随源码分发。迁移前先停服，安全备份此目录、MySQL 数据库和上传卷并验证可恢复性。同一份站点数据只能使用匹配的配置。不要把凭据、数据库备份或完整日志提交到仓库。
 
@@ -165,6 +165,36 @@ powershell.exe -NoProfile -File .\deploy\Manage.ps1 -Action Check
 | `config.yml` | 对应的隧道 ID、凭据路径、健康检查和转发目标 |
 
 新主机先按 [Cloudflare 本地管理隧道说明](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/local-management/create-local-tunnel/)配置自己控制的主机名。入口仅匹配 `web.gypsophilaowo.cn`，目标 `http://frontend:80`，其余返回 404。容器内凭据路径为 `/etc/cloudflared/food.json`，就绪探针使用 `127.0.0.1:20241`。根路径临时跳转至 `/food/`，可为其他项目保留路径。个人主页和 www 单独托管。使用不同域名需同步修改代理、允许来源、启动链接和检查脚本。
+
+## 本机可选的 Redis Insight 连接
+
+仅适用于 Docker Desktop 的 Linux 容器和 Docker Engine 28 及以上版本。首次切换前先备份 Redis，预留后端与 Redis 重建时间。用 Windows 站主账号在项目根目录运行一次 `deploy\Initialize-RedisInsight.ps1`，在受保护的 `%LOCALAPPDATA%\FoodSurveillance\redis-native` 下生成本机专用的账号和凭据。已有配置无需重新生成，脚本会拒绝覆盖。日常继续用 `启动网站.cmd`，它会自动合并 `deploy/redis-insight.yml`。直接只用基础 Compose 文件重建会丢失这项配置。
+
+只有 Redis 会增加 `127.0.0.1:16379 → 6379` 映射。仅内部网络无法完成这项端口转发，因此为 Redis 单设网桥，禁用该网桥的 IP 地址伪装及容器间通信。后端仍使用原私网的 `redis:6379`。Redis 随引擎重启恢复，手动停止后须重新启动。Cloudflare 和其他服务沿用原启动规则。不要为该端口配置隧道、局域网转发或全接口监听。
+
+| 用途 | 账号及权限 |
+| --- | --- |
+| 后端 | 从只读挂载的 `redis-app.properties` 读取账号和密码，可操作业务缓存、计数、登录凭据撤销及验证请求。 |
+| 健康检查 | 只执行 PING。启动脚本从本机 ACL 识别唯一的探针账号，容器内的探针从 `probe.key` 读取密码。 |
+| Redis Insight 桌面版 | 可查看运行统计、键名、类型、大小及有效期，可读取公告、档口、食材、菜品、岗位、知识库、巡检和 AI 缓存。禁止写入、删除及读取认证键的值。键名也可能包含账号标识，避免公开截图。 |
+
+Redis 从只读挂载的 `users.acl` 加载规则，默认账号已禁用。只读连接密码由 Windows 当前用户 DPAPI 保护，保存在 `insight.dpapi`。迁移前保护整套配置，DPAPI 文件无法单独迁往另一台电脑解密。更换 Windows 账号或遗失材料时，应重新生成并同步替换整套凭据，重建 Redis 和后端，再更新客户端。不要将凭据放入仓库、命令行参数或日志。
+
+原版 Redis Insight 首次使用时选择 **Connect existing database**，填写 `127.0.0.1:16379` 和 DB 0。当前 Windows 账号可在本机使用下列命令显示只读用户名并将密码复制到剪贴板。请先关闭剪贴板历史记录和跨设备同步，粘贴后立即清空剪贴板。日常从 **Redis Databases → 已保存的连接 → Browse** 进入，无需运行命令。
+
+```powershell
+Add-Type -AssemblyName System.Security
+$dir = Join-Path $env:LOCALAPPDATA 'FoodSurveillance\redis-native'
+$viewer = @(Select-String -LiteralPath (Join-Path $dir 'users.acl') -Pattern '^user ([a-zA-Z0-9_-]+) reset on .* \+scan ' -CaseSensitive)
+if ($viewer.Count -ne 1) { throw '请检查本机只读账号配置。' }
+$viewer[0].Matches[0].Groups[1].Value
+$encoded = [IO.File]::ReadAllText((Join-Path $dir 'insight.dpapi'))
+$secret = [Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String($encoded), $null, 'CurrentUser')
+Set-Clipboard -Value ([Text.Encoding]::ASCII.GetString($secret))
+[Array]::Clear($secret, 0, $secret.Length)
+```
+
+如需排查，先执行 `docker port fs-visitor-redis-1 6379`，应仅返回 `127.0.0.1:16379`。容器内未认证的 `redis-cli PING` 应返回 NOAUTH。可用 `deploy\Manage.ps1 -Action Check` 检查站点。Redis Insight 部分管理或诊断功能会因权限受限而不可用，不要为此放开管理权限。
 
 ## 排查
 

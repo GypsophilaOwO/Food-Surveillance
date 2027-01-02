@@ -17,6 +17,22 @@ if (Test-Path -LiteralPath $newReview -PathType Container) { $env:FOOD_REVIEW_DI
 if (Test-Path -LiteralPath $env:FOOD_REVIEW_DIR -PathType Container) {
     $stack += @('-f','deploy/chinese-review.yml')
 }
+$env:FOOD_REDIS_DIR = Join-Path $env:LOCALAPPDATA 'FoodSurveillance\redis-native'
+$localRedis = Test-Path -LiteralPath $env:FOOD_REDIS_DIR -PathType Container
+if ($localRedis -and $Action -ne 'Stop') {
+    foreach ($file in @('users.acl','probe.key','redis-app.properties')) {
+        if (!(Test-Path -LiteralPath (Join-Path $env:FOOD_REDIS_DIR $file) -PathType Leaf)) {
+            throw "Redis 凭据不完整，请先恢复 $file。"
+        }
+    }
+    # Use only the PING-only username in Compose. Never pass a password or an ACL line.
+    $probeNames = @(Select-String -LiteralPath (Join-Path $env:FOOD_REDIS_DIR 'users.acl') -CaseSensitive `
+        -Pattern '^user ([a-zA-Z0-9_-]+) reset on #[a-f0-9]{64} \+ping$' |
+        ForEach-Object { $_.Matches[0].Groups[1].Value })
+    if ($probeNames.Count -ne 1) { throw 'Redis 健康检查账号缺失或不唯一，请检查本机 ACL。' }
+    $env:FOOD_REDIS_PROBE_USER = $probeNames[0]
+    $stack += @('-f','deploy/redis-insight.yml')
+}
 $lock = $null
 $publishing = $false
 
@@ -104,6 +120,12 @@ try {
     }
 
     if ($Action -eq 'Start') {
+        if ($localRedis) {
+            $server = & $dockerExe version --format '{{.Server.Version}}'
+            if ($LASTEXITCODE -ne 0 -or $server -notmatch '^(\d+)\.' -or [int]$Matches[1] -lt 28) {
+                throw '本机 Redis 端口需要 Docker Engine 28 或更高版本。'
+            }
+        }
         Invoke-SiteCompose --profile publish config --quiet
         $images = Invoke-SiteCompose --profile publish config --images
         $needBuild = $Rebuild

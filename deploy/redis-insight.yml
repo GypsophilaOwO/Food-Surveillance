@@ -1,0 +1,43 @@
+# Local Docker Desktop only. Never publish the default, unauthenticated Redis.
+services:
+  redis:
+    command: ["redis-server", "--aclfile", "/run/secrets/users.acl", "--protected-mode", "yes"]
+    restart: unless-stopped
+    # Docker Desktop does not forward ports on an internal-only network.
+    # Keep the existing private network and add a dedicated bridge for localhost.
+    networks: [redis_loopback]
+    ports:
+      - "127.0.0.1:16379:6379"
+    volumes:
+      - type: bind
+        source: ${FOOD_REDIS_DIR:?Initialize the host Redis credentials}/users.acl
+        target: /run/secrets/users.acl
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${FOOD_REDIS_DIR:?Initialize the host Redis credentials}/probe.key
+        target: /run/secrets/probe.key
+        read_only: true
+        bind: {create_host_path: false}
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          REDISCLI_AUTH="$$(cat /run/secrets/probe.key)"
+          redis-cli --user ${FOOD_REDIS_PROBE_USER:?Missing Redis probe user} --raw PING | grep -qx PONG
+  backend:
+    environment:
+      SPRING_CONFIG_IMPORT: "file:/run/secrets/redis-app.properties"
+    volumes:
+      - type: bind
+        source: ${FOOD_REDIS_DIR:?Initialize the host Redis credentials}/redis-app.properties
+        target: /run/secrets/redis-app.properties
+        read_only: true
+        bind: {create_host_path: false}
+networks:
+  redis_loopback:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.host_binding_ipv4: "127.0.0.1"
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+      com.docker.network.bridge.enable_icc: "false"

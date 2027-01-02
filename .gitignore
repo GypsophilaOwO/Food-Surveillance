@@ -59,6 +59,11 @@ dl_service/artifacts/*.zip
 .foodsurveillance/
 # Host-only website and Cloudflare credentials, even if copied into the checkout
 public.env
+redis-native/
+users.acl
+redis-app.properties
+probe.key
+insight.dpapi
 site-admin.txt
 site-otp.txt
 owner.id

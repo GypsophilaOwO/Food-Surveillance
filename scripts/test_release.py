@@ -45,7 +45,9 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Commit tracked changes"):
                 archiver.clean_commit()
         for private in ("docs/demo-v2.5.md", "private-notes/review.md", "deploy/site-admin.txt",
-                        "deploy/site-otp.txt", "deploy/example.fsbackup", "deploy/example.fsbackup.pending"):
+                        "deploy/site-otp.txt", "deploy/example.fsbackup", "deploy/example.fsbackup.pending",
+                        "deploy/users.acl", "probe.key", "deploy/redis-app.properties", "deploy/insight.dpapi",
+                        "deploy/Redis-Native/notes.txt"):
             with patch.object(archiver, "git", return_value=private + "\0") as query:
                 with self.assertRaisesRegex(ValueError, "Private file"):
                     source_files()
@@ -191,6 +193,35 @@ class ReleaseTests(unittest.TestCase):
             self.assertNotIn(Path(name).name, ("public.env", "site-admin.txt", "food.json", "cert.pem"))
         self.assertEqual(read("打开食安平台.url").splitlines(),
                          ["[InternetShortcut]", "URL=https://web.gypsophilaowo.cn/food/"])
+
+    def test_local_redis_requires_acl_and_loopback(self):
+        overlay = read("deploy/redis-insight.yml")
+        self.assertEqual(re.findall(r'^      - "([^"]+)"$', overlay, re.M), ["127.0.0.1:16379:6379"])
+        self.assertEqual(overlay.count("ports:"), 1)
+        self.assertIn('"--aclfile", "/run/secrets/users.acl"', overlay)
+        self.assertIn("redis-cli --user ${FOOD_REDIS_PROBE_USER:?Missing Redis probe user} --raw PING | grep -qx PONG", overlay)
+        self.assertIn("file:/run/secrets/redis-app.properties", overlay)
+        self.assertNotIn("insight.dpapi", overlay)
+        self.assertEqual(overlay.count("create_host_path: false"), 3)
+        self.assertEqual(overlay.count("read_only: true"), 3)
+        start = read("deploy/Manage.ps1")
+        self.assertIn("deploy/redis-insight.yml", start)
+        self.assertIn("FOOD_REDIS_DIR", start)
+        self.assertIn("$env:FOOD_REDIS_PROBE_USER = $probeNames[0]", start)
+        self.assertIn("$probeNames.Count -ne 1", start)
+        provision = read("deploy/Initialize-RedisInsight.ps1")
+        self.assertIn("user default reset off", provision)
+        self.assertIn("user $viewerUser reset on", provision)
+        self.assertIn("user $probeUser reset on #$(Get-RedisDigest $probe) +ping", provision)
+        self.assertIn("spring.data.redis.username=$appUser", provision)
+        self.assertNotIn("+@all", provision)
+        self.assertNotIn("nopass", provision)
+        viewer = "\n".join(line for line in provision.splitlines()
+                           if line.startswith(("$client =", "$meta =", "$reads =", "$cache =")) or "user $viewerUser" in line)
+        self.assertNotRegex(viewer, r"\+(?:@|set|del|flush|config|eval|script|expire\b|getdel|acl\|setuser)")
+        self.assertNotIn("~auth:", viewer)
+        self.assertNotIn("~owner:", viewer)
+        self.assertIn("($cache $reads)", viewer)
 
     def test_account_site_only_uses_the_tunnel_and_gpu(self):
         docker = read("docker-compose.yml")
